@@ -1,6 +1,6 @@
-import type { PressConfig, GestureKitConfig } from './types.ts'
+import type { PressConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
 
-export type { PressConfig, GestureKitConfig } from './types.ts'
+export type { PressConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
@@ -15,10 +15,18 @@ export const DEFAULT_PRESS: PressConfig = Object.freeze({
   multiTapPx: 14,
 })
 
-export const DEFAULT_CONFIG: GestureKitConfig = Object.freeze({ press: DEFAULT_PRESS })
+export const DEFAULT_MARQUEE: MarqueeConfig = Object.freeze({ crossing: 'leftward-or-shift', minPx: 1 })
+
+export const DEFAULT_CONFIG: GestureKitConfig = Object.freeze({ press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE })
 
 const PRESS_KEYS = Object.keys(DEFAULT_PRESS) as (keyof PressConfig)[]
-const TOP_KEYS = ['press']
+const MARQUEE_KEYS = Object.keys(DEFAULT_MARQUEE) as (keyof MarqueeConfig)[]
+const CROSSINGS: readonly string[] = ['leftward-or-shift', 'leftward', 'shift', 'never', 'always']
+const TOP_KEYS = ['press', 'marquee']
+
+function validCrossing(v: unknown): v is Crossing {
+  return typeof v === 'string' && CROSSINGS.includes(v)
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -31,15 +39,24 @@ function validNumber(v: unknown): v is number {
 /** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. */
 export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null | undefined)[]): GestureKitConfig {
   const press: PressConfig = { ...DEFAULT_PRESS }
+  const marquee: MarqueeConfig = { ...DEFAULT_MARQUEE }
+  const own = (src: Record<string, unknown>, k: string) => (Object.prototype.hasOwnProperty.call(src, k) ? src[k] : undefined)
   for (const layer of layers) {
-    if (!isRecord(layer) || !isRecord(layer.press)) continue
-    const src = layer.press
-    for (const k of PRESS_KEYS) {
-      const v = Object.prototype.hasOwnProperty.call(src, k) ? src[k] : undefined
-      if (validNumber(v)) press[k] = v
+    if (!isRecord(layer)) continue
+    if (isRecord(layer.press)) {
+      for (const k of PRESS_KEYS) {
+        const v = own(layer.press, k)
+        if (validNumber(v)) press[k] = v
+      }
+    }
+    if (isRecord(layer.marquee)) {
+      const crossing = own(layer.marquee, 'crossing')
+      if (validCrossing(crossing)) marquee.crossing = crossing
+      const minPx = own(layer.marquee, 'minPx')
+      if (validNumber(minPx)) marquee.minPx = minPx
     }
   }
-  return { press }
+  return { press, marquee }
 }
 
 /** Human-readable warnings (unknown keys, bad values); [] when clean. */
@@ -60,6 +77,22 @@ export function checkConfig(layer: unknown): string[] {
           out.push(`unknown key "press.${key}"`)
         } else if (!validNumber(press[key])) {
           out.push(`"press.${key}" must be a finite number >= 0 (got ${JSON.stringify(press[key])}); default used`)
+        }
+      }
+    }
+  }
+  if ('marquee' in layer) {
+    const m = layer.marquee
+    if (!isRecord(m)) {
+      out.push('"marquee" must be an object')
+    } else {
+      for (const key of Object.keys(m)) {
+        if (!(MARQUEE_KEYS as string[]).includes(key)) {
+          out.push(`unknown key "marquee.${key}"`)
+        } else if (key === 'crossing' && !validCrossing(m[key])) {
+          out.push(`"marquee.crossing" must be one of ${CROSSINGS.join(', ')} (got ${JSON.stringify(m[key])}); default used`)
+        } else if (key === 'minPx' && !validNumber(m[key])) {
+          out.push(`"marquee.minPx" must be a finite number >= 0 (got ${JSON.stringify(m[key])}); default used`)
         }
       }
     }

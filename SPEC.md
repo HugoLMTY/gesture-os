@@ -34,7 +34,9 @@ export interface PressConfig {
   multiTapMs: number   // 450  max duration of a multi-finger tap
   multiTapPx: number   // 14   max travel of any finger in a multi-finger tap
 }
-export interface GestureKitConfig { press: PressConfig }
+export type Crossing = 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
+export interface MarqueeConfig { crossing: Crossing; minPx: number }   // 'leftward-or-shift', 1
+export interface GestureKitConfig { press: PressConfig; marquee: MarqueeConfig }
 
 export type GestureType =
   | 'press'      // pointer went down. Informational; handlers may return { holdMs } (see below). Never claimed.
@@ -164,12 +166,30 @@ with a tiny fake element (no jsdom): only use addEventListener/removeEventListen
 ## config.ts
 ```ts
 export const DEFAULT_PRESS: PressConfig   // values in the comments above
-export const DEFAULT_CONFIG: GestureKitConfig = { press: DEFAULT_PRESS }
+export const DEFAULT_MARQUEE: MarqueeConfig   // { crossing: 'leftward-or-shift', minPx: 1 }
+export const DEFAULT_CONFIG: GestureKitConfig = { press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE }
 export type DeepPartial<T>
-/** defaults < app json < user settings. Unknown keys are dropped and reported; non-finite or negative numbers fall back. */
+/** defaults < app json < user settings. Unknown keys are dropped and reported; non-finite or negative numbers fall back
+ *  (also marquee.minPx); a marquee.crossing outside the five values falls back to the lower layer. */
 export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null | undefined)[]): GestureKitConfig
 export function checkConfig(layer: unknown): string[]   // human-readable warnings (unknown keys, bad values); [] when clean
 ```
+
+## marquee.ts  (pure, no DOM)
+```ts
+export interface Box { left: number; top: number; right: number; bottom: number }
+export interface Marquee extends Box { width: number; height: number; crossing: boolean; empty: boolean; leftward: boolean }
+export function marquee(p: { x0: number; y0: number; x: number; y: number; mods?: Partial<Mods> }, cfg?: Partial<MarqueeConfig>): Marquee
+export function rectContains(outer: Box, inner: Box): boolean     // inclusive edges
+export function rectIntersects(a: Box, b: Box): boolean           // inclusive edges (touching counts)
+export function marqueeTakes(m: Pick<Marquee, 'left'|'top'|'right'|'bottom'|'crossing'>, box: Box): boolean  // crossing ? intersects : contains
+```
+Selection rectangle drawn during a `drag`/`holdDrag`; a GestureEvent can be passed directly. Recompute on every
+move so the mode follows direction and Shift live. The box is normalized (left <= right, top <= bottom);
+`leftward` = `x < x0` (strict). `crossing` (takes what it touches rather than what lies entirely inside) by
+`cfg.crossing`: `'leftward-or-shift'` (default) = leftward || shift; `'leftward'` = leftward; `'shift'` = shift;
+`'never'` = false; `'always'` = true. `empty` = width < minPx AND height < minPx (default 1): an armed rectangle
+released almost where it started takes nothing. Drawing and the objects' hit test stay in the app.
 
 ## vite.ts  (export default function gestureKit(opts?: { file?: string }): Plugin-like object)
 Reads `<root>/gesture-kit.config.json` (optional; missing file = `{}`), exposes it as the virtual module

@@ -17,9 +17,9 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 8. Two-finger view math (pan, zoom, rotate) belongs to the view-gesture module, not to press handlers. A press handler only reacts to `multiTap` or `cancel` with `reason: 'multitouch'`.
 9. Drags: `start` is where you claim; later `move`/`end` arrive only for the owner. Handle `e.cancelled` on `end` (undo, do not commit).
 10. Unsubscribe with the function returned by `on(...)` when the owning component goes away.
-11. Selection rectangle (marquee): gesture-kit only supplies the drag (`drag` or `holdDrag`, with `x0/y0/x/y/dx` and live `e.mods`); the rectangle itself belongs to the app. Every app keeps the same base:
-    - **Direction picks the mode.** Dragged left to right (`e.x >= e.x0`), the rectangle takes what lies entirely inside it, drawn as a solid frame. Dragged right to left (`e.x < e.x0`), it takes everything it touches, drawn as a dashed frame in another colour (green in Strive apps).
-    - Recompute the mode on every `move`, from the current `e.x` and `e.mods`, so going back across the start point or pressing a key mid-drag switches it live. The frame shows the switch immediately, and the preview of what will be taken follows it.
-    - A modifier may force "touch" mode whatever the direction, when the app already uses one for it (Teardown's 3D view: Shift). Adding to the current selection is a different modifier (⌘/Ctrl, or Shift where Shift does not force the mode). Do not give one key both meanings in the same view.
-    - Keep the mode decision and the hit test pure (e.g. `marqueeMode({ dx, mods }) → 'inside' | 'touch'`, `hits(rect, mode)`), covered by `node --test`.
+11. Selection rectangle: gesture-kit supplies the drag (`drag` or `holdDrag`) and the pure `marquee()`; drawing and the objects' hit test stay in the app.
+    - Never hand-roll the rectangle or its mode: `const m = marquee(e, cfg.marquee)` with `cfg = resolveConfig(...)`. Rightward = whole objects inside, solid frame; leftward or Shift = objects touched, distinct look (dashed green in Strive apps). Which of direction/Shift counts is the per-app `marquee.crossing` config, never hard-coded.
+    - Recompute `m` on every `move` from the event, so crossing back over the start point or pressing Shift mid-drag switches the frame and the preview live.
+    - A key never means both "crossing" and "add to selection" in the same view: if Shift adds, set `marquee.crossing` to `'leftward'`; add with another key otherwise.
+    - Hit-test screen boxes with `marqueeTakes(m, box)` (or `rectContains` / `rectIntersects`); an `m.empty` rectangle takes nothing.
     - On `end` with `e.cancelled` (Escape, blur, lost pointer), remove the rectangle and change nothing.

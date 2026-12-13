@@ -86,7 +86,8 @@ Defaults < `gesture-kit.config.json` at the app root (via the Vite plugin) < use
 { "press": { "holdMs": 400, "tapPx": 6, "touchFactor": 2.4 } }
 ```
 
-Keys: `tapPx`, `touchFactor`, `clickMs`, `holdMs`, `doubleMs`, `doublePx`, `multiTapMs`, `multiTapPx`.
+Keys: `tapPx`, `touchFactor`, `clickMs`, `holdMs`, `doubleMs`, `doublePx`, `multiTapMs`, `multiTapPx`. A `marquee`
+section (`crossing`, `minPx`) configures the selection rectangle.
 
 ```ts
 // vite.config.ts
@@ -104,6 +105,28 @@ const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).pr
 
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
+
+## Selection rectangle
+
+`marquee()` is the pure maths of a selection rectangle drawn during a `drag`/`holdDrag`. It never touches the DOM:
+drawing and the objects' hit test stay in the app.
+
+```ts
+import { marquee, marqueeTakes, resolveConfig } from 'gesture-kit'
+
+const cfg = resolveConfig(app, userPrefs).marquee            // { crossing, minPx }
+gestures.on('drag', (e) => {
+  if (e.phase === 'start') return true
+  const m = marquee(e, cfg)                                  // recompute on every event: the mode switches live
+  if (e.phase === 'end') return void (!e.cancelled && !m.empty && select(boxes.filter((b) => marqueeTakes(m, b))))
+  draw(m, m.crossing ? 'dashed green' : 'solid')
+})
+```
+
+Rightward = takes whole objects inside; leftward or Shift = takes what it touches (`marquee.crossing` in the config:
+`'leftward-or-shift'` (default), `'leftward'`, `'shift'`, `'never'`, `'always'`). `m.empty` is true when the
+rectangle is under `marquee.minPx` (default 1) in both width and height. `rectContains` / `rectIntersects` have
+inclusive edges (touching counts).
 
 ## Help tables
 

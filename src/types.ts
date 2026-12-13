@@ -14,7 +14,13 @@ export interface PressConfig {
   multiTapMs: number   // max duration of a multi-finger tap
   multiTapPx: number   // max travel of any finger in a multi-finger tap
 }
-export interface GestureKitConfig { press: PressConfig }
+/** When the selection rectangle takes what it touches ("crossing") instead of what lies entirely inside. */
+export type Crossing = 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
+export interface MarqueeConfig {
+  crossing: Crossing   // 'leftward-or-shift'
+  minPx: number        // 1: smaller than this in both width and height = empty rectangle
+}
+export interface GestureKitConfig { press: PressConfig; marquee: MarqueeConfig }
 
 export type GestureType =
   | 'press'      // pointer went down. Informational; handlers may return { holdMs, clickMs }. Never claimed.

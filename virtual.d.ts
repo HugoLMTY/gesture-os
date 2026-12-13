@@ -11,6 +11,10 @@ declare module 'virtual:gesture-kit-config' {
       multiTapMs?: number
       multiTapPx?: number
     }
+    marquee?: {
+      crossing?: 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
+      minPx?: number
+    }
   }
   export default config
 }

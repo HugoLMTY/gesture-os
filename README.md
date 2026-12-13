@@ -49,10 +49,12 @@ gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Con
 
 | | |
 | --- | --- |
-| ![3D workbench](docs/media/teardown.png) | **3D workbench** (Teardown): right click opens the menu, long press picks a part and moves it, the selection rectangle switches between *inside* and *touching* by direction. |
-| ![3D viewer](docs/media/seedar.png) | **3D viewer** (Seedar): tap to select, long press to ping, right click for the menu, Shift rectangle. |
-| ![Wall controls](docs/media/homesku.png) | **Smart-home wall** (HomeSku): tap to toggle, hold to open details, the same gestures with a finger on a wall tablet. |
-| ![Game controls](docs/media/game.png) | **Game controls** (example): tap to move, hold to act, hold and drag to aim. |
+| ![3D lab](docs/media/teardown.png) | **3D lab** (Teardown): short right click opens the menu, long press picks a part and moves it, the selection rectangle switches between *inside* and *touching* by direction. |
+| ![Breadboard bench](docs/media/banc.png) | **Breadboard bench** (Teardown): pick parts, plates and wire ends, lay a wire click by click. |
+| ![Game map](docs/media/connect.png) | **Game map** (Connect, Leaflet): long press drops a point, with a longer delay while the game is waiting to start. |
+| ![3D place viewer](docs/media/seedar.png) | **3D place viewer** (Seedar): tap to select, long press to ping, right click for the menu, Shift rectangle. |
+| ![Character as cursor](docs/media/character.png) | **Character as cursor** (example): a game character drives the virtual pointer; stopping on a button selects it, a key taps, staying then walking drags a slider. |
+| ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |
 
 ## Install
 

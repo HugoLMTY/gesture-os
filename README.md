@@ -62,6 +62,17 @@ A `press` handler may return `{ holdMs }` (a number, or `null` for "never hold")
 gestures.on('press', (e) => (isSlider(e.target) ? { holdMs: null } : undefined))
 ```
 
+A `press` handler may also return `{ clickMs }` (a finite number >= 0) to replace `clickMs` for that press only; the
+first handler returning each key wins, independently of `holdMs`.
+
+## attach options for crowded pages
+
+- `listenCapture: true` registers the pointer listeners in the capture phase, so a later capture listener that calls
+  `stopImmediatePropagation()` cannot hide events from the kit (default `false`).
+- `track: 'window'` listens to `pointermove`/`pointerup`/`pointercancel` on the window (capture phase with
+  `listenCapture`), only for pointers that went down on the element, so a drag is followed outside it without pointer
+  capture (use with `capture: false`). Default `'element'`.
+
 ## Priorities and `when`
 
 `priority` (default 0, higher is asked first, ties by registration order) and `when` (`button`, `kind`, `mods`,

@@ -65,7 +65,7 @@ export interface GestureEvent {
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
 }
-export type HandlerResult = boolean | void | { holdMs?: number | null }
+export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number }
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {
   priority?: number            // higher is asked first. default 0. ties: registration order
@@ -78,7 +78,7 @@ export interface HandlerOptions {
 ## press.ts — pure machine
 ```ts
 export type Phase = 'wait' | 'held' | 'drag' | 'holdDrag' | 'off'
-export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null }
+export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number }
 export type Out =
   | { type: 'held' } | { type: 'dragStart'; held: boolean } | { type: 'dragMove' } | { type: 'dragEnd'; cancelled: boolean }
   | { type: 'tap' } | { type: 'hold' } | { type: 'cancel' }
@@ -86,7 +86,7 @@ export const tolerance(kind, cfg): number                       // tapPx, × tou
 export function pressDown(kind, x, y, t, holdMs: number | null): Press
 export function pressTick(p, t): [Press, Out[]]                 // wait → held when holdMs !== null && t - t0 >= holdMs
 export function pressMove(p, x, y, t, cfg): [Press, Out[]]      // applies tick(t) first. wait → drag, held → holdDrag when beyond tolerance (strictly >). in drag/holdDrag: dragMove
-export function pressUp(p, t, cfg): [Press, Out[]]              // applies tick(t) first. wait: tap if t - t0 <= clickMs else nothing; held: hold; drag/holdDrag: dragEnd{cancelled:false}. → off
+export function pressUp(p, t, cfg): [Press, Out[]]              // applies tick(t) first. wait: tap if t - t0 <= (p.clickMs ?? cfg.clickMs) else nothing; held: hold; drag/holdDrag: dragEnd{cancelled:false}. → off
 export function pressCancel(p): [Press, Out[]]                  // drag/holdDrag: dragEnd{cancelled:true}; wait/held: cancel. → off
 export function isDouble(prev: {x,y,t} | null, x, y, t, cfg): boolean
 export function nextDeadline(p): number | null                  // t0 + holdMs while in 'wait', else null
@@ -121,7 +121,8 @@ export function createGestures(opts?: GesturesOptions): Gestures
 Dispatch rules:
 1. ONE active press at a time: the first pointer down (primary). While a press is active, other MOUSE/PEN downs are ignored.
 2. On down: emit 'press' to all matching handlers in priority order. The first handler returning an object with a
-   `holdMs` key sets this press's holdMs (number or null); otherwise cfg.holdMs. 'press' is never claimed. Then arm
+   `holdMs` key sets this press's holdMs (number or null); otherwise cfg.holdMs. Likewise a `clickMs` key (finite number >= 0, else ignored) overrides cfg.clickMs for
+   this press only; the first object having each key wins for that key, independently. 'press' is never claimed. Then arm
    a timer for the hold deadline (setTimer); at the deadline run pressTick and emit 'held' (informational, all handlers).
 3. Discrete events (tap, doubleTap, hold, multiTap): offered in priority order; stop at the first handler returning `true`.
 4. drag / holdDrag: at dragStart, offer phase 'start' in priority order; the first handler returning `true` OWNS the
@@ -148,6 +149,10 @@ export interface AttachOptions {
   escapeCancels?: boolean         // default true
   window?: Window                 // default globalThis.window
   filter?: (ev: PointerEvent) => boolean  // return false to ignore this pointerdown entirely
+  listenCapture?: boolean         // default false: pointerdown/move/up/cancel registered with { capture: true } (removed with the same flag)
+  track?: 'element' | 'window'    // default 'element'. 'window': pointermove/up/cancel listened on the window (capture phase if listenCapture),
+                                  // forwarded only for pointerIds that went down on el and are not yet up/cancelled. No setPointerCapture
+                                  // is implied (combine with capture:false). pointerdown and contextmenu stay on el. No window: falls back to el
 }
 export function attach(el: HTMLElement, g: Gestures, opts?: AttachOptions): () => void  // returns detach
 ```

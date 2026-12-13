@@ -9,6 +9,8 @@ export interface AttachOptions {
   escapeCancels?: boolean         // default true
   window?: Window                 // default globalThis.window
   filter?: (ev: PointerEvent) => boolean  // return false to ignore this pointerdown entirely
+  listenCapture?: boolean         // default false: register the pointer listeners in the capture phase ({ capture: true })
+  track?: 'element' | 'window'    // default 'element'. 'window': pointermove/up/cancel are listened on the window, only for pointers that went down on el
 }
 
 const BUTTONS: Record<number, Button> = { 0: 'left', 1: 'middle', 2: 'right' }
@@ -29,6 +31,9 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
   const preventMenu = opts.preventContextMenu ?? true
   const capture = opts.capture ?? true
   const escape = opts.escapeCancels ?? true
+  const listenCapture = opts.listenCapture ?? false
+  const trackWindow = (opts.track ?? 'element') === 'window' && !!win
+  const down = new Set<number>()  // pointers pressed on el, only used when tracking on the window
 
   const onDown = (ev: PointerEvent) => {
     if (opts.filter && !opts.filter(ev)) return
@@ -36,6 +41,7 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
     if (!button) return  // other buttons are ignored
     if (ctrlRight && button === 'left' && ev.ctrlKey) button = 'right'
     if (capture) { try { el.setPointerCapture(ev.pointerId) } catch { /* not capturable: fine */ } }
+    if (trackWindow) down.add(ev.pointerId)
     g.pointerDown({
       pointerId: ev.pointerId, kind: KINDS[ev.pointerType] ?? 'mouse', button,
       x: ev.clientX, y: ev.clientY, mods: modsOf(ev), target: ev.target, native: ev,
@@ -43,9 +49,18 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
   }
   const input = (ev: PointerEvent) =>
     ({ pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, mods: modsOf(ev), native: ev })
-  const onMove = (ev: PointerEvent) => g.pointerMove(input(ev))
-  const onUp = (ev: PointerEvent) => g.pointerUp(input(ev))
-  const onCancel = (ev: PointerEvent) => g.pointerCancel(ev.pointerId, 'pointercancel')
+  const onMove = (ev: PointerEvent) => {
+    if (trackWindow && !down.has(ev.pointerId)) return
+    g.pointerMove(input(ev))
+  }
+  const onUp = (ev: PointerEvent) => {
+    if (trackWindow && !down.delete(ev.pointerId)) return
+    g.pointerUp(input(ev))
+  }
+  const onCancel = (ev: PointerEvent) => {
+    if (trackWindow && !down.delete(ev.pointerId)) return
+    g.pointerCancel(ev.pointerId, 'pointercancel')
+  }
   const onMenu = (ev: Event) => { if (preventMenu) ev.preventDefault() }
   const onKeyDown = (ev: KeyboardEvent) => {
     g.setMods(modsOf(ev))
@@ -54,12 +69,20 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
   const onKeyUp = (ev: KeyboardEvent) => g.setMods(modsOf(ev))
   const onBlur = () => g.cancel('blur')
 
-  const bindings: [EventTarget, string, (ev: never) => void][] = [
-    [el, 'pointerdown', onDown], [el, 'pointermove', onMove], [el, 'pointerup', onUp],
-    [el, 'pointercancel', onCancel], [el, 'contextmenu', onMenu],
+  // [target, type, handler, capture phase]
+  const moveTarget: EventTarget = trackWindow ? (win as Window) : el
+  const bindings: [EventTarget, string, (ev: never) => void, boolean][] = [
+    [el, 'pointerdown', onDown, listenCapture],
+    [moveTarget, 'pointermove', onMove, listenCapture],
+    [moveTarget, 'pointerup', onUp, listenCapture],
+    [moveTarget, 'pointercancel', onCancel, listenCapture],
+    [el, 'contextmenu', onMenu, false],
   ]
-  if (win) bindings.push([win, 'keydown', onKeyDown], [win, 'keyup', onKeyUp], [win, 'blur', onBlur])
+  if (win) bindings.push([win, 'keydown', onKeyDown, false], [win, 'keyup', onKeyUp, false], [win, 'blur', onBlur, false])
 
-  for (const [target, type, fn] of bindings) target.addEventListener(type, fn as EventListener)
-  return () => { for (const [target, type, fn] of bindings) target.removeEventListener(type, fn as EventListener) }
+  for (const [target, type, fn, cap] of bindings) target.addEventListener(type, fn as EventListener, { capture: cap })
+  return () => {
+    for (const [target, type, fn, cap] of bindings) target.removeEventListener(type, fn as EventListener, { capture: cap })
+    down.clear()
+  }
 }

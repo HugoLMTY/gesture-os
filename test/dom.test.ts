@@ -6,21 +6,27 @@ import type { Gestures } from '../src/gestures.ts'
 
 /** Tiny stand-in for an element or window: stores listeners, can dispatch. */
 class FakeTarget {
-  listeners = new Map<string, Set<(ev: any) => void>>()
+  listeners = new Map<string, Map<(ev: any) => void, boolean>>()  // fn -> capture flag
   captured: number[] = []
   failCapture = false
-  addEventListener(type: string, fn: (ev: any) => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
-    this.listeners.get(type)!.add(fn)
+  addEventListener(type: string, fn: (ev: any) => void, o?: boolean | { capture?: boolean }) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Map())
+    this.listeners.get(type)!.set(fn, typeof o === 'boolean' ? o : !!o?.capture)
   }
-  removeEventListener(type: string, fn: (ev: any) => void) { this.listeners.get(type)?.delete(fn) }
+  removeEventListener(type: string, fn: (ev: any) => void, o?: boolean | { capture?: boolean }) {
+    const m = this.listeners.get(type)
+    const cap = typeof o === 'boolean' ? o : !!o?.capture
+    if (m && m.get(fn) === cap) m.delete(fn)  // like the DOM: the capture flag must match
+  }
+  /** Capture flag of the single listener registered for a type (undefined if none). */
+  capFlag(type: string) { return [...(this.listeners.get(type)?.values() ?? [])][0] }
   setPointerCapture(id: number) {
     if (this.failCapture) throw new Error('InvalidStateError')
     this.captured.push(id)
   }
   dispatch(type: string, ev: Record<string, unknown> = {}) {
     const e = { prevented: false, preventDefault() { this.prevented = true }, ...ev }
-    for (const fn of [...(this.listeners.get(type) ?? [])]) fn(e)
+    for (const fn of [...(this.listeners.get(type)?.keys() ?? [])]) fn(e)
     return e
   }
   count() { return [...this.listeners.values()].reduce((n, s) => n + s.size, 0) }
@@ -196,4 +202,81 @@ test('integration with real gestures: ctrl+click drag and escape', () => {
   el.dispatch('pointermove', ptr({ ctrlKey: true, clientX: 30, clientY: 0 }))
   win.dispatch('keydown', { key: 'Escape', shiftKey: false, ctrlKey: true, altKey: false, metaKey: false })
   assert.deepEqual(seen, ['right:start:', 'right:end:true'])
+})
+
+const PTR = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']
+
+test('listenCapture: pointer listeners are registered in the capture phase and removed with it', () => {
+  const def = setup()
+  for (const t of PTR) assert.equal(def.el.capFlag(t), false, t)
+  const { el, win, calls, detach } = setup({ listenCapture: true })
+  for (const t of PTR) assert.equal(el.capFlag(t), true, t)
+  assert.equal(el.capFlag('contextmenu'), false)
+  assert.equal(win.capFlag('keydown'), false)
+  el.dispatch('pointerdown', ptr())
+  assert.equal(calls.length, 1)
+  detach()
+  assert.equal(el.count(), 0)
+  assert.equal(win.count(), 0)
+})
+
+test("track:'window': move/up/cancel go on the window, down and contextmenu stay on the element", () => {
+  const { el, win, calls, detach } = setup({ track: 'window', listenCapture: true })
+  assert.ok(el.listeners.get('pointerdown')!.size === 1 && el.listeners.get('contextmenu')!.size === 1)
+  for (const t of ['pointermove', 'pointerup', 'pointercancel']) {
+    assert.equal(el.listeners.get(t)?.size ?? 0, 0, t)
+    assert.equal(win.capFlag(t), true, t)
+  }
+  el.dispatch('pointerdown', ptr())
+  win.dispatch('pointermove', ptr({ clientX: 50 }))
+  win.dispatch('pointerup', ptr({ clientX: 60 }))
+  assert.deepEqual(calls.map((c) => c[0]), ['down', 'move', 'up'])
+  detach()
+  assert.equal(el.count(), 0)
+  assert.equal(win.count(), 0)
+})
+
+test("track:'window' without listenCapture uses bubble listeners on the window", () => {
+  const { win } = setup({ track: 'window' })
+  assert.equal(win.capFlag('pointermove'), false)
+})
+
+test("track:'window' only forwards pointers that went down on the element", () => {
+  const { el, win, calls } = setup({ track: 'window' })
+  win.dispatch('pointermove', ptr())
+  win.dispatch('pointerup', ptr())
+  win.dispatch('pointercancel', ptr())
+  assert.equal(calls.length, 0)
+  el.dispatch('pointerdown', ptr({ pointerId: 3 }))
+  win.dispatch('pointermove', ptr({ pointerId: 9 }))
+  win.dispatch('pointermove', ptr({ pointerId: 3 }))
+  win.dispatch('pointerup', ptr({ pointerId: 3 }))
+  win.dispatch('pointermove', ptr({ pointerId: 3 }))   // already up
+  win.dispatch('pointerup', ptr({ pointerId: 3 }))
+  assert.deepEqual(calls.map((c) => c[0]), ['down', 'move', 'up'])
+  el.dispatch('pointerdown', ptr({ pointerId: 4 }))
+  win.dispatch('pointercancel', ptr({ pointerId: 4 }))
+  win.dispatch('pointercancel', ptr({ pointerId: 4 }))
+  assert.deepEqual(calls.slice(3).map((c) => c[0]), ['down', 'pointerCancel'])
+})
+
+test("track:'window' ignores a rejected or unknown-button pointerdown", () => {
+  const { el, win, calls } = setup({ track: 'window', filter: (ev: any) => ev.target !== 'skip' })
+  el.dispatch('pointerdown', ptr({ target: 'skip' }))
+  el.dispatch('pointerdown', ptr({ button: 4 }))
+  win.dispatch('pointermove', ptr())
+  assert.equal(calls.length, 0)
+})
+
+test("track:'window' without a window falls back to the element", () => {
+  const el = new FakeTarget(); const { g, calls } = fakeGestures()
+  const saved = (globalThis as any).window
+  delete (globalThis as any).window
+  try {
+    attach(el as any, g, { ctrlClickIsRight: false, track: 'window' })
+    el.dispatch('pointermove', ptr())
+    assert.equal(calls.length, 1)
+  } finally {
+    if (saved !== undefined) (globalThis as any).window = saved
+  }
 })

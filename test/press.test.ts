@@ -144,3 +144,11 @@ test('isDouble: time and distance limits, inclusive', () => {
   assert.equal(isDouble(prev, 40, 0, 100, cfg), true)
   assert.equal(isDouble(prev, 30, 30, 100, cfg), false)  // 42.4 > 40
 })
+
+test('pressUp uses the per-press clickMs when set', () => {
+  const p = { ...pressDown('mouse', 0, 0, 0, null), clickMs: 100 }
+  assert.deepEqual(types(pressUp(p, 100, cfg)[1]), ['tap'])
+  assert.deepEqual(types(pressUp(p, 101, cfg)[1]), [])
+  const wide = { ...pressDown('mouse', 0, 0, 0, null), clickMs: 1000 }
+  assert.deepEqual(types(pressUp(wide, 900, cfg)[1]), ['tap'])
+})

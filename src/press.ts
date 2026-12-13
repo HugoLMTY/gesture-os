@@ -7,6 +7,7 @@ export interface Press {
   x0: number; y0: number; t0: number
   x: number; y: number
   holdMs: number | null   // null = never held
+  clickMs?: number        // per-press override of cfg.clickMs
 }
 export type Out =
   | { type: 'held' }
@@ -54,7 +55,7 @@ export function pressUp(p: Press, t: number, cfg: PressConfig): Step {
   const [q, outs] = pressTick(p, t)
   const off: Press = { ...q, phase: 'off' }
   switch (q.phase) {
-    case 'wait': return [off, t - q.t0 <= cfg.clickMs ? [...outs, { type: 'tap' }] : outs]
+    case 'wait': return [off, t - q.t0 <= (q.clickMs ?? cfg.clickMs) ? [...outs, { type: 'tap' }] : outs]
     case 'held': return [off, [...outs, { type: 'hold' }]]
     default: return [off, [...outs, { type: 'dragEnd', cancelled: false }]]
   }

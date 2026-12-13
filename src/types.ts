@@ -17,7 +17,7 @@ export interface PressConfig {
 export interface GestureKitConfig { press: PressConfig }
 
 export type GestureType =
-  | 'press'      // pointer went down. Informational; handlers may return { holdMs }. Never claimed.
+  | 'press'      // pointer went down. Informational; handlers may return { holdMs, clickMs }. Never claimed.
   | 'held'       // the hold deadline passed while still within tolerance. Never claimed.
   | 'tap'        // released within tolerance, before clickMs, no hold reached
   | 'doubleTap'  // second tap close in time and space (emitted INSTEAD of the second 'tap')
@@ -45,7 +45,7 @@ export interface GestureEvent {
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
 }
-export type HandlerResult = boolean | void | { holdMs?: number | null }
+export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number }
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {
   priority?: number            // higher is asked first. default 0. ties: registration order

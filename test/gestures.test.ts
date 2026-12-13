@@ -34,7 +34,7 @@ function rig(cfg: PressConfig = { ...baseCfg }) {
   }
   const events: GestureEvent[] = []
   /** Record events of a type; `ret` is the handler result (value or function). */
-  const watch = (type: GestureType, ret?: boolean | { holdMs?: number | null } | ((e: GestureEvent) => unknown), o?: HandlerOptions) =>
+  const watch = (type: GestureType, ret?: boolean | { holdMs?: number | null; clickMs?: number } | ((e: GestureEvent) => unknown), o?: HandlerOptions) =>
     g.on(type, (e) => {
       events.push(e)
       return (typeof ret === 'function' ? ret(e) : ret) as ReturnType<Handler>
@@ -705,4 +705,56 @@ test('default config comes from config.ts when none is given', () => {
   g.on('drag', (e) => { events.push(e.phase!); return true })
   down(g); move(g, 106, 100)
   assert.deepEqual(events, ['start'])   // tapPx default is 5
+})
+
+test('per-press clickMs overrides cfg.clickMs for that press only', () => {
+  const r = rig()
+  let next: { holdMs?: number | null; clickMs?: number } | undefined = { holdMs: null, clickMs: 100 }
+  r.watch('press', () => next)
+  r.watch('tap')
+  down(r.g); r.advance(150); up(r.g)
+  assert.equal(r.of('tap').length, 0)          // 150 > 100
+  down(r.g); r.advance(80); up(r.g)
+  assert.equal(r.of('tap').length, 1)          // 80 <= 100
+  next = { holdMs: null }                      // next press: cfg.clickMs (450) again
+  r.advance(1000)                              // out of double-tap range
+  down(r.g); r.advance(300); up(r.g)
+  assert.equal(r.of('tap').length, 2)
+})
+
+test('per-press clickMs can widen the window beyond cfg.clickMs', () => {
+  const r = rig()
+  r.watch('press', { holdMs: null, clickMs: 2000 })
+  r.watch('tap')
+  down(r.g); r.advance(1500); up(r.g)
+  assert.equal(r.of('tap').length, 1)
+})
+
+test('clickMs and holdMs are picked independently, first handler having each key wins', () => {
+  const r = rig()
+  r.watch('press', { holdMs: null }, { priority: 3 })
+  r.watch('press', { clickMs: 50, holdMs: 10 }, { priority: 2 })
+  r.watch('press', { clickMs: 9999 }, { priority: 1 })
+  r.watch('tap'); r.watch('held')
+  down(r.g); r.advance(100)
+  assert.equal(r.of('held').length, 0)         // holdMs null from the first handler
+  up(r.g)
+  assert.equal(r.of('tap').length, 0)          // clickMs 50 from the second handler
+})
+
+test('invalid clickMs is ignored (falls back to cfg.clickMs); 0 is valid', () => {
+  for (const bad of [-1, NaN, Infinity, '5' as unknown as number]) {
+    const r = rig()
+    r.watch('press', { holdMs: null, clickMs: bad })
+    r.watch('tap')
+    down(r.g); r.advance(300); up(r.g)
+    assert.equal(r.of('tap').length, 1, String(bad))
+  }
+  const r = rig()
+  r.watch('press', { holdMs: null, clickMs: 0 })
+  r.watch('tap')
+  down(r.g); r.advance(1); up(r.g)
+  assert.equal(r.of('tap').length, 0)
+  down(r.g); up(r.g)                            // same instant: 0 <= 0
+  assert.equal(r.of('tap').length, 1)
 })

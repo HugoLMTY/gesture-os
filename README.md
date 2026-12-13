@@ -57,7 +57,7 @@ gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Con
 ## Install
 
 ```sh
-npm install github:HugoLMTY/gesture-kit   # the package is `gesture-os`; npm release to come
+npm install github:HugoLMTY/gesture-os   # npm release to come
 ```
 
 The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.

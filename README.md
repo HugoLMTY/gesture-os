@@ -1,19 +1,64 @@
+<div align="center">
+
 # gesture-kit
 
-One pointer press, three actions: **tap**, **hold**, **hold + drag** (plus plain **drag**). The kit turns raw
-pointer input into events; your app handles them with its own conditions. For every event the handlers are asked
-by priority and the first one that returns `true` takes the gesture (a single taker).
+**One press, three actions.** Tap, long press and hold-and-drag from a single pointer, with one clear owner per gesture.
 
-Zero runtime dependencies, no framework, ESM TypeScript. The core (`createGestures`) has no DOM; `attach` is a
-thin PointerEvent adapter.
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178c6.svg)
+![framework free](https://img.shields.io/badge/framework-none-lightgrey.svg)
+
+[![gesture-kit demo](docs/media/demo.gif)](docs/media/demo.mp4)
+
+<sub>Real apps, real gestures. [Watch the full video](docs/media/demo.mp4).</sub>
+
+</div>
+
+---
+
+Every interactive canvas ends up re-implementing the same fragile code: a `pointerdown` listener, a long-press timer,
+a "did it move too far?" check, a different tolerance for fingers, a right-click menu that also has to work on a
+tablet, and three features fighting over the same drag. **gesture-kit** turns raw pointer input into a small set of
+well-defined gestures and lets your handlers decide, in priority order, who takes each one.
+
+```ts
+gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Context menu' })
+```
+
+## Why
+
+- **One press, three actions.** A press becomes a `tap`, a `hold` or a `holdDrag` (plus a plain `drag`), with the same
+  thresholds everywhere in your app.
+- **A single taker.** Handlers are asked by priority; the first one that returns `true` owns the gesture. No more
+  `stopPropagation` wars between selection, camera and tools.
+- **Mouse, touch and pen alike.** Larger tolerance for fingers, two-finger tap as right click, Ctrl+click on macOS,
+  Escape and window blur cancel cleanly (drags get `cancelled: true` so you can undo).
+- **Selection rectangle included.** Pure `marquee()` maths: drag rightward to take what is inside, leftward (or Shift)
+  to take what it touches, switching live.
+- **Self-documenting.** Handlers carry an `id` and a `label`; `describe()` builds your shortcut help so it never
+  drifts from the code.
+- **Tiny and testable.** Zero runtime dependencies, no framework, no DOM in the core. The press logic is a pure state
+  machine with injected clock and timers, tested with plain `node --test`.
+- **Configurable per app.** Defaults, then an optional `gesture-kit.config.json` (hot reloaded by the Vite plugin),
+  then user settings.
+
+## Used in
+
+| | |
+| --- | --- |
+| ![3D workbench](docs/media/teardown.png) | **3D workbench** (Teardown): right click opens the menu, long press picks a part and moves it, the selection rectangle switches between *inside* and *touching* by direction. |
+| ![3D viewer](docs/media/seedar.png) | **3D viewer** (Seedar): tap to select, long press to ping, right click for the menu, Shift rectangle. |
+| ![Wall controls](docs/media/homesku.png) | **Smart-home wall** (HomeSku): tap to toggle, hold to open details, the same gestures with a finger on a wall tablet. |
+| ![Game controls](docs/media/game.png) | **Game controls** (example): tap to move, hold to act, hold and drag to aim. |
 
 ## Install
 
-Git dependency for now (the `prepare` script builds `dist/`):
-
 ```sh
-npm install github:<owner>/gesture-kit
+npm install github:HugoLMTY/gesture-kit
 ```
+
+The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.
 
 ## Quick start
 
@@ -29,14 +74,33 @@ gestures.on('tap', (e) => {
   return true                        // we take the gesture
 }, { id: 'part.select', label: 'Select a part' })
 
-gestures.on('drag', (e) => {
-  if (e.phase === 'start') return startMove(e.x0, e.y0)   // true = we own this drag
+gestures.on('holdDrag', (e) => {
+  if (e.phase === 'start') return grab(e.x0, e.y0)        // true = we own this drag
   if (e.phase === 'move') moveTo(e.x, e.y)
   if (e.phase === 'end') e.cancelled ? undo() : commit()
-}, { id: 'part.move', label: 'Move a part', priority: 10, when: { button: 'left' } })
+}, { id: 'part.move', label: 'Long press and drag to move a part', priority: 10 })
+
+gestures.on('multiTap', (e) => e.fingers === 2 && openMenu(e.x, e.y), { id: 'menu.touch', label: 'Two-finger tap: menu' })
 ```
 
-## Events
+## How a press is read
+
+```
+pointer down ──► press                       (informational: set a per-press hold delay)
+   │
+   ├─ moves past tolerance before holdMs ──► drag      start / move / end
+   ├─ released quickly, did not move ──────► tap       (or doubleTap)
+   └─ holdMs reached ──────────────────────► held      (informational: ring, vibration)
+         ├─ released without moving ───────► hold
+         └─ moves ─────────────────────────► holdDrag  start / move / end
+
+second finger ──► cancel (multitouch) ──► brief? ──► multiTap
+Escape / blur / pointercancel ──► cancel, or drag end with cancelled: true
+```
+
+## Reference
+
+### Events
 
 | type | when |
 | --- | --- |
@@ -54,7 +118,7 @@ Discrete events go to handlers in priority order until one returns `true`. For `
 returns `true` on phase `start` owns the gesture and alone gets `move` and `end` (`e.cancelled` on `end` means
 undo). An unclaimed `holdDrag` does not fall back to `drag`. Modifiers are data: `e.mods` is live.
 
-## Per-press hold delay
+### Per-press hold delay
 
 A `press` handler may return `{ holdMs }` (a number, or `null` for "never hold") to set the delay for that press:
 
@@ -65,7 +129,7 @@ gestures.on('press', (e) => (isSlider(e.target) ? { holdMs: null } : undefined))
 A `press` handler may also return `{ clickMs }` (a finite number >= 0) to replace `clickMs` for that press only; the
 first handler returning each key wins, independently of `holdMs`.
 
-## attach options for crowded pages
+### attach options for crowded pages
 
 - `listenCapture: true` registers the pointer listeners in the capture phase, so a later capture listener that calls
   `stopImmediatePropagation()` cannot hide events from the kit (default `false`).
@@ -75,12 +139,12 @@ first handler returning each key wins, independently of `holdMs`.
 - `blurCancels: false` does not bind the window `blur` (default `true`: a blur cancels the press with reason `'blur'`).
   Escape (`escapeCancels`) is unchanged.
 
-## Priorities and `when`
+### Priorities and `when`
 
 `priority` (default 0, higher is asked first, ties by registration order) and `when` (`button`, `kind`, `mods`,
 each a value or a list) pre-filter handlers cheaply. `on()` returns an unsubscribe function.
 
-## Layered config
+### Layered config
 
 Defaults < `gesture-kit.config.json` at the app root (via the Vite plugin) < user settings.
 
@@ -113,7 +177,7 @@ const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).pr
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
 
-## Selection rectangle
+### Selection rectangle
 
 `marquee()` is the pure maths of a selection rectangle drawn during a `drag`/`holdDrag`. It never touches the DOM:
 drawing and the objects' hit test stay in the app.
@@ -135,12 +199,12 @@ Rightward = takes whole objects inside; leftward or Shift = takes what it touche
 rectangle is under `marquee.minPx` (default 1) in both width and height. `rectContains` / `rectIntersects` have
 inclusive edges (touching counts).
 
-## Help tables
+### Help tables
 
 `gestures.describe()` lists handlers that have an `id`: `{ type, id, label, priority }[]`, sorted by type then
 priority. Build the shortcut help from it so it never drifts from the real handlers.
 
-## Testing
+### Testing
 
 `press.ts` is a pure state machine (no DOM, no timers) and `createGestures` takes injected `now`/`setTimer`, so
 everything is tested with `node --test` on TypeScript files directly (Node >= 22). `attach` is tested with a tiny
@@ -150,12 +214,24 @@ fake element, no jsdom.
 npm test && npm run typecheck && npm run build
 ```
 
+## Use it with an AI coding agent
+
+The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a
+gesture: go through `on()`, read `describe()` first to avoid overlaps, keep thresholds in config, return `true` only
+when taking the gesture. Copy it into your agent's skills folder (for Claude Code, `.claude/skills/gesture-kit/`).
+
 ## Roadmap
 
-- Two-finger view gesture module (pan, zoom, rotate) separate from press handlers.
+- Two-finger view gestures (pan, zoom, rotate) as a separate module.
+- Long-press progress event and virtual pointer (for rings and game controllers).
 - Trackpad wheel intent (scroll vs pinch-zoom).
 - three.js layer (picking and camera helpers).
 
+## Contributing
+
+Issues and pull requests are welcome. Run `npm test && npm run typecheck && npm run build` before opening one;
+[`SPEC.md`](SPEC.md) is the source of truth for the behaviour.
+
 ## License
 
-MIT
+[MIT](LICENSE)

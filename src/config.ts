@@ -19,7 +19,9 @@ export const DEFAULT_MARQUEE: MarqueeConfig = Object.freeze({ crossing: 'leftwar
 
 export const DEFAULT_CONFIG: GestureKitConfig = Object.freeze({ press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE })
 
-const PRESS_KEYS = Object.keys(DEFAULT_PRESS) as (keyof PressConfig)[]
+// holdPx, holdTouchPx and holdDragPx default to null; they are left out of DEFAULT_PRESS (absent = null)
+const NULLABLE_PRESS = ['holdPx', 'holdTouchPx', 'holdDragPx']
+const PRESS_KEYS = [...Object.keys(DEFAULT_PRESS), ...NULLABLE_PRESS] as (keyof PressConfig)[]
 const MARQUEE_KEYS = Object.keys(DEFAULT_MARQUEE) as (keyof MarqueeConfig)[]
 const CROSSINGS: readonly string[] = ['leftward-or-shift', 'leftward', 'shift', 'never', 'always']
 const TOP_KEYS = ['press', 'marquee']
@@ -36,6 +38,9 @@ function validNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0
 }
 
+const validPress = (k: string, v: unknown): v is number | null =>
+  validNumber(v) || (v === null && NULLABLE_PRESS.includes(k))
+
 /** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. */
 export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null | undefined)[]): GestureKitConfig {
   const press: PressConfig = { ...DEFAULT_PRESS }
@@ -46,7 +51,7 @@ export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null |
     if (isRecord(layer.press)) {
       for (const k of PRESS_KEYS) {
         const v = own(layer.press, k)
-        if (validNumber(v)) press[k] = v
+        if (validPress(k, v)) (press as unknown as Record<string, number | null>)[k] = v
       }
     }
     if (isRecord(layer.marquee)) {
@@ -75,8 +80,9 @@ export function checkConfig(layer: unknown): string[] {
       for (const key of Object.keys(press)) {
         if (!(PRESS_KEYS as string[]).includes(key)) {
           out.push(`unknown key "press.${key}"`)
-        } else if (!validNumber(press[key])) {
-          out.push(`"press.${key}" must be a finite number >= 0 (got ${JSON.stringify(press[key])}); default used`)
+        } else if (!validPress(key, press[key])) {
+          const nul = NULLABLE_PRESS.includes(key) ? ' or null' : ''
+          out.push(`"press.${key}" must be a finite number >= 0${nul} (got ${JSON.stringify(press[key])}); default used`)
         }
       }
     }

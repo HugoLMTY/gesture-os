@@ -758,3 +758,47 @@ test('invalid clickMs is ignored (falls back to cfg.clickMs); 0 is valid', () =>
   down(r.g); up(r.g)                            // same instant: 0 <= 0
   assert.equal(r.of('tap').length, 1)
 })
+
+test('holdPx 3 / tapPx 6 (mouse): 4 px move keeps the tap, no hold; 7 px drags', () => {
+  const c = { ...baseCfg, tapPx: 6, holdPx: 3 }
+  const a = rig(c)
+  a.watch('tap', true); a.watch('held'); a.watch('hold', true)
+  down(a.g); move(a.g, 104, 100)
+  assert.equal(a.timers.size, 0)
+  a.advance(100); up(a.g, 104, 100)
+  assert.deepEqual(a.names(), ['tap'])
+  const b = rig(c)
+  b.watch('drag', true); b.watch('held')
+  down(b.g); move(b.g, 107, 100); b.advance(400)
+  assert.deepEqual(b.names(), ['drag:start'])
+})
+
+test('holdTouchPx 10 / tapPx 6 (touch): 8 px then wait is held, release is hold, no tap; 11 px drags', () => {
+  const c = { ...baseCfg, tapPx: 6, touchFactor: 1, holdTouchPx: 10 }
+  const a = rig(c)
+  a.watch('tap', true); a.watch('held'); a.watch('hold', true)
+  down(a.g, 100, 100, { kind: 'touch' }); move(a.g, 108, 100)
+  a.advance(350); up(a.g, 108, 100)
+  assert.deepEqual(a.names(), ['held', 'hold'])
+  const early = rig(c)
+  early.watch('tap', true); early.watch('hold', true)
+  down(early.g, 100, 100, { kind: 'touch' }); move(early.g, 108, 100); early.advance(100); up(early.g, 108, 100)
+  assert.deepEqual(early.names(), [])
+  const b = rig(c)
+  b.watch('drag', true)
+  down(b.g, 100, 100, { kind: 'touch' }); move(b.g, 111, 100)
+  assert.deepEqual(b.names(), ['drag:start'])
+})
+
+test('holdDragPx 0: first moved pixel after held starts the holdDrag; null keeps the tolerance', () => {
+  const a = rig({ ...baseCfg, holdDragPx: 0 })
+  a.watch('holdDrag', true)
+  down(a.g); a.advance(350); move(a.g, 101, 100)
+  assert.deepEqual(a.names(), ['holdDrag:start'])
+  const b = rig({ ...baseCfg, holdDragPx: null })
+  b.watch('holdDrag', true)
+  down(b.g); b.advance(350); move(b.g, 101, 100)
+  assert.deepEqual(b.names(), [])
+  move(b.g, 106, 100)
+  assert.deepEqual(b.names(), ['holdDrag:start'])
+})

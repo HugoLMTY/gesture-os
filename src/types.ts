@@ -13,6 +13,9 @@ export interface PressConfig {
   doublePx: number     // max distance between two taps of a double tap
   multiTapMs: number   // max duration of a multi-finger tap
   multiTapPx: number   // max travel of any finger in a multi-finger tap
+  holdPx?: number | null       // movement tolerance of the long press (mouse); null = same as the tap tolerance
+  holdTouchPx?: number | null  // same for touch and pen; null = holdPx * touchFactor when holdPx is set, else the tap tolerance
+  holdDragPx?: number | null   // after 'held', a holdDrag starts past this distance from where 'held' fired; null = leave the tap tolerance from the origin
 }
 /** When the selection rectangle takes what it touches ("crossing") instead of what lies entirely inside. */
 export type Crossing = 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'

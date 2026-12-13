@@ -149,6 +149,7 @@ export interface AttachOptions {
   ctrlClickIsRight?: boolean      // default: true on macOS (navigator.platform/userAgent contains 'Mac'), else false. ctrl+left → button 'right', mods.ctrl stays true
   capture?: boolean               // default true: setPointerCapture on down (try/catch)
   escapeCancels?: boolean         // default true
+  blurCancels?: boolean           // default true: window blur cancels the press
   window?: Window                 // default globalThis.window
   filter?: (ev: PointerEvent) => boolean  // return false to ignore this pointerdown entirely
   listenCapture?: boolean         // default false: pointerdown/move/up/cancel registered with { capture: true } (removed with the same flag)

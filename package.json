@@ -1,7 +1,8 @@
 {
   "name": "gesture-kit",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
+  "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
   "type": "module",

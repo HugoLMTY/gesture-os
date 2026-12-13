@@ -7,6 +7,7 @@ export interface AttachOptions {
   ctrlClickIsRight?: boolean      // default: true on macOS. ctrl+left becomes 'right'; mods.ctrl stays true
   capture?: boolean               // default true: setPointerCapture on down
   escapeCancels?: boolean         // default true
+  blurCancels?: boolean           // default true: window blur cancels the press
   window?: Window                 // default globalThis.window
   filter?: (ev: PointerEvent) => boolean  // return false to ignore this pointerdown entirely
   listenCapture?: boolean         // default false: register the pointer listeners in the capture phase ({ capture: true })
@@ -31,6 +32,7 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
   const preventMenu = opts.preventContextMenu ?? true
   const capture = opts.capture ?? true
   const escape = opts.escapeCancels ?? true
+  const blurCancels = opts.blurCancels ?? true
   const listenCapture = opts.listenCapture ?? false
   const trackWindow = (opts.track ?? 'element') === 'window' && !!win
   const down = new Set<number>()  // pointers pressed on el, only used when tracking on the window
@@ -78,7 +80,8 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
     [moveTarget, 'pointercancel', onCancel, listenCapture],
     [el, 'contextmenu', onMenu, false],
   ]
-  if (win) bindings.push([win, 'keydown', onKeyDown, false], [win, 'keyup', onKeyUp, false], [win, 'blur', onBlur, false])
+  if (win) bindings.push([win, 'keydown', onKeyDown, false], [win, 'keyup', onKeyUp, false])
+  if (win && blurCancels) bindings.push([win, 'blur', onBlur, false])
 
   for (const [target, type, fn, cap] of bindings) target.addEventListener(type, fn as EventListener, { capture: cap })
   return () => {

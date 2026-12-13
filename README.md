@@ -72,6 +72,8 @@ first handler returning each key wins, independently of `holdMs`.
 - `track: 'window'` listens to `pointermove`/`pointerup`/`pointercancel` on the window (capture phase with
   `listenCapture`), only for pointers that went down on the element, so a drag is followed outside it without pointer
   capture (use with `capture: false`). Default `'element'`.
+- `blurCancels: false` does not bind the window `blur` (default `true`: a blur cancels the press with reason `'blur'`).
+  Escape (`escapeCancels`) is unchanged.
 
 ## Priorities and `when`
 
@@ -86,7 +88,12 @@ Defaults < `gesture-kit.config.json` at the app root (via the Vite plugin) < use
 { "press": { "holdMs": 400, "tapPx": 6, "touchFactor": 2.4 } }
 ```
 
-Keys: `tapPx`, `touchFactor`, `clickMs`, `holdMs`, `doubleMs`, `doublePx`, `multiTapMs`, `multiTapPx`. A `marquee`
+Keys: `tapPx`, `touchFactor`, `clickMs`, `holdMs`, `doubleMs`, `doublePx`, `multiTapMs`, `multiTapPx`, plus three that default to `null` (absent):
+`holdPx` / `holdTouchPx` (movement tolerance of the long press for mouse / touch and pen; `null` = the tap tolerance,
+`holdTouchPx` falls back to `holdPx * touchFactor` when `holdPx` is set) and `holdDragPx` (after `held`, a `holdDrag`
+starts once the pointer is farther than this from where `held` fired, `0` = first moved pixel; `null` = leave the tap
+tolerance from the press origin). Leaving `tapPx` forbids the tap, leaving the hold tolerance disarms the hold, and a
+`drag` starts past `tapPx` once the hold is disarmed or past the hold tolerance. A `marquee`
 section (`crossing`, `minPx`) configures the selection rectangle.
 
 ```ts

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  isDouble, nextDeadline, pressCancel, pressDown, pressMove, pressTick, pressUp, tolerance,
+  isDouble, nextDeadline, pressCancel, pressDown, pressMove, pressTick, pressUp, tolerance, holdTolerance,
 } from '../src/press.ts'
 import type { PressConfig } from '../src/types.ts'
 
@@ -151,4 +151,98 @@ test('pressUp uses the per-press clickMs when set', () => {
   assert.deepEqual(types(pressUp(p, 101, cfg)[1]), [])
   const wide = { ...pressDown('mouse', 0, 0, 0, null), clickMs: 1000 }
   assert.deepEqual(types(pressUp(wide, 900, cfg)[1]), ['tap'])
+})
+
+const mv = (c: PressConfig, kind: 'mouse' | 'touch', dist: number, wait = 0) => {
+  const p0 = pressDown(kind, 0, 0, 0, 300)
+  return pressMove(p0, dist, 0, wait, c)
+}
+
+test('holdTolerance: defaults to the tap tolerance, layered keys', () => {
+  assert.equal(holdTolerance('mouse', cfg), 5)
+  assert.equal(holdTolerance('touch', cfg), 12)
+  assert.equal(holdTolerance('mouse', { ...cfg, holdPx: 3 }), 3)
+  assert.equal(holdTolerance('touch', { ...cfg, holdPx: 3 }), 3 * 2.4)
+  assert.equal(holdTolerance('touch', { ...cfg, holdPx: 3, holdTouchPx: 10 }), 10)
+  assert.equal(holdTolerance('mouse', { ...cfg, holdTouchPx: 10 }), 5)
+  assert.equal(holdTolerance('pen', { ...cfg, holdTouchPx: 10 }), 10)
+  assert.equal(holdTolerance('mouse', { ...cfg, holdPx: null, holdTouchPx: null }), 5)
+})
+
+test('holdPx 3 < tapPx 6 (mouse): 4 px keeps the tap but disarms the hold; 7 px drags', () => {
+  const c = { ...cfg, tapPx: 6, holdPx: 3 }
+  const [p, outs] = mv(c, 'mouse', 4)
+  assert.deepEqual(outs, [])
+  assert.equal(p.phase, 'wait'); assert.equal(p.holdMs, null); assert.equal(p.noTap, undefined)
+  assert.equal(nextDeadline(p), null)
+  assert.deepEqual(types(pressUp(p, 100, c)[1]), ['tap'])
+  // 2 px: nothing changes
+  assert.equal(mv(c, 'mouse', 2)[0].holdMs, 300)
+  const [d, o] = mv(c, 'mouse', 7)
+  assert.equal(d.phase, 'drag'); assert.deepEqual(o, [{ type: 'dragStart', held: false }])
+  // once disarmed, the drag starts past the tap tolerance
+  assert.equal(pressMove(p, 6, 0, 120, c)[0].phase, 'wait')
+  assert.equal(pressMove(p, 6.5, 0, 120, c)[0].phase, 'drag')
+})
+
+test('holdTouchPx 10 > tapPx 6 (touch): 8 px forbids the tap, keeps the hold; 11 px drags', () => {
+  const c = { ...cfg, tapPx: 6, touchFactor: 1, holdTouchPx: 10 }
+  const [p, outs] = mv(c, 'touch', 8)
+  assert.deepEqual(outs, [])
+  assert.equal(p.phase, 'wait'); assert.equal(p.noTap, true); assert.equal(p.holdMs, 300)
+  assert.equal(nextDeadline(p), 300)
+  // released early in wait: nothing
+  assert.deepEqual(pressUp(p, 100, c)[1], [])
+  // deadline passes: held, then hold on release
+  const [h, ho] = pressTick(p, 300)
+  assert.deepEqual(types(ho), ['held'])
+  assert.deepEqual(types(pressUp(h, 400, c)[1]), ['hold'])
+  assert.equal(mv(c, 'touch', 11)[0].phase, 'drag')
+  assert.equal(mv(c, 'touch', 10)[0].phase, 'wait')
+})
+
+test('moving then returning does not re-arm: noTap and disarm stick', () => {
+  const c = { ...cfg, tapPx: 6, holdPx: 3 }
+  let p = mv(c, 'mouse', 4)[0]
+  p = pressMove(p, 0, 0, 50, c)[0]
+  assert.equal(p.holdMs, null)
+  const c2 = { ...cfg, tapPx: 6, touchFactor: 1, holdTouchPx: 10 }
+  let q = mv(c2, 'touch', 8)[0]
+  q = pressMove(q, 0, 0, 50, c2)[0]
+  assert.deepEqual(pressUp(q, 60, c2)[1], [])
+})
+
+test('tick before the rules: a move past the deadline is held first (no disarm)', () => {
+  const c = { ...cfg, tapPx: 6, holdPx: 3 }
+  const [p, outs] = mv(c, 'mouse', 4, 400)
+  assert.deepEqual(types(outs), ['held'])
+  assert.equal(p.phase, 'held')
+})
+
+test('holdDragPx: 0 starts holdDrag at the first moved pixel from where held fired', () => {
+  const c = { ...cfg, holdDragPx: 0 }
+  const [h] = pressTick(pressDown('mouse', 10, 10, 0, 300), 300)
+  assert.equal(h.hx, 10); assert.equal(h.hy, 10)
+  assert.equal(pressMove(h, 10, 10, 310, c)[0].phase, 'held')
+  const [d, o] = pressMove(h, 11, 10, 310, c)
+  assert.equal(d.phase, 'holdDrag'); assert.deepEqual(o, [{ type: 'dragStart', held: true }])
+  // hx/hy follow the position at held time, not x0
+  let p = pressDown('mouse', 0, 0, 0, 300)
+  p = pressMove(p, 3, 0, 100, c)[0]
+  const [hh] = pressTick(p, 300)
+  assert.equal(hh.hx, 3)
+  assert.equal(pressMove(hh, 3, 0, 310, c)[0].phase, 'held')
+  assert.equal(pressMove(hh, 3, 1, 310, c)[0].phase, 'holdDrag')
+  // 2 px threshold
+  const c2 = { ...cfg, holdDragPx: 2 }
+  assert.equal(pressMove(hh, 5, 0, 310, c2)[0].phase, 'held')
+  assert.equal(pressMove(hh, 5.5, 0, 310, c2)[0].phase, 'holdDrag')
+})
+
+test('holdDragPx null / unset: held then leaving the tap tolerance from the origin', () => {
+  for (const c of [cfg, { ...cfg, holdDragPx: null }]) {
+    const [h] = pressTick(pressDown('mouse', 0, 0, 0, 300), 300)
+    assert.equal(pressMove(h, 5, 0, 310, c)[0].phase, 'held')
+    assert.equal(pressMove(h, 6, 0, 310, c)[0].phase, 'holdDrag')
+  }
 })

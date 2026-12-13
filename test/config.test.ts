@@ -104,3 +104,26 @@ test('checkConfig reports marquee problems', () => {
   assert.ok(w.some((s) => s.includes('marquee.zzz')))
   assert.equal(checkConfig({ marquee: 3 }).length, 1)
 })
+
+test('hold keys: absent by default, accept null and numbers >= 0', () => {
+  const d = resolveConfig()
+  assert.equal(d.press.holdPx ?? null, null)
+  const c = resolveConfig({ press: { holdPx: 3, holdTouchPx: 10, holdDragPx: 0 } })
+  assert.deepEqual([c.press.holdPx, c.press.holdTouchPx, c.press.holdDragPx], [3, 10, 0])
+  const back = resolveConfig({ press: { holdPx: 3 } }, { press: { holdPx: null } })
+  assert.equal(back.press.holdPx, null)
+  assert.deepEqual(checkConfig({ press: { holdPx: null, holdTouchPx: 10, holdDragPx: 0 } }), [])
+})
+
+test('hold keys: bad values are ignored and warned', () => {
+  const bad = { press: { holdPx: -1, holdTouchPx: 'x', holdDragPx: Infinity, tapPx: null } } as never
+  const c = resolveConfig(bad)
+  assert.equal(c.press.holdPx ?? null, null)
+  assert.equal(c.press.holdTouchPx ?? null, null)
+  assert.equal(c.press.holdDragPx ?? null, null)
+  assert.equal(c.press.tapPx, 5)
+  const w = checkConfig(bad)
+  assert.equal(w.length, 4)
+  assert.ok(w.some((m) => m.includes('press.holdPx') && m.includes('or null')))
+  assert.ok(w.some((m) => m.includes('press.tapPx') && !m.includes('or null')))
+})

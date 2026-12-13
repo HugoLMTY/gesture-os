@@ -164,6 +164,18 @@ test('window blur cancels', () => {
   assert.deepEqual(calls, [['cancel', 'blur']])
 })
 
+test('blurCancels false does not bind blur; Escape still cancels', () => {
+  const { win, calls } = setup({ blurCancels: false })
+  assert.equal(win.listeners.get('blur')?.size ?? 0, 0)
+  win.dispatch('blur')
+  assert.equal(calls.length, 0)
+  win.dispatch('keydown', { key: 'Escape' })
+  assert.deepEqual(calls.at(-1), ['cancel', 'escape'])
+  const on = setup({ blurCancels: true })
+  on.win.dispatch('blur')
+  assert.deepEqual(on.calls, [['cancel', 'blur']])
+})
+
 test('detach removes every listener it added', () => {
   const { el, win, calls, detach } = setup()
   assert.ok(el.count() >= 5)

@@ -12,7 +12,7 @@ thin PointerEvent adapter.
 Git dependency for now (the `prepare` script builds `dist/`):
 
 ```sh
-npm install github:<owner>/gesture-kit   # the repository keeps its historical name; the package is `gesture-os`
+npm install github:HugoLMTY/gesture-os
 ```
 
 ## Quick start

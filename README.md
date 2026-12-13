@@ -69,11 +69,13 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 
 | | |
 | --- | --- |
-| ![3D lab](docs/media/teardown.png) | **3D lab** (Teardown): short right click opens the menu, long press picks a part and moves it, the selection rectangle switches between *inside* and *touching* by direction. |
-| ![Breadboard bench](docs/media/banc.png) | **Electronics bench** (Teardown): a click picks a part, a plate, a cable tie (its whole bundle) or a wire end; a wire is laid click by click. |
-| ![Game map](docs/media/connect.png) | **Live game map** (Connect, Leaflet): drag pans, a long press opens "place a point here", moving while pressing cancels it and pans. |
-| ![3D place viewer](docs/media/seedar.png) | **3D place viewer** (Seedar): click to choose, long press to pick, right click on a floor for the objects menu, Shift + drag for a selection rectangle. |
-| ![Character as cursor](docs/media/character.png) | **Character as cursor** (example): a game character drives the virtual pointer; stopping on a button selects it, a key taps, staying then walking drags a slider. |
+| ![3D lab, mouse](docs/media/teardown.png) | **3D lab** (Teardown), mouse: click, right click on a part for its menu, long press to pick, orbit, wheel, double click to reframe, selection rectangle both ways. |
+| ![3D lab, tablet](docs/media/teardown-tablet.png) | **Same lab on a tablet**: tap, long press for the part menu, one finger, pinch, two fingers, double tap. Same handlers, no touch-specific code. |
+| ![Electronics bench](docs/media/banc.png) | **Electronics bench** (Teardown): a click picks a part, a plate, a cable tie or a wire end; a wire is laid click by click. |
+| ![Bench on a tablet](docs/media/banc-tablet.png) | **Bench by finger**: taps pick and lay the wire, a two-finger tap undoes, a three-finger tap redoes. |
+| ![Connect 3D field](docs/media/connect.png) | **3D game field** (Connect): orbit, tap a building to fly in, long press to drop a ping, pan and zoom between buildings. |
+| ![Seedar](docs/media/seedar.png) | **3D place viewer** (Seedar): click to choose, long press to pick, right click on a floor for the objects menu, Shift + drag for a selection rectangle. |
+| ![Floating bubbles](docs/media/character.png) | **Character as cursor** (example): a little character flies into floating control bubbles; staying fills the ring (`holdProgress`) and `on('hold')` chooses, leaving early cancels, a key taps, staying then flying turns the volume (`holdDrag`). |
 | ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |
 
 ## Install

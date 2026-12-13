@@ -38,10 +38,10 @@ test('loads the JSON as default export and watches the file', () => {
   s.done()
 })
 
-test('missing file gives {} and is still watched', () => {
+test('missing file gives {} and is not watched (Vite would fail to resolve it)', () => {
   const s = setup()
   assert.equal(s.load(), 'export default {}')
-  assert.deepEqual(s.watched, [s.file])
+  assert.deepEqual(s.watched, [])
   assert.deepEqual(s.warnings, [])
   s.done()
 })
@@ -91,5 +91,27 @@ test('handleHotUpdate reloads fully on change of the config file only', () => {
   assert.deepEqual(s.plugin.handleHotUpdate({ file: s.file, server }), [])
   assert.deepEqual(sent, [{ type: 'full-reload' }])
   assert.deepEqual(invalidated, [mod])
+  s.done()
+})
+
+test('configureServer watches the path and reloads when the file is added or removed', () => {
+  const s = setup()
+  const added: string[] = []
+  const on: Record<string, (f: string) => void> = {}
+  const sent: unknown[] = []
+  const invalidated: unknown[] = []
+  const mod = { id: 'm' }
+  s.plugin.configureServer({
+    watcher: { add: (p: string) => void added.push(p), on: (ev: 'add' | 'unlink', fn: (f: string) => void) => void (on[ev] = fn) },
+    moduleGraph: { getModuleById: () => mod, invalidateModule: (m: unknown) => void invalidated.push(m) },
+    ws: { send: (p: unknown) => void sent.push(p) },
+  })
+  assert.deepEqual(added, [s.file])
+  on.add!(s.file + '.other')
+  assert.equal(sent.length, 0)
+  on.add!(s.file)
+  on.unlink!(s.file)
+  assert.deepEqual(sent, [{ type: 'full-reload' }, { type: 'full-reload' }])
+  assert.deepEqual(invalidated, [mod, mod])
   s.done()
 })

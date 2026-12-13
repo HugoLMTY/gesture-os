@@ -12,6 +12,11 @@ export interface GestureKitPlugin {
   configResolved(config: { root: string }): void
   resolveId(id: string): string | null
   load(this: { addWatchFile?(file: string): void; warn?(msg: string): void }, id: string): string | null
+  configureServer(server: {
+    watcher?: { add?(path: string): unknown; on?(event: 'add' | 'unlink', fn: (file: string) => void): unknown }
+    moduleGraph?: { getModuleById(id: string): unknown; invalidateModule(mod: any): void }
+    ws?: { send(payload: { type: 'full-reload'; path?: string }): void }
+  }): void
   handleHotUpdate(ctx: {
     file: string
     server?: {
@@ -50,10 +55,11 @@ export default function gestureKit(opts: GestureKitViteOptions = {}): GestureKit
         if (typeof this?.warn === 'function') this.warn(text)
         else console.warn(text)
       }
-      // Watch even when the file does not exist yet, so creating it reloads.
-      this?.addWatchFile?.(path)
       let value: unknown = {}
       if (existsSync(path)) {
+        // Watch only an existing file: Vite resolves watched files like imports and fails on a missing one. A file
+        // created later is seen by configureServer's watcher.
+        this?.addWatchFile?.(path)
         try {
           value = JSON.parse(readFileSync(path, 'utf8'))
         } catch (err) {
@@ -64,6 +70,18 @@ export default function gestureKit(opts: GestureKitViteOptions = {}): GestureKit
         if (typeof value !== 'object' || value === null || Array.isArray(value)) value = {}
       }
       return `export default ${JSON.stringify(value)}`
+    },
+    configureServer(server) {
+      // The file may not exist yet: watch its path and reload when it appears or goes away.
+      server.watcher?.add?.(filePath())
+      const reload = (file: string) => {
+        if (resolve(file) !== filePath()) return
+        const mod = server.moduleGraph?.getModuleById(RESOLVED_ID)
+        if (mod) server.moduleGraph?.invalidateModule(mod)
+        server.ws?.send({ type: 'full-reload' })
+      }
+      server.watcher?.on?.('add', reload)
+      server.watcher?.on?.('unlink', reload)
     },
     handleHotUpdate(ctx) {
       if (resolve(ctx.file) !== filePath()) return undefined

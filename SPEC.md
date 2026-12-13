@@ -174,7 +174,7 @@ export function checkConfig(layer: unknown): string[]   // human-readable warnin
 ## vite.ts  (export default function gestureKit(opts?: { file?: string }): Plugin-like object)
 Reads `<root>/gesture-kit.config.json` (optional; missing file = `{}`), exposes it as the virtual module
 `virtual:gesture-kit-config` (default export = the parsed JSON), logs `checkConfig` warnings, reloads on file change
-(handleHotUpdate / watch file). No dependency on the `vite` package at runtime: type the plugin structurally.
+(handleHotUpdate / addWatchFile only when the file exists — Vite resolves watched files like imports — and configureServer watching its path so creating or removing it reloads). No dependency on the `vite` package at runtime: type the plugin structurally.
 Also ship `virtual.d.ts` declaring the module. App usage:
 `import app from 'virtual:gesture-kit-config'; createGestures({ config: () => resolveConfig(app, userPrefs).press })`.
 

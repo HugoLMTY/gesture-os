@@ -127,3 +127,13 @@ test('hold keys: bad values are ignored and warned', () => {
   assert.ok(w.some((m) => m.includes('press.holdPx') && m.includes('or null')))
   assert.ok(w.some((m) => m.includes('press.tapPx') && !m.includes('or null')))
 })
+
+test('a top-level "panels" key is accepted without a warning and ignored by resolveConfig', () => {
+  const layer = { press: { holdMs: 400 }, panels: { menu: { side: 'left' } } }
+  assert.deepEqual(checkConfig(layer), [])
+  assert.deepEqual(checkConfig({ panels: 3 }), [])
+  assert.deepEqual(checkConfig({ nope: 1 }), ['unknown key "nope"'])
+  const c = resolveConfig(layer as never)
+  assert.equal(c.press.holdMs, 400)
+  assert.deepEqual(Object.keys(c).sort(), ['marquee', 'press'])
+})

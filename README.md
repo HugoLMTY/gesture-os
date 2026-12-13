@@ -1,4 +1,4 @@
-# gesture-kit
+# GestureOS
 
 One pointer press, three actions: **tap**, **hold**, **hold + drag** (plus plain **drag**). The kit turns raw
 pointer input into events; your app handles them with its own conditions. For every event the handlers are asked
@@ -12,13 +12,13 @@ thin PointerEvent adapter.
 Git dependency for now (the `prepare` script builds `dist/`):
 
 ```sh
-npm install github:<owner>/gesture-kit
+npm install github:<owner>/gesture-kit   # the repository keeps its historical name; the package is `gesture-os`
 ```
 
 ## Quick start
 
 ```ts
-import { createGestures, attach } from 'gesture-kit'
+import { createGestures, attach } from 'gesture-os'
 
 const gestures = createGestures()
 const detach = attach(canvas, gestures)
@@ -126,7 +126,7 @@ to `9001`, `targetAt(x, y)` gives `e.target` at `down`. It has no DOM.
 A game character driving the pointer (its screen position, its action key):
 
 ```ts
-import { createGestures, createVirtualPointer } from 'gesture-kit'
+import { createGestures, createVirtualPointer } from 'gesture-os'
 
 const gestures = createGestures()
 const pointer = createVirtualPointer(gestures, { targetAt: (x, y) => objectAt(x, y) })
@@ -157,7 +157,7 @@ each a value or a list) pre-filter handlers cheaply. `on()` returns an unsubscri
 
 ## Layered config
 
-Defaults < `gesture-kit.config.json` at the app root (via the Vite plugin) < user settings.
+Defaults < `gesture-os.config.json` at the app root (via the Vite plugin) < user settings.
 
 ```json
 { "press": { "holdMs": 400, "tapPx": 6, "touchFactor": 2.4 } }
@@ -173,17 +173,20 @@ section (`crossing`, `minPx`) configures the selection rectangle.
 
 ```ts
 // vite.config.ts
-import gestureKit from 'gesture-kit/vite'
-export default { plugins: [gestureKit()] }   // optional { file }
+import gestureOS from 'gesture-os/vite'
+export default { plugins: [gestureOS()] }   // optional { file }
 ```
 
 ```ts
-// app (add "gesture-kit/virtual" to tsconfig "types" for the module declaration)
-import app from 'virtual:gesture-kit-config'
-import { createGestures, resolveConfig } from 'gesture-kit'
+// app (add "gesture-os/virtual" to tsconfig "types" for the module declaration)
+import app from 'virtual:gesture-os-config'
+import { createGestures, resolveConfig } from 'gesture-os'
 
 const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).press })
 ```
+
+A top-level `panels` key (reserved for the upcoming panels layer) is accepted without a warning; `resolveConfig`
+ignores it and the Vite virtual module passes it through untouched.
 
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
@@ -194,7 +197,7 @@ const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).pr
 drawing and the objects' hit test stay in the app.
 
 ```ts
-import { marquee, marqueeTakes, resolveConfig } from 'gesture-kit'
+import { marquee, marqueeTakes, resolveConfig } from 'gesture-os'
 
 const cfg = resolveConfig(app, userPrefs).marquee            // { crossing, minPx }
 gestures.on('drag', (e) => {

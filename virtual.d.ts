@@ -1,5 +1,5 @@
-declare module 'virtual:gesture-kit-config' {
-  /** Parsed `gesture-kit.config.json` from the app root (`{}` when missing). Layer it with `resolveConfig`. */
+declare module 'virtual:gesture-os-config' {
+  /** Parsed `gesture-os.config.json` from the app root (`{}` when missing). Layer it with `resolveConfig`. */
   const config: {
     press?: {
       tapPx?: number
@@ -11,6 +11,8 @@ declare module 'virtual:gesture-kit-config' {
       multiTapMs?: number
       multiTapPx?: number
     }
+    /** Reserved for the panels layer (src/panels/); passed through untouched. */
+    panels?: unknown
     marquee?: {
       crossing?: 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
       minPx?: number

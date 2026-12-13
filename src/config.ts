@@ -1,6 +1,6 @@
-import type { PressConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
+import type { PressConfig, GestureOSConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
 
-export type { PressConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
+export type { PressConfig, GestureOSConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
@@ -17,14 +17,16 @@ export const DEFAULT_PRESS: PressConfig = Object.freeze({
 
 export const DEFAULT_MARQUEE: MarqueeConfig = Object.freeze({ crossing: 'leftward-or-shift', minPx: 1 })
 
-export const DEFAULT_CONFIG: GestureKitConfig = Object.freeze({ press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE })
+export const DEFAULT_CONFIG: GestureOSConfig = Object.freeze({ press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE })
 
 // holdPx, holdTouchPx and holdDragPx default to null; they are left out of DEFAULT_PRESS (absent = null)
 const NULLABLE_PRESS = ['holdPx', 'holdTouchPx', 'holdDragPx']
 const PRESS_KEYS = [...Object.keys(DEFAULT_PRESS), ...NULLABLE_PRESS] as (keyof PressConfig)[]
 const MARQUEE_KEYS = Object.keys(DEFAULT_MARQUEE) as (keyof MarqueeConfig)[]
 const CROSSINGS: readonly string[] = ['leftward-or-shift', 'leftward', 'shift', 'never', 'always']
-const TOP_KEYS = ['press', 'marquee']
+// `panels` is reserved for the panels layer (src/panels/): accepted without a warning, ignored by resolveConfig
+// (the Vite virtual module still passes it through untouched), so an app can already carry it in its config file.
+const TOP_KEYS = ['press', 'marquee', 'panels']
 
 function validCrossing(v: unknown): v is Crossing {
   return typeof v === 'string' && CROSSINGS.includes(v)
@@ -41,8 +43,8 @@ function validNumber(v: unknown): v is number {
 const validPress = (k: string, v: unknown): v is number | null =>
   validNumber(v) || (v === null && NULLABLE_PRESS.includes(k))
 
-/** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. */
-export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null | undefined)[]): GestureKitConfig {
+/** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. A top-level `panels` key is ignored here. */
+export function resolveConfig(...layers: (DeepPartial<GestureOSConfig> | null | undefined)[]): GestureOSConfig {
   const press: PressConfig = { ...DEFAULT_PRESS }
   const marquee: MarqueeConfig = { ...DEFAULT_MARQUEE }
   const own = (src: Record<string, unknown>, k: string) => (Object.prototype.hasOwnProperty.call(src, k) ? src[k] : undefined)

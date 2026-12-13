@@ -1,4 +1,4 @@
-// Shared types of gesture-kit. Pure declarations, no runtime code.
+// Shared types of GestureOS. Pure declarations, no runtime code.
 
 export type PointerKind = 'mouse' | 'touch' | 'pen'
 export type Button = 'left' | 'middle' | 'right'
@@ -23,7 +23,9 @@ export interface MarqueeConfig {
   crossing: Crossing   // 'leftward-or-shift'
   minPx: number        // 1: smaller than this in both width and height = empty rectangle
 }
-export interface GestureKitConfig { press: PressConfig; marquee: MarqueeConfig }
+export interface GestureOSConfig { press: PressConfig; marquee: MarqueeConfig }
+/** @deprecated Old name (gesture-kit); use `GestureOSConfig`. */
+export type GestureKitConfig = GestureOSConfig
 
 export type GestureType =
   | 'press'      // pointer went down. Informational; handlers may return { holdMs, clickMs, inside }. Never claimed.

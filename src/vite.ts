@@ -2,13 +2,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { checkConfig } from './config.ts'
 
-const VIRTUAL_ID = 'virtual:gesture-kit-config'
+const VIRTUAL_ID = 'virtual:gesture-os-config'
 const RESOLVED_ID = '\0' + VIRTUAL_ID
-const DEFAULT_FILE = 'gesture-kit.config.json'
+const DEFAULT_FILE = 'gesture-os.config.json'
 
 /** Structural subset of a Vite plugin; no dependency on the `vite` package. */
-export interface GestureKitPlugin {
-  name: 'gesture-kit'
+export interface GestureOSPlugin {
+  name: 'gesture-os'
   configResolved(config: { root: string }): void
   resolveId(id: string): string | null
   load(this: { addWatchFile?(file: string): void; warn?(msg: string): void }, id: string): string | null
@@ -29,18 +29,18 @@ export interface GestureKitPlugin {
   }): [] | undefined
 }
 
-export interface GestureKitViteOptions {
-  /** Config file name or path, relative to the Vite root. Default `gesture-kit.config.json`. */
+export interface GestureOSViteOptions {
+  /** Config file name or path, relative to the Vite root. Default `gesture-os.config.json`. */
   file?: string
 }
 
-export default function gestureKit(opts: GestureKitViteOptions = {}): GestureKitPlugin {
+export default function gestureOS(opts: GestureOSViteOptions = {}): GestureOSPlugin {
   let root = process.cwd()
   const fileName = opts.file ?? DEFAULT_FILE
   const filePath = () => resolve(root, fileName)
 
   return {
-    name: 'gesture-kit',
+    name: 'gesture-os',
     configResolved(config) {
       root = config.root
     },
@@ -51,7 +51,7 @@ export default function gestureKit(opts: GestureKitViteOptions = {}): GestureKit
       if (id !== RESOLVED_ID) return null
       const path = filePath()
       const warn = (msg: string) => {
-        const text = `[gesture-kit] ${msg}`
+        const text = `[GestureOS] ${msg}`
         if (typeof this?.warn === 'function') this.warn(text)
         else console.warn(text)
       }

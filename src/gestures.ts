@@ -4,7 +4,7 @@ import { DEFAULT_PRESS } from './config.ts'
 import { isDouble, nextDeadline, pressCancel, pressDown, pressMove, pressTick, pressUp } from './press.ts'
 import type { Out, Press } from './press.ts'
 import type {
-  Button, GestureEvent, GestureType, Handler, HandlerOptions, Mods, PointerKind, PressConfig,
+  Button, GestureEvent, GestureType, Handler, HandlerOptions, Mods, PointerKind, PressConfig, PressOverrides,
 } from './types.ts'
 
 export interface GesturesOptions {
@@ -12,6 +12,10 @@ export interface GesturesOptions {
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (h: unknown) => void
+  /** Schedules `cb` for the next frame and returns a cancel function (requestAnimationFrame-like, one shot).
+   *  Default: requestAnimationFrame when present, else setTimeout 16 ms. The time it passes is ignored: the
+   *  events use the same clock as the rest of the kit. Only used while a holdProgress handler is listening. */
+  ticker?: (cb: (t: number) => void) => () => void
 }
 export interface PointerInput {
   pointerId: number; kind: PointerKind; button: Button
@@ -42,6 +46,8 @@ interface Active {
   p: Press; data: Record<string, unknown>; target: unknown; native: unknown
   owner: Rec | null; dragType: 'drag' | 'holdDrag' | null
   timer: { h: unknown } | null
+  inside: ((x: number, y: number) => boolean) | null
+  prog: { cancel: (() => void) | null; started: boolean } | null   // holdProgress ticker of this press
 }
 // Multi-finger tap tracking (starts when a second finger cancels the primary press).
 interface Multi {
@@ -56,6 +62,15 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
   const clock = opts.now ?? (() => performance.now())
   const setT = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
   const clearT = opts.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>))
+  const tick = opts.ticker ?? ((cb: (t: number) => void): (() => void) => {
+    const g = globalThis as { requestAnimationFrame?: (f: (t: number) => void) => number; cancelAnimationFrame?: (h: number) => void }
+    if (typeof g.requestAnimationFrame === 'function') {
+      const h = g.requestAnimationFrame(cb)
+      return () => g.cancelAnimationFrame?.(h)
+    }
+    const h = setT(() => cb(clock()), 16)
+    return () => clearT(h)
+  })
   const cfg = (): PressConfig =>
     typeof opts.config === 'function' ? opts.config() : (opts.config ?? DEFAULT_PRESS)
 
@@ -130,11 +145,55 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       const t = clock()
       const [p, outs] = pressTick(r.p, t)
       r.p = p
+      settle(r, t, outs)
       run(r, outs, t)
       arm(r)  // re-arms only when the timer fired early
     }, Math.max(0, d - clock()))
   }
-  const endPress = (r: Active) => { disarm(r); if (press === r) press = null }
+  /** A throwing `inside` counts as inside. */
+  const callInside = (r: Active, x: number, y: number): boolean => {
+    try { return r.inside ? r.inside(x, y) !== false : true } catch (err) { console.error(err); return true }
+  }
+  const endPress = (r: Active) => { disarm(r); stopProgress(r); if (press === r) press = null }
+
+  // ---- hold progress (only while a holdProgress handler listens and the press waits for its hold) ----
+
+  const stopProgress = (r: Active) => { if (r.prog?.cancel) r.prog.cancel(); r.prog = null }
+  const progressEvent = (r: Active, t: number, phase: 'start' | 'move' | 'end', extra: Partial<GestureEvent> = {}): GestureEvent => {
+    const hold = r.p.holdMs ?? 0
+    const elapsed = Math.max(0, t - r.p.t0)
+    return ev(r, 'holdProgress', t, { phase, elapsed, progress: hold > 0 ? Math.min(1, elapsed / hold) : 1, ...extra })
+  }
+  const frame = (r: Active) => {
+    if (!r.prog) return
+    r.prog.cancel = null
+    if (press !== r || r.p.phase !== 'wait' || r.p.holdMs === null) return
+    const t = clock()
+    const phase = r.prog.started ? 'move' : 'start'
+    r.prog.started = true
+    emitAll('holdProgress', progressEvent(r, t, phase))
+    if (r.prog && press === r) r.prog.cancel = tick(() => frame(r))
+  }
+  const startProgress = (r: Active, t: number) => {
+    if (r.p.phase !== 'wait' || r.p.holdMs === null) return
+    const probe = progressEvent(r, t, 'start')
+    if (!list('holdProgress').some((h) => matches(h, probe))) return
+    r.prog = { cancel: null, started: false }
+    r.prog.cancel = tick(() => frame(r))
+  }
+  /** After a state change: if the press no longer waits for its hold, end the progress (once) with its reason. */
+  const settle = (r: Active, t: number, outs: Out[], cancelled = false, reason?: CancelReason) => {
+    const pr = r.prog
+    if (!pr || (r.p.phase === 'wait' && r.p.holdMs !== null && !cancelled)) return
+    const endReason: NonNullable<GestureEvent['endReason']> =
+      cancelled ? 'cancel'
+      : outs.some((o) => o.type === 'held') || r.p.phase === 'held' ? 'held'
+      : r.p.phase === 'drag' || r.p.phase === 'holdDrag' ? 'drag'
+      : r.p.phase === 'off' ? (outs.some((o) => o.type === 'tap') ? 'tap' : 'release')
+      : 'disarmed'
+    stopProgress(r)
+    if (pr.started) emitAll('holdProgress', progressEvent(r, t, 'end', reason === undefined ? { endReason } : { endReason, reason }))
+  }
 
   /** Turn machine outputs into handler calls. */
   const run = (r: Active, outs: Out[], t: number, reason?: CancelReason) => {
@@ -173,6 +232,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     disarm(r)
     const [p, outs] = pressCancel(r.p)
     r.p = p
+    settle(r, t, outs, true, reason)
     run(r, outs, t, reason)
     endPress(r)
   }
@@ -181,7 +241,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     const r: Active = {
       pointerId: i.pointerId, kind: i.kind, button: i.button,
       p: pressDown(i.kind, i.x, i.y, t, null), data: {}, target: i.target, native: i.native,
-      owner: null, dragType: null, timer: null,
+      owner: null, dragType: null, timer: null, inside: null, prog: null,
     }
     press = r
     // 'press' handlers may override the hold delay and the click window: for each key, the first
@@ -191,17 +251,18 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     let gotHold = false, gotClick = false
     for (const res of emitAll('press', ev(r, 'press', t))) {
       if (!res || typeof res !== 'object') continue
-      const o = res as { holdMs?: number | null; clickMs?: number }
+      const o = res as PressOverrides
+      if (r.inside === null && typeof o.inside === 'function') r.inside = o.inside
       if (!gotHold && o.holdMs !== undefined) { holdMs = o.holdMs; gotHold = true }
       if (!gotClick && 'clickMs' in o) {
         gotClick = true
         if (typeof o.clickMs === 'number' && Number.isFinite(o.clickMs) && o.clickMs >= 0) clickMs = o.clickMs
       }
-      if (gotHold && gotClick) break
     }
     if (press !== r) return  // cancelled from inside a handler
     r.p = clickMs === undefined ? { ...r.p, holdMs } : { ...r.p, holdMs, clickMs }
     arm(r)
+    startProgress(r, t)
   }
 
   // ---- multi-finger taps ----
@@ -276,8 +337,10 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       const r = press
       if (!r || r.pointerId !== i.pointerId) return
       if (i.native !== undefined) r.native = i.native
+      if (r.inside && !callInside(r, i.x, i.y)) { cancelPress('leave', t); return }
       const [p, outs] = pressMove(r.p, i.x, i.y, t, cfg())
       r.p = p
+      settle(r, t, outs)
       run(r, outs, t)
       if (nextDeadline(r.p) === null) disarm(r)
     },
@@ -292,15 +355,22 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
         if (i.native !== undefined) r.native = i.native
         // An up at a new position counts as a move first.
         if (i.x !== r.p.x || i.y !== r.p.y) {
-          const [p, outs] = pressMove(r.p, i.x, i.y, t, cfg())
-          r.p = p
-          run(r, outs, t)
+          if (r.inside && !callInside(r, i.x, i.y)) cancelPress('leave', t)
+          else {
+            const [p, outs] = pressMove(r.p, i.x, i.y, t, cfg())
+            r.p = p
+            settle(r, t, outs)
+            run(r, outs, t)
+          }
         }
-        const [p, outs] = pressUp(r.p, t, cfg())
-        r.p = p
-        disarm(r)
-        run(r, outs, t)
-        endPress(r)
+        if (press === r) {
+          const [p, outs] = pressUp(r.p, t, cfg())
+          r.p = p
+          disarm(r)
+          settle(r, t, outs)
+          run(r, outs, t)
+          endPress(r)
+        }
       }
       if (multi && touches.size === 0) finishMulti(t)
     },
@@ -332,7 +402,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     get busy() { return !!press?.owner },
 
     destroy() {
-      if (press) endPress(press)
+      if (press) { settle(press, clock(), [], true, 'api'); endPress(press) }
       press = null; multi = null; handlers = []; touches.clear(); lastTap = null
       destroyed = true
     },

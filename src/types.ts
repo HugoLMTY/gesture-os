@@ -26,8 +26,9 @@ export interface MarqueeConfig {
 export interface GestureKitConfig { press: PressConfig; marquee: MarqueeConfig }
 
 export type GestureType =
-  | 'press'      // pointer went down. Informational; handlers may return { holdMs, clickMs }. Never claimed.
+  | 'press'      // pointer went down. Informational; handlers may return { holdMs, clickMs, inside }. Never claimed.
   | 'held'       // the hold deadline passed while still within tolerance. Never claimed.
+  | 'holdProgress' // every frame while a press waits for its hold: phases start/move/end. Never claimed.
   | 'tap'        // released within tolerance, before clickMs, no hold reached
   | 'doubleTap'  // second tap close in time and space (emitted INSTEAD of the second 'tap')
   | 'hold'       // hold reached, then released without moving
@@ -38,9 +39,12 @@ export type GestureType =
 
 export interface GestureEvent {
   type: GestureType
-  phase?: 'start' | 'move' | 'end'      // drag and holdDrag only
+  phase?: 'start' | 'move' | 'end'      // drag, holdDrag and holdProgress
   cancelled?: boolean                   // phase 'end' only: ended by a cancel, not a release
-  reason?: 'multitouch' | 'pointercancel' | 'escape' | 'blur' | 'api'   // type 'cancel' and cancelled ends
+  reason?: 'multitouch' | 'pointercancel' | 'escape' | 'blur' | 'api' | 'leave'   // type 'cancel' and cancelled ends
+  progress?: number     // holdProgress: elapsed / holdMs, 0..1
+  elapsed?: number      // holdProgress: ms since the press went down
+  endReason?: 'held' | 'tap' | 'release' | 'drag' | 'cancel' | 'disarmed'   // holdProgress phase 'end': why the wait ended
   pointerId: number
   kind: PointerKind
   button: Button
@@ -54,7 +58,9 @@ export interface GestureEvent {
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
 }
-export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number }
+/** What a 'press' handler may return: per-press overrides. `inside` cancels the press (reason 'leave') on a move to a point where it is false. */
+export interface PressOverrides { holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean }
+export type HandlerResult = boolean | void | PressOverrides
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {
   priority?: number            // higher is asked first. default 0. ties: registration order

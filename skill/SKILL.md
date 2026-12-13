@@ -23,3 +23,5 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
     - A key never means both "crossing" and "add to selection" in the same view: if Shift adds, set `marquee.crossing` to `'leftward'`; add with another key otherwise.
     - Hit-test screen boxes with `marqueeTakes(m, box)` (or `rectContains` / `rectIntersects`); an `m.empty` rectangle takes nothing.
     - On `end` with `e.cancelled` (Escape, blur, lost pointer), remove the rectangle and change nothing.
+12. A progress ring or bar for a long press = a `holdProgress` handler (draw on `start`/`move`, remove on `end`, read `e.progress`/`e.elapsed`), never a local timer or `requestAnimationFrame` loop. Cancelling a press when the pointer leaves its target = return `{ inside }` (e.g. `insideOf(el)`) from a `'press'` handler, not a `pointerleave` listener.
+13. A non-mouse cursor (hand tracking, gamepad, game character) goes through `createVirtualPointer(gestures, ...)` (`move`, `down`, `up`, `cancel`), never by calling handlers directly or faking DOM events.

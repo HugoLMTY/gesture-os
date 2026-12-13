@@ -89,3 +89,12 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
     down.clear()
   }
 }
+
+/** `inside` helper for a 'press' handler: true while (x, y) is within the element's rectangle grown by `pad` px.
+ *  The rectangle is read at each call, so it follows layout changes. */
+export function insideOf(el: Element, pad = 0): (x: number, y: number) => boolean {
+  return (x, y) => {
+    const r = el.getBoundingClientRect()
+    return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad
+  }
+}

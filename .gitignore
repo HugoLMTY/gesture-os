@@ -2,3 +2,4 @@ node_modules
 dist
 .drop/
 *.tgz
+gesture-os-*.tgz

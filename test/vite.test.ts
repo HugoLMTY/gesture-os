@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import gestureKit from '../src/vite.ts'
+import gestureOS from '../src/vite.ts'
 
-const ID = 'virtual:gesture-kit-config'
+const ID = 'virtual:gesture-os-config'
 
 function setup(json?: string) {
   const root = mkdtempSync(join(tmpdir(), 'gk-'))
-  const file = join(root, 'gesture-kit.config.json')
+  const file = join(root, 'gesture-os.config.json')
   if (json !== undefined) writeFileSync(file, json)
-  const plugin = gestureKit()
+  const plugin = gestureOS()
   plugin.configResolved({ root })
   const watched: string[] = []
   const warnings: string[] = []
@@ -22,7 +22,7 @@ function setup(json?: string) {
 
 test('plugin name and id resolution', () => {
   const s = setup()
-  assert.equal(s.plugin.name, 'gesture-kit')
+  assert.equal(s.plugin.name, 'gesture-os')
   assert.equal(s.plugin.resolveId(ID), '\0' + ID)
   assert.equal(s.plugin.resolveId('other'), null)
   assert.equal(s.plugin.load.call({}, 'other'), null)
@@ -71,7 +71,7 @@ test('non-object JSON becomes {}', () => {
 test('custom file option', () => {
   const root = mkdtempSync(join(tmpdir(), 'gk-'))
   writeFileSync(join(root, 'custom.json'), '{"press":{"tapPx":9}}')
-  const plugin = gestureKit({ file: 'custom.json' })
+  const plugin = gestureOS({ file: 'custom.json' })
   plugin.configResolved({ root })
   assert.equal(plugin.load.call({}, '\0' + ID), 'export default {"press":{"tapPx":9}}')
   rmSync(root, { recursive: true, force: true })
@@ -114,4 +114,15 @@ test('configureServer watches the path and reloads when the file is added or rem
   assert.deepEqual(sent, [{ type: 'full-reload' }, { type: 'full-reload' }])
   assert.deepEqual(invalidated, [mod, mod])
   s.done()
+})
+
+test('panels in the config file: no warning, passed through the virtual module', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gesture-os-'))
+  writeFileSync(join(root, 'gesture-os.config.json'), JSON.stringify({ panels: { a: 1 } }))
+  const plugin = gestureOS()
+  plugin.configResolved({ root })
+  const warnings: string[] = []
+  const out = plugin.load.call({ warn: (m: string) => warnings.push(m) }, '\0virtual:gesture-os-config')
+  assert.deepEqual(warnings, [])
+  assert.equal(out, 'export default {"panels":{"a":1}}')
 })

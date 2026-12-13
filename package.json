@@ -1,6 +1,6 @@
 {
-  "name": "gesture-kit",
-  "version": "0.1.4",
+  "name": "gesture-os",
+  "version": "0.2.0",
   "private": true,
   "sideEffects": false,
   "license": "MIT",

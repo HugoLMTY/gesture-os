@@ -1,4 +1,4 @@
-# gesture-kit core v1 — spec (source of truth for implementers)
+# GestureOS core v1 — spec (source of truth for implementers)
 
 Goal: one pointer press yields up to 3 actions (tap, hold, hold+drag) plus plain drag, emitted as events
 that the app handles with its own conditions. First handler (by priority) that returns `true` takes the gesture.
@@ -12,10 +12,10 @@ No three.js, no Vue, no framework. ESM TypeScript, zero runtime dependencies. En
 - `src/index.ts`      re-exports everything except vite                      [agent A]
 - `test/press.test.ts`, `test/gestures.test.ts`, `test/dom.test.ts`          [agent A]
 - `src/config.ts`     defaults + layered config (below)                      [agent B]
-- `src/vite.ts`       Vite plugin exposing `gesture-kit.config.json`         [agent B]
+- `src/vite.ts`       Vite plugin exposing `gesture-os.config.json`         [agent B]
 - `test/config.test.ts`, `test/vite.test.ts`                                 [agent B]
 - `package.json`, `tsconfig.json`, `tsconfig.build.json`, `README.md`, `.gitignore`, `skill/SKILL.md` [agent B]
-Do not edit files you do not own. `src/config.ts` must export exactly the `PressConfig`/`GestureKitConfig`
+Do not edit files you do not own. `src/config.ts` must export exactly the `PressConfig`/`GestureOSConfig`
 shapes below; agent A imports only the TYPES from `./types.ts` (types live there, config.ts re-exports them).
 
 ## Types (src/types.ts)
@@ -36,7 +36,7 @@ export interface PressConfig {
 }
 export type Crossing = 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
 export interface MarqueeConfig { crossing: Crossing; minPx: number }   // 'leftward-or-shift', 1
-export interface GestureKitConfig { press: PressConfig; marquee: MarqueeConfig }
+export interface GestureOSConfig { press: PressConfig; marquee: MarqueeConfig }
 
 export type GestureType =
   | 'press'      // pointer went down. Informational; handlers may return { holdMs } (see below). Never claimed.
@@ -168,11 +168,11 @@ with a tiny fake element (no jsdom): only use addEventListener/removeEventListen
 ```ts
 export const DEFAULT_PRESS: PressConfig   // values in the comments above
 export const DEFAULT_MARQUEE: MarqueeConfig   // { crossing: 'leftward-or-shift', minPx: 1 }
-export const DEFAULT_CONFIG: GestureKitConfig = { press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE }
+export const DEFAULT_CONFIG: GestureOSConfig = { press: DEFAULT_PRESS, marquee: DEFAULT_MARQUEE }
 export type DeepPartial<T>
 /** defaults < app json < user settings. Unknown keys are dropped and reported; non-finite or negative numbers fall back
  *  (also marquee.minPx); a marquee.crossing outside the five values falls back to the lower layer. */
-export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null | undefined)[]): GestureKitConfig
+export function resolveConfig(...layers: (DeepPartial<GestureOSConfig> | null | undefined)[]): GestureOSConfig
 export function checkConfig(layer: unknown): string[]   // human-readable warnings (unknown keys, bad values); [] when clean
 ```
 
@@ -192,18 +192,18 @@ move so the mode follows direction and Shift live. The box is normalized (left <
 `'never'` = false; `'always'` = true. `empty` = width < minPx AND height < minPx (default 1): an armed rectangle
 released almost where it started takes nothing. Drawing and the objects' hit test stay in the app.
 
-## vite.ts  (export default function gestureKit(opts?: { file?: string }): Plugin-like object)
-Reads `<root>/gesture-kit.config.json` (optional; missing file = `{}`), exposes it as the virtual module
-`virtual:gesture-kit-config` (default export = the parsed JSON), logs `checkConfig` warnings, reloads on file change
+## vite.ts  (export default function gestureOS(opts?: { file?: string }): Plugin-like object)
+Reads `<root>/gesture-os.config.json` (optional; missing file = `{}`), exposes it as the virtual module
+`virtual:gesture-os-config` (default export = the parsed JSON), logs `checkConfig` warnings, reloads on file change
 (handleHotUpdate / addWatchFile only when the file exists — Vite resolves watched files like imports — and configureServer watching its path so creating or removing it reloads). No dependency on the `vite` package at runtime: type the plugin structurally.
 Also ship `virtual.d.ts` declaring the module. App usage:
-`import app from 'virtual:gesture-kit-config'; createGestures({ config: () => resolveConfig(app, userPrefs).press })`.
+`import app from 'virtual:gesture-os-config'; createGestures({ config: () => resolveConfig(app, userPrefs).press })`.
 
 ## Tooling
 - Node >= 22. Tests: `node --test` on TypeScript files directly (Node 22.18+ strips types natively; use
   `node --experimental-strip-types` flag in the script only if needed). Therefore: erasable TS only (no enums,
   no parameter properties, no namespaces), relative imports WITH `.ts` extension, `import type` for types.
 - Build: `tsc -p tsconfig.build.json` → `dist/` (.js + .d.ts), with `rewriteRelativeImportExtensions: true`.
-- package.json: name `gesture-kit`, version `0.1.0`, `"private": true`, `"type": "module"`, exports:
+- package.json: name `gesture-os`, version `0.1.0`, `"private": true`, `"type": "module"`, exports:
   `.` → dist/index.js, `./vite` → dist/vite.js, `./virtual` types; `files: ["dist","skill","README.md","virtual.d.ts"]`;
   scripts `test`, `build`, `typecheck`, `prepare: npm run build`. devDependencies: typescript, @types/node only.

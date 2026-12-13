@@ -34,13 +34,15 @@ gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Con
   `stopPropagation` wars between selection, camera and tools.
 - **Mouse, touch and pen alike.** Larger tolerance for fingers, two-finger tap as right click, Ctrl+click on macOS,
   Escape and window blur cancel cleanly (drags get `cancelled: true` so you can undo).
+- **Not only a mouse.** A virtual pointer feeds the same events from a game character, a gamepad, a hand or the eyes,
+  with a `holdProgress` event to draw the long-press ring.
 - **Selection rectangle included.** Pure `marquee()` maths: drag rightward to take what is inside, leftward (or Shift)
   to take what it touches, switching live.
 - **Self-documenting.** Handlers carry an `id` and a `label`; `describe()` builds your shortcut help so it never
   drifts from the code.
 - **Tiny and testable.** Zero runtime dependencies, no framework, no DOM in the core. The press logic is a pure state
   machine with injected clock and timers, tested with plain `node --test`.
-- **Configurable per app.** Defaults, then an optional `gesture-kit.config.json` (hot reloaded by the Vite plugin),
+- **Configurable per app.** Defaults, then an optional `gesture-os.config.json` (hot reloaded by the Vite plugin),
   then user settings.
 
 ## Used in
@@ -55,7 +57,7 @@ gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Con
 ## Install
 
 ```sh
-npm install github:HugoLMTY/gesture-kit
+npm install github:HugoLMTY/gesture-kit   # the package is `gesture-os`; npm release to come
 ```
 
 The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.
@@ -63,7 +65,7 @@ The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any mo
 ## Quick start
 
 ```ts
-import { createGestures, attach } from 'gesture-kit'
+import { createGestures, attach } from 'gesture-os'
 
 const gestures = createGestures()
 const detach = attach(canvas, gestures)
@@ -106,13 +108,14 @@ Escape / blur / pointercancel ──► cancel, or drag end with cancelled: true
 | --- | --- |
 | `press` | pointer went down (informational, never claimed) |
 | `held` | the hold deadline passed within tolerance (informational: ring, vibration) |
+| `holdProgress` | every frame while a press waits for its hold (informational: progress ring or bar), phases `start`/`move`/`end` |
 | `tap` | released within tolerance before `clickMs`, no hold |
 | `doubleTap` | second tap close in time and space (instead of the second `tap`) |
 | `hold` | hold reached, then released without moving |
 | `drag` | left tolerance before the hold deadline; phases `start`/`move`/`end` |
 | `holdDrag` | left tolerance after the hold deadline; phases `start`/`move`/`end` |
 | `multiTap` | brief tap with 2+ touch fingers (`e.fingers`) |
-| `cancel` | press cancelled (`multitouch`, `pointercancel`, `escape`, `blur`, `api`) |
+| `cancel` | press cancelled (`multitouch`, `pointercancel`, `escape`, `blur`, `api`, `leave`) |
 
 Discrete events go to handlers in priority order until one returns `true`. For `drag`/`holdDrag` the handler that
 returns `true` on phase `start` owns the gesture and alone gets `move` and `end` (`e.cancelled` on `end` means
@@ -139,6 +142,80 @@ first handler returning each key wins, independently of `holdMs`.
 - `blurCancels: false` does not bind the window `blur` (default `true`: a blur cancels the press with reason `'blur'`).
   Escape (`escapeCancels`) is unchanged.
 
+### Wall and virtual pointers
+
+For a wall screen or a game, where a press is long, shows its progress, and may be driven by something other than a
+mouse. Nothing here is active unless you register a `holdProgress` handler or return `inside`: without them,
+behaviour and timers are those of 0.1.4.
+
+#### Progress ring: `holdProgress`
+
+While a press waits for its hold, a `holdProgress` event is emitted at every frame of an injectable ticker, with
+`phase` (`start` at the first frame, `move`, then `end` exactly once), `progress` (0..1, `elapsed / holdMs`) and
+`elapsed` (ms since the press). The `end` event carries `endReason`: `held` (the hold deadline passed), `tap`,
+`release` (released without a tap), `drag` (left the tolerance), `disarmed` (left `holdPx` but still waiting) or
+`cancel` (then `e.reason` says why). Draw the ring on `start`/`move`, remove it on `end`: no local timer.
+
+```ts
+gestures.on('holdProgress', (e) => {
+  if (e.phase === 'end') return hideRing()
+  if (e.elapsed >= 150) showRing(e.x0, e.y0, e.progress)   // a ring only for a press that lasts
+})
+gestures.on('held', () => flip())
+```
+
+A press released before the first frame emits nothing. The ticker only runs while a press waits for its hold and a
+matching `holdProgress` handler exists. `createGestures({ ticker })` takes `(cb) => cancel` (one shot, like
+`requestAnimationFrame`); the default uses `requestAnimationFrame`, else `setTimeout` 16 ms. The time the ticker passes
+is ignored: events are stamped with the same clock as the rest of the kit (`now`).
+
+#### Cancel when leaving the target
+
+A `press` handler may return `{ inside }`, a function `(x, y) => boolean`; the first handler returning it wins, like
+`holdMs`. On a move (or a release) where it returns `false` the press is cancelled with reason `'leave'`: a pending
+hold or tap is dropped, and a drag in progress ends with `cancelled: true`. `insideOf(el, pad = 0)` builds it from
+`el.getBoundingClientRect()` (read at each call).
+
+```ts
+gestures.on('press', (e) => ({ inside: insideOf(e.target as Element, 4) }))
+```
+
+#### Virtual pointer
+
+`createVirtualPointer(gestures, { kind, pointerId, targetAt, now })` feeds the same entry points as `attach`, so a hand
+cursor, a gamepad or a game character produces the same events as a mouse. `kind` defaults to `'mouse'`, `pointerId`
+to `9001`, `targetAt(x, y)` gives `e.target` at `down`. It has no DOM.
+
+`move(x, y)` (while up it only stores the position), `down({ button, mods })`, `up()`, `cancel()`, and the read-only
+`x`, `y`, `isDown`.
+
+A game character driving the pointer (its screen position, its action key):
+
+```ts
+import { createGestures, createVirtualPointer } from 'gesture-os'
+
+const gestures = createGestures()
+const pointer = createVirtualPointer(gestures, { targetAt: (x, y) => objectAt(x, y) })
+gestures.on('tap', (e) => (e.target ? interact(e.target) : false), { id: 'world.use', label: 'Use' })
+gestures.on('holdProgress', (e) => (e.phase === 'end' ? hideBar() : showBar(player.x, player.y, e.progress)))
+gestures.on('held', (e) => { if (e.target) openMenu(e.target) })
+
+function frame(player: Player, keys: Keys) {
+  pointer.move(player.screenX, player.screenY)       // the character is the cursor
+  if (keys.action && !pointer.isDown) pointer.down()  // action key pressed
+  if (!keys.action && pointer.isDown) pointer.up()    // released: tap, or hold if it lasted
+  if (keys.escape) pointer.cancel()
+}
+```
+
+#### Proposal: dwell (stop to activate), not implemented
+
+A hand or gaze cursor has no button: it could activate by stopping on a target. Proposed, not built (the HomeSku mouse
+does not use it): a `dwell` press config section (`dwellMs`, `dwellPx` for the stillness tolerance, off when `null`)
+and a `dwell` event (informational) on the virtual pointer when its position stays within `dwellPx` for `dwellMs`,
+together with `dwellProgress` (same shape as `holdProgress`) for the ring; `pointer.down()` / `up()` would be emitted
+by the kit itself, so that tap and hold keep their usual handlers.
+
 ### Priorities and `when`
 
 `priority` (default 0, higher is asked first, ties by registration order) and `when` (`button`, `kind`, `mods`,
@@ -146,7 +223,7 @@ each a value or a list) pre-filter handlers cheaply. `on()` returns an unsubscri
 
 ### Layered config
 
-Defaults < `gesture-kit.config.json` at the app root (via the Vite plugin) < user settings.
+Defaults < `gesture-os.config.json` at the app root (via the Vite plugin) < user settings.
 
 ```json
 { "press": { "holdMs": 400, "tapPx": 6, "touchFactor": 2.4 } }
@@ -162,17 +239,20 @@ section (`crossing`, `minPx`) configures the selection rectangle.
 
 ```ts
 // vite.config.ts
-import gestureKit from 'gesture-kit/vite'
-export default { plugins: [gestureKit()] }   // optional { file }
+import gestureOS from 'gesture-os/vite'
+export default { plugins: [gestureOS()] }   // optional { file }
 ```
 
 ```ts
-// app (add "gesture-kit/virtual" to tsconfig "types" for the module declaration)
-import app from 'virtual:gesture-kit-config'
-import { createGestures, resolveConfig } from 'gesture-kit'
+// app (add "gesture-os/virtual" to tsconfig "types" for the module declaration)
+import app from 'virtual:gesture-os-config'
+import { createGestures, resolveConfig } from 'gesture-os'
 
 const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).press })
 ```
+
+A top-level `panels` key (reserved for the upcoming panels layer) is accepted without a warning; `resolveConfig`
+ignores it and the Vite virtual module passes it through untouched.
 
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
@@ -183,7 +263,7 @@ const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).pr
 drawing and the objects' hit test stay in the app.
 
 ```ts
-import { marquee, marqueeTakes, resolveConfig } from 'gesture-kit'
+import { marquee, marqueeTakes, resolveConfig } from 'gesture-os'
 
 const cfg = resolveConfig(app, userPrefs).marquee            // { crossing, minPx }
 gestures.on('drag', (e) => {
@@ -218,12 +298,13 @@ npm test && npm run typecheck && npm run build
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a
 gesture: go through `on()`, read `describe()` first to avoid overlaps, keep thresholds in config, return `true` only
-when taking the gesture. Copy it into your agent's skills folder (for Claude Code, `.claude/skills/gesture-kit/`).
+when taking the gesture. Copy it into your agent's skills folder (for Claude Code, `.claude/skills/gesture-os/`).
 
 ## Roadmap
 
 - Two-finger view gestures (pan, zoom, rotate) as a separate module.
-- Long-press progress event and virtual pointer (for rings and game controllers).
+- Dwell (stop on a target to activate) for virtual pointers.
+- Several simultaneous pointers (two hands).
 - Trackpad wheel intent (scroll vs pinch-zoom).
 - three.js layer (picking and camera helpers).
 - MCP controls: let an AI agent drive and inspect gestures through the Model Context Protocol.

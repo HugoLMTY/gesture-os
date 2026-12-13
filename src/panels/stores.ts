@@ -24,11 +24,23 @@ function defaultStorage(): Storage | undefined {
   }
 }
 
-/** Stores every scope as `{ [scope]: { [panelId]: layout } }` under one localStorage key. */
-export function localStorageStore(key: string, storage?: Storage): PanelStore {
+export interface LocalStorageStoreOptions {
+  /**
+   * 'scoped' (default): `{ [scope]: { [panelId]: layout } }`.
+   * 'flat': `{ [panelId]: layout }`, one scope only (the scope argument is ignored). Matches caches written before
+   * scopes existed, such as Connect's 'strive.floating-menus.v1'.
+   */
+  layout?: 'scoped' | 'flat'
+}
+
+/** Stores the layouts under one localStorage key (see `LocalStorageStoreOptions.layout` for the shape). */
+export function localStorageStore(key: string, storage?: Storage | LocalStorageStoreOptions, options?: LocalStorageStoreOptions): PanelStore {
+  const isStorage = (v: unknown): v is Storage => typeof (v as { getItem?: unknown } | undefined)?.getItem === 'function'
+  const store = isStorage(storage) ? storage : undefined
+  const flat = (isStorage(storage) ? options : (storage ?? options))?.layout === 'flat'
   const read = (): Record<string, unknown> => {
     try {
-      const parsed: unknown = JSON.parse((storage ?? defaultStorage())?.getItem(key) ?? '{}')
+      const parsed: unknown = JSON.parse((store ?? defaultStorage())?.getItem(key) ?? '{}')
       return isRecord(parsed) ? parsed : {}
     } catch {
       return {} // unavailable storage or invalid JSON: start from defaults
@@ -37,19 +49,19 @@ export function localStorageStore(key: string, storage?: Storage): PanelStore {
   return {
     load(scope) {
       const all = read()
+      if (flat) return all
       const mine = Object.prototype.hasOwnProperty.call(all, scope) ? all[scope] : undefined
       return isRecord(mine) ? mine : {}
     },
     async save(scope, changed) {
       try {
-        const target = storage ?? defaultStorage()
+        const target = store ?? defaultStorage()
         if (!target) return 'offline'
         const all = read()
-        const prev = Object.prototype.hasOwnProperty.call(all, scope) ? all[scope] : undefined
+        const prev = flat ? all : Object.prototype.hasOwnProperty.call(all, scope) ? all[scope] : undefined
         const next: Record<string, unknown> = { ...(isRecord(prev) ? prev : {}) }
         for (const [id, layout] of Object.entries(changed)) next[id] = pickLayout(layout)
-        all[scope] = next
-        target.setItem(key, JSON.stringify(all))
+        target.setItem(key, JSON.stringify(flat ? next : { ...all, [scope]: next }))
         return 'saved'
       } catch {
         return 'offline' // quota / private mode: not written

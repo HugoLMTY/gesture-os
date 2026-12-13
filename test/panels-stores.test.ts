@@ -197,3 +197,25 @@ test('layeredStore: an unconfirmed local save wins over the remote answer', asyn
   assert.equal(out.b.collapsed, true)
   assert.equal((cache.load('default') as any).a.pinned, true)
 })
+
+test('localStorageStore flat: reads and writes { [id]: layout } under the key (Connect-compatible)', async () => {
+  const s = new FakeStorage()
+  s.data.set('k', JSON.stringify({ a: { x: 5, y: 6 } }))
+  const store = localStorageStore('k', asStorage(s), { layout: 'flat' })
+  assert.deepEqual(store.load('whatever'), { a: { x: 5, y: 6 } })
+  assert.equal(await store.save('other-scope', { b: lay({ x: 1, y: 2 }) }), 'saved')
+  const raw = JSON.parse(s.data.get('k')!)
+  assert.deepEqual(Object.keys(raw).sort(), ['a', 'b'])
+  assert.equal(raw.b.x, 1)
+  assert.deepEqual(raw.a, { x: 5, y: 6 })
+})
+
+test('localStorageStore flat: options may be the second argument; no storage -> offline', async () => {
+  const s = new FakeStorage()
+  const store = localStorageStore('k', { layout: 'flat' })
+  assert.deepEqual(store.load('x'), {}) // no global localStorage in Node
+  assert.equal(await store.save('x', { a: lay() }), 'offline')
+  const withStorage = localStorageStore('k', asStorage(s), { layout: 'scoped' })
+  await withStorage.save('s', { a: lay({ x: 3 }) })
+  assert.equal(JSON.parse(s.data.get('k')!).s.a.x, 3)
+})

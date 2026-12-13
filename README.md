@@ -284,7 +284,7 @@ const { panel, state } = usePanel({ id: 'logs', width: 280, resize: 'xy' }, { ro
 </template>
 ```
 
-Once, in a parent: `providePanels({ store, autosave: false })` (provide/inject; destroyed with the scope). Toolbars use
+Once, in a parent: `providePanels({ store, autosave: false })` (provide/inject; destroyed with the scope). It must be an ancestor: a component cannot `providePanels` and `usePanel` itself, since Vue's `inject` does not see its own `provide`. Toolbars use
 `const { panels, dirty, canRearrange, list } = usePanels()` (refs refreshed on change). The `v-if` on the root is
 fine: the panel is unmounted and mounted again with it, and changes of `bar` / `resize` / `content` do not remount
 the root.

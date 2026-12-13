@@ -34,8 +34,8 @@ gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Con
   `stopPropagation` wars between selection, camera and tools.
 - **Mouse, touch and pen alike.** Larger tolerance for fingers, two-finger tap as right click, Ctrl+click on macOS,
   Escape and window blur cancel cleanly (drags get `cancelled: true` so you can undo).
-- **Not only a mouse.** A virtual pointer feeds the same events from a game character, a gamepad, a hand or the eyes,
-  with a `holdProgress` event to draw the long-press ring.
+- **Progress ring for free.** `holdProgress` streams `0..1` while a hold is pending, no local timer.
+- **Not only a mouse.** A virtual pointer feeds the same events from a game character, a gamepad, a hand or the eyes.
 - **Selection rectangle included.** Pure `marquee()` maths: drag rightward to take what is inside, leftward (or Shift)
   to take what it touches, switching live.
 - **Self-documenting.** Handlers carry an `id` and a `label`; `describe()` builds your shortcut help so it never
@@ -45,14 +45,34 @@ gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Con
 - **Configurable per app.** Defaults, then an optional `gesture-os.config.json` (hot reloaded by the Vite plugin),
   then user settings.
 
+## Not only a mouse: the virtual pointer
+
+Anything that has a position and a "press" can drive GestureOS: a game character, a gamepad, a hand tracker, an eye.
+`createVirtualPointer` feeds the same entry points as a mouse, so the same handlers get the same `tap`, `hold`,
+`holdProgress` (the ring) and `holdDrag`, with no special case in your app.
+
+```ts
+const pointer = createVirtualPointer(gestures, { targetAt: (x, y) => objectAt(x, y) })
+pointer.move(player.x, player.y)   // every frame: the character is the cursor
+pointer.down()                     // action key pressed
+pointer.up()                       // released: a tap, or a hold if it lasted
+```
+
+**Gaze (concept).** Replace the character by where the eye looks: a fixation presses the virtual pointer, and the
+kit's hold delay, progress ring and hold + drag do the rest. Looking away before the hold cancels it. In the demo the
+raw gaze (pink dots) is drawn next to the pointer, which glides after a One Euro filter and a damped spring. On the
+map, two hands join in, each one more virtual pointer with its own `Gestures` instance, and two grabs pan, zoom and
+rotate the map. That two-hand transform is the example's own maths: GestureOS tracks one press per instance and has
+no two-pointer gestures yet. These pages are concepts, not a shipped feature.
+
 ## Used in
 
 | | |
 | --- | --- |
 | ![3D lab](docs/media/teardown.png) | **3D lab** (Teardown): short right click opens the menu, long press picks a part and moves it, the selection rectangle switches between *inside* and *touching* by direction. |
-| ![Breadboard bench](docs/media/banc.png) | **Breadboard bench** (Teardown): pick parts, plates and wire ends, lay a wire click by click. |
-| ![Game map](docs/media/connect.png) | **Game map** (Connect, Leaflet): long press drops a point, with a longer delay while the game is waiting to start. |
-| ![3D place viewer](docs/media/seedar.png) | **3D place viewer** (Seedar): tap to select, long press to ping, right click for the menu, Shift rectangle. |
+| ![Breadboard bench](docs/media/banc.png) | **Electronics bench** (Teardown): a click picks a part, a plate, a cable tie (its whole bundle) or a wire end; a wire is laid click by click. |
+| ![Game map](docs/media/connect.png) | **Live game map** (Connect, Leaflet): drag pans, a long press opens "place a point here", moving while pressing cancels it and pans. |
+| ![3D place viewer](docs/media/seedar.png) | **3D place viewer** (Seedar): click to choose, long press to pick, right click on a floor for the objects menu, Shift + drag for a selection rectangle. |
 | ![Character as cursor](docs/media/character.png) | **Character as cursor** (example): a game character drives the virtual pointer; stopping on a button selects it, a key taps, staying then walking drags a slider. |
 | ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |
 

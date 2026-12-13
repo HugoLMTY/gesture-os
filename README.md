@@ -69,14 +69,14 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 
 | | |
 | --- | --- |
-| ![3D lab, mouse](docs/media/teardown.png) | **3D lab** (Teardown), mouse: click, right click on a part for its menu, long press to pick, orbit, wheel, double click to reframe, selection rectangle both ways. |
-| ![3D lab, tablet](docs/media/teardown-tablet.png) | **Same lab on a tablet**: tap, long press for the part menu, one finger, pinch, two fingers, double tap. Same handlers, no touch-specific code. |
-| ![Electronics bench](docs/media/banc.png) | **Electronics bench** (Teardown): a click picks a part, a plate, a cable tie or a wire end; a wire is laid click by click. |
-| ![Bench on a tablet](docs/media/banc-tablet.png) | **Bench by finger**: taps pick and lay the wire, a two-finger tap undoes, a three-finger tap redoes. |
-| ![Connect 3D field](docs/media/connect.png) | **3D game field** (Connect): orbit, tap a building to fly in, long press to drop a ping, pan and zoom between buildings. |
-| ![Seedar](docs/media/seedar.png) | **3D place viewer** (Seedar): click to choose, long press to pick, right click on a floor for the objects menu, Shift + drag for a selection rectangle. |
+| ![3D lab, mouse](docs/media/teardown.png) | **3D electronics lab, mouse**: select a part and slide it aside, catch wires with a rectangle and group them, reroute the bundle, check from other angles. |
+| ![Wire grouping](docs/media/teardown-wires.png) | **Wire grouping**: rightward rectangle takes the wires inside, leftward takes what it touches; the bundle point is dragged to a new route. |
+| ![3D lab, tablet](docs/media/teardown-tablet.png) | **Same lab on a tablet**: the same session by finger, one-finger orbit, two-finger zoom. Same handlers, no touch-specific code. |
+| ![3D game field](docs/media/connect.png) | **3D game field**: orbit, pan and zoom the map, then step inside a building and look around. |
+| ![Room to room](docs/media/seedar.png) | **3D place viewer**: from the hall to the attic in three clicks, with a look around each room. |
 | ![Floating bubbles](docs/media/character.png) | **Character as cursor** (example): a little character flies into floating control bubbles; staying fills the ring (`holdProgress`) and `on('hold')` chooses, leaving early cancels, a key taps, staying then flying turns the volume (`holdDrag`). |
 | ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |
+| ![Floating panels](docs/media/panels.png) | **Floating panels** (`gesture-os/panels`): drag by the bar, collapse, resize, pin, snap to edges, save or revert the layout; the same page on desktop, tablet and phone. |
 
 ## Install
 

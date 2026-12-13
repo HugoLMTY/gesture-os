@@ -1,6 +1,6 @@
 <div align="center">
 
-# gesture-kit
+# GestureOS
 
 **One press, three actions.** Tap, long press and hold-and-drag from a single pointer, with one clear owner per gesture.
 
@@ -9,7 +9,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178c6.svg)
 ![framework free](https://img.shields.io/badge/framework-none-lightgrey.svg)
 
-[![gesture-kit demo](docs/media/demo.gif)](docs/media/demo.mp4)
+[![GestureOS demo](docs/media/demo.gif)](docs/media/demo.mp4)
 
 <sub>Real apps, real gestures. [Watch the full video](docs/media/demo.mp4).</sub>
 
@@ -19,7 +19,7 @@
 
 Every interactive canvas ends up re-implementing the same fragile code: a `pointerdown` listener, a long-press timer,
 a "did it move too far?" check, a different tolerance for fingers, a right-click menu that also has to work on a
-tablet, and three features fighting over the same drag. **gesture-kit** turns raw pointer input into a small set of
+tablet, and three features fighting over the same drag. **GestureOS** turns raw pointer input into a small set of
 well-defined gestures and lets your handlers decide, in priority order, who takes each one.
 
 ```ts
@@ -226,6 +226,7 @@ when taking the gesture. Copy it into your agent's skills folder (for Claude Cod
 - Long-press progress event and virtual pointer (for rings and game controllers).
 - Trackpad wheel intent (scroll vs pinch-zoom).
 - three.js layer (picking and camera helpers).
+- MCP controls: let an AI agent drive and inspect gestures through the Model Context Protocol.
 
 ## Contributing
 

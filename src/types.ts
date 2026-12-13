@@ -1,0 +1,55 @@
+// Shared types of gesture-kit. Pure declarations, no runtime code.
+
+export type PointerKind = 'mouse' | 'touch' | 'pen'
+export type Button = 'left' | 'middle' | 'right'
+export interface Mods { shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }
+
+export interface PressConfig {
+  tapPx: number        // click tolerance for a mouse (px)
+  touchFactor: number  // tolerance multiplier for touch and pen
+  clickMs: number      // a press released later than this without moving and without a hold is not a tap
+  holdMs: number       // default long-press delay; a handler of 'press' may override it per press
+  doubleMs: number     // max delay between two taps of a double tap
+  doublePx: number     // max distance between two taps of a double tap
+  multiTapMs: number   // max duration of a multi-finger tap
+  multiTapPx: number   // max travel of any finger in a multi-finger tap
+}
+export interface GestureKitConfig { press: PressConfig }
+
+export type GestureType =
+  | 'press'      // pointer went down. Informational; handlers may return { holdMs }. Never claimed.
+  | 'held'       // the hold deadline passed while still within tolerance. Never claimed.
+  | 'tap'        // released within tolerance, before clickMs, no hold reached
+  | 'doubleTap'  // second tap close in time and space (emitted INSTEAD of the second 'tap')
+  | 'hold'       // hold reached, then released without moving
+  | 'drag'       // left tolerance before the hold deadline. phases start/move/end
+  | 'holdDrag'   // left tolerance after the hold deadline. phases start/move/end
+  | 'multiTap'   // brief tap with 2+ touch fingers; e.fingers = count
+  | 'cancel'     // the press was cancelled (second finger, pointercancel, Escape, blur, explicit)
+
+export interface GestureEvent {
+  type: GestureType
+  phase?: 'start' | 'move' | 'end'      // drag and holdDrag only
+  cancelled?: boolean                   // phase 'end' only: ended by a cancel, not a release
+  reason?: 'multitouch' | 'pointercancel' | 'escape' | 'blur' | 'api'   // type 'cancel' and cancelled ends
+  pointerId: number
+  kind: PointerKind
+  button: Button
+  mods: Mods            // live: read at the time of the event
+  x: number; y: number  // current position (client px)
+  x0: number; y0: number// position at pointer down
+  dx: number; dy: number// x - x0, y - y0
+  t: number; t0: number // ms timestamps (now, down)
+  fingers: number       // touch pointers currently down (1 for mouse/pen); for multiTap: max fingers of the tap
+  target?: unknown      // whatever the adapter passes at down
+  native?: unknown      // the original DOM event when there is one
+  data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
+}
+export type HandlerResult = boolean | void | { holdMs?: number | null }
+export type Handler = (e: GestureEvent) => HandlerResult
+export interface HandlerOptions {
+  priority?: number            // higher is asked first. default 0. ties: registration order
+  id?: string                  // e.g. 'part.move', used by describe()
+  label?: string               // human label for a help table
+  when?: { button?: Button | Button[]; kind?: PointerKind | PointerKind[]; mods?: Partial<Mods> }
+}

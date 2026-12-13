@@ -1,0 +1,68 @@
+import type { PressConfig, GestureKitConfig } from './types.ts'
+
+export type { PressConfig, GestureKitConfig } from './types.ts'
+
+export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
+
+export const DEFAULT_PRESS: PressConfig = Object.freeze({
+  tapPx: 5,
+  touchFactor: 2.4,
+  clickMs: 450,
+  holdMs: 300,
+  doubleMs: 320,
+  doublePx: 40,
+  multiTapMs: 450,
+  multiTapPx: 14,
+})
+
+export const DEFAULT_CONFIG: GestureKitConfig = Object.freeze({ press: DEFAULT_PRESS })
+
+const PRESS_KEYS = Object.keys(DEFAULT_PRESS) as (keyof PressConfig)[]
+const TOP_KEYS = ['press']
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function validNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0
+}
+
+/** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. */
+export function resolveConfig(...layers: (DeepPartial<GestureKitConfig> | null | undefined)[]): GestureKitConfig {
+  const press: PressConfig = { ...DEFAULT_PRESS }
+  for (const layer of layers) {
+    if (!isRecord(layer) || !isRecord(layer.press)) continue
+    const src = layer.press
+    for (const k of PRESS_KEYS) {
+      const v = Object.prototype.hasOwnProperty.call(src, k) ? src[k] : undefined
+      if (validNumber(v)) press[k] = v
+    }
+  }
+  return { press }
+}
+
+/** Human-readable warnings (unknown keys, bad values); [] when clean. */
+export function checkConfig(layer: unknown): string[] {
+  const out: string[] = []
+  if (layer === null || layer === undefined) return out
+  if (!isRecord(layer)) return ['config must be an object']
+  for (const key of Object.keys(layer)) {
+    if (!TOP_KEYS.includes(key)) out.push(`unknown key "${key}"`)
+  }
+  if ('press' in layer) {
+    const press = layer.press
+    if (!isRecord(press)) {
+      out.push('"press" must be an object')
+    } else {
+      for (const key of Object.keys(press)) {
+        if (!(PRESS_KEYS as string[]).includes(key)) {
+          out.push(`unknown key "press.${key}"`)
+        } else if (!validNumber(press[key])) {
+          out.push(`"press.${key}" must be a finite number >= 0 (got ${JSON.stringify(press[key])}); default used`)
+        }
+      }
+    }
+  }
+  return out
+}

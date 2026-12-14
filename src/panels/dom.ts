@@ -304,8 +304,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         const origin = e.data[MOVE] as MoveData
         // The move that crosses the threshold only starts the drag: apply it right away.
         if (e.phase === 'move' || e.phase === 'start') {
-          const p = panel.clamp({ x: start.x + e.dx, y: start.y + e.dy })
-          panel.moveTo(p.x, p.y)
+          // Not clamped here: moveTo clamps (same result) and reports what the edge refused.
+          panel.moveTo(start.x + e.dx, start.y + e.dy, { source: 'pointer' })
         } else if (e.cancelled) {
           // Escape, blur or a lost pointer: the panel goes back where it was.
           if (origin.auto) panel.resetPosition()
@@ -353,7 +353,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         if (e.phase === 'move' || e.phase === 'start') {
           // Height follows only once the pointer really left the horizontal, and only for 'xy' panels.
           if (panel.def.resize === 'xy' && Math.abs(e.dy) >= core.config.resizeHeightPx) d.touched = true
-          panel.resizeTo(Math.max(d.minW, d.startW + e.dx), d.touched ? d.startH + e.dy : undefined)
+          panel.resizeTo(d.startW + e.dx, d.touched ? d.startH + e.dy : undefined, { source: 'pointer', minWidth: d.minW })
         } else if (e.cancelled) {
           panel.resetSize()
           if (d.orig.width !== null) panel.resizeTo(d.orig.width, d.orig.height ?? undefined)
@@ -544,7 +544,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         if (!delta || panel.state.pinned) return
         ev.preventDefault()
         const step = cfg.keyStep * (ev.shiftKey ? cfg.keyFastFactor : 1)
-        panel.moveBy(delta[0] * step, delta[1] * step)
+        panel.moveBy(delta[0] * step, delta[1] * step, { source: 'key' })
       }
       el.addEventListener('keydown', onKey as EventListener)
       const prev = { touchAction: el.style.touchAction, userSelect: el.style.userSelect }
@@ -592,13 +592,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         const cfg = core.config
         const step = cfg.keyStep * (ev.shiftKey ? cfg.keyFastFactor : 1)
         // The size already chosen rather than the measure: a held key repeats faster than the measure follows.
-        const r = panel.rect
-        const width = s.width ?? r.width
-        const height = s.height ?? r.height
-        panel.resizeTo(
-          Math.max(minWidthOf(ctx), width + delta[0] * step),
-          delta[1] && xy ? height + delta[1] * step : undefined,
-        )
+        panel.grow(delta[0] * step, delta[1] && xy ? delta[1] * step : 0, { source: 'key', minWidth: minWidthOf(ctx) })
       }
       el.addEventListener('keydown', onKey as EventListener)
       const prev = { touchAction: el.style.touchAction, userSelect: el.style.userSelect }

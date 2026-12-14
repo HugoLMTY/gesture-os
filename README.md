@@ -479,6 +479,29 @@ A press on a `button, a, input, select, textarea` or `[data-gos-no-drag]` inside
 Pass your own `gestures` to share one instance with the app; otherwise a private one is used, whose tap tolerance is
 `panels.dragPx` (or `press.tapPx` when it is `null`).
 
+**Refused requests.** A move, resize or grow that the engine cuts short (host edge, `maxSize`, minimum size) is
+reported, so an app can show it (a bump, a nudge, a greyed button) instead of looking broken. What the engine allows is
+unchanged: this only says what was not granted.
+
+```ts
+panels.on('refused', (r) => { /* r: PanelRefusal */ })
+// { id: 'logs', kind: 'grow', edge: 'bottom', reason: 'edge', source: 'key', requested: 40, granted: 0, fresh: true }
+```
+
+| Field | Values |
+| --- | --- |
+| `kind` | `move` (a position), `resize` (an absolute size: handle drag, `resizeTo`), `grow` (a relative step: `panel.grow(dw, dh)`, the arrow keys on the handle) |
+| `edge` | `left`, `top`, `right`, `bottom`: the side that was pushed (for a size, the panel's own right / bottom side) |
+| `reason` | `edge` (the host's edge, margin included), `max` (`maxSize`), `min` (config / `minWidth` / measured content) |
+| `source` | `pointer` (a drag), `key` (arrows), `api` (a direct call) |
+| `requested` / `granted` | px asked and given along that axis (`granted < requested`, 0 when nothing moved) |
+| `fresh` | for a pointer drag, `true` on the first refusal of a contact with an edge, `false` while it stays held there (so a feedback plays once, not on every pointer move); always `true` for keys and calls |
+
+One event per refused axis (a move into a corner reports `left` and `top`). A partial grant (a grow cut short) is
+reported too. `panel.grow(dw, dh = 0)` is the relative step the handle's arrow keys use. `panel.state.canGrow`
+(`{ right, bottom }`) says whether the panel can still get bigger at its place (host edge and `maxSize` only; pinned and
+collapsed are not counted), so a button can be greyed, not hidden.
+
 ### Vue
 
 ```vue

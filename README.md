@@ -75,6 +75,7 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 | ![Two hands, exploded view](docs/media/teardown-hands.png) | **Hands in front of the camera**: pinch and move to orbit, two hands grab to zoom, open hands spread to explode the assembly, an L-shaped hand aims at a part and a bent finger isolates it. |
 | ![Aim with the hand](docs/media/teardown-aim.png) | **Aim and pick by hand**: the same pick as a click or a tap, from a hand pose. |
 | ![Breadboard bench](docs/media/banc.png) | **Breadboard bench**: an Arduino Nano, a button and an LED; a click or a tap on the button toggles the LED in the simulated run. |
+| ![Smart-home wall](docs/media/homesku.png) | **Smart-home wall**: a long press flips the house widget; by hand, a held thumbs-up toggles every light (with the ring), a held fist pulled sideways changes board, a V plays or pauses the music. |
 | ![3D game field](docs/media/connect.png) | **3D game field**: orbit, pan and zoom the map, then step inside a building and look around. |
 | ![Floating bubbles](docs/media/character.png) | **Character as cursor** (example): a little character flies into floating control bubbles. The green one needs a press (`pointer.down`, a key), the violet one only presence: staying fills the ring (`holdProgress`) and fires, leaving early cancels; staying then flying turns the volume (`holdDrag`). |
 | ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |

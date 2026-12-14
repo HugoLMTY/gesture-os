@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Layout: `hideBelow` compares with the room the item's zone really has along its axis: the host's length minus what the other zones (those that count in `insets`) cover of that axis where they overlap the zone's span (live covers, else measured boxes), so a rail follows the sheet that opens over it. The view is now re-read, and subscribers told, when a zone's box or cover changes.
+- Layout: `createLayout(host, spec, { hostSize })` (a `{ width, height }` or a function) gives the size measured against, for a host that is not the box that matters (`HostSize`).
+- Layout: item `ariaLabel` and `activeAriaLabel` (text, like `label`) and `ItemView.ariaLabel`: the spoken name when it differs from the visible label.
+- Layout: zone `modified` (a condition) is OR-ed into `ZoneView.modified`.
+- Layout: sheet `detents` may hold `"header"` (first) and `"content"` (last) beside shares; zone `detentMax` (default 0.92, `DEFAULT_DETENT_MAX`) caps the content stop; `ZoneView.detents` is `Detent[]` and `ZoneView.detentMax` is new.
+
 ## 0.5.1 (2026-12-14)
 
 - Layout: a `panel` item can be placed once as a button and once as its window (a `panels` or `sheet` zone) under one id; it used to be refused as "placed twice", which forced two ids sharing `panel`. `moveItem` moves the placement of the target's kind only.

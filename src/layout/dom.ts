@@ -13,9 +13,17 @@ import type { GestureEvent, PressConfig } from '../types.ts'
 import { createLayoutCore } from './core.ts'
 import type { LayoutCore, LayoutCoreOptions, LayoutGesture } from './core.ts'
 
+export interface HostSize { width: number; height: number }
+
 export interface LayoutOptions extends Omit<LayoutCoreOptions, 'narrow'> {
   /** Fixed narrow flag. Default: measured from the host's width against the spec's `narrow`. */
   narrow?: boolean
+  /**
+   * The size `hideBelow`, `insets` and the narrow flag are measured against, for an app whose host is not the box that
+   * matters (a host taller than the screen, a canvas inside it): a size, or a function read at each measure (null: the
+   * host's own). Zone boxes stay relative to the host's top left. Call `layout.measure()` when it changes.
+   */
+  hostSize?: HostSize | (() => HostSize | null | undefined)
   /** Press tolerances of the items' gestures. */
   press?: PressConfig | (() => PressConfig)
   /** Options of `attach` for the item elements. */
@@ -52,7 +60,7 @@ const defaultFrame = (cb: () => void): (() => void) => {
 }
 
 export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptions = {}): Layout {
-  const { press, attach: attachOpts, window: win, frame = defaultFrame, narrow: fixedNarrow, ...coreOpts } = opts
+  const { press, attach: attachOpts, window: win, frame = defaultFrame, narrow: fixedNarrow, hostSize, ...coreOpts } = opts
   const core = createLayoutCore(spec, { ...coreOpts, ...(fixedNarrow !== undefined ? { narrow: fixedNarrow } : {}) })
   const zoneEls = new Map<string, HTMLElement>()
   const cleanups = new Set<() => void>()
@@ -67,12 +75,11 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
 
   const measure = () => {
     if (destroyed) return
-    if (fixedNarrow === undefined) {
-      const w = host.clientWidth || host.getBoundingClientRect().width
-      if (w > 0) core.setNarrow(w < core.spec.narrow)
-    }
+    const given = typeof hostSize === 'function' ? hostSize() : hostSize
     const h = host.getBoundingClientRect()
-    core.setHostSize(host.clientWidth || h.width, host.clientHeight || h.height)
+    const w = given ? given.width : host.clientWidth || h.width
+    if (fixedNarrow === undefined && w > 0) core.setNarrow(w < core.spec.narrow)
+    core.setHostSize(w, given ? given.height : host.clientHeight || h.height)
     for (const [id, el] of zoneEls) {
       const r = relative(el, h)
       core.setZoneRect(id, r.width > 0 && r.height > 0 ? r : null)

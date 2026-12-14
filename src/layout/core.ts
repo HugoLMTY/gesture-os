@@ -9,9 +9,9 @@ import type { Box, Rect } from '../panels/geometry.ts'
 import type { Mods } from '../types.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
-  DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, idsOf, parseLayout, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, idsOf, parseLayout, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
-import type { Condition, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
+import type { Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
@@ -27,6 +27,7 @@ export interface ItemView {
   type: ItemType
   icon: string                   // `activeIcon` while active, when the spec has one
   label: string                  // `activeLabel` while active, when the spec has one
+  ariaLabel: string | null       // the spoken name when it differs from `label` (`activeAriaLabel` while active or armed); null: say `label`
   title: string | null           // `activeTitle` while active or armed, when the spec has one
   key: string | null
   enabled: boolean               // false: draw it greyed; it emits nothing
@@ -54,9 +55,10 @@ export interface ZoneView {
   collapsible: boolean
   collapsed: boolean
   keepOut: boolean
-  modified: boolean              // any shown item of the zone is modified
+  modified: boolean              // any shown item of the zone is modified, or the zone's own `modified` condition holds
   badge: number | null           // the shown items' badges summed (a text badge counts 1); null when none
-  detents: number[]              // sheets: the stop heights (shares of the host's height); [] = one free height
+  detents: Detent[]              // sheets: the stops (shares of the host's height, `'header'`, `'content'`); [] = one free height
+  detentMax: number              // sheets: the most a `'content'` stop may take (share of the host's height)
   detent: number                 // sheets: the index of the stop the sheet is at
   owner: string | null           // strip zones: the active tool that shows it
   focused: boolean               // the navigation is in this zone
@@ -175,8 +177,9 @@ export interface LayoutCore {
   /** Moves a sheet to one of its stops (an index of its `detents`). Ignored for another zone or an index out of range. */
   setDetent(zone: string, index: number): void
   /**
-   * The size of the host (what `hideBelow` and `insets` are measured against). `createLayout` measures it for you.
-   * An item with `hideBelow` is left out while the host is shorter (along its zone's axis) than that.
+   * The size of the host (what `hideBelow` and `insets` are measured against). `createLayout` measures it for you (or
+   * takes its `hostSize` option). An item with `hideBelow` is left out while the room its zone has along its axis is
+   * shorter than that: the host's length minus what the other zones cover of that axis where they overlap this zone.
    */
   setHostSize(width: number, height: number): void
 
@@ -392,19 +395,57 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return typeof v === 'string' && v !== '' ? v : null
   }
 
-  /** The host's length along a zone's axis: its height for a zone on a side, its width for one on the top or bottom. 0 = unknown. */
-  const hostLength = (zone: string): number => {
-    const side = spec.zones[zone].side ?? DEFAULT_SIDE[zoneKindOf(spec, zone, narrow)]
-    if (side === null) return 0
-    return side === 'left' || side === 'right' ? hostH : hostW
+  /** The edge a zone is anchored to: docks, strips and sheets go along the top or the bottom, rails and launchers along a side. */
+  const edgeOf = (kind: ZoneKind, side: Side | null): Side | null => {
+    if (kind === 'dock' || kind === 'strip' || kind === 'sheet') return side === 'top' ? 'top' : 'bottom'
+    if (kind === 'rail') return side === 'left' ? 'left' : 'right'
+    if (kind === 'launcher') return side === 'right' ? 'right' : 'left'
+    return null
+  }
+  const sideOf = (zone: string, kind: ZoneKind): Side | null => spec.zones[zone].side ?? DEFAULT_SIDE[kind]
+
+  /**
+   * The room a zone has along its axis (the host's height for a zone on the left or the right, its width for one on
+   * the top or the bottom): the host's length minus what the other zones that count in `insets` cover of that axis
+   * (their live cover, else their measured box) where they overlap this zone's span across the axis (its measured box,
+   * else the whole host). null = unknown (no host size yet, or a zone with no axis).
+   */
+  const roomOf = (zone: string): number | null => {
+    const side = sideOf(zone, zoneKindOf(spec, zone, narrow))
+    if (side === null) return null
+    const vertical = side === 'left' || side === 'right'
+    const length = vertical ? hostH : hostW
+    if (!(length > 0)) return null
+    const own = rects.get(zone)
+    const crossLo = own ? (vertical ? own.x : own.y) : -Infinity
+    const crossHi = own ? (vertical ? own.x + own.width : own.y + own.height) : Infinity
+    let before = 0   // covered at the start of the axis (top, or left)
+    let after = 0    // ... at its end
+    for (const other of zoneIds) {
+      if (other === zone) continue
+      const kind = zoneKindOf(spec, other, narrow)
+      if (!(spec.zones[other].insets ?? DEFAULT_INSETS[kind])) continue
+      const edge = edgeOf(kind, sideOf(other, kind))
+      if (edge === null || (edge === 'top' || edge === 'bottom') !== vertical) continue
+      const r = covers.get(other) ?? rects.get(other)
+      if (!r || !(r.width > 0 && r.height > 0)) continue
+      const lo = vertical ? r.x : r.y
+      const hi = vertical ? r.x + r.width : r.y + r.height
+      if (!(Math.min(hi, crossHi) - Math.max(lo, crossLo) > 0)) continue
+      if (edge === 'top') before = Math.max(before, r.y + r.height)
+      else if (edge === 'left') before = Math.max(before, r.x + r.width)
+      else if (edge === 'bottom') after = Math.max(after, hostH - r.y)
+      else after = Math.max(after, hostW - r.x)
+    }
+    return Math.max(0, length - Math.max(0, before) - Math.max(0, after))
   }
 
   const itemView = (id: string, zone: string, st: Record<string, unknown>): ItemView | null => {
     const def = spec.items[id]
     if (!def || !evalWhen(def.show, st)) return null
     if (def.hideBelow !== undefined) {
-      const len = hostLength(zone)
-      if (len > 0 && len < def.hideBelow) return null
+      const room = roomOf(zone)
+      if (room !== null && room < def.hideBelow) return null
     }
     const active = activeOf(id, zone, def, st)
     const lit = active || isArmed(id)   // an armed confirm shows its active face
@@ -412,6 +453,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       id, type: def.type,
       icon: lit && def.activeIcon ? def.activeIcon : def.icon,
       label: (lit && def.activeLabel !== undefined ? text(def.activeLabel) : text(def.label)) ?? id,
+      ariaLabel: text(lit && def.activeAriaLabel !== undefined ? def.activeAriaLabel : def.ariaLabel),
       title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title),
       key: def.key ?? null,
       enabled: evalWhen(def.when, st),
@@ -512,9 +554,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         collapsible,
         collapsed: collapsible && collapsed[p.id] === true,
         keepOut: p.z.keepOut ?? DEFAULT_KEEP_OUT[p.kind],
-        modified: p.here.some((i) => i.modified),
+        modified: p.here.some((i) => i.modified) || (p.z.modified !== undefined && evalWhen(p.z.modified, st)),
         badge: badgeSum(p.here),
         detents: [...stops],
+        detentMax: p.z.detentMax ?? DEFAULT_DETENT_MAX,
         detent: stops.length === 0 ? 0 : Math.min(detentAt[p.id] ?? p.z.detent ?? 0, stops.length - 1),
         owner,
         focused: false,
@@ -578,13 +621,6 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   // ---- insets (what the zones cover of the host) ----
 
-  /** The edge a zone is anchored to: docks, strips and sheets go along the top or the bottom, rails and launchers along a side. */
-  const edgeOf = (kind: ZoneKind, side: Side | null): Side | null => {
-    if (kind === 'dock' || kind === 'strip' || kind === 'sheet') return side === 'top' ? 'top' : 'bottom'
-    if (kind === 'rail') return side === 'left' ? 'left' : 'right'
-    if (kind === 'launcher') return side === 'right' ? 'right' : 'left'
-    return null
-  }
   const round1 = (n: number) => Math.round(n * 10) / 10
   const computeInsets = (v: LayoutView): Insets => {
     const out: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -615,7 +651,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   function notify() {
     if (destroyed) return
     const { view, key } = viewOf()
-    if (key === publishedKey) { checkInsets(view); return }
+    if (key === publishedKey) { checkKeepOut(view); checkInsets(view); return }
     publishedKey = key
     for (const fn of [...subs]) safe(() => fn(view), undefined)
     checkKeepOut(view)
@@ -937,9 +973,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (sameRect(rects.get(zone), r)) return
         rects.set(zone, r)
       }
-      const v = viewOf().view
-      checkKeepOut(v)
-      checkInsets(v)
+      notify()   // `hideBelow` follows the zones' boxes, so the view may change too
     },
     setZoneCover(zone, rect) {
       if (!spec.zones[zone]) return
@@ -950,7 +984,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (sameRect(covers.get(zone), r)) return
         covers.set(zone, r)
       }
-      checkInsets(viewOf().view)
+      notify()
     },
     insets: () => ({ ...insetsNow }),
     subscribeInsets(fn) {

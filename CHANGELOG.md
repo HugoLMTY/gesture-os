@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Panels: a move, resize or grow that is refused or cut short is reported: `panels.on('refused', (r: PanelRefusal) => ...)` with `kind` (`move`, `resize`, `grow`), `edge`, `reason` (`edge`, `max`, `min`), `source` (`pointer`, `key`, `api`), `requested`, `granted` and `fresh` (once per contact for a held pointer drag). What the engine allows is unchanged.
+- Panels: `panel.grow(dw, dh?)` (a relative size step; the handle's arrow keys use it), options `{ source }` on `moveTo` / `moveBy` / `resizeTo` and `{ minWidth, kind }` on `resizeTo`, and `panel.state.canGrow` (`{ right, bottom }`).
+
 ## 0.5.0 (2026-12-14)
 
 - `gesture-os/layout` (no renderer): a JSON format for an app's menus (zones `dock`, `rail`, `panels`, `strip`, `launcher`, `sheet`; items `tool`, `toggle`, `action`, `panel`, `value`; modes; narrow overrides; groups and separators) with `checkLayout` / `parseLayout` (every error and warning at once, `LayoutError`).

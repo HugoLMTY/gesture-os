@@ -635,10 +635,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     unregister.push(commands.command(name, fn))
   }
   // The built-in behaviour of every item, as a command named like it: a key bound to the item, or `os.run('views')`,
-  // takes the same road as a tap. It yields to any command of the same name, made before or after.
-  const known = new Set(safe(() => commands.describe(), []).map((d) => d.name))
+  // takes the same road as a tap. It yields to any command of the same name, made before or after, and comes back
+  // when that command is removed.
   for (const id of Object.keys(spec.items)) {
-    if (known.has(id)) continue
     const label = text(spec.items[id].label) ?? id
     unregister.push(commands.command(id, (e) => {
       // from `emit`: the handlers and the bindings have been asked already

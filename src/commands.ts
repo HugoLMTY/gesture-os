@@ -33,8 +33,8 @@ export interface CommandOptions {
   label?: string
   priority?: number
   when?: string | string[] | ((e: CommandEvent) => boolean)
-  /** A default behaviour that yields to any other registration of the name, silently: it is replaced by one made later
-   *  and does not replace one made before (no "registered twice" warning). Used by `gesture-os/layout`. */
+  /** A default behaviour that yields to any other registration of the name, silently (no "registered twice" warning),
+   *  and comes back when that registration is removed. Used by `gesture-os/layout`. */
   fallback?: boolean
 }
 
@@ -145,6 +145,7 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
   })
 
   const regs = new Map<string, Reg>()
+  const fallbacks = new Map<string, Reg>()   // `fallback: true` registrations, by name
   const streams = new Map<string, Stream>()
   const held = new Map<string, string>()          // value name -> holder
   const grabs = new Set<{ name: string; drop: () => void }>()
@@ -456,13 +457,23 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
 
   // ---- public: command / value ----
 
+  const isFallback = (r: Reg): boolean => r.kind === 'command' && r.opts.fallback === true
   const register = (reg: Reg): (() => void) => {
     if (destroyed) return () => {}
+    if (isFallback(reg)) {
+      // Kept aside, so it comes back when the app's own registration of the name goes away.
+      const prev = fallbacks.get(reg.name)
+      fallbacks.set(reg.name, reg)
+      const cur = regs.get(reg.name)
+      if (!cur || cur === prev) { if (cur) drop(reg.name); regs.set(reg.name, reg) }
+      return () => {
+        if (fallbacks.get(reg.name) === reg) fallbacks.delete(reg.name)
+        if (regs.get(reg.name) === reg) drop(reg.name)
+      }
+    }
     const old = regs.get(reg.name)
     if (old) {
-      const weak = (r: Reg) => r.kind === 'command' && r.opts.fallback === true
-      if (weak(reg) && !weak(old)) return () => {}
-      if (!weak(old)) console.warn(`gesture-os: "${reg.name}" is registered twice; the last registration replaces the previous one`)
+      if (!isFallback(old)) console.warn(`gesture-os: "${reg.name}" is registered twice; the last registration replaces the previous one`)
       drop(reg.name)
     }
     regs.set(reg.name, reg)
@@ -470,7 +481,12 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       const v = readValue(reg)
       if (v !== undefined) told.set(reg.name, v)
     }
-    return () => { if (regs.get(reg.name) === reg) drop(reg.name) }
+    return () => {
+      if (regs.get(reg.name) !== reg) return
+      drop(reg.name)
+      const fallback = fallbacks.get(reg.name)
+      if (fallback && !destroyed) regs.set(reg.name, fallback)
+    }
   }
   /** Unregister: its running streams and grabs end without writing anything. */
   const drop = (name: string) => {
@@ -654,7 +670,7 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       for (const u of unsubs) u()
       unsubs.length = 0
       for (const s of streams.values()) if (s.ch) dropFrame(s.ch)
-      streams.clear(); held.clear(); grabs.clear(); regs.clear(); watchers.clear(); told.clear()
+      streams.clear(); held.clear(); grabs.clear(); regs.clear(); fallbacks.clear(); watchers.clear(); told.clear()
       destroyed = true
     },
   }

@@ -437,6 +437,26 @@ ready: enable your `transition: transform ...`), `data-gos-dragging`, `data-gos-
 .panel[data-gos-collapsed] .body { display: none }
 ```
 
+### Theme
+
+GestureOS ships no CSS. The demo (and any skin built on `gesture-os/panels`, such as the Mastok `MFloat` component to
+come) reads CSS variables with a fallback, e.g. `background: var(--card, #2a3142)`. The names are the shadcn names that
+the `shadcn` preset of anubis-ui generates, so the panels take the colours of the host app. The demo uses:
+
+| Variable | Role |
+| --- | --- |
+| `--background`, `--foreground` | page background and text |
+| `--card`, `--card-foreground` | panel surface and its text |
+| `--border` | panel border |
+| `--muted` | title bar |
+| `--accent`, `--accent-foreground` | bar button on hover |
+| `--muted-foreground` | resize grip |
+| `--ring` | focus outline of the bar |
+| `--sidebar`, `--sidebar-foreground` | toolbar |
+
+The "Palette" select in the demo toolbar sets these variables on `<html>` (Teardown light and dark); "Default" removes
+them and the fallbacks apply.
+
 ## Use it with an AI coding agent
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a

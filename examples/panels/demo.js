@@ -48,3 +48,29 @@ $('save').addEventListener('click', () => panels.save())
 $('revert').addEventListener('click', () => panels.revert())
 $('rearrange').addEventListener('click', () => panels.rearrange())
 panels.ready.then(status)
+
+// Palette: the shadcn variables that anubis-ui's `shadcn` preset generates (here Teardown's light and dark values,
+// only the ones this page reads). "Default" sets none, so the CSS fallbacks apply.
+const PALETTES = {
+  'Teardown light': { scheme: 'light', vars: {
+    'background': '#ffffff', 'foreground': '#080a0b', 'card': '#ffffff', 'card-foreground': '#080a0b',
+    'border': '#e4e6e8', 'muted': '#f4f5f5', 'muted-foreground': '#6f777d', 'accent': '#fafafa',
+    'accent-foreground': '#15181a', 'ring': '#9fa7ad', 'sidebar': '#fafafa', 'sidebar-foreground': '#080a0b',
+  } },
+  'Teardown dark': { scheme: 'dark', vars: {
+    'background': '#090b0c', 'foreground': '#eceef0', 'card': '#15181a', 'card-foreground': '#eceef0',
+    'border': '#333b3f', 'muted': '#1e2325', 'muted-foreground': '#abb5bb', 'accent': '#242a2d',
+    'accent-foreground': '#eceef0', 'ring': '#55636a', 'sidebar': '#15181a', 'sidebar-foreground': '#eceef0',
+  } },
+}
+const setPalette = (name) => {
+  const root = document.documentElement
+  for (const { vars } of Object.values(PALETTES)) for (const k of Object.keys(vars)) root.style.removeProperty('--' + k)
+  const palette = PALETTES[name]
+  for (const [k, v] of Object.entries(palette?.vars ?? {})) root.style.setProperty('--' + k, v)
+  root.style.colorScheme = palette?.scheme ?? ''   // native buttons and select follow the palette
+  $('palette').value = palette ? name : 'Default'
+  localStorage.setItem('gesture-os.demo.palette', $('palette').value)
+}
+$('palette').addEventListener('change', (e) => setPalette(e.target.value))
+setPalette(localStorage.getItem('gesture-os.demo.palette') ?? 'Default')

@@ -84,7 +84,7 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 ## Install
 
 ```sh
-npm install github:HugoLMTY/gesture-os#v0.3.0   # npm release to come
+npm install github:HugoLMTY/gesture-os#v0.4.0   # npm release to come
 ```
 
 The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.
@@ -284,6 +284,107 @@ ignores them and the Vite virtual module passes it through untouched.
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
 
+### Commands and bindings
+
+Register a function once under a name. The config says which triggers call it: mouse, finger, key, hand, a layout
+button, MCP.
+
+```ts
+import { createCommands, attachKeys, resolveBindings } from 'gesture-os'
+
+const os = createCommands({ gestures, bindings: () => resolveBindings(app.bindings, userPrefs.bindings), state: () => ({ focus }) })
+os.command('menu', (e) => openMenu(e.at))                                  // function = discrete
+os.command('orbit', { start: (e) => canOrbit(), move: (e) => orbit(e.gesture!.dx, e.gesture!.dy), end: (e) => e.cancelled && undo() })
+attachKeys(window, os)                                                     // keydown -> os.key(...)
+```
+
+```json
+{
+  "bindings": {
+    "menu":  ["mouse:rightClick", "touch:hold", "touch2:tap", "hand:fist", "key:Shift+F10"],
+    "orbit": ["mouse:drag", "touch:drag", "hand:pinchDrag"],
+    "undo":  ["undo:tap", "key:Mod+Z", "touch3:tap"],
+    "pick":  [{ "trigger": "mouse:tap", "when": "!tool:wire", "priority": 1 }]
+  }
+}
+```
+
+A trigger is `<origin>:<gesture>`. Each layer (defaults, app json, user settings) replaces the whole list of a name;
+`null` or `[]` unbinds it. `resolveBindings(...layers)` merges, `checkBindings(layer)` returns the warnings (malformed
+or unknown triggers, bad numbers, two names on the same trigger with no `when`). `checkConfig` runs it for the
+`bindings` key, with the `bindings.` prefix, and `resolveConfig` ignores the key.
+
+| Trigger | Meaning |
+|---|---|
+| `mouse:tap`, `doubleTap`, `hold`, `drag`, `holdDrag` | left button, mouse |
+| `mouse:rightClick`, `rightDoubleTap`, `rightHold`, `rightDrag`, `rightHoldDrag` | right button (`middle...` the same; `tap` is written `Click`) |
+| `touch:tap`, `doubleTap`, `hold`, `drag`, `holdDrag` | finger or pen |
+| `touch2:tap` ... `touch5:tap` | a `multiTap` with that many fingers |
+| `mouse:Shift+drag`, `mouse:Mod+tap` | modifiers before the gesture; unlisted modifiers are free |
+| `key:E`, `key:Shift+E`, `key:Mod+Z`, `key:Escape`, `key:Space`, `key:ArrowUp` | keys. `Mod` is Meta on macOS, Ctrl elsewhere |
+| `hand:...`, `hands:...`, `offhand:...` | fed by `os.trigger(...)`; opaque strings to the core |
+| `undo:tap`, `layers:hold` | any other origin is a layout object, also opaque |
+
+`normalizeTrigger('key:shift+mod+z')` gives `key:Mod+Shift+Z`. Keys match exactly: the same key and the same
+modifiers, except that Shift is ignored for a printable symbol (`?`, `+`, `/`). A digit typed as a symbol on AZERTY is
+read from `ev.code` (`Digit1`). A layout button `undo:tap` calls the command named `undo` with no binding line.
+
+**One taker per trigger.** The candidates are ordered: more listed modifiers first, then `priority` (binding, else
+registration), then the order of the bindings, then registration. A candidate is skipped when its `when` is false
+(`"focus"`, `"!focus"`, `"mode:edit"`, `"!mode:edit"`, or a list where all must hold; for a registration also a
+function) or when its value is held by someone else. A handler that returns `false` is not taken: the next one is
+tried. A drag is owned by the command whose `start` did not return `false`; it alone gets `move` and `end`
+(`cancelled` on Escape). If nothing takes a trigger, `trigger()` returns `false` and, on a Gestures instance, the
+lower-priority raw handlers can still take the gesture. A `doubleTap` nobody binds is offered as a `tap`, so a
+command bound only to `tap` loses no quick second tap. A `holdDrag` never falls back to `drag`.
+
+```ts
+os.run('menu', { at: { x: 10, y: 20 }, source: 'mcp' })   // true when taken
+os.trigger('hand:fist', { source: 'hand', at })           // feed any other source
+os.describe()   // [{ name, kind: 'command' | 'value', label, triggers }], for a help table
+```
+
+Keys: a command fires on auto-repeat only with `"repeat": true`; a value step fires on repeat unless `"repeat": false`.
+`attachKeys(target, os, { preventDefault, filter, editable })` ignores IME composition, bare modifiers and fields you
+type in (`input`, `textarea`, `select`, `contenteditable`) unless `editable` is `true`.
+
+#### Values
+
+A continuous setting (exploded view, opacity, zoom, volume) is a value. GestureOS owns its stream: a gesture, a key, a
+slider and MCP all write through it, and everything that shows it watches it.
+
+```ts
+os.value('explode', {
+  range: [0, 1], get: () => view.explode, set: (v) => { view.explode = v },
+  commit: (from, to) => history.push({ explode: [from, to] }),   // one undo entry per change
+  snap: [0, 0.5, 1], smooth: 120, label: 'Exploded view',
+})
+os.watch('explode', (v, e) => slider.value = v)                   // told after every set by GestureOS
+os.notify('explode')                                              // after a change the app made itself (its undo)
+```
+
+```json
+"explode": [
+  { "trigger": "hands:spread", "map": "distance", "gain": 1.25 },
+  { "trigger": "hand:pinchDrag", "map": "y", "when": "focus:explode" },
+  { "trigger": "key:E", "step": 0.25 },
+  { "trigger": "key:Shift+E", "step": -0.25 }
+]
+```
+
+- Continuous: at `start` the value and the measure (`map`, default `y`) are noted; each `move` aims for
+  `v0 + gain * (m - m0)`, clamped. `set` is called at most once per frame, only when the value changed; `smooth` (ms)
+  eases towards the target. At the end the value snaps to the nearest `snap` point within `snapWithin` (default 5 % of
+  the range) and `commit(v0, final)` is called once. A cancelled end puts `v0` back and commits nothing. Pointer
+  measures are `x` and `y` in screen heights (`scale()`), up is positive; a hand source sends its own with
+  `os.trigger(t, { phase, id, measures: { distance } })`. `id` tells two hands apart.
+- Discrete: with `step` the value moves by it; without, it toggles between the ends.
+- One holder: while a gesture or a slider holds a value, other continuous triggers skip it, `grab` returns `null` and
+  `run` returns `false`. `os.holder('explode')` says who holds it.
+- A slider: `const g = os.grab('explode', 'slider'); g.to(0.4); g.end()` (or `g.cancel()`).
+- `os.run('explode', { to: 0.5 })`, `{ by: 0.1 }` or neither (toggle); `os.get`, `os.snapshot()` and `os.restore(s)`
+  (clamped, watchers told, no commit) move the whole view as plain JSON.
+
 ### Selection rectangle
 
 `marquee()` is the pure maths of a selection rectangle drawn during a `drag`/`holdDrag`. It never touches the DOM:
@@ -423,6 +524,19 @@ chosen positions) give a "Save / Reset / Rearrange" toolbar. The stacking order 
 (`sanitizeLayout`, `defaultLayout`, `sameLayout`, `mergeLayouts`, `clampPosition`, `snapToEdges`, `arrangePanels`...)
 are exported for a server to validate layouts.
 
+### Panel commands
+
+```ts
+import { panelCommands } from 'gesture-os/panels'
+panelCommands(panels, os)   // prefix 'panel' by default
+```
+
+`panel.pin` and `panel.collapse` (toggle, or `{ on: true | false }`), `panel.close`, `panel.open` (`{ id }`), `panel.toggle`
+(`{ id }`), `panel.reset` (position and size), `panels.save`, `panels.revert`, `panels.rearrange`, and the value
+`panel.opacity` (range `[minOpacity, 1]`; a skin slider uses `os.grab('panel.opacity', 'slider')`). The target is
+`args.id`, else the active panel: the visible one with the highest stacking order. No default bindings: the app binds
+them, for example `"panel.pin": ["key:Alt+L"]`.
+
 ### Styling with `data-gos-*`
 
 The controller writes these on the root (present = true, absent = false) and never sets `display` or `visibility`:
@@ -436,6 +550,29 @@ ready: enable your `transition: transform ...`), `data-gos-dragging`, `data-gos-
 .panel[data-gos-pinned] .bar { cursor: default }
 .panel[data-gos-collapsed] .body { display: none }
 ```
+
+### Theme
+
+GestureOS ships no CSS. The demo (and any skin built on `gesture-os/panels`, such as the Mastok `MFloat` component to
+come) reads CSS variables with a fallback, e.g. `background: var(--card, #2a3142)`. The names are the shadcn names that
+the `shadcn` preset of anubis-ui generates, so the panels take the colours of the host app. The demo uses:
+
+| Variable | Role |
+| --- | --- |
+| `--background`, `--foreground` | page background and text |
+| `--card`, `--card-foreground` | panel surface and its text |
+| `--border` | panel border |
+| `--muted` | title bar |
+| `--accent`, `--accent-foreground` | bar button on hover |
+| `--muted-foreground` | resize grip |
+| `--ring` | focus outline of the bar |
+| `--sidebar`, `--sidebar-foreground` | toolbar |
+
+The "Palette" select in the demo toolbar sets these variables on `<html>` (Teardown light and dark); "Default" removes
+them and the fallbacks apply.
+
+Icons come from [Lucide](https://lucide.dev) only, in the demo and in any skin: the demo inlines `lock`, `lock-open`
+and `x` (ISC licence), so it needs no package.
 
 ## Hands
 

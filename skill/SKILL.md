@@ -35,6 +35,16 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 5. Controls inside the title bar must be `button, a, input, select, textarea` or carry `data-gos-no-drag`, otherwise they start a drag.
 6. In Vue use `providePanels` once and `usePanel(def, { root, bar, resize })` per panel; vue imports live only in `gesture-os/panels/vue`.
 
+## Commands, bindings and values
+
+1. An action the user can trigger (menu, undo, orbit, explode) is a command: `os.command(name, handler)` from `createCommands({ gestures, bindings })`. Never bind a key, a click or a gesture to a function directly; add the trigger to the `bindings` config (`"menu": ["mouse:rightClick", "touch:hold", "key:Shift+F10"]`) so users can rebind it.
+2. Check what is bound first: `os.describe()` or the `bindings` key. A trigger is `<origin>:<gesture>`; the origin is `mouse`, `touch`, `touch2`..`touch5`, `key`, `hand`, `offhand`, `hands`, or a layout object (`undo:tap` calls the command `undo`). Validate with `checkBindings` and write the key with `Mod`, never `Ctrl` or `Meta`, for a shortcut.
+3. Returning `false` from a command means "not taken, ask the next one". Use `when` (`"!tool:wire"`, `"mode:edit"`) or `priority` to separate overlaps, not hand-written `if`s on the event. Two names on one trigger with no `when` is a `checkBindings` warning.
+4. A drag command is `{ start, move, end }`: return `false` from `start` to refuse; handle `e.cancelled` on `end`. Keys go through `attachKeys(window, os)`, never a `keydown` listener.
+5. A continuous setting (explode, opacity, zoom, volume) is a value: `os.value(name, { range, get, set, commit, snap, smooth })`. Every writer goes through GestureOS: gesture or hand through bindings (`map`, `gain`, `smooth`), keys through `step`, a slider through `os.grab(name, 'slider')`, MCP through `os.run(name, { to })`. Never write the setting from two places. Put the undo entry in `commit`, not in `set`; an end with `e.cancelled` never commits.
+6. A skin that shows a value subscribes with `os.watch(name, fn)`; after a change the app made itself call `os.notify(name)`. `os.snapshot()` and `os.restore()` are the plain-JSON state of every value.
+7. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
+
 ## Hands (`gesture-os/hands`)
 
 1. Hand tracking is `createHands`; never hand-write pinch, fist, L or swipe detection from landmarks. Every source (camera, MJPEG stream, `createNetworkSource().push(frame)`, an iPhone's Vision message) produces a `HandFrame` and goes through `hands.push`; do not add a second path.

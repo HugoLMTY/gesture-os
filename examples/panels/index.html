@@ -5,29 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GestureOS panels demo</title>
   <style>
-    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: #1d2330; color: #e8ecf4 }
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: var(--background, #1d2330); color: var(--foreground, #e8ecf4) }
     #toolbar { position: fixed; top: 0; left: 0; right: 0; height: 40px; display: flex; gap: 8px; align-items: center;
-      padding: 0 8px; background: #11151d; z-index: 100000 }
+      padding: 0 8px; background: var(--sidebar, #11151d); color: var(--sidebar-foreground, #e8ecf4); z-index: 100000 }
     #toolbar button { padding: 4px 10px; font: inherit }
     #stage { position: absolute; top: 40px; left: 0; right: 0; bottom: 0; overflow: hidden }
     .panel { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; max-width: calc(100% - 16px);
-      overflow: hidden; background: #2a3142; border: 1px solid #4a5472; border-radius: 12px;
+      overflow: hidden; background: var(--card, #2a3142); color: var(--card-foreground, #e8ecf4); border: 1px solid var(--border, #4a5472); border-radius: 12px;
       box-shadow: 0 12px 32px rgb(0 0 0 / .4) }
     .panel:not([data-gos-ready]) { visibility: hidden }
     .panel:not([data-gos-visible]) { display: none }
     .panel[data-gos-animate]:not([data-gos-dragging]):not([data-gos-resizing]) { transition: transform .24s cubic-bezier(.2,.8,.2,1) }
     .panel[data-gos-dragging], .panel[data-gos-resizing] { box-shadow: 0 16px 40px rgb(0 0 0 / .55) }
-    .bar { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 4px 0 10px; background: #343c52; cursor: grab }
+    .bar { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 4px 0 10px; background: var(--muted, #343c52); cursor: grab }
     .panel[data-gos-pinned] .bar { cursor: default }
     .panel[data-gos-dragging] .bar { cursor: grabbing }
-    .bar:focus-visible { outline: 2px solid #7aa7ff; outline-offset: -2px }
+    .bar:focus-visible { outline: 2px solid var(--ring, #7aa7ff); outline-offset: -2px }
     .title { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-    .bar button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer }
-    .bar button:hover { background: #4a5472 }
+    .bar button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer;
+      display: inline-grid; place-items: center }
+    .icon { width: 16px; height: 16px }
+    .panel:not([data-gos-pinned]) .icon-lock, .panel[data-gos-pinned] .icon-lock-open { display: none }
+    .bar button:hover { background: var(--accent, #4a5472); color: var(--accent-foreground, inherit) }
     .body { padding: 10px 10px 18px; overflow: auto }
     .panel[data-gos-collapsed] .body, .panel[data-gos-collapsed] .grip { display: none }
     .grip { position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; border: 0; background: none; cursor: nwse-resize;
-      color: #8d99b8 }
+      color: var(--muted-foreground, #8d99b8) }
     .grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px;
       border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; border-radius: 0 0 10px 0 }
     .panel[data-gos-pinned] .grip { display: none }
@@ -40,6 +43,7 @@
     <button id="save">Save</button>
     <button id="revert">Revert</button>
     <button id="rearrange">Rearrange</button>
+    <label>Palette <select id="palette"><option>Default</option><option>Teardown light</option><option>Teardown dark</option></select></label>
     <span id="status"></span>
   </div>
   <div id="stage"></div>

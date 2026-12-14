@@ -207,3 +207,267 @@ Also ship `virtual.d.ts` declaring the module. App usage:
 - package.json: name `gesture-os`, version `0.1.0`, `"private": true`, `"type": "module"`, exports:
   `.` → dist/index.js, `./vite` → dist/vite.js, `./virtual` types; `files: ["dist","skill","README.md","virtual.d.ts"]`;
   scripts `test`, `build`, `typecheck`, `prepare: npm run build`. devDependencies: typescript, @types/node only.
+
+---
+
+# Commands, bindings and values (0.4) — spec (source of truth for the implementer)
+
+Goal: the app registers a function once under a **command** name; the config (`bindings`) says which **triggers**
+call it (mouse, finger, key, hand, a layout button, MCP). A continuous setting (exploded view, opacity, zoom, volume)
+is a **value**: GestureOS owns its stream; every writer (gesture, key, slider, MCP) writes through it and every reader
+watches it, so nothing desynchronises. Same constraints as the core: no DOM in `src/bindings.ts` and
+`src/commands.ts`, zero runtime dependencies, erasable TS, `.ts` relative imports, `import type`, `node --test`.
+
+## Files
+- `src/bindings.ts`  pure: trigger parsing/normalising, binding layers, validation.
+- `src/commands.ts`  `createCommands()`: registry, dispatch, values. No DOM; clock and frame ticker injectable.
+- `src/keys.ts`      `attachKeys(target, os, opts)`: DOM keyboard adapter (testable with a fake target, like dom.ts).
+- `src/panels/commands.ts`  `panelCommands(panels, os, opts)`: lock, opacity & co. as commands/values.
+- `src/index.ts` re-exports bindings, commands, keys. `src/panels/index.ts` re-exports panels/commands.
+- `src/config.ts`: accept a top-level `bindings` key (validated by `checkBindings`, warnings prefixed `bindings.`),
+  ignored by `resolveConfig` exactly like `panels`. Export `DEFAULT_BINDINGS: Bindings = {}`.
+- Tests: `test/bindings.test.ts`, `test/commands.test.ts`, `test/values.test.ts`, `test/keys.test.ts`,
+  `test/panels-commands.test.ts`. Existing tests must keep passing untouched.
+
+## Triggers
+Form `<origin>:<gesture>`. Reserved origins: `mouse`, `touch`, `touch2`..`touch5`, `key`, `hand`, `offhand`, `hands`.
+Any other origin is a layout object (`wire:tap`, `undo:tap`, `layers:hold`) or a future source; it is opaque to the core.
+Composite hand triggers such as `offhand:fist+hand:pinch` are opaque strings too (lot 10 emits them).
+
+- `mouse:<g>` (kind mouse) and `touch:<g>` (kind touch **and pen**). Left button: `tap`, `doubleTap`, `hold`,
+  `drag`, `holdDrag`. Other buttons: `right` / `middle` + gesture with a capital, and `tap` written `Click`:
+  `rightClick`, `rightDoubleTap`, `rightHold`, `rightDrag`, `rightHoldDrag`, `middleClick`, … (touch has no
+  right/middle). Optional modifiers before the gesture: `mouse:Shift+drag`, `mouse:Mod+tap`.
+- `touchN:tap` = a core `multiTap` with `fingers === N` (N 2..5).
+- `key:<mods+key>`: `key:E`, `key:Shift+E`, `key:Mod+Z`, `key:Shift+F10`, `key:Escape`, `key:Space`, `key:ArrowUp`.
+  `Mod` = Meta on macOS, Ctrl elsewhere, resolved at match time (binding text stays `Mod`).
+- Canonical text (`normalizeTrigger`): trimmed; modifiers ordered `Mod, Ctrl, Meta, Alt, Shift`, written with a
+  capital, joined by `+`; key names: one letter → upper case, `Esc` → `Escape`, `' '`/`Spacebar` → `Space`,
+  `Del` → `Delete`, `Up` → `ArrowUp` (etc.), other named keys with their first letter up (`f10` → `F10`). Mouse/touch
+  gesture names are case-sensitive as listed. Malformed (no `:`, empty origin or gesture, empty key, unknown modifier)
+  → `null`.
+- `parseTrigger(text)` → `{ origin, gesture, mods: string[], key?: string } | null` on the canonical text.
+
+## Bindings (config JSON, layered)
+```json
+"bindings": {
+  "menu":    ["mouse:rightClick", "touch:hold", "touch2:tap", "hand:fist", "key:Shift+F10"],
+  "orbit":   ["mouse:drag", "touch:drag", "hand:pinchDrag"],
+  "undo":    ["undo:tap", "key:Mod+Z", "touch3:tap"],
+  "explode": [
+    { "trigger": "hands:spread", "map": "distance", "gain": 1.25 },
+    { "trigger": "hand:pinchDrag", "map": "y", "when": "focus:explode" },
+    { "trigger": "key:E", "step": 0.25 },
+    { "trigger": "key:Shift+E", "step": -0.25 }
+  ]
+}
+```
+```ts
+export interface BindingSpec {
+  trigger: string                // canonical after resolve
+  when?: string | string[]       // see `when` below
+  priority?: number              // default: the command's / value's priority, else 0
+  map?: string                   // values, continuous triggers: which measure drives it (default 'y')
+  gain?: number                  // values: value units per measure unit (default 1)
+  step?: number                  // values, discrete triggers: add this (negative allowed)
+  smooth?: number                // values, continuous: smoothing time constant in ms (default 0 = none)
+  repeat?: boolean               // key triggers: fire on auto-repeat (default false for commands, true for value steps)
+}
+export type BindingEntry = string | Omit<BindingSpec, 'trigger'> & { trigger: string }
+export type BindingsLayer = Record<string, BindingEntry[] | null>
+export type Bindings = Record<string, BindingSpec[]>
+export const DEFAULT_BINDINGS: Bindings   // {} for now
+export function resolveBindings(...layers: (BindingsLayer | null | undefined)[]): Bindings
+export function checkBindings(layer: unknown): string[]
+export function normalizeTrigger(text: string): string | null
+export function parseTrigger(text: string): ParsedTrigger | null
+export function evalWhen(when: string | string[] | undefined, state: Record<string, unknown>): boolean
+```
+- `resolveBindings`: defaults < app json < user settings. For each name, **a later layer replaces the whole list** of
+  that name (so a user can remove a gesture); `null` or `[]` unbinds the name. Strings become `{ trigger }`; triggers
+  are normalised; invalid entries are dropped silently (`checkBindings` reports them). Never throws, fresh objects.
+- `checkBindings`: human-readable warnings, `[]` when clean: not an object; a list that is not an array (or null);
+  an entry neither string nor object; malformed trigger; unknown gesture for `mouse`/`touch`/`touchN`
+  (touchN: only `tap`); `key` with no key; unknown field in an object entry; `gain`/`smooth` not finite, `smooth` < 0,
+  `step` not finite or 0; `when` not a string or string array; **duplicate**: the same canonical trigger bound to two
+  names (or twice to one name) where neither entry has a `when` (message names both); a key trigger declared for two
+  names (same rule).
+- `when` (pure `evalWhen`): a string or a list (all must hold). Each item: `name` → `state[name]` truthy; `!name` →
+  falsy; `name:value` → `String(state[name]) === value`; `!name:value` → not equal. `undefined` → true.
+
+## createCommands
+```ts
+export type CommandSource = 'mouse' | 'touch' | 'key' | 'hand' | 'layout' | 'mcp' | 'api' | 'app' | 'restore' | (string & {})
+export interface CommandEvent {
+  command: string                 // name of the command or value
+  trigger: string                 // canonical trigger, or 'run' for os.run
+  source: CommandSource
+  phase?: 'start' | 'move' | 'end'
+  cancelled?: boolean             // phase 'end' only
+  at?: { x: number; y: number }
+  mods: Mods
+  args: Record<string, unknown>   // os.run args / TriggerInput.args, {} otherwise
+  actor?: string                  // who acts (multiplayer later); passed through, never interpreted
+  gesture?: GestureEvent          // when it comes from a Gestures instance
+  native?: unknown
+  data: Record<string, unknown>   // scratch shared by the phases of one continuous gesture
+}
+export type CommandHandler = (e: CommandEvent) => boolean | void        // `false` = not taken: try the next candidate
+export interface ContinuousCommand {
+  start?(e: CommandEvent): boolean | void   // false = not taken; otherwise this command owns the gesture
+  move?(e: CommandEvent): void
+  end?(e: CommandEvent): void
+  run?(e: CommandEvent): boolean | void     // discrete triggers and os.run
+}
+export interface CommandOptions { label?: string; priority?: number; when?: string | string[] | ((e: CommandEvent) => boolean) }
+
+export interface ValueDef {
+  range: [number, number]
+  get(): number
+  set(v: number, e: ValueEvent): void          // at most once per frame during a gesture
+  commit?(from: number, to: number, e: ValueEvent): void   // once per finished change (one undo entry)
+  snap?: number[]                               // applied at the end of a continuous gesture
+  snapWithin?: number                           // default 5 % of the range span
+  smooth?: number                               // default smoothing (ms) for continuous bindings without one
+  label?: string
+  priority?: number
+  when?: string | string[]
+}
+export interface ValueEvent { value: string; source: CommandSource; trigger: string; phase?: 'start' | 'move' | 'end'; actor?: string }
+
+export interface TriggerInput {
+  source?: CommandSource          // default from the origin: mouse→mouse, touch/touchN→touch, key→key, hand/offhand/hands→hand, else layout
+  phase?: 'start' | 'move' | 'end'   // absent = discrete
+  cancelled?: boolean
+  id?: string | number            // stream id: two hands can each run a continuous trigger (default '')
+  at?: { x: number; y: number }
+  mods?: Partial<Mods>
+  measures?: Record<string, number>  // ABSOLUTE measures (x, y, distance, angle…); values use the change since start
+  args?: Record<string, unknown>
+  actor?: string
+  native?: unknown
+}
+
+export interface CommandsOptions {
+  gestures?: Gestures                     // the layer listens on it (see "From a Gestures instance")
+  bindings?: Bindings | (() => Bindings)  // a function is read at each dispatch (live settings)
+  state?: () => Record<string, unknown>   // for `when`; default () => ({})
+  priority?: number                       // priority of the handlers registered on `gestures` (default 0)
+  scale?: () => number                    // pointer measures: px per unit (default globalThis.innerHeight || 1000)
+  mac?: boolean                           // Mod = Meta. default: same detection as dom.ts
+  now?: () => number
+  ticker?: (cb: (t: number) => void) => () => void   // like GesturesOptions.ticker
+}
+
+export interface ValueGrab { to(v: number): void; end(): void; cancel(): void; readonly value: number }
+
+export interface Commands {
+  command(name: string, handler: CommandHandler | ContinuousCommand, opts?: CommandOptions): () => void
+  value(name: string, def: ValueDef): () => void
+  run(name: string, args?: Record<string, unknown> & { source?: CommandSource; actor?: string; at?: { x: number; y: number } }): boolean
+  trigger(trigger: string, input?: TriggerInput): boolean
+  key(input: { key: string; code?: string; mods: Mods; repeat?: boolean; native?: unknown }): boolean
+  grab(name: string, source: CommandSource, opts?: { actor?: string }): ValueGrab | null
+  watch(name: string, fn: (v: number, e: ValueEvent) => void): () => void
+  notify(name: string, source?: CommandSource): void
+  get(name: string): number | undefined
+  holder(name: string): string | null          // who holds a value now (e.g. 'hands:spread', 'slider'), null when free
+  describe(): { name: string; kind: 'command' | 'value'; label?: string; triggers: string[] }[]
+  snapshot(): { values: Record<string, number> }
+  restore(s: { values?: Record<string, number> }): void
+  destroy(): void
+}
+export function createCommands(opts?: CommandsOptions): Commands
+```
+Registering a name twice replaces the previous registration (warn with console.warn). Unregister functions are
+idempotent. A throwing handler / get / set / commit / watcher is caught (`console.error`) and counts as "not taken"
+for dispatch; the dispatcher state stays consistent.
+
+### Dispatch (one taker per trigger)
+For a trigger T with mods M (key: exact mods; mouse/touch: event mods):
+1. **Candidates** = every (name, binding) whose binding trigger matches T, where `name` is registered as a command or
+   value. Key: same key and exactly the same modifiers after resolving `Mod`; for a printable one-character key that is
+   not a letter (`?`, `+`, `/`), Shift is ignored on both sides. Mouse/touch: same origin and gesture, and every
+   modifier the binding lists is pressed (unlisted modifiers are free). Other origins: string equality.
+2. **Implicit binding**: when T is `<obj>:tap` with a non-reserved origin and no candidate exists, the command (not
+   value) named `<obj>` is the candidate (a layout button calls the command of its name with no `bindings` line).
+3. Order: more listed modifiers first (specific wins), then priority (binding ?? registration ?? 0) desc, then
+   resolution order (order of names in the bindings object, then of entries), then registration order.
+4. Skip a candidate whose binding `when` or registration `when` is false, or (values) which is held by another holder.
+5. Discrete T: command function or `.run` → taken unless it returns `false`; a value → step / toggle (below).
+   Continuous T (`phase: 'start'`): command `.start` → owns the stream unless it returns `false` (a command with no
+   `start` is skipped); a value → grabbed by this stream. `move`/`end` of that stream (key: trigger + id) go to its
+   owner only, with the same `data` object; an `end` with `cancelled: true` is passed as such.
+6. Nothing took it → `false` (and on a Gestures instance, lower-priority raw handlers can still take the gesture).
+
+### From a Gestures instance (`opts.gestures`)
+Registers handlers (priority `opts.priority`, id `commands`) for `tap`, `doubleTap`, `hold`, `multiTap` (discrete)
+and `drag`, `holdDrag` (continuous: returns `true` at `start` only if a command/value took it; then forwards moves and
+the end, `cancelled` included). Trigger = origin (`mouse`; `touch` for touch and pen; `touch<fingers>` for multiTap)
++ gesture name (button rule above). `at` = `{ x: e.x, y: e.y }`; `mods` = `e.mods`; `gesture` = the event;
+`native` = `e.native`; measures for values: `x = e.x / scale()`, `y = -e.y / scale()` (absolute, up is positive).
+**doubleTap fallback**: if nobody takes `<origin>:doubleTap` (or `rightDoubleTap`), the same event is offered as
+`<origin>:tap` (`rightClick`), so a command bound only to `tap` does not lose a quick second tap. `holdDrag` never
+falls back to `drag`. `destroy()` unregisters these handlers.
+
+### Values
+- **Continuous** (start/move/end): at start `v0 = get()`, `m0 = measures[map]` (a missing measure → not taken).
+  Each move: `target = clamp(v0 + gain × (m − m0), range)`. A frame (ticker) then sets
+  `current = smooth > 0 ? current + (target − current) × (1 − exp(−dt / smooth)) : target`, calls `set(current)` at
+  most once per frame and only when it changed, tells the watchers, and schedules another frame while smoothing has
+  not converged (|target − current| > 1e-6 × span). End: cancel the frame; final = target snapped to the nearest
+  `snap` point within `snapWithin`; `set(final)` if it differs from the last set; `commit(v0, final)` once if
+  final !== v0. **Cancelled end**: `set(v0)` (if changed), no commit. The holder is released.
+- **Discrete with `step`**: `to = clamp(get() + step)`; `set`, watchers, `commit(from, to)` (skip all if unchanged).
+  Discrete **without** `step` = toggle: to range max if `get()` < midpoint, else range min.
+- **Single holder** (`holder(name)`): a continuous stream or a `grab` holds the value from start to end; while it is
+  held, other continuous triggers skip this value, `grab` returns `null`, and `run`/discrete steps on it return
+  `false`.
+- `grab(name, source)` (a slider): `to(v)` clamps and sets at once (no smoothing, watchers told), `end()` commits once
+  `(v0, last)` if changed (no snap), `cancel()` puts `v0` back without commit; both release the holder; calls after
+  that are no-ops.
+- `run(name, { to })` sets (clamped) and commits; `{ by }` adds; neither = toggle. Returns false when held or unknown.
+- `watch(name, fn)` is told after every set by GestureOS with `(v, { value, source, trigger, phase, actor })`.
+  `notify(name, source = 'app')` re-reads `get()` and tells the watchers if it differs from the last value told
+  (for changes the app made itself, e.g. its own undo).
+- `snapshot()` = `{ values: { [name]: get() } }` for every registered value (plain JSON, for MCP and a future
+  handoff of the whole view). `restore(s)` sets each known value (clamped, source `restore`, watchers told, **no
+  commit**); unknown names are ignored. Values held at that moment are left alone.
+
+### Commands
+- `run(name, args)`: calls the command (function or `.run`) with trigger `'run'`, source `args.source ?? 'api'`.
+  Returns true if taken. A registration `when` that is false → false. Unknown → false.
+- `describe()`: every registered command and value, sorted by name, `triggers` = canonical triggers bound to it in
+  the current bindings (no implicit ones), `label` from the registration.
+
+## attachKeys (src/keys.ts)
+```ts
+export interface AttachKeysOptions {
+  filter?: (ev: KeyboardEvent) => boolean   // false = ignore this keydown
+  preventDefault?: boolean                  // default true: preventDefault when a command/value took the key
+  editable?: boolean                        // default false: ignore keys typed in input, textarea, select, [contenteditable]
+}
+export function attachKeys(target: EventTarget, os: Commands, opts?: AttachKeysOptions): () => void
+```
+Listens `keydown` on the target (a window or an element). Ignores `isComposing` and bare modifier keys
+(Shift, Control, Alt, Meta). Calls `os.key({ key: ev.key, code: ev.code, mods, repeat: ev.repeat, native: ev })`.
+Digits: when `ev.key` is not alphanumeric but `ev.code` is `DigitN` (AZERTY), use `N`. Repeats: a command binding
+fires on repeat only with `repeat: true`; a value step binding fires on repeat unless `repeat: false`.
+
+## panelCommands (src/panels/commands.ts)
+`panelCommands(panels, os, { prefix = 'panel' } = {})` → unregister. Works with the object `createPanels()` returns
+(or the core): uses only `list()`, `get(id)`, panel methods and `save/revert/rearrange`. The target panel is
+`e.args.id` when it names a panel, else the **active panel** = the visible panel with the highest stacking `order`.
+- Commands: `${prefix}.pin` (args `{ id?, on? }`: toggle, or set when `on` is a boolean), `${prefix}.collapse`
+  (same), `${prefix}.close` (hide), `${prefix}.open` (`{ id }`: show + bringToFront), `${prefix}.toggle` (`{ id }`),
+  `${prefix}.reset` (resetPosition + resetSize), `${prefix}s.save`, `${prefix}s.revert`, `${prefix}s.rearrange`.
+  A command with no target panel returns `false`.
+- Value `${prefix}.opacity`: range `[config.minOpacity, 1]`, get/set on the active panel (get → 1, set → no-op
+  without one), label "Opacity". A slider of the skin can `os.grab('panel.opacity', 'slider')`.
+- No default bindings are added: the app binds them (`"panel.pin": ["key:Alt+L"]`).
+
+## Docs, version
+- README: a "Commands and bindings" section (after "Layered config"): register, bind in JSON, triggers table,
+  `when`, single taker, `run`/`describe`, keys (`attachKeys`), and a "Values" subsection with the explode example;
+  in the Panels section, the panel commands. CHANGELOG `0.4.0`. `package.json` version `0.4.0`. `skill/SKILL.md`:
+  short section on commands, bindings and values.

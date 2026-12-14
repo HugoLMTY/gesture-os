@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Commands, bindings and values in the core: `createCommands()` registers a function under a name; the new `bindings` config key says which triggers call it (`mouse:rightClick`, `touch2:tap`, `key:Mod+Z`, `hand:fist`, `undo:tap`...), layered like the rest (`resolveBindings`, `checkBindings`, `normalizeTrigger`, `parseTrigger`, `evalWhen`). One taker per trigger, ordered by modifiers, priority and registration, with `when`.
+- A Gestures instance feeds the commands (tap, doubleTap with a tap fallback, hold, multiTap as `touchN:tap`, drag and holdDrag with ownership).
+- Values: a continuous setting with one stream (`range`, `get`, `set`, `commit`, `snap`, `smooth`), single holder, `grab` for sliders, `run`, `watch`, `notify`, `snapshot`, `restore`.
+- `attachKeys(target, os)`: keyboard adapter (Mod, exact modifiers, repeat rules, AZERTY digits).
+- `gesture-os/panels`: `panelCommands(panels, os)` adds pin, collapse, open, close, toggle, reset, save, revert, rearrange and the `panel.opacity` value.
+- Config: the `bindings` key is accepted and checked; `resolveConfig` ignores it.
+
 ## 0.3.0 (2026-12-14)
 
 - `gesture-os/panels`: framework-free floating panels (drag by the bar, edge snapping, resize, collapse, pin, opacity, close, automatic placement with `keepOut`, draft / save / revert through store adapters), DOM controller with `data-gos-*` attributes.

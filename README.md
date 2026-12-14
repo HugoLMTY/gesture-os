@@ -84,7 +84,7 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 ## Install
 
 ```sh
-npm install github:HugoLMTY/gesture-os#v0.5.0   # npm release to come
+npm install github:HugoLMTY/gesture-os#v0.5.1   # npm release to come
 ```
 
 The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.

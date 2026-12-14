@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 (2026-12-14)
 
 - Layout: a `panel` item can be placed once as a button and once as its window (a `panels` or `sheet` zone) under one id; it used to be refused as "placed twice", which forced two ids sharing `panel`. `moveItem` moves the placement of the target's kind only.
 - Layout: item `activeTitle` (the tooltip follows the active or armed state, like `activeLabel` and `activeIcon`).

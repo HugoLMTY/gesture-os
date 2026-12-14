@@ -86,16 +86,19 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
   }
 
   /** Measures every frame while something moves in a zone (a transition, an animation, a changed style). */
-  let busy = false
+  const moving = new Set<HTMLElement>()
+  const running = (el: HTMLElement) =>
+    typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }).some((a) => a.playState === 'running') : false
   const follow = (el: HTMLElement) => {
-    if (busy || destroyed) return
-    const running = () => (typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }).some((a) => a.playState === 'running') : false)
-    busy = true
+    if (destroyed) return
+    const idle = moving.size === 0
+    moving.add(el)
+    if (!idle) return   // one loop follows every zone that moves: a zone that starts while another moves joins it
     const tick = () => {
-      if (destroyed) { busy = false; return }
+      if (destroyed) { moving.clear(); return }
       measure()
-      if (running()) frame(tick)
-      else busy = false
+      for (const m of [...moving]) if (!running(m)) moving.delete(m)
+      if (moving.size > 0) frame(tick)
     }
     frame(tick)
   }

@@ -47,7 +47,11 @@ export interface HandsOptions {
   screen?: () => { width: number; height: number }
 }
 export interface ViewUse { modes?: ViewReaderOptions['modes'] }
-export interface WallUse { context?: GestureContext | (() => GestureContext) }
+export interface WallUse {
+  context?: GestureContext | (() => GestureContext)
+  /** Which roles get a wall reader (default both). `['hand']`: the main hand only; `wall('offhand')` is then null and no `offhand:*` wall event is emitted. */
+  roles?: HandRole[]
+}
 export interface FinderUse { pointer?: VirtualPointer; screen?: () => { width: number; height: number } }
 
 export interface Hands {
@@ -60,7 +64,7 @@ export interface Hands {
   use(name: 'finder', opts?: FinderUse): () => void
   /** Listen to a source's frames (and its loss: gestures in progress are cancelled). Returns the unsubscribe. */
   attach(source: HandSource): () => void
-  /** The main hand: 'auto' (the first to make an action gesture), 'left' or 'right'. Settable at runtime. */
+  /** The main hand: 'auto' (the first to make an action gesture), 'left' or 'right', or 'nearest' (the nearest to the previous main hand, else the largest; handedness ignored). Settable at runtime. */
   dominant: Dominant
   /** The current pose of a role (null when no hand holds it). `hands` has none: ask both roles. */
   pose(role: HandRole): RolePose | null
@@ -314,7 +318,9 @@ export function createHands(options: HandsOptions = {}): Hands {
     stream = null
     finder.active = false
     viewState.mode = 'idle'; viewState.hold = 0; viewState.pick = 0
-    for (const role of ROLES) tracks[role].hold = null
+    // the poses and the elected main hand are forgotten too: `pose()` says null until the next frame with hands
+    for (const role of ROLES) tracks[role] = { pose: null, since: 0, lastSeen: -Infinity, entered: null, hold: null, last: null }
+    roles.reset()
   }
 
   const api: Hands = {
@@ -334,7 +340,11 @@ export function createHands(options: HandsOptions = {}): Hands {
         return () => { finderUse.on = false; finderReader = null; finder.active = false }
       }
       wallUse = opts ?? {}
-      for (const role of ROLES) wall[role] = createWallReader(() => cfgOf().wall)
+      const wanted = wallUse.roles ?? ROLES
+      for (const role of ROLES) {
+        wall[role] = wanted.includes(role) ? createWallReader(() => cfgOf().wall) : null
+        wallState[role] = null; wallDrag[role] = null
+      }
       return () => { for (const role of ROLES) { wall[role] = null; wallState[role] = null; wallDrag[role] = null } }
     },
     attach(source) {

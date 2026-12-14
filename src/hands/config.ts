@@ -120,7 +120,7 @@ export interface MediaPipeConfig {
 }
 
 export interface HandsConfig {
-  dominant: Dominant      // 'auto': the first hand to make an action gesture (pinch, fist, L) is the main hand
+  dominant: Dominant      // 'auto': the first hand to make an action gesture (pinch, fist, L) is the main hand; 'nearest': the hand nearest to the previous main hand, else the largest, handedness ignored
   graceMs: number         // 800: the main hand stays main this long after it left the picture
   mirror: boolean         // true: cameras face the person (the frame can say otherwise)
   poses: PoseConfig
@@ -171,7 +171,7 @@ export const GOOGLE_MODELS = Object.freeze({
 
 type Rule = 'number' | 'unit' | 'positive' | 'int' | 'bool' | 'string' | readonly string[]
 const SECTIONS = ['poses', 'holds', 'view', 'wall', 'mediapipe'] as const
-const SCALARS: Record<string, Rule> = { dominant: ['auto', 'left', 'right'], graceMs: 'number', mirror: 'bool' }
+const SCALARS: Record<string, Rule> = { dominant: ['auto', 'left', 'right', 'nearest'], graceMs: 'number', mirror: 'bool' }
 const DEFAULTS_OF: Record<(typeof SECTIONS)[number], Record<string, unknown>> = {
   poses: DEFAULT_POSES as unknown as Record<string, unknown>, holds: DEFAULT_HOLDS as unknown as Record<string, unknown>,
   view: DEFAULT_VIEW as unknown as Record<string, unknown>, wall: DEFAULT_WALL as unknown as Record<string, unknown>,

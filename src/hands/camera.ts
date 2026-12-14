@@ -2,7 +2,7 @@
 // but only through `CameraEnv`, which tests replace. No frame of the video leaves this function: each is given to the
 // detector and dropped; only the 21 points per hand come out. Needs a secure context (https or localhost).
 import { createSourceBase } from './source.ts'
-import type { HandSource } from './source.ts'
+import type { HandSource, SourceErrorCode } from './source.ts'
 import type { Detector } from './mediapipe.ts'
 import { frameOf } from './mediapipe.ts'
 
@@ -31,7 +31,13 @@ export interface CameraEnv {
 export interface CameraSourceOptions {
   /** A detector, or a function that makes it (called at `start`, so MediaPipe loads only then). */
   detector: Detector | (() => Detector | Promise<Detector>)
+  /** Full `getUserMedia` constraints; when given they are used as they are (no `deviceId` handling, no fallback). */
   constraints?: unknown
+  /** A camera to ask for (`{ deviceId: { exact } }` merged into the default video constraints). If it is gone
+   *  (`NotFoundError` / `OverconstrainedError`) the device's default camera is used instead. Ignored with `constraints`. */
+  deviceId?: string
+  /** Detect at most this many pictures a second; the others are skipped before the detector. Default: no cap. */
+  maxFps?: number
   /** The camera faces the person: x is flipped (default: the config's `mirror`, true). */
   mirror?: boolean
   /** The detector reads a flipped picture's labels (see `frameOf`). Default false. */
@@ -73,6 +79,14 @@ function defaultEnv(): CameraEnv {
   }
 }
 
+const CODES: Record<string, SourceErrorCode> = {
+  NotAllowedError: 'denied', SecurityError: 'denied',
+  NotFoundError: 'no-camera', OverconstrainedError: 'no-camera',
+  NotReadableError: 'busy', AbortError: 'busy',
+  NotSupportedError: 'insecure',
+}
+const codeOf = (e: unknown): SourceErrorCode => CODES[(e as { name?: string })?.name ?? ''] ?? 'failed'
+
 const REASONS: Record<string, string> = {
   NotAllowedError: 'Camera access refused (browser settings)',
   NotFoundError: 'No camera on this device',
@@ -93,21 +107,30 @@ export function createCameraSource(options: CameraSourceOptions): HandSource {
     const self = run
     base.set('loading')
     // ask for the camera at once (the browser's consent answers the touch), load the detector meanwhile
-    const asked = env.getUserMedia(options.constraints ?? { audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } } })
+    const video0 = { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
+    const open = async (): Promise<StreamLike> => {
+      if (options.constraints !== undefined || !options.deviceId) return env.getUserMedia(options.constraints ?? { audio: false, video: video0 })
+      try { return await env.getUserMedia({ audio: false, video: { ...video0, deviceId: { exact: options.deviceId } } }) } catch (e) {
+        const name = (e as { name?: string })?.name
+        if (name !== 'OverconstrainedError' && name !== 'NotFoundError') throw e
+        return env.getUserMedia({ audio: false, video: video0 }) // the device is gone: the default camera
+      }
+    }
+    const asked = open()
     asked.catch(() => {})
     let detector: Detector
     try {
       detector = typeof options.detector === 'function' ? await options.detector() : options.detector
     } catch (e) {
       asked.then((s) => s.getTracks().forEach((t) => t.stop()), () => {})
-      if (!stopped) base.set('error', `Hand tracking unavailable: ${e instanceof Error ? e.message : String(e)}`)
+      if (!stopped) base.set('error', `Hand tracking unavailable: ${e instanceof Error ? e.message : String(e)}`, 'detector')
       run = null
       return
     }
     base.set('connecting')
     let stream: StreamLike
     try { stream = await asked } catch (e) {
-      if (!stopped) base.set('error', REASONS[(e as { name?: string })?.name ?? ''] ?? 'Camera unavailable')
+      if (!stopped) base.set('error', REASONS[(e as { name?: string })?.name ?? ''] ?? 'Camera unavailable', codeOf(e))
       run = null
       return
     }
@@ -117,21 +140,25 @@ export function createCameraSource(options: CameraSourceOptions): HandSource {
     video.srcObject = stream
     cleanup.push(() => { video.srcObject = null; video.remove?.() })
     // the camera unplugged or taken by another app: say so, the app can start again
-    stream.getTracks()[0]?.addEventListener?.('ended', () => { if (!stopped) { self.stop(); run = null; base.set('error', 'Camera disconnected') } })
+    stream.getTracks()[0]?.addEventListener?.('ended', () => { if (!stopped) { self.stop(); run = null; base.set('error', 'Camera disconnected', 'disconnected') } })
     try { await video.play() } catch {
-      if (!stopped) base.set('error', 'The camera video does not start')
+      if (!stopped) base.set('error', 'The camera video does not start', 'no-video')
       self.stop(); run = null
       return
     }
     if (stopped) return
     let last = -1
     let busy = false
+    let taken = -Infinity
+    const gap = options.maxFps && options.maxFps > 0 ? 1000 / options.maxFps : 0
     const each = async () => {
       if (stopped || busy || video.readyState < 2 || video.currentTime === last || !video.videoWidth) return
+      const t = env.now()
+      if (gap && t - taken < gap) return
+      taken = t
       last = video.currentTime
       busy = true
       try {
-        const t = env.now()
         const hands = await detector.detect(video, t)
         if (stopped) return
         base.set('live')
@@ -145,6 +172,7 @@ export function createCameraSource(options: CameraSourceOptions): HandSource {
     ...base.source,
     get status() { return base.source.status },
     get error() { return base.source.error },
+    get errorCode() { return base.source.errorCode },
     start,
     stop() { const r = run; run = null; r?.stop(); base.set('off') },
   }

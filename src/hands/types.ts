@@ -7,7 +7,7 @@ export type Handedness = 'left' | 'right'
 /** `hand` = the main hand, `offhand` = the other one, `hands` = both. Roles never say left or right. */
 export type Role = 'hand' | 'offhand' | 'hands'
 export type HandRole = Exclude<Role, 'hands'>
-export type Dominant = 'auto' | 'left' | 'right'
+export type Dominant = 'auto' | 'left' | 'right' | 'nearest'
 
 /** Shared poses, read from the 21 landmarks by one classifier (`classifyHand`), the same for every source. */
 export type HandPose = 'open' | 'fist' | 'pinch' | 'L' | 'point' | 'thumbup' | 'victory' | 'other'

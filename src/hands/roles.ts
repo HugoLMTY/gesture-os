@@ -1,5 +1,7 @@
 // Roles: which hand is the main hand (`hand`) and which is the other (`offhand`). Never left or right in a gesture name.
 // `dominant` = 'right' | 'left': the main hand is the user's right (left) hand, from the frame's handedness.
+// `dominant` = 'nearest': handedness is ignored; the main hand is the one nearest to where the previous main hand was (kept
+// for `graceMs`), else the largest.
 // `dominant` = 'auto' (default): the first hand that makes an action gesture (pinch, fist, L) becomes main, stays main while
 // tracked, and for `graceMs` after it left the picture (one lost frame must not swap the roles). Until a hand is elected
 // the hand seen (the nearest to the last one, else the largest) is provisionally main, so a lone open hand is `hand`.
@@ -54,6 +56,14 @@ export function createRoles(opts: RolesOptions = {}): Roles {
       if (!seen.length) {
         provisional = null
         if (main && t - main.t > graceMs) main = null
+        return roles
+      }
+      // Nearest: no election, no side. The hand nearest to the last main one, else the largest.
+      if (dominant === 'nearest') {
+        if (main && t - main.t > graceMs) main = null
+        const i = pick(hands, seen, main, aspect)
+        roles[i] = 'hand'
+        main = { side: hands[i]!.handedness, x: hands[i]!.x, y: hands[i]!.y, t }
         return roles
       }
       // Fixed dominant hand: by handedness (a hand whose side is unknown is never main while another one's is known).

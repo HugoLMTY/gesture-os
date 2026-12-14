@@ -12,43 +12,53 @@ import type { HandFrame, Handedness } from './types.ts'
 
 export type SourceStatus = 'off' | 'loading' | 'connecting' | 'live' | 'error'
 
+/** Why a source is in error, machine-readable (the English `error` message stays next to it). */
+export type SourceErrorCode =
+  | 'denied' | 'no-camera' | 'busy' | 'insecure' | 'disconnected' | 'no-video' | 'detector' | 'stalled' | 'failed'
+
 export interface HandSource {
   readonly kind: string
   readonly status: SourceStatus
   /** Why it is in error (a short message), '' otherwise. */
   readonly error: string
+  /** The same, as a code to translate or branch on; '' when not in error. */
+  readonly errorCode: SourceErrorCode | ''
   start(): Promise<void>
   stop(): void
   onFrame(fn: (frame: HandFrame) => void): () => void
-  onStatus(fn: (status: SourceStatus, error: string) => void): () => void
+  onStatus(fn: (status: SourceStatus, error: string, code: SourceErrorCode | '') => void): () => void
 }
 
 /** What the sources share: listeners, status. */
 export function createSourceBase(kind: string): {
-  source: Pick<HandSource, 'kind' | 'status' | 'error' | 'onFrame' | 'onStatus'>
+  source: Pick<HandSource, 'kind' | 'status' | 'error' | 'errorCode' | 'onFrame' | 'onStatus'>
   emit(frame: HandFrame): void
-  set(status: SourceStatus, error?: string): void
+  set(status: SourceStatus, error?: string, code?: SourceErrorCode): void
 } {
   const frames = new Set<(f: HandFrame) => void>()
-  const statuses = new Set<(s: SourceStatus, e: string) => void>()
+  const statuses = new Set<(s: SourceStatus, e: string, c: SourceErrorCode | '') => void>()
   let status: SourceStatus = 'off'
   let error = ''
+  let errorCode: SourceErrorCode | '' = ''
   return {
     source: {
       kind,
       get status() { return status },
       get error() { return error },
+      get errorCode() { return errorCode },
       onFrame(fn) { frames.add(fn); return () => frames.delete(fn) },
       onStatus(fn) { statuses.add(fn); return () => statuses.delete(fn) },
     },
     emit(frame) {
       for (const fn of [...frames]) { try { fn(frame) } catch (e) { console.error(e) } }
     },
-    set(next, message = '') {
-      if (next === status && message === error) return
+    set(next, message = '', code) {
+      const c: SourceErrorCode | '' = message || code ? (code ?? 'failed') : ''
+      if (next === status && message === error && c === errorCode) return
       status = next
       error = message
-      for (const fn of [...statuses]) { try { fn(status, error) } catch (e) { console.error(e) } }
+      errorCode = c
+      for (const fn of [...statuses]) { try { fn(status, error, errorCode) } catch (e) { console.error(e) } }
     },
   }
 }
@@ -84,6 +94,7 @@ export function createNetworkSource(options: NetworkSourceOptions = {}): Network
     ...base.source,
     get status() { return base.source.status },
     get error() { return base.source.error },
+    get errorCode() { return base.source.errorCode },
     async start() { on = true; base.set('live') },
     stop() { on = false; base.set('off') },
     push(frame) { return give(normalizeFrame(frame)) },

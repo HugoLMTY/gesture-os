@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Hands: `maxFps` on the camera and the MJPEG source (both modes) skips pictures before the detector; `maxWidth` now also bounds the MJPEG `'fetch'` mode (the `env.scale` hook downscales a wider decoded image, the frame has the scaled size).
+- Hands: sources have a machine-readable `errorCode` (`SourceErrorCode`: `denied`, `no-camera`, `busy`, `insecure`, `disconnected`, `no-video`, `detector`, `stalled`, `failed`), also the third argument of `onStatus`; the English messages are unchanged.
+- Hands: `CameraSourceOptions.deviceId` asks for one camera and falls back once to the default camera when it is gone.
+- Hands: the MJPEG source reports a stalled stream (`graceMs` 3000, `stallMs` 4000: `status: 'error'`, code `stalled`) and keeps retrying, going `live` again when pictures return.
+- Hands: `hands.cancel()` also clears the pose tracks and the elected main hand, so `pose()` is `null` until the next frame with hands (an attached source that stops now clears the poses).
+- Hands: `hands.use('wall', { roles: ['hand'] })` creates wall readers for the listed roles only.
+- Hands: `dominant: 'nearest'` (config, `hands.dominant`, roles): the main hand is the one nearest to the previous main hand, else the larger; handedness is ignored.
 - Panels: a panel is never wider than its host. A stored width gets `max-width: calc(100% - 2 * margin)`; when the content's min-content does not fit, the `min-width: min-content` floor is released (measured, re-checked on resize); `resizeTo` and a `minWidth` of any kind are capped by the host. (A first grip drag no longer widens a window past a phone screen.)
 - Panels: a root that goes away (`v-if`, `<Transition>` leave, disposed component) keeps its inline styles and `data-gos-*` attributes, so a leave transition does not jump to (0, 0). `unmount({ keepStyles: true })` for the vanilla API; the Vue composable uses it unless the root is replaced.
 - Panels: `panels.relayout()` (and `PanelsCore.relayout()`): re-measures, re-reads `keepOut` and places the automatic panels again, without moving the ones the user placed.

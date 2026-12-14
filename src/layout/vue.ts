@@ -64,8 +64,9 @@ const registers = (l: LayoutCore): l is LayoutCore & Registering => typeof (l as
 export function useLayoutZone(zone: MaybeRefOrGetter<string>, el: Ref<HTMLElement | null | undefined>): void {
   const layout = injectLayout()
   if (!registers(layout)) return
+  // A list of sources, not a getter returning an array: that would be a new array, so a change, at every re-run.
   const stop = watch(
-    () => [toValue(zone), el.value] as const,
+    [() => toValue(zone), el],
     ([id, element], _old, onCleanup) => {
       if (!element) return
       onCleanup(layout.zone(element, id))
@@ -84,7 +85,7 @@ export function useLayoutItem(
   const layout = injectLayout()
   if (!registers(layout)) return
   const stop = watch(
-    () => [toValue(item), el.value, zone === undefined ? undefined : toValue(zone)] as const,
+    [() => toValue(item), el, () => (zone === undefined ? undefined : toValue(zone))],
     ([id, element, zoneId], _old, onCleanup) => {
       if (!element) return
       onCleanup(layout.item(element, id, zoneId))

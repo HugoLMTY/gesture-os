@@ -27,7 +27,12 @@ export interface LayoutOptions extends Omit<LayoutCoreOptions, 'narrow'> {
 }
 
 export interface Layout extends LayoutCore {
-  /** Registers the element of a zone: its rectangle (relative to the host) is measured for `keepOut`. Returns cleanup. */
+  /**
+   * Registers the element of a zone: its rectangle (relative to the host) is measured for `keepOut`. Returns cleanup.
+   * What the zone covers (`insets()`) is that rectangle, or the one of its nearest ancestor marked `data-gos-cover` (the
+   * box that opens, closes or is dragged, when it is not the zone's own element). While a CSS transition or animation
+   * runs in the zone, and when a `style` or `class` attribute changes in it, it is measured again every frame.
+   */
   zone(el: HTMLElement, zoneId: string): () => void
   /** Registers the element of an item: tap, hold and doubleTap on it are emitted. Returns cleanup. */
   item(el: HTMLElement, itemId: string, zoneId?: string): () => void
@@ -54,6 +59,11 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
   let observer: { observe(el: Element): void; unobserve?(el: Element): void; disconnect(): void } | null = null
   let cancelFrame: (() => void) | null = null
   let destroyed = false
+  const coverEls = new Map<string, HTMLElement>()
+  const relative = (el: Element, h: DOMRect) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left - h.left, y: r.top - h.top, width: r.width, height: r.height }
+  }
 
   const measure = () => {
     if (destroyed) return
@@ -62,14 +72,35 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
       if (w > 0) core.setNarrow(w < core.spec.narrow)
     }
     const h = host.getBoundingClientRect()
+    core.setHostSize(host.clientWidth || h.width, host.clientHeight || h.height)
     for (const [id, el] of zoneEls) {
-      const r = el.getBoundingClientRect()
-      core.setZoneRect(id, r.width > 0 && r.height > 0 ? { x: r.left - h.left, y: r.top - h.top, width: r.width, height: r.height } : null)
+      const r = relative(el, h)
+      core.setZoneRect(id, r.width > 0 && r.height > 0 ? r : null)
+      const cover = coverEls.get(id)
+      core.setZoneCover(id, cover ? relative(cover, h) : null)
     }
   }
   const schedule = () => {
     if (destroyed || cancelFrame) return
     cancelFrame = frame(() => { cancelFrame = null; measure() })
+  }
+
+  /** Measures every frame while something moves in a zone (a transition, an animation, a changed style). */
+  const moving = new Set<HTMLElement>()
+  const running = (el: HTMLElement) =>
+    typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }).some((a) => a.playState === 'running') : false
+  const follow = (el: HTMLElement) => {
+    if (destroyed) return
+    const idle = moving.size === 0
+    moving.add(el)
+    if (!idle) return   // one loop follows every zone that moves: a zone that starts while another moves joins it
+    const tick = () => {
+      if (destroyed) { moving.clear(); return }
+      measure()
+      for (const m of [...moving]) if (!running(m)) moving.delete(m)
+      if (moving.size > 0) frame(tick)
+    }
+    frame(tick)
   }
 
   const RO = (globalThis as { ResizeObserver?: new (cb: () => void) => NonNullable<typeof observer> }).ResizeObserver
@@ -88,16 +119,35 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
   layout.zone = (el, zoneId) => {
     if (destroyed || !core.spec.zones[zoneId]) return () => {}
     const old = zoneEls.get(zoneId)
-    if (old && old !== el) observer?.unobserve?.(old)
+    if (old && old !== el) {
+      observer?.unobserve?.(old)
+      const oc = coverEls.get(zoneId)
+      if (oc) { observer?.unobserve?.(oc); coverEls.delete(zoneId) }
+    }
     zoneEls.set(zoneId, el)
     observer?.observe(el)
+    const cover = typeof el.closest === 'function' ? (el.closest('[data-gos-cover]') as HTMLElement | null) : null
+    if (cover) { coverEls.set(zoneId, cover); observer?.observe(cover) }
+    const watched = cover ?? el
+    const onMotion = () => follow(watched)
+    watched.addEventListener('transitionrun', onMotion)
+    watched.addEventListener('animationstart', onMotion)
+    const MO = (globalThis as { MutationObserver?: new (cb: () => void) => { observe(el: Node, o: object): void; disconnect(): void } }).MutationObserver
+    const mo = typeof MO === 'function' ? new MO(schedule) : null
+    mo?.observe(watched, { attributes: true, attributeFilter: ['style', 'class'], subtree: true })
     schedule()
     const off = () => {
       cleanups.delete(off)
+      watched.removeEventListener('transitionrun', onMotion)
+      watched.removeEventListener('animationstart', onMotion)
+      mo?.disconnect()
       if (zoneEls.get(zoneId) !== el) return
       zoneEls.delete(zoneId)
       observer?.unobserve?.(el)
+      const c = coverEls.get(zoneId)
+      if (c) { observer?.unobserve?.(c); coverEls.delete(zoneId) }
       core.setZoneRect(zoneId, null)
+      core.setZoneCover(zoneId, null)
     }
     cleanups.add(off)
     return off
@@ -133,6 +183,7 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     for (const off of [...cleanups]) off()
     cleanups.clear()
     zoneEls.clear()
+    coverEls.clear()
     observer?.disconnect()
     observer = null
     cancelFrame?.()

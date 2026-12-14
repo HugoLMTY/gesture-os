@@ -86,6 +86,29 @@ test('useLayoutZone / useLayoutItem register with a DOM layout while the element
   assert.equal((log as string[]).includes('zone-bottom'), true)
 })
 
+test('a source that is read again with the same values does not register again', async () => {
+  const log: string[] = []
+  const { scope, run } = setup({}, {
+    zone: (_el: unknown, id: string) => { log.push(`zone+${id}`); return () => { log.push(`zone-${id}`) } },
+    item: (_el: unknown, id: string) => { log.push(`item+${id}`); return () => { log.push(`item-${id}`) } },
+  })
+  const el = ref<object | null>({})
+  // a prop object replaced at every view change, as a renderer's zone and item props are
+  const props = ref({ zone: { id: 'bottom' }, item: { id: 'a' } })
+  run(() => { useLayoutZone(() => props.value.zone.id, el as never); useLayoutItem(() => props.value.item.id, el as never, () => props.value.zone.id) })
+  await nextTick()
+  assert.deepEqual(log, ['zone+bottom', 'item+a'])
+  props.value = { zone: { id: 'bottom' }, item: { id: 'a' } }
+  await nextTick()
+  props.value = { zone: { id: 'bottom' }, item: { id: 'a' } }
+  await nextTick()
+  assert.deepEqual(log, ['zone+bottom', 'item+a'], 'nothing re-registered: no gesture lost, no empty keep-out in between')
+  props.value = { zone: { id: 'bottom' }, item: { id: 'b' } }
+  await nextTick()
+  assert.deepEqual(log.slice(2), ['item-a', 'item+b'])
+  scope.stop()
+})
+
 test('on a plain core (no DOM) the registering composables do nothing', async () => {
   const { scope, run } = setup({})
   const el = ref<object | null>({})

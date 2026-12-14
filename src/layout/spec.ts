@@ -37,8 +37,20 @@ export const DEFAULT_INSETS: Readonly<Record<ZoneKind, boolean>> = {
 export const WINDOW_KINDS: readonly ZoneKind[] = ['panels', 'sheet']
 /** At most this many stops. */
 export const MAX_DETENTS = 4
-/** A sheet stop: a share (0-1] of the host's height, `'header'` (the header and grab bar only) or `'content'` (the content's natural height). */
-export type Detent = number | 'header' | 'content'
+/**
+ * A stop that is the larger of several measures, for a sheet that must show its header and a little more on a small
+ * screen but a share of the height on a big one: `{ share: 0.52, header: 90 }` is `max(52 % of the height, the header
+ * stop's height + 90 px)`. At least one field; the renderer computes it.
+ */
+export interface DetentLargestOf {
+  share?: number                 // (0, 1]: a share of the host's height, counted like a plain number stop
+  header?: number                // px above 0: added to the height of the `'header'` stop
+  px?: number                    // px above 0: a fixed height
+}
+export const DETENT_FIELDS: readonly (keyof DetentLargestOf)[] = ['share', 'header', 'px']
+/** A sheet stop: a share (0-1] of the host's height, `'header'` (the header and grab bar only), `'content'` (the content's natural height) or the larger of several measures. */
+export type Detent = number | 'header' | 'content' | DetentLargestOf
+export const isDetentLargestOf = (d: Detent): d is DetentLargestOf => typeof d === 'object'
 /** The cap of a `'content'` stop when the zone gives no `detentMax`: a share of the host's height. */
 export const DEFAULT_DETENT_MAX = 0.92
 
@@ -53,11 +65,17 @@ export interface ZoneSpec {
   keepOut?: boolean              // default by kind
   narrow?: false | ZoneNarrow    // false hides the zone when narrow
   insets?: boolean               // the zone counts in `layout.insets()`; default by kind
-  detents?: Detent[]             // sheets: stops: shares (0-1] of the host's height, ascending, with `'header'` first and `'content'` last
+  detents?: Detent[]             // sheets: stops: shares (0-1] of the host's height, ascending, with `'header'` first and `'content'` last (`{ share, header, px }` between)
   detent?: number                // sheets: index of the stop it opens at (default 0)
   detentMax?: number             // sheets: the most a `'content'` stop may take, as a share (0-1] of the host's height (default 0.92)
   modified?: Condition           // the zone's `modified` is on while it holds (besides any of its items being modified)
+  fit?: ZoneFit                  // rails, docks, strips, launchers: leave out the last items that do not fit the room along the axis
 }
+/** `end`: when the items do not fit, the last ones in order are left out until the rest fits (`hideBelow` applies first, `keep` items stay). */
+export type ZoneFit = 'end'
+export const ZONE_FITS: readonly ZoneFit[] = ['end']
+/** Kinds where `fit` means something: they lay their items along an axis (a sheet and floating panels do not). */
+export const FIT_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'strip', 'launcher']
 export interface ItemSpec {
   type: ItemType
   icon: string
@@ -84,6 +102,7 @@ export interface ItemSpec {
   compact?: boolean
   expands?: boolean              // says `aria-expanded` (always for a tool with a `strip`)
   hideBelow?: number             // hidden while the host is shorter than this along the zone's axis (px)
+  keep?: boolean                 // never left out by the zone's `fit`
 }
 export type ItemTint = 'active' | 'always'
 export const ITEM_TINTS: readonly ItemTint[] = ['active', 'always']
@@ -186,10 +205,10 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   return out
 }
 
-const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified']
+const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'expands',
-  'hideBelow']
+  'hideBelow', 'keep']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
   const path = `zones.${id}`
@@ -219,19 +238,42 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
     const d = raw.detents
     const sheetAnywhere = zone.kind === 'sheet' || (isRecord(raw.narrow) && raw.narrow.kind === 'sheet')
     const share = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1
+    const pixels = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+    const largest = (v: unknown): v is DetentLargestOf => {
+      if (!isRecord(v)) return false
+      const keys = Object.keys(v)
+      if (keys.length === 0 || !keys.every((k) => (DETENT_FIELDS as readonly string[]).includes(k))) return false
+      return (v.share === undefined || share(v.share)) && (v.header === undefined || pixels(v.header)) && (v.px === undefined || pixels(v.px))
+    }
+    // Plain shares must ascend among themselves; the larger-of stops only have to sit between "header" and "content".
+    let before = 0
+    const stopsOk = Array.isArray(d) && d.every((v, i) => {
+      if (v === 'header') return i === 0
+      if (v === 'content') return i === d.length - 1
+      if (largest(v)) return true
+      if (!share(v) || v <= before) return false
+      before = v
+      return true
+    })
     if (!Array.isArray(d) || d.length === 0 || d.length > MAX_DETENTS) {
-      sink.errors.push(`${path}.detents: must be a list of 1 to ${MAX_DETENTS} stops (shares of the height above 0 and at most 1, ascending; "header" first, "content" last)`)
-    } else if (!d.every((v, i) => v === 'header' ? i === 0 : v === 'content' ? i === d.length - 1 : share(v) && (i === 0 || d[i - 1] === 'header' || v > (d[i - 1] as number)))) {
-      sink.errors.push(`${path}.detents: every stop must be a share above 0 and at most 1, strictly ascending, "header" only first and "content" only last (got ${JSON.stringify(d)})`)
+      sink.errors.push(`${path}.detents: must be a list of 1 to ${MAX_DETENTS} stops (shares of the height above 0 and at most 1, ascending; "header" first, "content" last; or { share?, header?, px? } with at least one field)`)
+    } else if (!stopsOk) {
+      sink.errors.push(`${path}.detents: every stop must be a share above 0 and at most 1 (strictly ascending), "header" (only first), "content" (only last) or { share?, header?, px? } of positive numbers, at least one field (got ${JSON.stringify(d)})`)
     } else if (!sheetAnywhere) {
       sink.warnings.push(`${path}.detents: ignored (this zone is a ${zone.kind}, not a sheet)`)
-    } else zone.detents = [...(d as Detent[])]
+    } else zone.detents = (d as Detent[]).map((v) => (isRecord(v) ? { ...v } : v) as Detent)
   }
   if (raw.detentMax !== undefined) {
     if (typeof raw.detentMax !== 'number' || !Number.isFinite(raw.detentMax) || raw.detentMax <= 0 || raw.detentMax > 1) {
       sink.errors.push(`${path}.detentMax: must be a share of the height above 0 and at most 1`)
     } else if (!zone.detents || !zone.detents.includes('content')) sink.warnings.push(`${path}.detentMax: ignored (no "content" stop)`)
     else zone.detentMax = raw.detentMax
+  }
+  if (raw.fit !== undefined) {
+    const kinds = [zone.kind, ...(isRecord(raw.narrow) && ZONE_KINDS.includes(raw.narrow.kind as ZoneKind) ? [raw.narrow.kind as ZoneKind] : [])]
+    if (!ZONE_FITS.includes(raw.fit as ZoneFit)) sink.errors.push(`${path}.fit: must be one of ${ZONE_FITS.join(', ')}`)
+    else if (!kinds.some((k) => FIT_KINDS.includes(k))) sink.warnings.push(`${path}.fit: ignored (this zone is a ${zone.kind}: only ${FIT_KINDS.join(', ')} lay items along an axis)`)
+    else zone.fit = raw.fit as ZoneFit
   }
   if (raw.modified !== undefined) {
     const p = conditionProblem(raw.modified)
@@ -345,6 +387,10 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (typeof raw.hideBelow !== 'number' || !Number.isFinite(raw.hideBelow) || raw.hideBelow <= 0) {
       sink.errors.push(`${path}.hideBelow: must be a positive number of pixels`)
     } else item.hideBelow = raw.hideBelow
+  }
+  if (raw.keep !== undefined) {
+    if (typeof raw.keep !== 'boolean') sink.errors.push(`${path}.keep: must be true or false`)
+    else if (raw.keep) item.keep = true
   }
   if (raw.confirm !== undefined) {
     if (typeof raw.confirm !== 'boolean') sink.errors.push(`${path}.confirm: must be true or false`)

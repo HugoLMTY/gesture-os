@@ -9,7 +9,7 @@ import type { Box, Rect } from '../panels/geometry.ts'
 import type { Mods } from '../types.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
-  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, idsOf, parseLayout, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, parseLayout, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
 import type { Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
 
@@ -65,6 +65,30 @@ export interface ZoneView {
   toggleFocused: boolean         // ... and on its collapse toggle (a collapsed zone counts as its toggle)
   entries: EntryView[]
 }
+/** Something over the view that is not a layout zone (an app's own sheet, a band): see `setObstacle`. */
+export interface ObstacleOptions {
+  /**
+   * The host edge it covers. Default: the edge it sits against: a rectangle that spans the host's width (and not its
+   * height) covers the top or the bottom (the nearer), one that spans its height the left or the right, any other
+   * the pair its longer side says (a wider-than-tall one: top or bottom).
+   */
+  edge?: Side
+  /** Keep it out of `insets()` / `subscribeInsets` (it still counts in `room()` and `hideBelow`). Default true. */
+  insets?: boolean
+}
+/**
+ * What the renderer measured of a zone with `fit`, along its axis (px). Every field is optional and keeps its last value.
+ * `padding` is everything the zone needs along the axis besides its entries: its own padding and border, and its
+ * margins to the host's edges (the room is counted from the host's edges, not from the zone's box).
+ */
+export interface FitMetrics {
+  gap?: number                   // between two entries
+  groupGap?: number              // between two items of a group
+  groupPadding?: number          // a group's own padding and border along the axis, on top of its items
+  separator?: number             // a separator entry's own length (the gaps around it come on top)
+  padding?: number
+}
+
 /** How far each edge of the host is covered by the zones that count (`insets`), in px. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export const NO_INSETS: Readonly<Insets> = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 })
@@ -182,6 +206,26 @@ export interface LayoutCore {
    * shorter than that: the host's length minus what the other zones cover of that axis where they overlap this zone.
    */
   setHostSize(width: number, height: number): void
+  /**
+   * What `hideBelow` and `fit` compare with: the room `zone` has along its axis, in px (see `setHostSize`); null when it
+   * is unknown (no host size yet, a zone with no axis, an unknown zone). Obstacles count like zones.
+   */
+  room(zone: string): number | null
+  /**
+   * Something over the view that is not a zone (the app's own sheet, a band at the bottom): `rect` is in host
+   * coordinates, like `setZoneRect`; `null` removes it. It covers the edge it sits against (see `ObstacleOptions`)
+   * exactly as a zone's cover does: it takes room from the zones that overlap it across their axis (`hideBelow`, `fit`,
+   * `room()`) and counts in `insets()`, unless `insets: false`. Nothing is told when nothing changed; non-finite
+   * values are ignored. A rect with no size covers nothing.
+   */
+  setObstacle(id: string, rect: Rect | null, options?: ObstacleOptions): void
+  /**
+   * The renderer's measure of the items of a zone with `fit: "end"`: the length of each item along the zone's axis in
+   * px (`{ [itemId]: px }`; the ones not listed keep their last value, so an item that was left out stays known) and
+   * the zone's `metrics`. `null` forgets them all (the zone then shows everything). Without a measure of any item
+   * nothing is left out; an item never measured counts as the average of the others.
+   */
+  setItemExtents(zone: string, extents: Record<string, number> | null, metrics?: FitMetrics): void
 
   /** Handles `<item>:<gesture>`; patterns `wire:tap`, `*:tap`, `wire:*`, `*`. One taker; returning false passes. */
   on(pattern: string, handler: LayoutHandler, opts?: LayoutHandlerOptions): () => void
@@ -242,6 +286,10 @@ const NO_MODS: Mods = { shift: false, ctrl: false, alt: false, meta: false }
 const DEFAULT_CONFIRM_MS = 3000
 const FALLBACK_PRIORITY = -1000
 const NARROW_SUFFIX = '@narrow'
+/** An item left out by `fit` comes back only when it fits with this much to spare (px): no flicker at the limit. */
+export const FIT_SPARE = 6
+const NO_FIT_METRICS: Required<FitMetrics> = { gap: 0, groupGap: 0, groupPadding: 0, separator: 0, padding: 0 }
+const SIDE_LIST: readonly Side[] = ['top', 'bottom', 'left', 'right']
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const sameRect = (a: Rect | undefined, b: Rect | undefined) =>
@@ -310,6 +358,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const overrides: Record<string, Record<string, ItemRef[]>> = {}
   const rects = new Map<string, Rect>()
   const covers = new Map<string, Rect>()
+  const obstacles = new Map<string, { rect: Rect; edge: Side | null; insets: boolean }>()
+  const extents = new Map<string, Map<string, number>>()
+  const fitMetrics = new Map<string, Required<FitMetrics>>()
+  const droppedBy = new Map<string, number>()   // zone -> how many items `fit` left out at the last build
   const insetSubs = new Set<(i: Insets) => void>()
   let insetsNow: Insets = NO_INSETS
   const armed = new Map<string, number>()
@@ -405,12 +457,30 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const sideOf = (zone: string, kind: ZoneKind): Side | null => spec.zones[zone].side ?? DEFAULT_SIDE[kind]
 
   /**
+   * The edge an obstacle covers: its own, else the one it sits against. A rectangle that spans (90 % of) the host's width
+   * and not its height is a top or bottom one, the reverse a left or right one, any other the one its longer side says
+   * (a square counts as wide); then the nearer of the two edges.
+   */
+  const obstacleEdge = (o: { rect: Rect; edge: Side | null }): Side => {
+    if (o.edge) return o.edge
+    const r = o.rect
+    if (!(hostW > 0 && hostH > 0)) return r.width >= r.height ? 'top' : 'left'
+    const spansW = r.width >= hostW * 0.9
+    const spansH = r.height >= hostH * 0.9
+    const wide = spansW !== spansH ? spansW : r.width >= r.height
+    return wide
+      ? (r.y <= hostH - (r.y + r.height) ? 'top' : 'bottom')
+      : (r.x <= hostW - (r.x + r.width) ? 'left' : 'right')
+  }
+
+  /**
    * The room a zone has along its axis (the host's height for a zone on the left or the right, its width for one on
    * the top or the bottom): the host's length minus what the other zones that count in `insets` cover of that axis
    * (their live cover, else their measured box) where they overlap this zone's span across the axis (its measured box,
    * else the whole host). null = unknown (no host size yet, or a zone with no axis).
    */
   const roomOf = (zone: string): number | null => {
+    if (!spec.zones[zone]) return null
     const side = sideOf(zone, zoneKindOf(spec, zone, narrow))
     if (side === null) return null
     const vertical = side === 'left' || side === 'right'
@@ -421,22 +491,26 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const crossHi = own ? (vertical ? own.x + own.width : own.y + own.height) : Infinity
     let before = 0   // covered at the start of the axis (top, or left)
     let after = 0    // ... at its end
-    for (const other of zoneIds) {
-      if (other === zone) continue
-      const kind = zoneKindOf(spec, other, narrow)
-      if (!(spec.zones[other].insets ?? DEFAULT_INSETS[kind])) continue
-      const edge = edgeOf(kind, sideOf(other, kind))
-      if (edge === null || (edge === 'top' || edge === 'bottom') !== vertical) continue
-      const r = covers.get(other) ?? rects.get(other)
-      if (!r || !(r.width > 0 && r.height > 0)) continue
+    const take = (edge: Side, r: Rect) => {
+      if ((edge === 'top' || edge === 'bottom') !== vertical) return
+      if (!(r.width > 0 && r.height > 0)) return
       const lo = vertical ? r.x : r.y
       const hi = vertical ? r.x + r.width : r.y + r.height
-      if (!(Math.min(hi, crossHi) - Math.max(lo, crossLo) > 0)) continue
+      if (!(Math.min(hi, crossHi) - Math.max(lo, crossLo) > 0)) return
       if (edge === 'top') before = Math.max(before, r.y + r.height)
       else if (edge === 'left') before = Math.max(before, r.x + r.width)
       else if (edge === 'bottom') after = Math.max(after, hostH - r.y)
       else after = Math.max(after, hostW - r.x)
     }
+    for (const other of zoneIds) {
+      if (other === zone) continue
+      const kind = zoneKindOf(spec, other, narrow)
+      if (!(spec.zones[other].insets ?? DEFAULT_INSETS[kind])) continue
+      const edge = edgeOf(kind, sideOf(other, kind))
+      const r = covers.get(other) ?? rects.get(other)
+      if (edge !== null && r) take(edge, r)
+    }
+    for (const o of obstacles.values()) take(obstacleEdge(o), o.rect)
     return Math.max(0, length - Math.max(0, before) - Math.max(0, after))
   }
 
@@ -524,16 +598,63 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     nav = { zone: to.id, item: targetsOf(to)[0], index: 0 }
   }
 
+  /**
+   * `fit: "end"`: leaves out the last items (the ones that are not `keep`) until the entries fit the zone's room, from
+   * the extents the renderer measured. It comes back by `FIT_SPARE` px of margin, so an item at the limit does not flicker.
+   */
+  const fitEntries = (zone: string, entries: EntryView[]): EntryView[] => {
+    const ext = extents.get(zone)
+    const room = roomOf(zone)
+    const items = entries.flatMap(entryItems)
+    if (!ext || room === null || items.length === 0) { droppedBy.delete(zone); return entries }
+    const known = items.map((i) => ext.get(i.id)).filter(finite)
+    if (known.length === 0) { droppedBy.delete(zone); return entries }
+    const mean = known.reduce((a, b) => a + b, 0) / known.length
+    const m = fitMetrics.get(zone) ?? NO_FIT_METRICS
+    const avail = room - m.padding
+    const lengthOf = (list: EntryView[]): number => {
+      let total = 0
+      for (const e of list) {
+        if (e.type === 'separator') total += m.separator
+        else if (e.type === 'item') total += ext.get(e.item.id) ?? mean
+        else total += e.items.reduce((a, i) => a + (ext.get(i.id) ?? mean), 0) + m.groupGap * (e.items.length - 1) + m.groupPadding
+      }
+      return total + m.gap * Math.max(0, list.length - 1)
+    }
+    const droppable = items.filter((i) => !spec.items[i.id]?.keep).reverse()   // the last one first
+    const without = (k: number): EntryView[] => {
+      if (k === 0) return entries
+      const gone = new Set(droppable.slice(0, k).map((i) => i.id))
+      const out: EntryView[] = []
+      for (const e of entries) {
+        if (e.type === 'item') { if (!gone.has(e.item.id)) out.push(e) }
+        else if (e.type === 'group') {
+          const rest = e.items.filter((i) => !gone.has(i.id))
+          if (rest.length > 0) out.push(rest.length === e.items.length ? e : { type: 'group', items: rest })
+        } else out.push(e)
+      }
+      return trimSeparators(out)
+    }
+    let k = 0
+    while (k < droppable.length && lengthOf(without(k)) > avail) k++
+    const before = droppedBy.get(zone) ?? 0
+    while (k < before && lengthOf(without(k)) > avail - FIT_SPARE) k++
+    if (k === 0) droppedBy.delete(zone)
+    else droppedBy.set(zone, k)
+    return without(k)
+  }
+
   const build = (): LayoutView => {
     const st = fullState()
     const pre = zoneIds.map((id) => {
       const z = spec.zones[id]
       const kind = zoneKindOf(spec, id, narrow)
       const refs = refsOf(id)
-      const entries = refs === null ? [] : entriesOf(id, refs, st)
-      // a tool that is not shown any more is not the active tool any more
+      const shown = refs === null ? [] : entriesOf(id, refs, st)
+      // a tool that is not shown any more is not the active tool any more (one that `fit` leaves out is still, for when it fits)
+      if (tools[id] !== undefined && !shown.flatMap(entryItems).some((i) => i.id === tools[id])) delete tools[id]
+      const entries = refs !== null && spec.zones[id].fit === 'end' && FIT_KINDS.includes(kind) ? fitEntries(id, shown) : shown
       const here = entries.flatMap(entryItems)
-      if (tools[id] !== undefined && !here.some((i) => i.id === tools[id])) delete tools[id]
       return { id, z, kind, hidden: refs === null, entries, here }
     })
     const owners = new Map<string, string>()
@@ -556,7 +677,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         keepOut: p.z.keepOut ?? DEFAULT_KEEP_OUT[p.kind],
         modified: p.here.some((i) => i.modified) || (p.z.modified !== undefined && evalWhen(p.z.modified, st)),
         badge: badgeSum(p.here),
-        detents: [...stops],
+        detents: stops.map((d) => (typeof d === 'object' ? { ...d } : d)),
         detentMax: p.z.detentMax ?? DEFAULT_DETENT_MAX,
         detent: stops.length === 0 ? 0 : Math.min(detentAt[p.id] ?? p.z.detent ?? 0, stops.length - 1),
         owner,
@@ -636,6 +757,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         : edge === 'left' ? r.x + r.width
         : edge === 'bottom' ? hostH - r.y
         : hostW - r.x
+      if ((edge === 'bottom' && hostH <= 0) || (edge === 'right' && hostW <= 0)) continue
+      out[edge] = Math.max(out[edge], Math.max(0, round1(d)))
+    }
+    for (const o of obstacles.values()) {
+      if (!o.insets || !(o.rect.width > 0 && o.rect.height > 0)) continue
+      const edge = obstacleEdge(o)
+      const r = o.rect
+      const d = edge === 'top' ? r.y + r.height : edge === 'left' ? r.x + r.width : edge === 'bottom' ? hostH - r.y : hostW - r.x
       if ((edge === 'bottom' && hostH <= 0) || (edge === 'right' && hostW <= 0)) continue
       out[edge] = Math.max(out[edge], Math.max(0, round1(d)))
     }
@@ -924,6 +1053,51 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       hostH = height
       notify()
     },
+    room: roomOf,
+    setObstacle(id, rect, options = {}) {
+      if (destroyed || typeof id !== 'string' || id === '') return
+      if (rect === null) { if (!obstacles.delete(id)) return }
+      else {
+        const r: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        if (!(finite(r.x) && finite(r.y) && finite(r.width) && finite(r.height))) return
+        const edge = options.edge !== undefined && SIDE_LIST.includes(options.edge) ? options.edge : null
+        const next = { rect: r, edge, insets: options.insets !== false }
+        const old = obstacles.get(id)
+        if (old && sameRect(old.rect, r) && old.edge === edge && old.insets === next.insets) return
+        obstacles.set(id, next)
+      }
+      notify()
+    },
+    setItemExtents(zone, list, metrics = {}) {
+      if (destroyed || !spec.zones[zone]) return
+      if (list === null) {
+        const had = extents.delete(zone)
+        const hadMetrics = fitMetrics.delete(zone)
+        if (had || hadMetrics) notify()
+        return
+      }
+      let changed = false
+      const known = extents.get(zone) ?? new Map<string, number>()
+      for (const id of Object.keys(list)) {
+        const v = list[id]
+        if (!spec.items[id] || !finite(v) || v < 0) continue
+        const r = round1(v)
+        if (known.get(id) !== r) { known.set(id, r); changed = true }
+      }
+      extents.set(zone, known)
+      const m = fitMetrics.get(zone) ?? NO_FIT_METRICS
+      const next = { ...m }
+      const KEYS = ['gap', 'groupGap', 'groupPadding', 'separator', 'padding'] as const
+      for (const k of KEYS) {
+        const v = metrics[k]
+        if (finite(v) && v >= 0) next[k] = round1(v)
+      }
+      if (KEYS.some((k) => next[k] !== m[k])) {
+        fitMetrics.set(zone, next)
+        changed = true
+      }
+      if (changed) notify()
+    },
     setTool(zone, item) {
       if (!spec.zones[zone]) return
       if (item === null) delete tools[zone]
@@ -1120,7 +1294,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       for (const u of unregister) u()
       unregister.length = 0
       for (const h of armTimers.values()) clearT(h)
-      armTimers.clear(); armed.clear(); subs.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear()
+      armTimers.clear(); armed.clear(); subs.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear(); obstacles.clear(); extents.clear(); fitMetrics.clear(); droppedBy.clear()
       offPanels?.()
       offPanels = null
       panels = null

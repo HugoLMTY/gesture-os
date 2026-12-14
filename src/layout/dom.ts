@@ -11,7 +11,7 @@ import type { AttachOptions } from '../dom.ts'
 import { createGestures } from '../gestures.ts'
 import type { GestureEvent, PressConfig } from '../types.ts'
 import { createLayoutCore } from './core.ts'
-import type { LayoutCore, LayoutCoreOptions, LayoutGesture } from './core.ts'
+import type { LayoutCore, LayoutCoreOptions, LayoutGesture, ObstacleOptions } from './core.ts'
 
 export interface HostSize { width: number; height: number }
 
@@ -44,6 +44,13 @@ export interface Layout extends LayoutCore {
   zone(el: HTMLElement, zoneId: string): () => void
   /** Registers the element of an item: tap, hold and doubleTap on it are emitted. Returns cleanup. */
   item(el: HTMLElement, itemId: string, zoneId?: string): () => void
+  /**
+   * Follows an element of the app that is not a zone (its own sheet, a band at the bottom) as an obstacle (`setObstacle`):
+   * its box relative to the host is measured when it resizes, when its style or class changes, and every frame while a
+   * transition or animation runs in it. It is removed when the element leaves the document. Tracking the same id again
+   * replaces the element. Returns the function that stops tracking and removes the obstacle.
+   */
+  trackObstacle(id: string, el: HTMLElement, options?: ObstacleOptions): () => void
   /** Measures the host and the zones now (it also runs, once per frame, when they resize). */
   measure(): void
   readonly host: HTMLElement
@@ -68,6 +75,7 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
   let cancelFrame: (() => void) | null = null
   let destroyed = false
   const coverEls = new Map<string, HTMLElement>()
+  const obstacleEls = new Map<string, { el: HTMLElement; options: ObstacleOptions | undefined }>()
   const relative = (el: Element, h: DOMRect) => {
     const r = el.getBoundingClientRect()
     return { x: r.left - h.left, y: r.top - h.top, width: r.width, height: r.height }
@@ -85,6 +93,10 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
       core.setZoneRect(id, r.width > 0 && r.height > 0 ? r : null)
       const cover = coverEls.get(id)
       core.setZoneCover(id, cover ? relative(cover, h) : null)
+    }
+    for (const [id, o] of obstacleEls) {
+      const r = o.el.isConnected ? relative(o.el, h) : null
+      core.setObstacle(id, r && r.width > 0 && r.height > 0 ? r : null, o.options)
     }
   }
   const schedule = () => {
@@ -160,6 +172,34 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     return off
   }
 
+  layout.trackObstacle = (id, el, options) => {
+    if (destroyed || typeof id !== 'string' || id === '') return () => {}
+    const old = obstacleEls.get(id)
+    if (old && old.el !== el) observer?.unobserve?.(old.el)
+    obstacleEls.set(id, { el, options })
+    observer?.observe(el)
+    const onMotion = () => follow(el)
+    el.addEventListener('transitionrun', onMotion)
+    el.addEventListener('animationstart', onMotion)
+    const MO = (globalThis as { MutationObserver?: new (cb: () => void) => { observe(el: Node, o: object): void; disconnect(): void } }).MutationObserver
+    const mo = typeof MO === 'function' ? new MO(schedule) : null
+    mo?.observe(el, { attributes: true, attributeFilter: ['style', 'class'], subtree: true })
+    // A removed element sends no event of its own: the ResizeObserver reports it (its box goes to nothing) and `measure` sees `isConnected`.
+    measure()
+    const off = () => {
+      cleanups.delete(off)
+      el.removeEventListener('transitionrun', onMotion)
+      el.removeEventListener('animationstart', onMotion)
+      mo?.disconnect()
+      if (obstacleEls.get(id)?.el !== el) return
+      obstacleEls.delete(id)
+      observer?.unobserve?.(el)
+      core.setObstacle(id, null)
+    }
+    cleanups.add(off)
+    return off
+  }
+
   layout.item = (el, itemId, zoneId) => {
     if (destroyed || !core.spec.items[itemId]) return () => {}
     const g = createGestures({ config: press })
@@ -191,6 +231,7 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     cleanups.clear()
     zoneEls.clear()
     coverEls.clear()
+    obstacleEls.clear()
     observer?.disconnect()
     observer = null
     cancelFrame?.()

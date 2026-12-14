@@ -14,7 +14,7 @@ import {
   type WatchSource,
 } from 'vue'
 import type { Layout } from './dom.ts'
-import type { LayoutCore, LayoutView } from './core.ts'
+import type { LayoutCore, LayoutView, ObstacleOptions } from './core.ts'
 
 /** Injection key of the provided layout (exported for `app.provide` and tests). */
 export const layoutKey: InjectionKey<LayoutCore> = Symbol('gesture-os.layout')
@@ -57,7 +57,7 @@ export function watchLayoutState(
   return watch(source as WatchSource, () => layout.refresh(), { deep: true })
 }
 
-type Registering = Pick<Layout, 'zone' | 'item'>
+type Registering = Pick<Layout, 'zone' | 'item' | 'trackObstacle'>
 const registers = (l: LayoutCore): l is LayoutCore & Registering => typeof (l as Partial<Registering>).zone === 'function'
 
 /** Registers the element of a zone with a DOM layout (`createLayout`) while it exists. A plain core ignores it. */
@@ -89,6 +89,28 @@ export function useLayoutItem(
     ([id, element, zoneId], _old, onCleanup) => {
       if (!element) return
       onCleanup(layout.item(element, id, zoneId))
+    },
+    { flush: 'post', immediate: true },
+  )
+  if (getCurrentScope()) onScopeDispose(stop)
+}
+
+/**
+ * Tracks an element of the app that is not a layout zone (its own sheet, a band) as an obstacle (`layout.trackObstacle`)
+ * while it is mounted and the ref is set: zones lose the room it covers. A plain core ignores it.
+ */
+export function useLayoutObstacle(
+  id: MaybeRefOrGetter<string>,
+  el: Ref<HTMLElement | null | undefined>,
+  options?: MaybeRefOrGetter<ObstacleOptions | undefined>,
+): void {
+  const layout = injectLayout()
+  if (!registers(layout)) return
+  const stop = watch(
+    [() => toValue(id), el, () => { const o = options === undefined ? undefined : toValue(options); return o?.edge }, () => { const o = options === undefined ? undefined : toValue(options); return o?.insets }],
+    ([name, element, edge, insets], _old, onCleanup) => {
+      if (!element) return
+      onCleanup(layout.trackObstacle(name, element, { ...(edge !== undefined ? { edge } : {}), ...(insets !== undefined ? { insets } : {}) }))
     },
     { flush: 'post', immediate: true },
   )

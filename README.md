@@ -905,8 +905,9 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `keepOut` | floating panels keep away from it; default true for `dock`, `rail`, `strip`, `launcher` |
 | `narrow` | `false` hides the zone on a narrow screen; `{ kind?, items? }` replaces its kind and items there |
 | `insets` | the zone counts in `layout.insets()`; default true for `dock`, `rail`, `strip`, `sheet`, false for `launcher`, `panels` |
-| `detents`, `detent` | sheets: the stops (`[0.5, 1]`, 1 to 4: shares of the host's height, ascending; `"header"` first and `"content"` last, see *Sheets with stops*) and the index it opens at (default 0). No `detents`: one free height, as before |
+| `detents`, `detent` | sheets: the stops (`[0.5, 1]`, 1 to 4: shares of the host's height, ascending; `"header"` first, `"content"` last, `{ share?, header?, px? }` between, see *Sheets with stops*) and the index it opens at (default 0). No `detents`: one free height, as before |
 | `detentMax` | sheets with a `"content"` stop: the most it may take, as a share of the host's height (above 0, at most 1; default 0.92) |
+| `fit` | `"end"` on a rail, dock, strip or launcher: when its items do not fit the room along its axis, the last ones are left out until the rest fits (see *Dropping the items that do not fit*) |
 | `modified` | a condition (like an item's): the zone's `modified` is on while it holds, besides any of its items being modified. It marks the zone (a folded launcher's dot) without marking an item |
 
 | Item field | Meaning |
@@ -927,6 +928,7 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `tint` | `active` (default) or `always`: with `always` the renderer tints the item with its `color` at rest too (softly), and fills it while active |
 | `expands` | the item says "expanded" (`aria-expanded`) instead of "pressed". Always the case for a tool with a `strip`; set it on a toggle or panel that opens a band the app draws itself (`ItemView.expands`) |
 | `hideBelow` | px: the item is left out while the host is shorter than this along its zone's axis (see *Hiding by available length*) |
+| `keep` | `true`: the zone's `fit` never leaves this item out |
 
 `modes` give, per mode, the items of a zone (replacing the zone's list) or `null` (the zone is hidden). Which list a zone
 uses: the user's own arrangement, else the mode's list, else `narrow.items` (when narrow), else `items`. An item is placed
@@ -1034,6 +1036,42 @@ host is not the box that matters: a `{ width, height }` or a function returning 
 each measure and used for `hideBelow`, `insets()` and the narrow flag; zone boxes stay relative to the host's top left; call
 `layout.measure()` when it changes.
 
+### Obstacles: what is over the view and is not a zone
+
+An app often has its own things over the view: a bottom sheet, a band. They are not zones, but they take room from them.
+`layout.setObstacle(id, rect | null, { edge?, insets? })` gives one: `rect` is in host coordinates (like `setZoneRect`), `null`
+removes it. **It counts exactly like a zone's cover** on the edge it covers, in `hideBelow`, `fit`, `layout.room(zone)` and
+(unless `insets: false`) `insets()` / `subscribeInsets`, only where it overlaps the zone's span across its axis. `edge` is
+`top`, `right`, `bottom` or `left`; by default the edge it sits against (a rectangle that spans the host's width and not its
+height is a top or bottom one, the reverse a left or right one, any other the pair its longer side says, then the nearer of
+the two). Nothing is told when nothing changed; a non-finite value is ignored; a rect with no size covers nothing.
+
+`layout.room(zone)` is what `hideBelow` and `fit` compare with (null while unknown): the room the zone has along its axis.
+
+With the DOM layer, **`layout.trackObstacle(id, element, options?)`** measures the element relative to the host (when it
+resizes, when a `style` or `class` attribute changes in it, and every frame while a CSS transition or animation runs in it, as
+for a `data-gos-cover` box) and removes the obstacle when the element leaves the document; it returns the function that stops.
+In Vue, `useLayoutObstacle(id, elementRef, options?)` (from `gesture-os/layout/vue`) tracks while mounted and the ref is set.
+
+### Dropping the items that do not fit
+
+`"fit": "end"` on a rail, dock, strip or launcher leaves out **the last items, in order, until the rest fits** in the room
+the zone has along its axis (the same `room` as `hideBelow`, which applies first: the items it hides take no room). An item
+with `"keep": true` is never left out (if the `keep` items alone overflow, nothing more is dropped). The core cannot measure,
+so the renderer reports lengths: `layout.setItemExtents(zone, { <itemId>: px }, { gap, groupGap, groupPadding, separator, padding })`:
+
+- the length of each item along the axis; an id not listed **keeps its last value**, so an item that is left out (it is not
+  drawn, so it cannot be measured) stays known; an item never measured counts as the average of the others, and nothing is
+  left out while none is known. `null` forgets everything (the zone shows all its items again);
+- `gap` between two entries (an item, a group or a separator), `groupGap` between the items of a group, `separator` the length
+  of a separator entry itself, `padding` everything else along the axis: the zone's own padding and border and its margins to
+  the host's edges (the room is counted from the host's edges, not from the zone's box). Each keeps its last value (`groupPadding`: a group's own padding and border).
+
+A group that loses its last item is gone, and a separator never leads, trails or doubles (as for `show`). An item comes back
+only when it fits with `FIT_SPARE` (6) px to spare, so a size at the limit does not flicker. The room never depends on the
+zone's own box along its axis, only on the host, the other zones and the obstacles, so dropping items cannot feed back into it.
+A tool that `fit` leaves out stays the zone's active tool, for when it is drawn again (its strip is not shown meanwhile).
+
 ### Insets: what the zones cover
 
 `layout.insets()` is `{ top, right, bottom, left }` in px: for each edge, the distance from the edge of the host to the far
@@ -1057,6 +1095,13 @@ stop is never below the one before it. `ZoneView.detents` (numbers and the two w
 `ZoneView.detent` (the index) carry them; `layout.setDetent(zone, index)` moves the sheet (an index out of range, or a zone
 with no detents, is ignored) and the choice is in `snapshot()` (`detents: { <zone>: index }`). Dragging, snapping and the
 keyboard are the renderer's. The all-numbers form is unchanged.
+
+A stop can also be **the larger of several measures**: `{ "share": 0.52, "header": 90 }` is `max(52 % of the host's height,
+the height of the "header" stop + 90 px)`, and `"px"` is a fixed height; at least one field, `share` above 0 and at most 1,
+`header` and `px` above 0 and finite. Use it for a half stop that must show the header and a little content on a small screen
+(`Detent` is `number | "header" | "content" | DetentLargestOf`). Such a stop sits anywhere between `"header"` and `"content"`;
+the strictly-ascending check only compares the plain shares (a measure in px cannot be compared without a screen), and the
+renderer never puts a stop under the one before it.
 
 ### Snapshot
 

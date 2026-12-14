@@ -1,6 +1,9 @@
+import { checkBindings } from './bindings.ts'
 import type { PressConfig, GestureOSConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
 
 export type { PressConfig, GestureOSConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
+
+export { DEFAULT_BINDINGS } from './bindings.ts'
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
@@ -26,7 +29,8 @@ const MARQUEE_KEYS = Object.keys(DEFAULT_MARQUEE) as (keyof MarqueeConfig)[]
 const CROSSINGS: readonly string[] = ['leftward-or-shift', 'leftward', 'shift', 'never', 'always']
 // `panels` is reserved for the panels layer (src/panels/): accepted without a warning, ignored by resolveConfig
 // (the Vite virtual module still passes it through untouched), so an app can already carry it in its config file.
-const TOP_KEYS = ['press', 'marquee', 'panels']
+// `bindings` is the same: validated by checkBindings (src/bindings.ts), resolved by resolveBindings, ignored here.
+const TOP_KEYS = ['press', 'marquee', 'panels', 'bindings']
 
 function validCrossing(v: unknown): v is Crossing {
   return typeof v === 'string' && CROSSINGS.includes(v)
@@ -43,7 +47,7 @@ function validNumber(v: unknown): v is number {
 const validPress = (k: string, v: unknown): v is number | null =>
   validNumber(v) || (v === null && NULLABLE_PRESS.includes(k))
 
-/** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. A top-level `panels` key is ignored here. */
+/** Defaults < app json < user settings. Never throws; always returns a complete, fresh object. A top-level `panels` or `bindings` key is ignored here. */
 export function resolveConfig(...layers: (DeepPartial<GestureOSConfig> | null | undefined)[]): GestureOSConfig {
   const press: PressConfig = { ...DEFAULT_PRESS }
   const marquee: MarqueeConfig = { ...DEFAULT_MARQUEE }
@@ -74,6 +78,7 @@ export function checkConfig(layer: unknown): string[] {
   for (const key of Object.keys(layer)) {
     if (!TOP_KEYS.includes(key)) out.push(`unknown key "${key}"`)
   }
+  if ('bindings' in layer && layer.bindings !== undefined) out.push(...checkBindings(layer.bindings))
   if ('press' in layer) {
     const press = layer.press
     if (!isRecord(press)) {

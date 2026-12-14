@@ -29,7 +29,14 @@ export interface ContinuousCommand {
   end?(e: CommandEvent): void
   run?(e: CommandEvent): boolean | void     // discrete triggers and os.run
 }
-export interface CommandOptions { label?: string; priority?: number; when?: string | string[] | ((e: CommandEvent) => boolean) }
+export interface CommandOptions {
+  label?: string
+  priority?: number
+  when?: string | string[] | ((e: CommandEvent) => boolean)
+  /** A default behaviour that yields to any other registration of the name, silently: it is replaced by one made later
+   *  and does not replace one made before (no "registered twice" warning). Used by `gesture-os/layout`. */
+  fallback?: boolean
+}
 
 export interface ValueEvent { value: string; source: CommandSource; trigger: string; phase?: 'start' | 'move' | 'end'; actor?: string }
 export interface ValueDef {
@@ -451,8 +458,11 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
 
   const register = (reg: Reg): (() => void) => {
     if (destroyed) return () => {}
-    if (regs.has(reg.name)) {
-      console.warn(`gesture-os: "${reg.name}" is registered twice; the last registration replaces the previous one`)
+    const old = regs.get(reg.name)
+    if (old) {
+      const weak = (r: Reg) => r.kind === 'command' && r.opts.fallback === true
+      if (weak(reg) && !weak(old)) return () => {}
+      if (!weak(old)) console.warn(`gesture-os: "${reg.name}" is registered twice; the last registration replaces the previous one`)
       drop(reg.name)
     }
     regs.set(reg.name, reg)

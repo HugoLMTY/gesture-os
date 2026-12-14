@@ -1,0 +1,942 @@
+// The layout core: from a spec and the app's state to what a renderer shows (`view()`), the triggers items emit
+// (`<item>:<gesture>`), the focus navigation, the zones floating panels keep out of, and a small serializable state.
+// No DOM, no framework; the clock and the timer are injectable.
+import { evalWhen, normalizeTrigger, resolveBindings } from '../bindings.ts'
+import type { BindingsLayer } from '../bindings.ts'
+import { createCommands } from '../commands.ts'
+import type { CommandHandler, CommandSource, Commands, ContinuousCommand, TriggerInput } from '../commands.ts'
+import type { Box, Rect } from '../panels/geometry.ts'
+import type { Mods } from '../types.ts'
+import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
+import {
+  DEFAULT_KEEP_OUT, DEFAULT_SIDE, idsOf, parseLayout, SEPARATOR, zoneItemsOf, zoneKindOf,
+} from './spec.ts'
+import type { Condition, ItemRef, ItemSpec, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Public types
+
+/** Pointer gestures of an item, then the ones of a floating window (panel items only). */
+export type LayoutGesture = 'tap' | 'hold' | 'doubleTap' | 'open' | 'close' | 'collapse' | 'pin' | 'opacity' | 'move'
+export const POINTER_GESTURES: readonly LayoutGesture[] = ['tap', 'hold', 'doubleTap']
+export const WINDOW_GESTURES: readonly LayoutGesture[] = ['open', 'close', 'collapse', 'pin', 'opacity', 'move']
+
+/** What a renderer needs of one item. Everything is plain data. */
+export interface ItemView {
+  id: string
+  type: ItemType
+  icon: string                   // `activeIcon` while active, when the spec has one
+  label: string                  // `activeLabel` while active, when the spec has one
+  title: string | null
+  key: string | null
+  enabled: boolean               // false: draw it greyed; it emits nothing
+  active: boolean
+  modified: boolean              // the "setting changed" dot
+  armed: boolean                 // a confirm action waiting for its second tap
+  focused: boolean               // the navigation's focus
+  badge: string | number | null
+  strip: string | null           // tools: the strip zone they own
+  panel: string | null           // panel items: the panel id
+  value: string | null           // value items: the commands value (the renderer may draw a slider)
+  color: string | null
+  compact: boolean
+}
+export type EntryView = { type: 'item'; item: ItemView } | { type: 'separator' } | { type: 'group'; items: ItemView[] }
+export interface ZoneView {
+  id: string
+  kind: ZoneKind                 // after `narrow`
+  side: Side | null
+  label: string | null
+  visible: boolean               // hidden zones are listed too, so a renderer can animate them away
+  collapsible: boolean
+  collapsed: boolean
+  keepOut: boolean
+  owner: string | null           // strip zones: the active tool that shows it
+  focused: boolean               // the navigation is in this zone
+  toggleFocused: boolean         // ... and on its collapse toggle (a collapsed zone counts as its toggle)
+  entries: EntryView[]
+}
+export interface LayoutView {
+  mode: string | null
+  narrow: boolean
+  lang: string | null
+  navigating: boolean
+  focus: { zone: string; item: string } | null   // item is `ZONE_TOGGLE` on a zone's collapse toggle
+  zones: ZoneView[]              // spec order
+}
+
+/** The `focus.item` of a collapsed zone: its toggle. Not a valid item id. */
+export const ZONE_TOGGLE = '@toggle'
+
+export interface EmitInput {
+  source?: CommandSource         // default 'layout'
+  at?: { x: number; y: number }
+  mods?: Partial<Mods>
+  zone?: string                  // the zone the item was used in (default: the first visible zone that holds it)
+  native?: unknown
+  actor?: string
+}
+export interface LayoutEvent {
+  item: string
+  gesture: LayoutGesture
+  trigger: string                // `<item>:<gesture>`, never the zone
+  zone: string
+  mode: string | null
+  source: CommandSource
+  at?: { x: number; y: number }
+  mods: Mods
+  native?: unknown
+  actor?: string
+}
+export type LayoutHandler = (e: LayoutEvent) => boolean | void   // false = not taken
+export interface LayoutHandlerOptions {
+  priority?: number              // higher first; default 0
+  when?: Condition | ((e: LayoutEvent) => boolean)
+  id?: string
+}
+
+/** The part of `createPanels()`'s result the layout uses (the real object fits). */
+export interface LayoutPanels {
+  get(id: string): {
+    readonly state: { readonly visible: boolean }
+    toggle(): void
+    show(): void
+    hide(): void
+    bringToFront?(): void
+  } | undefined
+  relayout(): void
+  on?(type: 'change', fn: (payload: { ids: string[] }) => void): () => void
+}
+
+export interface LayoutSnapshot {
+  v: 1
+  mode: string | null
+  collapsed: Record<string, boolean>
+  tools: Record<string, string>
+  /** The user's moves: `<mode or *>[@narrow]` -> zone -> items. */
+  overrides: Record<string, Record<string, ItemRef[]>>
+}
+
+export interface LayoutCoreOptions {
+  /** The app's state, for `show`, `when`, `active`, `modified`, `badge`. Read at each use. */
+  state?: () => Record<string, unknown>
+  /** The app's commands instance. Default: the core makes its own (`layout.commands`). */
+  commands?: Commands
+  /** Registered with `commands.command(name, fn)`: the same as `os.command(name, fn)`. */
+  actions?: Record<string, CommandHandler | ContinuousCommand>
+  /** Bindings layered over the defaults, for the core's own commands. With your own `commands`, merge it yourself. */
+  bindings?: BindingsLayer
+  panels?: LayoutPanels
+  mode?: string | null
+  lang?: string | null
+  narrow?: boolean
+  now?: () => number
+  /** How long a confirm action stays armed (ms). Default 3000. */
+  confirmMs?: number
+  setTimer?: (fn: () => void, ms: number) => unknown
+  clearTimer?: (handle: unknown) => void
+}
+
+export interface LayoutCore {
+  readonly spec: LayoutSpec
+  /** The commands instance: the app's, or the one the core made. */
+  readonly commands: Commands
+  readonly mode: string | null
+  readonly narrow: boolean
+  readonly lang: string | null
+  readonly navigating: boolean
+
+  /** The one render model. The same object is returned until something visible changes. */
+  view(): LayoutView
+  /** Called after any change of the view, never twice for the same view. Returns unsubscribe. */
+  subscribe(fn: (view: LayoutView) => void): () => void
+  /** The app's state changed: read it again. */
+  refresh(): void
+  setMode(mode: string | null): void
+  setNarrow(narrow: boolean): void
+  setLang(lang: string | null): void
+  setCollapsed(zone: string, collapsed: boolean): void
+  toggleCollapsed(zone: string): void
+  /** Sets (or with null clears) the active tool of a zone, the one a tap on a tool toggles. */
+  setTool(zone: string, item: string | null): void
+
+  /** Handles `<item>:<gesture>`; patterns `wire:tap`, `*:tap`, `wire:*`, `*`. One taker; returning false passes. */
+  on(pattern: string, handler: LayoutHandler, opts?: LayoutHandlerOptions): () => void
+  /** An item was used. Returns true when something took it. See README for the order. */
+  emit(item: string, gesture: LayoutGesture, input?: EmitInput): boolean
+
+  /** `{ <item>: ['key:<key>'] }` for the items that are shown and enabled now. Read it at each dispatch. */
+  bindings(): BindingsLayer
+  /** `layout.navigating`, `layout.mode`, `layout.narrow`: merge into the `state` of your own commands. */
+  layoutState(): Record<string, unknown>
+
+  /** Links floating panels: panel items light up when visible and toggle them. Returns detach. */
+  attachPanels(panels: LayoutPanels): () => void
+  /** The renderer's measure of a zone, relative to the host (null: none). */
+  setZoneRect(zone: string, rect: Rect | null): void
+  /** Rects of the visible zones that keep panels away, for `createPanels({ keepOut })`. */
+  keepOut(host: Box): Rect[]
+
+  focusStart(zone?: string): boolean
+  next(): boolean
+  prev(): boolean
+  nextZone(): boolean
+  prevZone(): boolean
+  activate(input?: EmitInput): boolean
+  exit(): boolean
+
+  snapshot(): LayoutSnapshot
+  restore(snapshot: unknown): void
+  /** Moves an item to a zone, at `index` among that zone's entries (separators and groups count, the item itself does not). */
+  moveItem(item: string, zone: string, index: number): boolean
+  /** Gives back the placement of the spec: of one zone (and the items that moved in or out of it), or of all. */
+  resetItems(zone?: string): boolean
+  destroy(): void
+}
+
+/** `keepOut` for `createPanels` that works whatever is created first: `keepOut: layoutKeepOut(() => layout)`. */
+export const layoutKeepOut = (get: () => Pick<LayoutCore, 'keepOut'> | null | undefined | void) =>
+  (host: Box): Rect[] => get()?.keepOut(host) ?? []
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Internals
+
+const NO_MODS: Mods = { shift: false, ctrl: false, alt: false, meta: false }
+const DEFAULT_CONFIRM_MS = 3000
+const FALLBACK_PRIORITY = -1000
+const NARROW_SUFFIX = '@narrow'
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const sameRect = (a: Rect | undefined, b: Rect | undefined) =>
+  !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+
+const safe = <T>(fn: () => T, fallback: T): T => {
+  try { return fn() } catch (err) { console.error(err); return fallback }
+}
+
+interface HandlerReg { parts: [string, string]; spec: number; handler: LayoutHandler; opts: LayoutHandlerOptions; seq: number }
+
+function parsePattern(pattern: string): [string, string] | null {
+  if (pattern === '*') return ['*', '*']
+  const i = pattern.indexOf(':')
+  if (i <= 0 || i === pattern.length - 1) return null
+  return [pattern.slice(0, i), pattern.slice(i + 1)]
+}
+
+/** Separators never lead, trail or double up. */
+function trimSeparators(list: EntryView[]): EntryView[] {
+  const out: EntryView[] = []
+  for (const e of list) {
+    if (e.type === 'separator' && (out.length === 0 || out[out.length - 1].type === 'separator')) continue
+    out.push(e)
+  }
+  while (out.length > 0 && out[out.length - 1].type === 'separator') out.pop()
+  return out
+}
+
+const entryItems = (e: EntryView): ItemView[] => (e.type === 'item' ? [e.item] : e.type === 'group' ? e.items : [])
+
+/** Removes an item id from a list of refs (and from its group; an emptied group goes). */
+function without(refs: readonly ItemRef[], ids: ReadonlySet<string>): ItemRef[] {
+  const out: ItemRef[] = []
+  for (const r of refs) {
+    if (Array.isArray(r)) { const g = r.filter((id) => !ids.has(id)); if (g.length > 0) out.push(g) }
+    else if (r === SEPARATOR || !ids.has(r)) out.push(r)
+  }
+  return out
+}
+
+const cloneRefs = (refs: readonly ItemRef[]): ItemRef[] => refs.map((r) => (Array.isArray(r) ? [...r] : r))
+const sameRefs = (a: readonly ItemRef[], b: readonly ItemRef[]) => JSON.stringify(a) === JSON.stringify(b)
+
+export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = {}): LayoutCore {
+  const spec = parseLayout(specOrJson)
+  const clock = opts.now ?? (() => performance.now())
+  const setT = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
+  const clearT = opts.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>))
+  const confirmMs = finite(opts.confirmMs) && opts.confirmMs >= 0 ? opts.confirmMs : DEFAULT_CONFIRM_MS
+  const zoneIds = Object.keys(spec.zones)
+
+  let mode: string | null = opts.mode ?? null
+  let narrow = !!opts.narrow
+  let lang: string | null = opts.lang ?? null
+  let panels: LayoutPanels | null = null
+  let offPanels: (() => void) | null = null
+  let nav: { zone: string; item: string; index: number } | null = null
+  let destroyed = false
+  const collapsed: Record<string, boolean> = {}
+  for (const id of zoneIds) collapsed[id] = spec.zones[id].collapsed === true
+  const tools: Record<string, string> = {}
+  const overrides: Record<string, Record<string, ItemRef[]>> = {}
+  const rects = new Map<string, Rect>()
+  const armed = new Map<string, number>()
+  const armTimers = new Map<string, unknown>()
+  const subs = new Set<(v: LayoutView) => void>()
+  const handlers: HandlerReg[] = []
+  const unregister: (() => void)[] = []
+  let hseq = 0
+
+  // zones that a tool owns (their strip): visible only while that tool is active
+  const stripTargets = new Set<string>()
+  for (const id of Object.keys(spec.items)) { const s = spec.items[id].strip; if (s) stripTargets.add(s) }
+
+  // ---- state ----
+
+  const layoutState = (): Record<string, unknown> => ({
+    'layout.navigating': nav !== null,
+    'layout.mode': mode ?? '',
+    'layout.narrow': narrow,
+  })
+  const appState = (): Record<string, unknown> => safe(() => opts.state?.() ?? {}, {})
+  const fullState = (): Record<string, unknown> => ({ ...appState(), ...layoutState() })
+
+  const text = (t: LayoutText | undefined): string | null => {
+    if (t === undefined) return null
+    if (typeof t === 'string') return t
+    if (lang !== null) {
+      if (typeof t[lang] === 'string') return t[lang]
+      const short = lang.split('-')[0]
+      if (typeof t[short] === 'string') return t[short]
+    }
+    const first = Object.keys(t)[0]
+    return first === undefined ? null : t[first]
+  }
+
+  const ctxKey = (m: string | null = mode, n: boolean = narrow) => `${m ?? '*'}${n ? NARROW_SUFFIX : ''}`
+  /** What a zone holds now: the user's moves, else the mode's list, else the narrow list, else the zone's. null = hidden. */
+  const refsOf = (zone: string): ItemRef[] | null => {
+    const base = zoneItemsOf(spec, zone, mode, narrow)
+    if (base === null) return null
+    return overrides[ctxKey()]?.[zone] ?? base
+  }
+  const baseLists = (): Record<string, ItemRef[] | null> => {
+    const out: Record<string, ItemRef[] | null> = {}
+    for (const z of zoneIds) out[z] = zoneItemsOf(spec, z, mode, narrow)
+    return out
+  }
+  const currentLists = (): Record<string, ItemRef[] | null> => {
+    const out: Record<string, ItemRef[] | null> = {}
+    for (const z of zoneIds) out[z] = refsOf(z)
+    return out
+  }
+
+  // ---- arming (confirm actions) ----
+
+  const isArmed = (item: string) => (armed.get(item) ?? 0) > clock()
+  const disarm = (item: string) => {
+    armed.delete(item)
+    const h = armTimers.get(item)
+    if (h !== undefined) { clearT(h); armTimers.delete(item) }
+  }
+  const arm = (item: string) => {
+    disarm(item)
+    armed.set(item, clock() + confirmMs)
+    armTimers.set(item, setT(() => { armTimers.delete(item); armed.delete(item); notify() }, confirmMs))
+    notify()
+  }
+
+  // ---- the view ----
+
+  const activeOf = (id: string, zone: string, def: ItemSpec, st: Record<string, unknown>): boolean => {
+    if (def.active !== undefined) return evalWhen(def.active, st)
+    if (def.type === 'tool') return tools[zone] === id
+    if (def.type === 'toggle') return !!st[id]
+    if (def.type === 'panel') return safe(() => panels?.get(def.panel ?? id)?.state.visible === true, false)
+    return false
+  }
+
+  const badgeOf = (def: ItemSpec, st: Record<string, unknown>): string | number | null => {
+    if (!def.badge) return null
+    const v = st[def.badge]
+    if (typeof v === 'number') return Number.isFinite(v) && v !== 0 ? v : null
+    return typeof v === 'string' && v !== '' ? v : null
+  }
+
+  const itemView = (id: string, zone: string, st: Record<string, unknown>): ItemView | null => {
+    const def = spec.items[id]
+    if (!def || !evalWhen(def.show, st)) return null
+    const active = activeOf(id, zone, def, st)
+    const lit = active || isArmed(id)   // an armed confirm shows its active face
+    return {
+      id, type: def.type,
+      icon: lit && def.activeIcon ? def.activeIcon : def.icon,
+      label: (lit && def.activeLabel !== undefined ? text(def.activeLabel) : text(def.label)) ?? id,
+      title: text(def.title),
+      key: def.key ?? null,
+      enabled: evalWhen(def.when, st),
+      active,
+      modified: def.modified !== undefined && evalWhen(def.modified, st),
+      armed: isArmed(id),
+      focused: false,
+      badge: badgeOf(def, st),
+      strip: def.strip ?? null,
+      panel: def.type === 'panel' ? def.panel ?? id : null,
+      value: def.type === 'value' ? def.value ?? id : null,
+      color: def.color ?? null,
+      compact: def.compact === true,
+    }
+  }
+
+  const entriesOf = (zone: string, refs: readonly ItemRef[], st: Record<string, unknown>): EntryView[] => {
+    const out: EntryView[] = []
+    for (const ref of refs) {
+      if (ref === SEPARATOR) out.push({ type: 'separator' })
+      else if (Array.isArray(ref)) {
+        const items = ref.map((id) => itemView(id, zone, st)).filter((v): v is ItemView => v !== null)
+        if (items.length > 0) out.push({ type: 'group', items })
+      } else {
+        const item = itemView(ref, zone, st)
+        if (item) out.push({ type: 'item', item })
+      }
+    }
+    return trimSeparators(out)
+  }
+
+  /** What the focus can land on in a zone: its toggle when collapsed, else its enabled items. */
+  const targetsOf = (z: ZoneView): string[] => {
+    if (!z.visible) return []
+    if (z.collapsible && z.collapsed) return [ZONE_TOGGLE]
+    return z.entries.flatMap(entryItems).filter((i) => i.enabled).map((i) => i.id)
+  }
+
+  /** Puts the focus on the nearest valid target when its own is gone, or ends the navigation. */
+  const fixFocus = (zones: ZoneView[]) => {
+    if (!nav) return
+    const here = zones.find((z) => z.id === nav!.zone)
+    const t = here ? targetsOf(here) : []
+    const at = t.indexOf(nav.item)
+    if (at >= 0) { nav.index = at; return }
+    if (t.length > 0) {
+      nav.index = Math.min(nav.index, t.length - 1)
+      nav.item = t[nav.index]
+      return
+    }
+    const live = zones.filter((z) => targetsOf(z).length > 0)
+    if (live.length === 0) { nav = null; return }
+    const from = zones.findIndex((z) => z.id === nav!.zone)
+    const to = live.find((z) => zones.indexOf(z) > from) ?? live[0]
+    nav = { zone: to.id, item: targetsOf(to)[0], index: 0 }
+  }
+
+  const build = (): LayoutView => {
+    const st = fullState()
+    const pre = zoneIds.map((id) => {
+      const z = spec.zones[id]
+      const kind = zoneKindOf(spec, id, narrow)
+      const refs = refsOf(id)
+      const entries = refs === null ? [] : entriesOf(id, refs, st)
+      // a tool that is not shown any more is not the active tool any more
+      const here = entries.flatMap(entryItems)
+      if (tools[id] !== undefined && !here.some((i) => i.id === tools[id])) delete tools[id]
+      return { id, z, kind, hidden: refs === null, entries, here }
+    })
+    const owners = new Map<string, string>()
+    for (const p of pre) for (const i of p.here) {
+      if (i.type === 'tool' && i.strip && i.active && !owners.has(i.strip)) owners.set(i.strip, i.id)
+    }
+    const zones: ZoneView[] = pre.map((p) => {
+      const gated = p.kind === 'strip' || stripTargets.has(p.id)
+      const owner = gated ? owners.get(p.id) ?? null : null
+      const collapsible = p.z.collapsible ?? p.kind === 'launcher'
+      return {
+        id: p.id,
+        kind: p.kind,
+        side: p.z.side ?? DEFAULT_SIDE[p.kind],
+        label: text(p.z.label),
+        visible: !p.hidden && (gated ? owner !== null : p.entries.length > 0),
+        collapsible,
+        collapsed: collapsible && collapsed[p.id] === true,
+        keepOut: p.z.keepOut ?? DEFAULT_KEEP_OUT[p.kind],
+        owner,
+        focused: false,
+        toggleFocused: false,
+        entries: p.entries,
+      }
+    })
+    fixFocus(zones)
+    if (nav) {
+      for (const z of zones) {
+        if (z.id !== nav.zone) continue
+        z.focused = true
+        z.toggleFocused = nav.item === ZONE_TOGGLE
+        for (const i of z.entries.flatMap(entryItems)) i.focused = i.id === nav.item
+      }
+    }
+    return {
+      mode, narrow, lang,
+      navigating: nav !== null,
+      focus: nav ? { zone: nav.zone, item: nav.item } : null,
+      zones,
+    }
+  }
+
+  let cacheKey = ''
+  let cache: LayoutView | null = null
+  let publishedKey: string | null = null
+  const viewOf = (): { view: LayoutView; key: string } => {
+    const v = build()
+    const key = JSON.stringify(v)
+    if (key !== cacheKey || !cache) { cacheKey = key; cache = v }
+    return { view: cache, key }
+  }
+
+  // ---- keep out (floating panels) ----
+
+  let keepKey = ''
+  let relayoutPending = false
+  const scheduleRelayout = () => {
+    if (!panels || relayoutPending) return
+    relayoutPending = true
+    queueMicrotask(() => {
+      relayoutPending = false
+      if (!destroyed && panels) safe(() => panels?.relayout(), undefined)
+    })
+  }
+  const keepOutRects = (v: LayoutView): Rect[] => {
+    const out: Rect[] = []
+    for (const z of v.zones) {
+      const r = rects.get(z.id)
+      if (z.visible && z.keepOut && r && r.width > 0 && r.height > 0) out.push({ ...r })
+    }
+    return out
+  }
+  const checkKeepOut = (v: LayoutView) => {
+    const k = JSON.stringify(keepOutRects(v))
+    if (k === keepKey) return
+    keepKey = k
+    scheduleRelayout()
+  }
+
+  function notify() {
+    if (destroyed) return
+    const { view, key } = viewOf()
+    if (key === publishedKey) return
+    publishedKey = key
+    for (const fn of [...subs]) safe(() => fn(view), undefined)
+    checkKeepOut(view)
+  }
+
+  // ---- triggers ----
+
+  const locate = (id: string, zone: string | undefined): { zone: string; item: ItemView } | null => {
+    const v = viewOf().view
+    for (const z of v.zones) {
+      if (!z.visible || (zone !== undefined && z.id !== zone)) continue
+      const item = z.entries.flatMap(entryItems).find((i) => i.id === id)
+      if (item) return { zone: z.id, item }
+    }
+    return null
+  }
+
+  const builtin = (id: string, zone: string): boolean => {
+    const def = spec.items[id]
+    if (def.type === 'tool') {
+      if (tools[zone] === id) delete tools[zone]
+      else tools[zone] = id
+      notify()
+      return true
+    }
+    if (def.type === 'panel') {
+      const p = safe(() => panels?.get(def.panel ?? id), undefined)
+      if (!p) return false
+      safe(() => { p.toggle(); if (p.state.visible) p.bringToFront?.() }, undefined)
+      notify()
+      return true
+    }
+    return false
+  }
+
+  const handlerMatches = (h: HandlerReg, e: LayoutEvent, st: Record<string, unknown>): boolean => {
+    if (h.parts[0] !== '*' && h.parts[0] !== e.item) return false
+    if (h.parts[1] !== '*' && h.parts[1] !== e.gesture) return false
+    const w = h.opts.when
+    if (w === undefined) return true
+    return typeof w === 'function' ? safe(() => w(e) !== false, false) : evalWhen(w, st)
+  }
+  const runHandlers = (e: LayoutEvent): boolean => {
+    const st = fullState()
+    const list = handlers
+      .filter((h) => handlerMatches(h, e, st))
+      .sort((a, b) => (b.opts.priority ?? 0) - (a.opts.priority ?? 0) || b.spec - a.spec || a.seq - b.seq)
+    for (const h of list) if (safe(() => h.handler(e), false) !== false) return true
+    return false
+  }
+
+  /** Names of the commands the bindings give to this trigger. */
+  const boundCommands = (trigger: string): string[] => {
+    const canon = normalizeTrigger(trigger)
+    if (canon === null) return []
+    return safe(() => commands.describe(), []).filter((d) => d.triggers.includes(canon)).map((d) => d.name)
+  }
+
+  const emitItem = (item: string, gesture: LayoutGesture, input: EmitInput, viaCommands: boolean): boolean => {
+    if (destroyed) return false
+    const def = spec.items[item]
+    if (!def || !(POINTER_GESTURES.includes(gesture) || WINDOW_GESTURES.includes(gesture))) return false
+    if (WINDOW_GESTURES.includes(gesture) && def.type !== 'panel') return false
+    const found = locate(item, input.zone)
+    if (!found || !found.item.enabled) return false
+    if (def.type === 'action' && def.confirm === true && gesture === 'tap') {
+      if (!isArmed(item)) { arm(item); return true }
+      disarm(item)
+    }
+    const source = input.source ?? 'layout'
+    const mods: Mods = { ...NO_MODS }
+    for (const k of Object.keys(NO_MODS) as (keyof Mods)[]) if (input.mods?.[k]) mods[k] = true
+    const trigger = `${item}:${gesture}`
+    const e: LayoutEvent = { item, gesture, trigger, zone: found.zone, mode, source, mods }
+    if (input.at) e.at = { ...input.at }
+    if (input.native !== undefined) e.native = input.native
+    if (input.actor !== undefined) e.actor = input.actor
+    if (runHandlers(e)) return true
+    if (viaCommands) {
+      const args = { item, zone: found.zone, mode }
+      const ti: TriggerInput = { source, mods, args }
+      if (input.at) ti.at = input.at
+      if (input.native !== undefined) ti.native = input.native
+      if (input.actor !== undefined) ti.actor = input.actor
+      if (commands.trigger(trigger, ti)) return true
+      // The trigger already called the command named like the item when no binding lists this trigger.
+      if (gesture === 'tap') {
+        const bound = boundCommands(trigger)
+        if (bound.length > 0 && !bound.includes(item)) {
+          const run: Record<string, unknown> = { source, item, zone: found.zone, mode }
+          if (input.at) run.at = input.at
+          if (input.actor !== undefined) run.actor = input.actor
+          if (commands.run(item, run)) return true
+        }
+      }
+    }
+    return gesture === 'tap' ? builtin(item, found.zone) : false
+  }
+
+  // ---- commands ----
+
+  const ownCommands = !opts.commands
+  const commands: Commands = opts.commands ?? createCommands({
+    state: fullState,
+    bindings: () => resolveBindings(LAYOUT_BINDINGS, bindings(), opts.bindings),
+    now: clock,
+  })
+
+  const bindings = (): BindingsLayer => {
+    const out: BindingsLayer = {}
+    for (const z of build().zones) {
+      if (!z.visible) continue
+      for (const i of z.entries.flatMap(entryItems)) {
+        if (i.key !== null && i.enabled && !out[i.id]) out[i.id] = [`key:${i.key}`]
+      }
+    }
+    return out
+  }
+
+  for (const name of Object.keys(opts.actions ?? {})) {
+    const fn = (opts.actions as Record<string, CommandHandler | ContinuousCommand>)[name]
+    unregister.push(commands.command(name, fn))
+  }
+  // The built-in behaviour of every item, as a command named like it: a key bound to the item, or `os.run('views')`,
+  // takes the same road as a tap. It yields to any command of the same name, made before or after.
+  const known = new Set(safe(() => commands.describe(), []).map((d) => d.name))
+  for (const id of Object.keys(spec.items)) {
+    if (known.has(id)) continue
+    const label = text(spec.items[id].label) ?? id
+    unregister.push(commands.command(id, (e) => {
+      // from `emit`: the handlers and the bindings have been asked already
+      if (e.args.item === id && typeof e.args.zone === 'string') return builtin(id, e.args.zone)
+      const input: EmitInput = { source: e.source, mods: e.mods }
+      if (e.at) input.at = e.at
+      if (e.native !== undefined) input.native = e.native
+      if (e.actor !== undefined) input.actor = e.actor
+      return emitItem(id, 'tap', input, false)
+    }, { label, priority: FALLBACK_PRIORITY, fallback: true }))
+  }
+
+  // ---- navigation ----
+
+  const liveZones = (): ZoneView[] => viewOf().view.zones.filter((z) => targetsOf(z).length > 0)
+  const goTo = (z: ZoneView, index: number) => {
+    const t = targetsOf(z)
+    nav = { zone: z.id, item: t[index], index }
+    notify()
+  }
+  const here = (): { z: ZoneView; t: string[]; at: number } | null => {
+    if (!nav) return null
+    const v = viewOf().view
+    if (!nav) return null          // the view ended the navigation (nothing left to focus)
+    const z = v.zones.find((x) => x.id === nav!.zone)
+    if (!z) return null
+    const t = targetsOf(z)
+    return { z, t, at: t.indexOf(nav.item) }
+  }
+  const step = (by: number): boolean => {
+    const h = here()
+    if (!h) return false
+    if (h.t.length > 1) goTo(h.z, (h.at + by + h.t.length) % h.t.length)
+    return true
+  }
+  const stepZone = (by: number): boolean => {
+    const h = here()
+    if (!h) return false
+    const live = liveZones()
+    const at = live.findIndex((z) => z.id === h.z.id)
+    if (live.length > 1) goTo(live[(at + by + live.length) % live.length], 0)
+    return true
+  }
+
+  // ---- collapsing ----
+
+  const collapsibleNow = (zone: string): boolean => {
+    const z = spec.zones[zone]
+    return !!z && (z.collapsible ?? zoneKindOf(spec, zone, narrow) === 'launcher')
+  }
+  const setCollapsed = (zone: string, value: boolean) => {
+    if (!collapsibleNow(zone) || collapsed[zone] === value) return
+    collapsed[zone] = value
+    notify()
+  }
+
+  // ---- state: snapshot, restore, moves ----
+
+  const cleanRefs = (v: unknown, seen: Set<string>): ItemRef[] => {
+    if (!Array.isArray(v)) return []
+    const out: ItemRef[] = []
+    for (const r of v) {
+      if (r === SEPARATOR) out.push(r)
+      else if (typeof r === 'string') {
+        if (spec.items[r] && !seen.has(r)) { seen.add(r); out.push(r) }
+      } else if (Array.isArray(r)) {
+        const g: string[] = []
+        for (const id of r) {
+          if (typeof id === 'string' && id !== SEPARATOR && spec.items[id] && !seen.has(id)) { seen.add(id); g.push(id) }
+        }
+        if (g.length > 0) out.push(g)
+      }
+    }
+    return out
+  }
+  const overrideKeyOk = (key: string): boolean => {
+    const base = key.endsWith(NARROW_SUFFIX) ? key.slice(0, -NARROW_SUFFIX.length) : key
+    return base === '*' || Object.prototype.hasOwnProperty.call(spec.modes, base)
+  }
+
+  const dropIfBase = (key: string) => {
+    const o = overrides[key]
+    if (!o) return
+    const [m, n] = key.endsWith(NARROW_SUFFIX) ? [key.slice(0, -NARROW_SUFFIX.length), true] : [key, false]
+    const mm = m === '*' ? null : m
+    for (const z of Object.keys(o)) {
+      const base = zoneItemsOf(spec, z, mm, n)
+      if (base === null || !sameRefs(o[z], base)) return
+    }
+    delete overrides[key]
+  }
+
+  const api: LayoutCore = {
+    spec,
+    commands,
+    get mode() { return mode },
+    get narrow() { return narrow },
+    get lang() { return lang },
+    get navigating() { return nav !== null },
+
+    view: () => viewOf().view,
+    subscribe(fn) {
+      subs.add(fn)
+      return () => { subs.delete(fn) }
+    },
+    refresh: notify,
+    setMode(m) {
+      if (m === mode) return
+      mode = m
+      notify()
+    },
+    setNarrow(n) {
+      if (n === narrow) return
+      narrow = n
+      notify()
+    },
+    setLang(l) {
+      if (l === lang) return
+      lang = l
+      notify()
+    },
+    setCollapsed,
+    toggleCollapsed(zone) {
+      if (spec.zones[zone]) setCollapsed(zone, !collapsed[zone])
+    },
+    setTool(zone, item) {
+      if (!spec.zones[zone]) return
+      if (item === null) delete tools[zone]
+      else if (spec.items[item]?.type === 'tool') tools[zone] = item
+      else return
+      notify()
+    },
+
+    on(pattern, handler, o = {}) {
+      const parts = parsePattern(pattern)
+      if (!parts) {
+        console.warn(`gesture-os/layout: "${pattern}" is not a trigger pattern ("item:gesture", "*:gesture", "item:*", "*")`)
+        return () => {}
+      }
+      const reg: HandlerReg = {
+        parts, handler, opts: o, seq: hseq++,
+        spec: parts[0] !== '*' && parts[1] !== '*' ? 3 : parts[0] !== '*' ? 2 : parts[1] !== '*' ? 1 : 0,
+      }
+      handlers.push(reg)
+      return () => { const i = handlers.indexOf(reg); if (i >= 0) handlers.splice(i, 1) }
+    },
+    emit: (item, gesture, input = {}) => emitItem(item, gesture, input, true),
+
+    bindings,
+    layoutState,
+
+    attachPanels(p) {
+      offPanels?.()
+      panels = p
+      offPanels = p.on ? safe(() => p.on!('change', () => notify()), null) : null
+      scheduleRelayout()
+      notify()
+      return () => {
+        if (panels !== p) return
+        offPanels?.()
+        offPanels = null
+        panels = null
+        notify()
+      }
+    },
+    setZoneRect(zone, rect) {
+      if (!spec.zones[zone]) return
+      if (rect === null) { if (!rects.delete(zone)) return }
+      else {
+        const r: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        if (!(finite(r.x) && finite(r.y) && finite(r.width) && finite(r.height))) return
+        if (sameRect(rects.get(zone), r)) return
+        rects.set(zone, r)
+      }
+      checkKeepOut(viewOf().view)
+    },
+    keepOut: () => keepOutRects(viewOf().view),
+
+    focusStart(zone) {
+      if (nav && zone === undefined) return true
+      const live = liveZones()
+      const z = (zone !== undefined ? live.find((x) => x.id === zone) : undefined) ?? live[0]
+      if (!z) return false
+      goTo(z, 0)
+      return true
+    },
+    next: () => step(1),
+    prev: () => step(-1),
+    nextZone: () => stepZone(1),
+    prevZone: () => stepZone(-1),
+    activate(input = {}) {
+      const h = here()
+      if (!h || !nav) return false
+      if (nav.item === ZONE_TOGGLE) { api.toggleCollapsed(nav.zone); return true }
+      return emitItem(nav.item, 'tap', { ...input, zone: nav.zone }, true)
+    },
+    exit() {
+      if (!nav) return false
+      nav = null
+      notify()
+      return true
+    },
+
+    snapshot() {
+      viewOf()   // drops the tools that are not shown
+      const o: Record<string, Record<string, ItemRef[]>> = {}
+      for (const k of Object.keys(overrides)) {
+        o[k] = {}
+        for (const z of Object.keys(overrides[k])) o[k][z] = cloneRefs(overrides[k][z])
+      }
+      return { v: 1, mode, collapsed: { ...collapsed }, tools: { ...tools }, overrides: o }
+    },
+    restore(s) {
+      if (destroyed || !isRecord(s)) return
+      if (s.mode === null) mode = null
+      else if (typeof s.mode === 'string' && Object.prototype.hasOwnProperty.call(spec.modes, s.mode)) mode = s.mode
+      if (isRecord(s.collapsed)) {
+        for (const z of Object.keys(s.collapsed)) if (spec.zones[z] && typeof s.collapsed[z] === 'boolean') collapsed[z] = s.collapsed[z] as boolean
+      }
+      if (isRecord(s.tools)) {
+        for (const z of Object.keys(tools)) delete tools[z]
+        for (const z of Object.keys(s.tools)) {
+          const item = s.tools[z]
+          if (spec.zones[z] && typeof item === 'string' && spec.items[item]?.type === 'tool') tools[z] = item
+        }
+      }
+      if (isRecord(s.overrides)) {
+        for (const k of Object.keys(overrides)) delete overrides[k]
+        for (const k of Object.keys(s.overrides)) {
+          const raw = s.overrides[k]
+          if (!overrideKeyOk(k) || !isRecord(raw)) continue
+          const seen = new Set<string>()
+          const zones: Record<string, ItemRef[]> = {}
+          for (const z of Object.keys(raw)) if (spec.zones[z]) zones[z] = cleanRefs(raw[z], seen)
+          if (Object.keys(zones).length > 0) overrides[k] = zones
+        }
+      }
+      notify()
+    },
+    moveItem(item, zone, index) {
+      if (destroyed || !spec.items[item] || !spec.zones[zone] || !finite(index)) return false
+      const lists = currentLists()
+      const target = lists[zone]
+      if (!target) return false
+      if (!Object.values(lists).some((l) => l !== null && idsOf(l).includes(item))) return false
+      const next: Record<string, ItemRef[]> = {}
+      const gone = new Set([item])
+      for (const z of zoneIds) { const l = lists[z]; if (l) next[z] = without(l, gone) }
+      next[zone].splice(Math.min(Math.max(Math.trunc(index), 0), next[zone].length), 0, item)
+      const key = ctxKey()
+      overrides[key] = next
+      dropIfBase(key)
+      notify()
+      return true
+    },
+    resetItems(zone) {
+      const key = ctxKey()
+      const o = overrides[key]
+      if (!o) return false
+      if (zone === undefined) { delete overrides[key]; notify(); return true }
+      const base = baseLists()
+      const b = base[zone]
+      if (!spec.zones[zone] || !b || !o[zone]) return false
+      const old = idsOf(o[zone])
+      const baseIds = new Set(idsOf(b))
+      o[zone] = cloneRefs(b)
+      for (const z of Object.keys(o)) if (z !== zone) o[z] = without(o[z], baseIds)
+      // what the user had put here goes back where the spec has it
+      const placed = new Set(Object.values(o).flatMap((l) => idsOf(l)))
+      for (const id of old) {
+        if (baseIds.has(id) || placed.has(id)) continue
+        const home = zoneIds.find((z) => base[z] && idsOf(base[z] as ItemRef[]).includes(id))
+        if (!home || !o[home]) continue
+        const at = (base[home] as ItemRef[]).findIndex((r) => (Array.isArray(r) ? r.includes(id) : r === id))
+        o[home].splice(Math.min(at, o[home].length), 0, id)
+        placed.add(id)
+      }
+      dropIfBase(key)
+      notify()
+      return true
+    },
+
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      for (const u of unregister) u()
+      unregister.length = 0
+      for (const h of armTimers.values()) clearT(h)
+      armTimers.clear(); armed.clear(); subs.clear(); handlers.length = 0; rects.clear()
+      offPanels?.()
+      offPanels = null
+      panels = null
+      nav = null
+    },
+  }
+
+  if (ownCommands) unregister.push(layoutCommands(api, commands))
+  if (opts.panels) api.attachPanels(opts.panels)
+  publishedKey = viewOf().key
+  return api
+}

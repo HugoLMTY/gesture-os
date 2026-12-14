@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "narrow": 700,
+  "zones": {
+    "bottom": { "kind": "dock", "label": "Réglages de la vue 3D", "items": ["views", "explode", "supports", "|", "shell", "xray", "wires"] },
+    "right": { "kind": "rail", "label": "Vue", "items": ["claude", ["undo", "redo"], "layers", "multi", "iso", "arrange", "decor", "ar", "fit", "shot"] },
+    "strip": { "kind": "strip", "items": [] },
+    "float": { "kind": "panels", "label": "Fenêtres", "items": ["layers-window", "details", "adjust"], "narrow": { "kind": "sheet" } },
+    "stack": {
+      "kind": "launcher",
+      "label": "Fenêtres",
+      "items": ["launch-layers", "launch-details", "launch-adjust", "|", ["save", "rearrange", "reset"]],
+      "collapsed": true
+    }
+  },
+  "items": {
+    "views": {
+      "type": "tool", "icon": "rotate-3d", "label": "Vues", "key": "V", "strip": "strip",
+      "title": "Vues (V : la suivante)"
+    },
+    "explode": {
+      "type": "tool", "icon": "expand", "label": "Éclaté", "key": "E", "strip": "strip", "modified": "explodeSet",
+      "title": "Éclaté (E : éclater ou rassembler)"
+    },
+    "supports": {
+      "type": "tool", "icon": "layers-2", "label": "Supports", "key": "S", "strip": "strip", "modified": "supportsSet",
+      "show": "hasBoards", "title": "Supports des cartes (S)"
+    },
+    "shell": {
+      "type": "toggle", "icon": "package", "activeIcon": "eye-off", "label": "Boîtier", "key": "B", "active": "shellHidden",
+      "show": "hasShell", "title": "Cacher ou montrer le boîtier (B)"
+    },
+    "xray": { "type": "toggle", "icon": "scan-eye", "label": "Rayons X", "key": "X", "title": "Rayons X (X)" },
+    "wires": { "type": "toggle", "icon": "cable", "label": "Fils", "key": "F", "title": "Tous les fils (F)" },
+
+    "wire": {
+      "type": "tool", "icon": "cable", "label": "Fils", "key": "W", "strip": "strip", "active": "benchTool:wire",
+      "title": "Poser des fils (W)"
+    },
+    "pinnames": { "type": "toggle", "icon": "tag", "label": "Broches", "key": "P", "title": "Noms des broches (P)" },
+    "frame": {
+      "type": "action", "icon": "focus", "label": "Centrer", "key": "Z", "title": "Centrer la vue sur tout le banc (Z)"
+    },
+
+    "claude": {
+      "type": "toggle", "icon": "sparkles", "label": "Claude", "show": "claudeDev",
+      "title": "Discuter avec Claude du modèle (développement)"
+    },
+    "undo": {
+      "type": "action", "icon": "undo-2", "label": "Annuler", "key": "Mod+Z", "when": "canUndo",
+      "title": "Annuler (⌘/Ctrl + Z, ou toucher à trois doigts)"
+    },
+    "redo": {
+      "type": "action", "icon": "redo-2", "label": "Rétablir", "key": "Mod+Shift+Z", "when": "canRedo",
+      "title": "Rétablir (⌘/Ctrl + Maj + Z)"
+    },
+    "layers": { "type": "panel", "icon": "layers", "label": "Calques", "key": "C", "panel": "layers", "title": "Calques (C)" },
+    "multi": {
+      "type": "toggle", "icon": "square-dashed-mouse-pointer", "label": "Multi", "key": "M", "badge": "pickedCount",
+      "title": "Choix multiple : toucher une pièce l'ajoute ou la retire, sans ouvrir sa fiche (M, ou tenir Maj)"
+    },
+    "iso": {
+      "type": "toggle", "icon": "scan-eye", "label": "Isoler", "key": "Space", "active": "isolated", "when": "canIsolate",
+      "title": "Isoler les pièces choisies (Espace)"
+    },
+    "arrange": {
+      "type": "action", "icon": "layout-grid", "label": "Ranger", "key": "A", "show": "canArrange",
+      "title": "Ranger les cartes : à plat, côte à côte, les cartes reliées proches (A)"
+    },
+    "decor": {
+      "type": "toggle", "icon": "stamp", "label": "Perso", "active": "decorOn", "show": "decorAvailable",
+      "title": "Personnaliser : un texte, un logo Strive ou une icône sur une pièce imprimée"
+    },
+    "ar": {
+      "type": "action", "icon": "box", "label": "AR", "color": "primary", "show": "arAvailable", "when": "!arBusy",
+      "title": "Voir dans la pièce (réalité augmentée)"
+    },
+    "fit": { "type": "action", "icon": "focus", "label": "Recadrer", "key": "R", "title": "Recadrer (R, ou double toucher)" },
+    "shot": { "type": "action", "icon": "camera", "label": "Capture", "title": "Capture de la vue" },
+
+    "layers-window": { "type": "panel", "icon": "layers", "label": "Calques", "panel": "layers" },
+    "details": { "type": "panel", "icon": "info", "label": "Détails", "title": "Fiche de la carte" },
+    "adjust": { "type": "panel", "icon": "sliders-horizontal", "label": "Ajustement", "panel": "fit" },
+
+    "launch-layers": { "type": "panel", "icon": "layers", "label": "Calques", "panel": "layers" },
+    "launch-details": { "type": "panel", "icon": "info", "label": "Détails", "panel": "details" },
+    "launch-adjust": { "type": "panel", "icon": "sliders-horizontal", "label": "Ajustement", "panel": "fit" },
+    "save": { "type": "action", "icon": "save", "label": "Enregistrer", "when": "layoutDirty", "compact": true },
+    "rearrange": { "type": "action", "icon": "layout-grid", "label": "Réorganiser", "when": "canRearrange", "compact": true },
+    "reset": {
+      "type": "action", "icon": "rotate-ccw", "label": "Réinitialiser", "activeLabel": "Confirmer ?", "confirm": true,
+      "when": "layoutDirty", "color": "danger", "compact": true
+    }
+  },
+  "modes": {
+    "vue3d": {},
+    "banc": {
+      "bottom": ["wire", "pinnames", "frame"],
+      "right": ["claude", ["undo", "redo"], "fit", "shot"]
+    }
+  }
+}

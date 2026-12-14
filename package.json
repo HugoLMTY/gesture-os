@@ -26,6 +26,14 @@
       "types": "./dist/panels/vue.d.ts",
       "default": "./dist/panels/vue.js"
     },
+    "./layout": {
+      "types": "./dist/layout/index.d.ts",
+      "default": "./dist/layout/index.js"
+    },
+    "./layout/vue": {
+      "types": "./dist/layout/vue.d.ts",
+      "default": "./dist/layout/vue.js"
+    },
     "./hands": {
       "types": "./dist/hands/index.d.ts",
       "default": "./dist/hands/index.js"

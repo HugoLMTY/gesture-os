@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.3 (2026-12-15)
 
 - Layout: obstacles that are not zones. `layout.setObstacle(id, rect | null, { edge?, insets? })` (host coordinates) counts like a zone cover on the edge it covers: in `hideBelow`, `fit`, `room()` and, unless `insets: false`, `insets()` / `subscribeInsets`. `layout.room(zone)` is now public (what `hideBelow` compares with). `layout.trackObstacle(id, element, options)` (DOM) follows an element, every frame while it animates, and `useLayoutObstacle(id, elementRef, options)` (Vue).
 - Layout: zone `fit: "end"` (rails, docks, strips, launchers) leaves out the last items that do not fit the room along the axis; item `keep: true` opts out. The renderer reports lengths with `layout.setItemExtents(zone, { <item>: px }, { gap, groupGap, groupPadding, separator, padding })` (the last known length of a left-out item is kept); an item comes back with `FIT_SPARE` px to spare. Separators and groups tidy up as for `show`.

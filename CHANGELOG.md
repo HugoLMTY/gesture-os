@@ -13,6 +13,8 @@
 - Layout: `ZoneView.modified` and `ZoneView.badge` (the items' badges summed), for a zone-level indicator.
 - Layout: folding a zone now drops the pending first tap of its `confirm` items.
 - Fix: `useLayoutZone` / `useLayoutItem` registered again at every view change (their watch source was a getter returning a new array), clearing keep-out rectangles and covers for a frame and rebuilding item gestures mid-press; they now watch a list of sources.
+- Panels: a move, resize or grow that is refused or cut short is reported: `panels.on('refused', (r: PanelRefusal) => ...)` with `kind` (`move`, `resize`, `grow`), `edge`, `reason` (`edge`, `max`, `min`), `source` (`pointer`, `key`, `api`), `requested`, `granted` and `fresh` (once per contact for a held pointer drag). What the engine allows is unchanged.
+- Panels: `panel.grow(dw, dh?)` (a relative size step; the handle's arrow keys use it), options `{ source }` on `moveTo` / `moveBy` / `resizeTo` and `{ minWidth, kind }` on `resizeTo`, and `panel.state.canGrow` (`{ right, bottom }`).
 
 ## 0.5.0 (2026-12-14)
 

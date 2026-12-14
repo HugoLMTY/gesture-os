@@ -47,7 +47,45 @@ export interface PanelDef {
 
 export interface PanelStatus { dragging: boolean; resizing: boolean; ready: boolean }
 
-export type PanelState = Readonly<PanelLayout & PanelStatus & { order: number; auto: boolean }>
+/** Can the panel still get bigger in this direction (host edge, `maxSize`)? Geometry only: pinned / collapsed do not count. */
+export interface PanelCanGrow { right: boolean; bottom: boolean }
+
+export type PanelState = Readonly<PanelLayout & PanelStatus & { order: number; auto: boolean; canGrow: PanelCanGrow }>
+
+/** What was asked: a position (`move`), a size (`resize`, absolute) or a size step (`grow`, relative: `panel.grow`, keys). */
+export type PanelRefusalKind = 'move' | 'resize' | 'grow'
+export type PanelEdge = 'top' | 'right' | 'bottom' | 'left'
+/** `edge`: the host's edge (margin included); `max`: `maxSize`; `min`: the smallest size (config, `minWidth`, content). */
+export type PanelRefusalReason = 'edge' | 'max' | 'min'
+/** Who asked: a held pointer drag, a keyboard step, or a direct call. */
+export type PanelRefusalSource = 'pointer' | 'key' | 'api'
+
+/**
+ * A request the engine did not (fully) grant. Nothing changes in what the engine allows: this only reports it.
+ * `edge` is the side that was pushed: `left` / `top` for a move towards it, `right` / `bottom` for a move towards it
+ * or for the panel's own right / bottom side being pushed (a resize or a grow, bigger or smaller).
+ */
+export interface PanelRefusal {
+  id: string
+  kind: PanelRefusalKind
+  edge: PanelEdge
+  reason: PanelRefusalReason
+  source: PanelRefusalSource
+  /** Distance asked along that axis, in px (> 0), measured from the displayed position / size. */
+  requested: number
+  /** Distance given, in px (0 .. requested). */
+  granted: number
+  /** First refusal of a contact: a pointer drag held against the same edge reports `false` until it leaves it. Always `true` for keys and calls. */
+  fresh: boolean
+}
+
+export interface StepOptions { source?: PanelRefusalSource }
+export interface ResizeOptions extends StepOptions {
+  /** A minimum width of the caller (measured content), on top of the config's and the definition's. */
+  minWidth?: number
+  /** Reported as `grow` instead of `resize` (a relative step). Used by `grow()`. */
+  kind?: 'resize' | 'grow'
+}
 
 export type PanelEventType = 'change' | 'move' | 'resize' | 'show' | 'hide'
 
@@ -60,6 +98,8 @@ export interface PanelsEvents {
   dirty: boolean
   /** A save finished. */
   saved: 'saved' | 'offline'
+  /** A move, resize or grow was refused or cut short (host edge, maximum, minimum). See `PanelRefusal`. */
+  refused: PanelRefusal
   /** rearrange() cleared every chosen position. */
   arranged: undefined
 }
@@ -72,9 +112,11 @@ export interface PanelCore {
   readonly state: PanelState
   /** Displayed position (clamped, or automatic) and size (measured, else chosen, else def.width). */
   readonly rect: Rect
-  moveTo(x: number, y: number, o?: { snap?: boolean }): void
-  moveBy(dx: number, dy: number): void
-  resizeTo(width: number, height?: number): void
+  moveTo(x: number, y: number, o?: StepOptions & { snap?: boolean }): void
+  moveBy(dx: number, dy: number, o?: StepOptions): void
+  resizeTo(width: number, height?: number, o?: ResizeOptions): void
+  /** Relative size step from the size already chosen (negative shrinks). A refused step is reported as kind `grow`. */
+  grow(dw: number, dh?: number, o?: Omit<ResizeOptions, 'kind'>): void
   resetSize(): void
   resetPosition(): void
   collapse(v?: boolean): void
@@ -151,6 +193,8 @@ interface Entry {
   status: PanelStatus
   api: PanelCore
   listeners: Map<PanelEventType, Set<(s: PanelState) => void>>
+  /** Edges a pointer gesture is currently held against, per kind (so a contact is reported once). */
+  contacts: Record<PanelRefusalKind, Set<string>>
   last: { view: string; move: string; size: string; visible: boolean } | null
   lastLayout: PanelLayout
 }
@@ -273,12 +317,26 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     return { x: pos.x, y: pos.y, width: size.width, height: size.height }
   }
 
-  const stateOf = (e: Entry): PanelState => ({
-    ...pickLayout(e.layout),
-    ...e.status,
-    order: e.order,
-    auto: isAuto(e),
-  })
+  /** Largest width / height the panel may get at its place (the limits `resizeTo` applies). */
+  const maxSizeAt = (r: Rect): Box => {
+    const c = getConfig()
+    return {
+      width: hostKnown() ? Math.min(c.maxSize, Math.round(host!.width - r.x - c.margin), Math.max(1, Math.round(host!.width - c.margin * 2))) : c.maxSize,
+      height: hostKnown() ? Math.min(c.maxSize, Math.round(host!.height - r.y - c.margin)) : c.maxSize,
+    }
+  }
+
+  const stateOf = (e: Entry): PanelState => {
+    const r = rectOf(e)
+    const max = maxSizeAt(r)
+    return {
+      ...pickLayout(e.layout),
+      ...e.status,
+      order: e.order,
+      auto: isAuto(e),
+      canGrow: { right: r.width < max.width, bottom: r.height < max.height },
+    }
+  }
 
   const isDirty = () => {
     for (const [id, e] of entries) if (!sameLayout(pickLayout(e.layout), savedOf(id))) return true
@@ -449,6 +507,36 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     touch()
   }
 
+  /** Reports refusals of one request. A pointer gesture is `fresh` once per contact with an edge. */
+  const report = (e: Entry, kind: PanelRefusalKind, source: PanelRefusalSource, found: Omit<PanelRefusal, 'id' | 'kind' | 'source' | 'fresh'>[]) => {
+    const previous = e.contacts[kind]
+    const now = new Set<string>()
+    const out: PanelRefusal[] = []
+    for (const f of found) {
+      const key = `${f.edge}:${f.reason}`
+      now.add(key)
+      out.push({ id: e.def.id, kind, source, fresh: source !== 'pointer' || !previous.has(key), ...f })
+    }
+    if (source === 'pointer') e.contacts[kind] = now
+    for (const r of out) emit('refused', r)
+  }
+
+  /** One axis of a position: asked `want`, allowed `limit`, displayed `at`. */
+  const axisRefusal = (
+    at: number,
+    want: number,
+    limit: number,
+    low: PanelEdge,
+    high: PanelEdge,
+  ): Omit<PanelRefusal, 'id' | 'kind' | 'source' | 'fresh'> | null => {
+    const toward = want < limit ? low : want > limit ? high : null
+    if (!toward) return null
+    const requested = toward === low ? at - want : want - at
+    const granted = Math.max(0, toward === low ? at - limit : limit - at)
+    if (requested <= 0 || granted >= requested) return null
+    return { edge: toward, reason: 'edge', requested, granted }
+  }
+
   const makeApi = (e: Entry): PanelCore => {
     const cfg = getConfig
     const api: PanelCore = {
@@ -458,19 +546,36 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       get rect() { return rectOf(e) },
       moveTo(x, y, o) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return
-        let p = { x, y }
-        if (o?.snap) p = api.snap(p)
-        else p = api.clamp(p)
+        const at = rectOf(e)
+        const limit = api.clamp({ x, y })
+        const p = o?.snap ? api.snap({ x, y }) : limit
+        const found = [axisRefusal(at.x, x, limit.x, 'left', 'right'), axisRefusal(at.y, y, limit.y, 'top', 'bottom')]
         mutate(e, { x: Math.round(p.x), y: Math.round(p.y) })
+        report(e, 'move', o?.source ?? 'api', found.filter((f) => f !== null))
       },
-      moveBy(dx, dy) {
+      moveBy(dx, dy, o) {
         const r = rectOf(e)
-        api.moveTo(r.x + dx, r.y + dy)
+        api.moveTo(r.x + dx, r.y + dy, o)
       },
-      resizeTo(width, height) {
+      grow(dw, dh = 0, o) {
+        if (!Number.isFinite(dw) || !Number.isFinite(dh)) return
+        // The size already chosen rather than the measure: a held key repeats faster than the measure follows.
+        const r = rectOf(e)
+        api.resizeTo((e.layout.width ?? r.width) + dw, dh ? (e.layout.height ?? r.height) + dh : undefined, { ...o, kind: 'grow' })
+      },
+      resizeTo(width, height, o) {
         if (!Number.isFinite(width) || (height !== undefined && !Number.isFinite(height))) return
         const c = cfg()
         const r = rectOf(e)
+        const found: Omit<PanelRefusal, 'id' | 'kind' | 'source' | 'fresh'>[] = []
+        const sizeRefusal = (edge: PanelEdge, current: number, asked: number, final: number) => {
+          const wanted = Math.round(asked)
+          if (wanted === final) return
+          const reason: PanelRefusalReason = final > wanted ? 'min' : final >= c.maxSize ? 'max' : 'edge'
+          const requested = reason === 'min' ? current - wanted : wanted - current
+          const granted = Math.max(0, reason === 'min' ? current - final : final - current)
+          if (requested > 0 && granted < requested) found.push({ edge, reason, requested, granted })
+        }
         const patch: Partial<PanelLayout> = {}
         // An automatically placed panel is frozen where it is displayed before it is resized.
         if (isAuto(e) && measured(e.def.id)) {
@@ -479,7 +584,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         }
         const px = patch.x ?? r.x
         const py = patch.y ?? r.y
-        const minW = Math.max(c.minWidth, typeof e.def.minWidth === 'number' ? e.def.minWidth : 0)
+        const minW = Math.max(c.minWidth, typeof e.def.minWidth === 'number' ? e.def.minWidth : 0, o?.minWidth ?? 0)
         let w = clampWidth(width, { minWidth: minW, maxSize: c.maxSize })
         if (hostKnown()) {
           w = Math.max(minW, Math.min(w, Math.round(host!.width - px - c.margin)))
@@ -487,12 +592,15 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
           w = Math.min(w, Math.max(1, Math.round(host!.width - c.margin * 2)))
         }
         patch.width = w
+        sizeRefusal('right', e.layout.width ?? r.width, width, w)
         if (height !== undefined) {
           let h = clampHeight(height, c)
           if (hostKnown()) h = Math.max(c.minHeight, Math.min(h, Math.round(host!.height - py - c.margin)))
           patch.height = h
+          sizeRefusal('bottom', e.layout.height ?? r.height, height, h)
         }
         mutate(e, patch)
+        report(e, o?.kind ?? 'resize', o?.source ?? 'api', found)
       },
       resetSize() { mutate(e, { width: null, height: null }) },
       resetPosition() { mutate(e, { x: null, y: null }) },
@@ -543,6 +651,8 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
           if (v !== undefined && e.status[k] !== v) {
             e.status[k] = v
             changed = true
+            // A new gesture starts a new contact with the edges.
+            if (k !== 'ready') for (const set of Object.values(e.contacts)) set.clear()
           }
         }
         if (changed) touch()
@@ -569,7 +679,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         existing.api.update(def)
         return existing.api
       }
-      const e = { def: { ...def }, order: entries.size + 1, status: { dragging: false, resizing: false, ready: false }, listeners: new Map(), last: null } as unknown as Entry
+      const e = { def: { ...def }, order: entries.size + 1, status: { dragging: false, resizing: false, ready: false }, listeners: new Map(), contacts: { move: new Set(), resize: new Set(), grow: new Set() }, last: null } as unknown as Entry
       // Never saved: default < def.initial; a saved entry (possibly loaded before the definition) wins.
       e.layout = { ...defaultLayout(), ...def.initial, ...savedMap.get(def.id) }
       e.lastLayout = pickLayout(e.layout)

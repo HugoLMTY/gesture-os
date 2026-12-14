@@ -703,3 +703,59 @@ test('a hidden panel keeps its last transform (its root may still be fading out)
   r.panel.resetPosition()
   assert.equal(r.root.style.transform, 'translate3d(8px, 8px, 0)')
 })
+
+// ---- refusals ----
+
+test('a bar drag against the host edge reports the contact once; the end snap reports nothing', () => {
+  const r = rig()
+  const seen: any[] = []
+  r.panels.on('refused', (x) => seen.push(x))
+  r.down(r.bar, 100, 100)
+  r.move(r.bar, 60, 100)
+  r.move(r.bar, 10, 100)   // 100 - 90 = x of 8 - 90: against the left edge
+  r.move(r.bar, 5, 100)
+  r.move(r.bar, 3, 100)
+  r.up(r.bar, 3, 100)
+  assert.deepEqual(seen.map((x) => [x.kind, x.edge, x.source, x.fresh]), [
+    ['move', 'left', 'pointer', true],
+    ['move', 'left', 'pointer', false],
+    ['move', 'left', 'pointer', false],
+    ['move', 'left', 'pointer', false],
+  ])
+  assert.equal(r.panel.rect.x, 8)
+})
+
+test('a handle drag against the host edge reports resize on the right edge', () => {
+  const r = rig()
+  const seen: any[] = []
+  r.panels.on('refused', (x) => seen.push(x))
+  r.drag(r.handle, 700, 0, false)
+  assert.equal(r.panel.state.width, 800 - 8 - 8)
+  assert.ok(seen.length > 0)
+  assert.deepEqual([seen[0].kind, seen[0].edge, seen[0].reason, seen[0].fresh], ['resize', 'right', 'edge', true])
+  r.up(r.handle, 800, 100)
+})
+
+test('a handle drag under the content minimum reports min (the drag still stops at it)', () => {
+  const r = rig({}, { minWidth: 170 })
+  const seen: any[] = []
+  r.panels.on('refused', (x) => seen.push(x))
+  r.drag(r.handle, -150, 0)
+  assert.equal(r.panel.state.width, 170)
+  assert.ok(seen.some((x) => x.edge === 'right' && x.reason === 'min'))
+})
+
+test('keyboard: a bar arrow at the edge and a handle arrow at the maximum are reported as key steps', () => {
+  const r = rig()
+  const seen: any[] = []
+  r.panels.on('refused', (x) => seen.push(x))
+  r.bar.dispatch('keydown', { key: 'ArrowLeft' })
+  r.bar.dispatch('keydown', { key: 'ArrowUp' })
+  r.panel.resizeTo(300, 600 - 8 - 8)
+  r.handle.dispatch('keydown', { key: 'ArrowDown' })
+  assert.deepEqual(seen.map((x) => [x.kind, x.edge, x.source, x.requested, x.granted]), [
+    ['move', 'left', 'key', 10, 0],
+    ['move', 'top', 'key', 10, 0],
+    ['grow', 'bottom', 'key', 10, 0],
+  ])
+})

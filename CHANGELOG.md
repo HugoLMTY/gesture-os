@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.3.0 (2026-12-14)
+
+- `gesture-os/panels`: framework-free floating panels (drag by the bar, edge snapping, resize, collapse, pin, opacity, close, automatic placement with `keepOut`, draft / save / revert through store adapters), DOM controller with `data-gos-*` attributes.
+- `gesture-os/panels/vue`: `providePanels` / `usePanel` composables.
+- Config: the `panels` section of `gesture-os.config.json` is read (min opacity, opacity step, margin…).
+- First version shared by every app (Connect was on the `0.2.1-panels.0` prerelease, Teardown and HomeSku on 0.2.0).
+
+## 0.2.0 (2026-12-13)
+
+- Renamed gesture-kit to GestureOS (package `gesture-os`, `gesture-os/vite`, `gesture-os.config.json`, `virtual:gesture-os-config`).

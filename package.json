@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "sideEffects": false,
   "license": "MIT",
@@ -34,7 +34,8 @@
     "dist",
     "skill",
     "README.md",
-    "virtual.d.ts"
+    "virtual.d.ts",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.ts\"",

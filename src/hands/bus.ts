@@ -37,10 +37,13 @@ export interface HandHandlerOptions {
   when?: { hand?: Handedness | Handedness[] }
 }
 
+/** The trigger of a catch-all handler: it is offered every event, after nothing else is implied (priority and order decide). */
+export const ANY = '*'
+
 interface Rec { trigger: string; handler: HandHandler; opts: HandHandlerOptions; seq: number }
 
 export interface HandBus {
-  /** Register a handler for a trigger. Returns the unsubscribe. A discrete gesture goes to the first handler (by priority)
+  /** Register a handler for a trigger (`'*'`: every trigger). Returns the unsubscribe. A discrete gesture goes to the first handler (by priority)
    *  that returns `true`; a continuous one is offered at 'start' and its first taker gets every move and the end. */
   on(trigger: string, handler: HandHandler, opts?: HandHandlerOptions): () => void
   /** Offer an event; true when someone took it (a continuous gesture: owns it now). */
@@ -58,7 +61,7 @@ export function createHandBus(): HandBus {
   const streams = new Map<string, { rec: Rec; last: HandEvent }>()
 
   const list = (trigger: string): Rec[] =>
-    handlers.filter((h) => h.trigger === trigger).sort((a, b) => (b.opts.priority ?? 0) - (a.opts.priority ?? 0) || a.seq - b.seq)
+    handlers.filter((h) => h.trigger === trigger || h.trigger === ANY).sort((a, b) => (b.opts.priority ?? 0) - (a.opts.priority ?? 0) || a.seq - b.seq)
   const matches = (h: Rec, e: HandEvent): boolean => {
     const w = h.opts.when?.hand
     if (!w) return true

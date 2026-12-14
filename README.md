@@ -598,8 +598,9 @@ and `x` (ISC licence), so it needs no package.
 ## Hands
 
 `gesture-os/hands` turns hand landmarks into the same kind of events as the pointer: named `<origin>:<gesture>`, taken
-through `on()` with priorities and `when`. **No display, no bindings**: no HUD, no Vue, no CSS, no command mapping (the
-app, or a later lot, binds `hand:pinchDrag` to something). Zero runtime dependency; `@mediapipe/tasks-vision` (1.4.0) is an
+through `on()` with priorities and `when`. **No display**: no HUD, no Vue, no CSS. Hand gestures reach the
+commands and bindings layer through `bindHands` (see [Bindings](#bindings-hands-as-triggers)); an app may also take
+them directly with `on()`. Zero runtime dependency; `@mediapipe/tasks-vision` (1.4.0) is an
 **optional** peer dependency, imported dynamically at the first start of a MediaPipe source and never otherwise.
 
 ```ts
@@ -616,6 +617,45 @@ const camera = createCameraSource({ detector })
 hands.attach(camera)
 await camera.start()                                         // the module and the model load here
 ```
+
+### Bindings: hands as triggers
+
+`bindHands(hands, os, opts?)` offers every hand event to `os.trigger(...)`, so a hand gesture is bound like any other
+trigger, with no hand-specific mechanism in the config (`"explode": ["explode:tap", "key:E", "hands:spread"]`). The core
+never imports it. It registers one catch-all handler (`hands.on('*', ...)`, id `commands`, priority `opts.priority`,
+default 0): an app handler above it wins, and a trigger nobody binds returns `false` so lower handlers still get it.
+Bindings are read at each dispatch, so a live function works. Returns the function that stops forwarding.
+
+```ts
+import { bindHands } from 'gesture-os/hands'
+bindHands(hands, os)   // { priority, screen, toScreen, actor }
+```
+```json
+{ "bindings": {
+    "explode": ["explode:tap", "key:E", { "trigger": "hands:spread", "map": "distance" }],
+    "panel.opacity": [{ "trigger": "hand:pinchDrag", "map": "x", "gain": 2 }],
+    "menu": ["hand:fist"]
+} }
+```
+
+The input is `source: 'hand'`, `phase` / `cancelled` as on the event, `id` = the role (`hand`, `offhand`, `hands`, so each
+hand can run its own continuous trigger), `args` = `detail`, `native` = the event, `at` = the event's `x`, `y` times the
+screen size in px (`opts.screen`, default the window; `opts.toScreen` replaces it; unset when there is no position).
+`measures` are **absolute** (a value uses the change since the start; `y` is up like the pointer's); pick one with `map`:
+
+| Measure | Gestures | Meaning |
+| --- | --- | --- |
+| `x`, `y` | `pinchDrag`, `fistDrag`, `threeDrag` (view) | travel since the start in picture heights, 0 at the start |
+| `x`, `y` | `grab` | travel of the grip's middle since it began |
+| `x`, `y` | any event with a position (wall recognizer, poses) | position in the picture, 0..1, `y` = `1 - y` |
+| `distance` | `spread` | change of the gap between the hands (0 at the start) |
+| `ratio` | `threeDrag` | zoom ratio since the start (1 at the start) |
+| `scale`, `turn` | `grab` | gap ratio (1 at the start), turn in radians (0 at the start) |
+| `offset`, `steps` | wall `fistDrag` | page track offset in pages, volume steps summed since the start |
+| `at` | `dial` | lever position; sent on moves only (not at the start), so bind `dial` to a command, not a value |
+
+Not possible: composite triggers such as `offhand:fist+hand:pinch` stay opaque strings (the parser only reads modifiers
+on `mouse`, `touch` and `key`), and no recognizer emits them yet.
 
 ### The common format: `HandFrame`
 

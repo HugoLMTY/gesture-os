@@ -1,19 +1,93 @@
+<div align="center">
+
 # GestureOS
 
-One pointer press, three actions: **tap**, **hold**, **hold + drag** (plus plain **drag**). The kit turns raw
-pointer input into events; your app handles them with its own conditions. For every event the handlers are asked
-by priority and the first one that returns `true` takes the gesture (a single taker).
+**One press, three actions.** Tap, long press and hold-and-drag from a single pointer, with one clear owner per gesture.
 
-Zero runtime dependencies, no framework, ESM TypeScript. The core (`createGestures`) has no DOM; `attach` is a
-thin PointerEvent adapter.
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178c6.svg)
+![framework free](https://img.shields.io/badge/framework-none-lightgrey.svg)
+
+[![GestureOS demo](docs/media/demo.gif)](docs/media/demo.mp4)
+
+<sub>Real apps, real gestures. [Watch the full video](docs/media/demo.mp4).</sub>
+
+</div>
+
+---
+
+Every interactive canvas ends up re-implementing the same fragile code: a `pointerdown` listener, a long-press timer,
+a "did it move too far?" check, a different tolerance for fingers, a right-click menu that also has to work on a
+tablet, and three features fighting over the same drag. **GestureOS** turns raw pointer input into a small set of
+well-defined gestures and lets your handlers decide, in priority order, who takes each one.
+
+```ts
+gestures.on('hold', (e) => openMenu(e.x, e.y) || true, { id: 'menu', label: 'Context menu' })
+```
+
+## Why
+
+- **One press, three actions.** A press becomes a `tap`, a `hold` or a `holdDrag` (plus a plain `drag`), with the same
+  thresholds everywhere in your app.
+- **A single taker.** Handlers are asked by priority; the first one that returns `true` owns the gesture. No more
+  `stopPropagation` wars between selection, camera and tools.
+- **Mouse, touch and pen alike.** Larger tolerance for fingers, two-finger tap as right click, Ctrl+click on macOS,
+  Escape and window blur cancel cleanly (drags get `cancelled: true` so you can undo).
+- **Progress ring for free.** `holdProgress` streams `0..1` while a hold is pending, no local timer.
+- **Not only a mouse.** A virtual pointer feeds the same events from a game character, a gamepad, a hand or the eyes.
+- **Selection rectangle included.** Pure `marquee()` maths: drag rightward to take what is inside, leftward (or Shift)
+  to take what it touches, switching live.
+- **Self-documenting.** Handlers carry an `id` and a `label`; `describe()` builds your shortcut help so it never
+  drifts from the code.
+- **Tiny and testable.** Zero runtime dependencies, no framework, no DOM in the core. The press logic is a pure state
+  machine with injected clock and timers, tested with plain `node --test`.
+- **Configurable per app.** Defaults, then an optional `gesture-os.config.json` (hot reloaded by the Vite plugin),
+  then user settings.
+
+## Not only a mouse: the virtual pointer
+
+Anything that has a position and a "press" can drive GestureOS: a game character, a gamepad, a hand tracker, an eye.
+`createVirtualPointer` feeds the same entry points as a mouse, so the same handlers get the same `tap`, `hold`,
+`holdProgress` (the ring) and `holdDrag`, with no special case in your app.
+
+```ts
+const pointer = createVirtualPointer(gestures, { targetAt: (x, y) => objectAt(x, y) })
+pointer.move(player.x, player.y)   // every frame: the character is the cursor
+pointer.down()                     // action key pressed
+pointer.up()                       // released: a tap, or a hold if it lasted
+```
+
+**Gaze (concept).** Replace the character by where the eye looks: a fixation presses the virtual pointer, and the
+kit's hold delay, progress ring and hold + drag do the rest. Looking away before the hold cancels it. In the demo the
+raw gaze (pink dots) is drawn next to the pointer, which glides after a One Euro filter and a damped spring. On the
+map, two hands join in, each one more virtual pointer with its own `Gestures` instance, and two grabs pan, zoom and
+rotate the map. That two-hand transform is the example's own maths: GestureOS tracks one press per instance and has
+no two-pointer gestures yet. These pages are concepts, not a shipped feature.
+
+## Used in
+
+| | |
+| --- | --- |
+| ![3D electronics lab](docs/media/teardown.png) | **3D electronics lab**: open the case, reframe and orbit with the mouse, spread two fingers to zoom on the electronics; the input can change at any moment. |
+| ![Wire bundles](docs/media/teardown-wires.png) | **Wire bundles**: auto-group the wires with the mouse, then drag a bundle point by finger to reroute it. |
+| ![Mouse and finger](docs/media/teardown-tablet.png) | **Mouse and finger, same session**: same handlers, no touch-specific code. |
+| ![Two hands, exploded view](docs/media/teardown-hands.png) | **Hands in front of the camera**: pinch and move to orbit, two hands grab to zoom, open hands spread to explode the assembly, an L-shaped hand aims at a part and a bent finger isolates it. |
+| ![Aim with the hand](docs/media/teardown-aim.png) | **Aim and pick by hand**: the same pick as a click or a tap, from a hand pose. |
+| ![Breadboard bench](docs/media/banc.png) | **Breadboard bench**: an Arduino Nano, a button and an LED; a click or a tap on the button toggles the LED in the simulated run. |
+| ![Smart-home wall](docs/media/homesku.png) | **Smart-home wall**: a long press flips the house widget; by hand, a held thumbs-up toggles every light (with the ring), a held fist pulled sideways changes board, a V plays or pauses the music. |
+| ![3D game field](docs/media/connect.png) | **3D game field**: orbit, pan and zoom the map, then step inside a building and look around. |
+| ![Floating bubbles](docs/media/character.png) | **Character as cursor** (example): a little character flies into floating control bubbles. The green one needs a press (`pointer.down`, a key) then a short confirm ring, the violet one only presence: staying fills the ring (`holdProgress`) and fires, leaving early cancels; staying then flying turns the volume (`holdDrag`). |
+| ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |
+| ![Floating panels](docs/media/panels.png) | **Floating panels** (`gesture-os/panels`): drag by the bar, collapse, resize, pin, snap to edges, save or revert the layout; mouse and finger alternate on the same layout, and it holds on a phone. |
 
 ## Install
 
-Git dependency for now (the `prepare` script builds `dist/`):
-
 ```sh
-npm install github:HugoLMTY/gesture-os
+npm install github:HugoLMTY/gesture-os   # npm release to come
 ```
+
+The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.
 
 ## Quick start
 
@@ -29,14 +103,33 @@ gestures.on('tap', (e) => {
   return true                        // we take the gesture
 }, { id: 'part.select', label: 'Select a part' })
 
-gestures.on('drag', (e) => {
-  if (e.phase === 'start') return startMove(e.x0, e.y0)   // true = we own this drag
+gestures.on('holdDrag', (e) => {
+  if (e.phase === 'start') return grab(e.x0, e.y0)        // true = we own this drag
   if (e.phase === 'move') moveTo(e.x, e.y)
   if (e.phase === 'end') e.cancelled ? undo() : commit()
-}, { id: 'part.move', label: 'Move a part', priority: 10, when: { button: 'left' } })
+}, { id: 'part.move', label: 'Long press and drag to move a part', priority: 10 })
+
+gestures.on('multiTap', (e) => e.fingers === 2 && openMenu(e.x, e.y), { id: 'menu.touch', label: 'Two-finger tap: menu' })
 ```
 
-## Events
+## How a press is read
+
+```
+pointer down ──► press                       (informational: set a per-press hold delay)
+   │
+   ├─ moves past tolerance before holdMs ──► drag      start / move / end
+   ├─ released quickly, did not move ──────► tap       (or doubleTap)
+   └─ holdMs reached ──────────────────────► held      (informational: ring, vibration)
+         ├─ released without moving ───────► hold
+         └─ moves ─────────────────────────► holdDrag  start / move / end
+
+second finger ──► cancel (multitouch) ──► brief? ──► multiTap
+Escape / blur / pointercancel ──► cancel, or drag end with cancelled: true
+```
+
+## Reference
+
+### Events
 
 | type | when |
 | --- | --- |
@@ -55,7 +148,7 @@ Discrete events go to handlers in priority order until one returns `true`. For `
 returns `true` on phase `start` owns the gesture and alone gets `move` and `end` (`e.cancelled` on `end` means
 undo). An unclaimed `holdDrag` does not fall back to `drag`. Modifiers are data: `e.mods` is live.
 
-## Per-press hold delay
+### Per-press hold delay
 
 A `press` handler may return `{ holdMs }` (a number, or `null` for "never hold") to set the delay for that press:
 
@@ -66,7 +159,7 @@ gestures.on('press', (e) => (isSlider(e.target) ? { holdMs: null } : undefined))
 A `press` handler may also return `{ clickMs }` (a finite number >= 0) to replace `clickMs` for that press only; the
 first handler returning each key wins, independently of `holdMs`.
 
-## attach options for crowded pages
+### attach options for crowded pages
 
 - `listenCapture: true` registers the pointer listeners in the capture phase, so a later capture listener that calls
   `stopImmediatePropagation()` cannot hide events from the kit (default `false`).
@@ -76,13 +169,13 @@ first handler returning each key wins, independently of `holdMs`.
 - `blurCancels: false` does not bind the window `blur` (default `true`: a blur cancels the press with reason `'blur'`).
   Escape (`escapeCancels`) is unchanged.
 
-## Wall and virtual pointers
+### Wall and virtual pointers
 
 For a wall screen or a game, where a press is long, shows its progress, and may be driven by something other than a
 mouse. Nothing here is active unless you register a `holdProgress` handler or return `inside`: without them,
 behaviour and timers are those of 0.1.4.
 
-### Progress ring: `holdProgress`
+#### Progress ring: `holdProgress`
 
 While a press waits for its hold, a `holdProgress` event is emitted at every frame of an injectable ticker, with
 `phase` (`start` at the first frame, `move`, then `end` exactly once), `progress` (0..1, `elapsed / holdMs`) and
@@ -103,7 +196,7 @@ matching `holdProgress` handler exists. `createGestures({ ticker })` takes `(cb)
 `requestAnimationFrame`); the default uses `requestAnimationFrame`, else `setTimeout` 16 ms. The time the ticker passes
 is ignored: events are stamped with the same clock as the rest of the kit (`now`).
 
-### Cancel when leaving the target
+#### Cancel when leaving the target
 
 A `press` handler may return `{ inside }`, a function `(x, y) => boolean`; the first handler returning it wins, like
 `holdMs`. On a move (or a release) where it returns `false` the press is cancelled with reason `'leave'`: a pending
@@ -114,7 +207,7 @@ hold or tap is dropped, and a drag in progress ends with `cancelled: true`. `ins
 gestures.on('press', (e) => ({ inside: insideOf(e.target as Element, 4) }))
 ```
 
-### Virtual pointer
+#### Virtual pointer
 
 `createVirtualPointer(gestures, { kind, pointerId, targetAt, now })` feeds the same entry points as `attach`, so a hand
 cursor, a gamepad or a game character produces the same events as a mouse. `kind` defaults to `'mouse'`, `pointerId`
@@ -142,7 +235,7 @@ function frame(player: Player, keys: Keys) {
 }
 ```
 
-### Proposal: dwell (stop to activate), not implemented
+#### Proposal: dwell (stop to activate), not implemented
 
 A hand or gaze cursor has no button: it could activate by stopping on a target. Proposed, not built (the HomeSku mouse
 does not use it): a `dwell` press config section (`dwellMs`, `dwellPx` for the stillness tolerance, off when `null`)
@@ -150,12 +243,12 @@ and a `dwell` event (informational) on the virtual pointer when its position sta
 together with `dwellProgress` (same shape as `holdProgress`) for the ring; `pointer.down()` / `up()` would be emitted
 by the kit itself, so that tap and hold keep their usual handlers.
 
-## Priorities and `when`
+### Priorities and `when`
 
 `priority` (default 0, higher is asked first, ties by registration order) and `when` (`button`, `kind`, `mods`,
 each a value or a list) pre-filter handlers cheaply. `on()` returns an unsubscribe function.
 
-## Layered config
+### Layered config
 
 Defaults < `gesture-os.config.json` at the app root (via the Vite plugin) < user settings.
 
@@ -191,7 +284,7 @@ ignores it and the Vite virtual module passes it through untouched.
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
 
-## Selection rectangle
+### Selection rectangle
 
 `marquee()` is the pure maths of a selection rectangle drawn during a `drag`/`holdDrag`. It never touches the DOM:
 drawing and the objects' hit test stay in the app.
@@ -213,12 +306,12 @@ Rightward = takes whole objects inside; leftward or Shift = takes what it touche
 rectangle is under `marquee.minPx` (default 1) in both width and height. `rectContains` / `rectIntersects` have
 inclusive edges (touching counts).
 
-## Help tables
+### Help tables
 
 `gestures.describe()` lists handlers that have an `id`: `{ type, id, label, priority }[]`, sorted by type then
 priority. Build the shortcut help from it so it never drifts from the real handlers.
 
-## Testing
+### Testing
 
 `press.ts` is a pure state machine (no DOM, no timers) and `createGestures` takes injected `now`/`setTimer`, so
 everything is tested with `node --test` on TypeScript files directly (Node >= 22). `attach` is tested with a tiny
@@ -228,12 +321,26 @@ fake element, no jsdom.
 npm test && npm run typecheck && npm run build
 ```
 
+## Use it with an AI coding agent
+
+The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a
+gesture: go through `on()`, read `describe()` first to avoid overlaps, keep thresholds in config, return `true` only
+when taking the gesture. Copy it into your agent's skills folder (for Claude Code, `.claude/skills/gesture-os/`).
+
 ## Roadmap
 
-- Two-finger view gesture module (pan, zoom, rotate) separate from press handlers.
+- Two-finger view gestures (pan, zoom, rotate) as a separate module.
+- Dwell (stop on a target to activate) for virtual pointers.
+- Several simultaneous pointers (two hands).
 - Trackpad wheel intent (scroll vs pinch-zoom).
 - three.js layer (picking and camera helpers).
+- MCP controls: let an AI agent drive and inspect gestures through the Model Context Protocol.
+
+## Contributing
+
+Issues and pull requests are welcome. Run `npm test && npm run typecheck && npm run build` before opening one;
+[`SPEC.md`](SPEC.md) is the source of truth for the behaviour.
 
 ## License
 
-MIT
+[MIT](LICENSE)

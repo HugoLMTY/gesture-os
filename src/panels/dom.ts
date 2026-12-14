@@ -40,9 +40,17 @@ export interface PanelMountParts {
   content?: HTMLElement
 }
 
+export interface UnmountOptions {
+  /**
+   * Leave the inline styles and data-gos-* attributes on the root (only the interaction flags are cleared). For a root
+   * that is about to leave the page with a leave transition: clearing them would send it back to (0, 0) first.
+   */
+  keepStyles?: boolean
+}
+
 /** Returned by `mount`: call it to unmount. `update` swaps bar / resize / content without remounting the root. */
 export interface PanelMount {
-  (): void
+  (options?: UnmountOptions): void
   update(parts: Partial<Omit<PanelMountParts, 'root'>>): void
 }
 
@@ -65,6 +73,8 @@ export interface Panels {
   save: PanelsCore['save']
   revert(): void
   rearrange(): void
+  /** Re-measures the panels and the host, re-reads `keepOut`, and places the automatic panels again. See PanelsCore. */
+  relayout(): void
   on: PanelsCore['on']
   destroy(): void
 }
@@ -169,6 +179,8 @@ interface Ctx {
   alive: boolean
   animate: boolean
   written: Map<string, string | null>
+  /** The root's own min-content width exceeds the area: min-width is released so it can never overflow. */
+  capMin: boolean
   barTeardown: (() => void) | null
   handleTeardown: (() => void) | null
   rootTeardown: (() => void) | null
@@ -231,6 +243,12 @@ export function createPanels(options: PanelsOptions = {}): Panels {
 
   /** The smallest width the panel may take, from the config floor and def.minWidth ('content' is measured now). */
   const minWidthOf = (ctx: Ctx): number => {
+    const raw = rawMinWidthOf(ctx)
+    const host = resolveHost()
+    // A minimum larger than the area would make the panel wider than the screen.
+    return host && host.clientWidth > 0 ? Math.min(raw, Math.max(1, host.clientWidth - core.config.margin * 2)) : raw
+  }
+  const rawMinWidthOf = (ctx: Ctx): number => {
     const { def } = ctx.panel
     const floor = core.config.minWidth
     const m = def.minWidth
@@ -388,6 +406,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       content: parts.content ?? null,
       alive: true,
       animate: false,
+      capMin: false,
       written: new Map(),
       barTeardown: null,
       handleTeardown: null,
@@ -417,12 +436,15 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       const s = panel.state
       const r = panel.rect
       const { def } = panel
-      setStyle('transform', `translate3d(${r.x}px, ${r.y}px, 0)`)
+      // A hidden panel keeps its last place: its root may still be fading out (an automatic panel has no place any more).
+      if (s.visible || !ctx.written.has('s:transform')) setStyle('transform', `translate3d(${r.x}px, ${r.y}px, 0)`)
       if (s.width !== null) {
         // A width saved elsewhere (other font, grown content) never makes the content scroll sideways.
+        // Never wider than the area, even when its content would like to be: `min-width` beats `max-width`, so the
+        // min-content floor is released (capMin, measured) when it would not fit.
         setStyle('width', `${s.width}px`)
-        setStyle('minWidth', 'min-content')
-        setStyle('maxWidth', '')
+        setStyle('minWidth', ctx.capMin ? '0' : 'min-content')
+        setStyle('maxWidth', `calc(100% - ${core.config.margin * 2}px)`)
       } else if (def.fit) {
         const max = typeof def.fit === 'object' ? def.fit.max : 720
         setStyle('width', 'max-content')
@@ -434,7 +456,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         setStyle('maxWidth', '')
       }
       setStyle('height', s.height !== null && !s.collapsed ? `${s.height}px` : '')
-      setStyle('zIndex', String(s.order))
+      setStyle('zIndex', String(core.config.zBase + s.order))
       setStyle('opacity', String(s.opacity))
       flag('ready', s.ready)
       flag('animate', ctx.animate)
@@ -450,6 +472,23 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       if (!ctx.alive) return
       const host = resolveHost()
       const box: Box | undefined = host ? { width: host.clientWidth, height: host.clientHeight } : undefined
+      // Does the content's own minimum fit in the area? Measured with the floor released, then put back.
+      if (host && panel.state.width !== null && !panel.state.collapsed && host.clientWidth > 0) {
+        const st = root.style
+        const prev = { w: st.width, min: st.minWidth, max: st.maxWidth }
+        st.minWidth = '0'
+        st.maxWidth = 'none'
+        st.width = 'min-content'
+        const intrinsic = Math.ceil(root.getBoundingClientRect().width)
+        st.width = prev.w
+        st.minWidth = prev.min
+        st.maxWidth = prev.max
+        const cap = intrinsic > host.clientWidth - core.config.margin * 2
+        if (cap !== ctx.capMin) {
+          ctx.capMin = cap
+          ctx.apply()
+        }
+      }
       core.reportGeometry(id, { width: root.offsetWidth, height: root.offsetHeight }, box)
       if (!panel.state.ready) {
         panel.setStatus({ ready: true })
@@ -586,7 +625,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     ctx.measure()
     ctx.observe()
 
-    const unmount = (() => {
+    const unmount = ((o?: UnmountOptions) => {
       if (!ctx.alive) return
       ctx.alive = false
       for (const c of [...cancels]) c()
@@ -601,6 +640,12 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         mounts.delete(id)
         panel.setStatus({ ready: false, dragging: false, resizing: false })
         core.forgetGeometry(id)
+      }
+      if (o?.keepStyles) {
+        // The root is leaving with a transition: it stays where and as it is; only what is interactive stops.
+        root.removeAttribute('data-gos-dragging')
+        root.removeAttribute('data-gos-resizing')
+        return
       }
       for (const name of ['ready', 'animate', 'dragging', 'resizing', 'collapsed', 'pinned', 'visible']) {
         root.removeAttribute(`data-gos-${name}`)
@@ -655,6 +700,10 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     save: () => core.save(),
     revert: () => core.revert(),
     rearrange: () => core.rearrange(),
+    relayout() {
+      for (const ctx of mounts.values()) ctx.measure()
+      core.relayout()
+    },
     on: (type, fn) => core.on(type, fn),
     destroy() {
       if (destroyed) return

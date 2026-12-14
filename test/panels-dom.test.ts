@@ -616,3 +616,90 @@ test('contentMinWidth: clipped text found through `scan` counts as overflow', ()
     delete (globalThis as any).getComputedStyle
   }
 })
+
+// ---- width never exceeds the area; relayout; z-index ----
+
+/** Fake layout: the root's min-content width is `minContent`, whatever width is set (unless min-width is 0 and a px width is set). */
+function withIntrinsic(r: ReturnType<typeof rig>, minContent: number) {
+  Object.defineProperty(r.root, 'getBoundingClientRect', {
+    value: () => {
+      const w = r.root.style.width
+      if (w === 'min-content') return { width: minContent }
+      const px = parseInt(w)
+      return { width: r.root.style.minWidth === 'min-content' ? Math.max(px, minContent) : px }
+    },
+  })
+}
+
+test('a stored width never makes the panel wider than the area: the min-content floor is released when it would not fit', () => {
+  const r = rig({}, { resize: 'x' })
+  withIntrinsic(r, 543) // like Teardown's header: 543 px of min-content in a 390 px area
+  r.host.clientWidth = 390
+  r.panels.relayout() // the area is measured again
+  r.drag(r.handle, 0, 80) // the first resize, straight down: width is stored
+  assert.ok(r.panel.state.width !== null)
+  r.panels.relayout() // (a browser's ResizeObserver does it)
+  assert.ok(r.panel.state.width! <= 390 - 16)
+  assert.equal(r.root.style.minWidth, '0')
+  assert.equal(r.root.style.maxWidth, 'calc(100% - 16px)')
+  // Roomy again: the floor comes back (the area grew past the content's minimum).
+  r.host.clientWidth = 800
+  r.panels.relayout()
+  assert.equal(r.root.style.minWidth, 'min-content')
+})
+
+test('a measured content minimum larger than the area is capped by the area when resizing', () => {
+  const r = rig({}, { minWidth: () => 900 })
+  r.host.clientWidth = 390
+  r.panels.relayout()
+  r.drag(r.handle, 50, 0)
+  assert.ok(r.panel.state.width! <= 390 - 16)
+  r.panel.resizeTo(2000)
+  assert.ok(r.panel.state.width! <= 390 - 16)
+})
+
+test('relayout() re-measures the host and places the automatic panels again, not the ones the user placed', () => {
+  let zones: { x: number; y: number; width: number; height: number }[] = []
+  const r = rig({ keepOut: () => zones })
+  const b = r.make()
+  const other = r.panels.define({ id: 'b', defaultPosition: { anchor: 'bottom-right', x: 8, y: 8 } })
+  other.mount(b as any)
+  const placed = r.panels.define({ id: 'c' })
+  const c = r.make()
+  placed.mount(c as any)
+  placed.moveTo(300, 300)
+  const autoBefore = { x: r.panel.rect.x, y: r.panel.rect.y }
+  assert.deepEqual(autoBefore, { x: 8, y: 8 })
+  zones = [{ x: 0, y: 0, width: 56, height: 600 }]
+  r.panels.relayout()
+  assert.deepEqual({ x: r.panel.rect.x, y: r.panel.rect.y }, { x: 56, y: 8 })
+  assert.deepEqual({ x: placed.rect.x, y: placed.rect.y }, { x: 300, y: 300 })
+  r.host.clientWidth = 500
+  r.panels.relayout() // the host box is read again
+  assert.equal(other.rect.x, 500 - 8 - 200)
+})
+
+test('z-index: orders stay compact (1..n) however often panels come to the front, and follow panels.zBase', () => {
+  const r = rig({ config: { ...DEFAULT_PANELS, zBase: 1000 } })
+  const p2 = r.panels.define({ id: 'b' })
+  const p3 = r.panels.define({ id: 'c' })
+  for (let i = 0; i < 50; i++) {
+    for (const p of [r.panel, p2, p3]) p.bringToFront()
+  }
+  assert.deepEqual([r.panel, p2, p3].map((p) => p.state.order), [1, 2, 3])
+  r.panel.bringToFront()
+  assert.deepEqual([r.panel, p2, p3].map((p) => p.state.order), [3, 1, 2])
+  assert.equal(r.root.style.zIndex, '1003')
+})
+
+test('a hidden panel keeps its last transform (its root may still be fading out)', () => {
+  const r = rig()
+  r.panel.moveTo(120, 90)
+  assert.equal(r.root.style.transform, 'translate3d(120px, 90px, 0)')
+  r.panel.hide()
+  r.panels.relayout()
+  assert.equal(r.root.style.transform, 'translate3d(120px, 90px, 0)')
+  r.panel.show()
+  r.panel.resetPosition()
+  assert.equal(r.root.style.transform, 'translate3d(8px, 8px, 0)')
+})

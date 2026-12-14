@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Panels: a panel is never wider than its host. A stored width gets `max-width: calc(100% - 2 * margin)`; when the content's min-content does not fit, the `min-width: min-content` floor is released (measured, re-checked on resize); `resizeTo` and a `minWidth` of any kind are capped by the host. (A first grip drag no longer widens a window past a phone screen.)
+- Panels: a root that goes away (`v-if`, `<Transition>` leave, disposed component) keeps its inline styles and `data-gos-*` attributes, so a leave transition does not jump to (0, 0). `unmount({ keepStyles: true })` for the vanilla API; the Vue composable uses it unless the root is replaced.
+- Panels: `panels.relayout()` (and `PanelsCore.relayout()`): re-measures, re-reads `keepOut` and places the automatic panels again, without moving the ones the user placed.
+- Panels: orders are compact (`1..n`) and `z-index` is `zBase + order`; new config key `panels.zBase` (default 0).
 - `gesture-os/hands` (no display): a common `HandFrame` format (21 points per hand, handedness after the camera mirror, depth, aspect, time) and the per-hand summary computed by GestureOS; sources (device camera, MJPEG stream, network push, iPhone Vision messages) that take the same path; MediaPipe `@mediapipe/tasks-vision` 1.4.0 as an optional peer dependency, imported at the first start, model and WASM addresses in the config (served by the app by default); no image leaves the page.
 - One pose classifier from the landmarks (pinch, fist, open, L, point, thumbs-up, V); roles `hand` / `offhand` / `hands`, with `hands.dominant` `right` | `left` | `auto` (settable at runtime, sticky with a grace delay); events `<origin>:<gesture>` through `on()` (priority, single taker, `when.hand`); Teardown's view reader and HomeSku's wall reader become recognizers (`hands.use('view' | 'wall' | 'finder')`); the viewfinder drives a virtual pointer and a lowered index is a real `tap`.
 - Config: a `hands` section (`dominant`, `graceMs`, `mirror`, `poses`, `holds`, `view`, `wall`, `mediapipe`) with `resolveHandsConfig` and `checkHandsConfig`; the core `checkConfig` accepts the `hands` key.

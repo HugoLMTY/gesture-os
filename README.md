@@ -69,14 +69,14 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 
 | | |
 | --- | --- |
-| ![3D lab, mouse](docs/media/teardown.png) | **3D electronics lab, mouse**: select a part and slide it aside, catch wires with a rectangle and group them, reroute the bundle, check from other angles. |
-| ![Wire grouping](docs/media/teardown-wires.png) | **Wire grouping**: rightward rectangle takes the wires inside, leftward takes what it touches; the bundle point is dragged to a new route. |
-| ![3D lab, tablet](docs/media/teardown-tablet.png) | **Mouse and finger, same session**: the mouse groups the wires, a finger reroutes the bundle and zooms. Same handlers, no touch-specific code. |
+| ![3D electronics lab](docs/media/teardown.png) | **3D electronics lab**: open the case, reframe and orbit with the mouse, spread two fingers to zoom on the electronics; the input can change at any moment. |
+| ![Wire bundles](docs/media/teardown-wires.png) | **Wire bundles**: auto-group the wires with the mouse, then drag a bundle point by finger to reroute it. |
+| ![Mouse and finger](docs/media/teardown-tablet.png) | **Mouse and finger, same session**: same handlers, no touch-specific code. |
 | ![Two hands, exploded view](docs/media/teardown-hands.png) | **Hands in front of the camera**: pinch and move to orbit, two hands grab to zoom, open hands spread to explode the assembly, an L-shaped hand aims at a part and a bent finger isolates it. |
 | ![Aim with the hand](docs/media/teardown-aim.png) | **Aim and pick by hand**: the same pick as a click or a tap, from a hand pose. |
+| ![Breadboard bench](docs/media/banc.png) | **Breadboard bench**: an Arduino Nano, a button and an LED; a click or a tap on the button toggles the LED in the simulated run. |
 | ![3D game field](docs/media/connect.png) | **3D game field**: orbit, pan and zoom the map, then step inside a building and look around. |
-| ![Room to room](docs/media/seedar.png) | **3D place viewer**: from the hall to the attic in three clicks, with a look around each room. |
-| ![Floating bubbles](docs/media/character.png) | **Character as cursor** (example): a little character flies into floating control bubbles; staying fills the ring (`holdProgress`) and `on('hold')` chooses, leaving early cancels, a key taps, staying then flying turns the volume (`holdDrag`). |
+| ![Floating bubbles](docs/media/character.png) | **Character as cursor** (example): a little character flies into floating control bubbles. The green one needs a press (`pointer.down`, a key), the violet one only presence: staying fills the ring (`holdProgress`) and fires, leaving early cancels; staying then flying turns the volume (`holdDrag`). |
 | ![Gaze](docs/media/gaze.png) | **Gaze** (concept): eye tracking feeds a smoothed virtual pointer (raw samples in pink), dwelling presses, and two hands grab the map to pan, zoom and rotate. |
 | ![Floating panels](docs/media/panels.png) | **Floating panels** (`gesture-os/panels`): drag by the bar, collapse, resize, pin, snap to edges, save or revert the layout; mouse and finger alternate on the same layout, and it holds on a phone. |
 

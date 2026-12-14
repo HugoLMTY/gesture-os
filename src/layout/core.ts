@@ -9,9 +9,9 @@ import type { Box, Rect } from '../panels/geometry.ts'
 import type { Mods } from '../types.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
-  DEFAULT_KEEP_OUT, DEFAULT_SIDE, idsOf, parseLayout, SEPARATOR, zoneItemsOf, zoneKindOf,
+  DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, idsOf, parseLayout, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
-import type { Condition, ItemRef, ItemSpec, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
+import type { Condition, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
@@ -27,7 +27,7 @@ export interface ItemView {
   type: ItemType
   icon: string                   // `activeIcon` while active, when the spec has one
   label: string                  // `activeLabel` while active, when the spec has one
-  title: string | null
+  title: string | null           // `activeTitle` while active or armed, when the spec has one
   key: string | null
   enabled: boolean               // false: draw it greyed; it emits nothing
   active: boolean
@@ -35,10 +35,13 @@ export interface ItemView {
   armed: boolean                 // a confirm action waiting for its second tap
   focused: boolean               // the navigation's focus
   badge: string | number | null
+  badgeColor: string | null      // colour name of the badge (like `color`); null: the renderer's own
+  expands: boolean               // says "expanded" (aria-expanded) instead of "pressed": it opens a strip or a band
   strip: string | null           // tools: the strip zone they own
   panel: string | null           // panel items: the panel id
   value: string | null           // value items: the commands value (the renderer may draw a slider)
   color: string | null
+  tint: ItemTint                 // `always`: `color` tints the item at rest too, not only while active
   compact: boolean
 }
 export type EntryView = { type: 'item'; item: ItemView } | { type: 'separator' } | { type: 'group'; items: ItemView[] }
@@ -51,11 +54,19 @@ export interface ZoneView {
   collapsible: boolean
   collapsed: boolean
   keepOut: boolean
+  modified: boolean              // any shown item of the zone is modified
+  badge: number | null           // the shown items' badges summed (a text badge counts 1); null when none
+  detents: number[]              // sheets: the stop heights (shares of the host's height); [] = one free height
+  detent: number                 // sheets: the index of the stop the sheet is at
   owner: string | null           // strip zones: the active tool that shows it
   focused: boolean               // the navigation is in this zone
   toggleFocused: boolean         // ... and on its collapse toggle (a collapsed zone counts as its toggle)
   entries: EntryView[]
 }
+/** How far each edge of the host is covered by the zones that count (`insets`), in px. */
+export interface Insets { top: number; right: number; bottom: number; left: number }
+export const NO_INSETS: Readonly<Insets> = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 })
+
 export interface LayoutView {
   mode: string | null
   narrow: boolean
@@ -113,6 +124,8 @@ export interface LayoutSnapshot {
   mode: string | null
   collapsed: Record<string, boolean>
   tools: Record<string, string>
+  /** Chosen stop of the sheets (index of `detents`), by zone. Absent in older snapshots. */
+  detents?: Record<string, number>
   /** The user's moves: `<mode or *>[@narrow]` -> zone -> items. */
   overrides: Record<string, Record<string, ItemRef[]>>
 }
@@ -159,6 +172,13 @@ export interface LayoutCore {
   toggleCollapsed(zone: string): void
   /** Sets (or with null clears) the active tool of a zone, the one a tap on a tool toggles. */
   setTool(zone: string, item: string | null): void
+  /** Moves a sheet to one of its stops (an index of its `detents`). Ignored for another zone or an index out of range. */
+  setDetent(zone: string, index: number): void
+  /**
+   * The size of the host (what `hideBelow` and `insets` are measured against). `createLayout` measures it for you.
+   * An item with `hideBelow` is left out while the host is shorter (along its zone's axis) than that.
+   */
+  setHostSize(width: number, height: number): void
 
   /** Handles `<item>:<gesture>`; patterns `wire:tap`, `*:tap`, `wire:*`, `*`. One taker; returning false passes. */
   on(pattern: string, handler: LayoutHandler, opts?: LayoutHandlerOptions): () => void
@@ -176,6 +196,20 @@ export interface LayoutCore {
   setZoneRect(zone: string, rect: Rect | null): void
   /** Rects of the visible zones that keep panels away, for `createPanels({ keepOut })`. */
   keepOut(host: Box): Rect[]
+  /**
+   * What the zone covers of the host *now*, when that differs from its `setZoneRect` box (a block that opens or is
+   * dragged: its size and place move while the zone's own box does not). `null` forgets it. A rect with no size
+   * covers nothing.
+   */
+  setZoneCover(zone: string, rect: Rect | null): void
+  /**
+   * How far each edge of the host is covered by the visible zones that count (`insets` of the zone: docks, rails,
+   * strips and sheets by default): the distance from the edge to the far side of the zone's box, so a bottom dock and
+   * the sheet over it are the sheet's top. Keep a 3D model centred in `host - insets`. Zero until the host is measured.
+   */
+  insets(): Insets
+  /** Called after any change of `insets()`, never twice for the same values (rounded to 0.1 px). Returns unsubscribe. */
+  subscribeInsets(fn: (insets: Insets) => void): () => void
 
   focusStart(zone?: string): boolean
   next(): boolean
@@ -267,8 +301,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const collapsed: Record<string, boolean> = {}
   for (const id of zoneIds) collapsed[id] = spec.zones[id].collapsed === true
   const tools: Record<string, string> = {}
+  const detentAt: Record<string, number> = {}
+  let hostW = 0
+  let hostH = 0
   const overrides: Record<string, Record<string, ItemRef[]>> = {}
   const rects = new Map<string, Rect>()
+  const covers = new Map<string, Rect>()
+  const insetSubs = new Set<(i: Insets) => void>()
+  let insetsNow: Insets = NO_INSETS
   const armed = new Map<string, number>()
   const armTimers = new Map<string, unknown>()
   const subs = new Set<(v: LayoutView) => void>()
@@ -352,16 +392,27 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return typeof v === 'string' && v !== '' ? v : null
   }
 
+  /** The host's length along a zone's axis: its height for a zone on a side, its width for one on the top or bottom. 0 = unknown. */
+  const hostLength = (zone: string): number => {
+    const side = spec.zones[zone].side ?? DEFAULT_SIDE[zoneKindOf(spec, zone, narrow)]
+    if (side === null) return 0
+    return side === 'left' || side === 'right' ? hostH : hostW
+  }
+
   const itemView = (id: string, zone: string, st: Record<string, unknown>): ItemView | null => {
     const def = spec.items[id]
     if (!def || !evalWhen(def.show, st)) return null
+    if (def.hideBelow !== undefined) {
+      const len = hostLength(zone)
+      if (len > 0 && len < def.hideBelow) return null
+    }
     const active = activeOf(id, zone, def, st)
     const lit = active || isArmed(id)   // an armed confirm shows its active face
     return {
       id, type: def.type,
       icon: lit && def.activeIcon ? def.activeIcon : def.icon,
       label: (lit && def.activeLabel !== undefined ? text(def.activeLabel) : text(def.label)) ?? id,
-      title: text(def.title),
+      title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title),
       key: def.key ?? null,
       enabled: evalWhen(def.when, st),
       active,
@@ -369,12 +420,25 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       armed: isArmed(id),
       focused: false,
       badge: badgeOf(def, st),
+      badgeColor: def.badgeColor ?? null,
+      expands: def.expands === true || (def.type === 'tool' && def.strip !== undefined),
       strip: def.strip ?? null,
       panel: def.type === 'panel' ? def.panel ?? id : null,
       value: def.type === 'value' ? def.value ?? id : null,
       color: def.color ?? null,
+      tint: def.tint ?? 'active',
       compact: def.compact === true,
     }
+  }
+
+  /** The badges of a zone's items as one number: numbers add up, a text badge counts 1. */
+  const badgeSum = (items: ItemView[]): number | null => {
+    let n = 0
+    for (const i of items) {
+      if (typeof i.badge === 'number') n += i.badge
+      else if (i.badge !== null) n += 1
+    }
+    return n === 0 ? null : n
   }
 
   const entriesOf = (zone: string, refs: readonly ItemRef[], st: Record<string, unknown>): EntryView[] => {
@@ -438,6 +502,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const gated = p.kind === 'strip' || stripTargets.has(p.id)
       const owner = gated ? owners.get(p.id) ?? null : null
       const collapsible = p.z.collapsible ?? p.kind === 'launcher'
+      const stops = p.kind === 'sheet' && p.z.detents ? p.z.detents : []
       return {
         id: p.id,
         kind: p.kind,
@@ -447,6 +512,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         collapsible,
         collapsed: collapsible && collapsed[p.id] === true,
         keepOut: p.z.keepOut ?? DEFAULT_KEEP_OUT[p.kind],
+        modified: p.here.some((i) => i.modified),
+        badge: badgeSum(p.here),
+        detents: [...stops],
+        detent: stops.length === 0 ? 0 : Math.min(detentAt[p.id] ?? p.z.detent ?? 0, stops.length - 1),
         owner,
         focused: false,
         toggleFocused: false,
@@ -507,13 +576,50 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     scheduleRelayout()
   }
 
+  // ---- insets (what the zones cover of the host) ----
+
+  /** The edge a zone is anchored to: docks, strips and sheets go along the top or the bottom, rails and launchers along a side. */
+  const edgeOf = (kind: ZoneKind, side: Side | null): Side | null => {
+    if (kind === 'dock' || kind === 'strip' || kind === 'sheet') return side === 'top' ? 'top' : 'bottom'
+    if (kind === 'rail') return side === 'left' ? 'left' : 'right'
+    if (kind === 'launcher') return side === 'right' ? 'right' : 'left'
+    return null
+  }
+  const round1 = (n: number) => Math.round(n * 10) / 10
+  const computeInsets = (v: LayoutView): Insets => {
+    const out: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+    for (const z of v.zones) {
+      if (!(spec.zones[z.id].insets ?? DEFAULT_INSETS[z.kind])) continue
+      const edge = edgeOf(z.kind, z.side)
+      if (edge === null) continue
+      // a measured cover counts whether or not the zone is visible: a block that closes keeps covering while it shrinks
+      const cover = covers.get(z.id)
+      const r = cover ?? (z.visible ? rects.get(z.id) : undefined)
+      if (!r || !(r.width > 0 && r.height > 0)) continue
+      const d = edge === 'top' ? r.y + r.height
+        : edge === 'left' ? r.x + r.width
+        : edge === 'bottom' ? hostH - r.y
+        : hostW - r.x
+      if ((edge === 'bottom' && hostH <= 0) || (edge === 'right' && hostW <= 0)) continue
+      out[edge] = Math.max(out[edge], Math.max(0, round1(d)))
+    }
+    return out
+  }
+  const checkInsets = (v: LayoutView) => {
+    const next = computeInsets(v)
+    if (next.top === insetsNow.top && next.right === insetsNow.right && next.bottom === insetsNow.bottom && next.left === insetsNow.left) return
+    insetsNow = next
+    for (const fn of [...insetSubs]) safe(() => fn({ ...next }), undefined)
+  }
+
   function notify() {
     if (destroyed) return
     const { view, key } = viewOf()
-    if (key === publishedKey) return
+    if (key === publishedKey) { checkInsets(view); return }
     publishedKey = key
     for (const fn of [...subs]) safe(() => fn(view), undefined)
     checkKeepOut(view)
+    checkInsets(view)
   }
 
   // ---- triggers ----
@@ -690,6 +796,11 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   }
   const setCollapsed = (zone: string, value: boolean) => {
     if (!collapsibleNow(zone) || collapsed[zone] === value) return
+    // a folded zone cannot be asked « Confirm? »: the pending confirmations of its items are dropped
+    if (value) {
+      const z = viewOf().view.zones.find((x) => x.id === zone)
+      for (const i of z ? z.entries.flatMap(entryItems) : []) if (i.armed) disarm(i.id)
+    }
     collapsed[zone] = value
     notify()
   }
@@ -763,6 +874,20 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     toggleCollapsed(zone) {
       if (spec.zones[zone]) setCollapsed(zone, !collapsed[zone])
     },
+    setDetent(zone, index) {
+      const stops = spec.zones[zone]?.detents
+      if (destroyed || !stops || zoneKindOf(spec, zone, narrow) !== 'sheet') return
+      if (!Number.isInteger(index) || index < 0 || index >= stops.length || detentAt[zone] === index) return
+      detentAt[zone] = index
+      notify()
+    },
+    setHostSize(width, height) {
+      if (destroyed || !finite(width) || !finite(height) || width < 0 || height < 0) return
+      if (width === hostW && height === hostH) return
+      hostW = width
+      hostH = height
+      notify()
+    },
     setTool(zone, item) {
       if (!spec.zones[zone]) return
       if (item === null) delete tools[zone]
@@ -812,7 +937,25 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (sameRect(rects.get(zone), r)) return
         rects.set(zone, r)
       }
-      checkKeepOut(viewOf().view)
+      const v = viewOf().view
+      checkKeepOut(v)
+      checkInsets(v)
+    },
+    setZoneCover(zone, rect) {
+      if (!spec.zones[zone]) return
+      if (rect === null) { if (!covers.delete(zone)) return }
+      else {
+        const r: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        if (!(finite(r.x) && finite(r.y) && finite(r.width) && finite(r.height))) return
+        if (sameRect(covers.get(zone), r)) return
+        covers.set(zone, r)
+      }
+      checkInsets(viewOf().view)
+    },
+    insets: () => ({ ...insetsNow }),
+    subscribeInsets(fn) {
+      insetSubs.add(fn)
+      return () => { insetSubs.delete(fn) }
     },
     keepOut: () => keepOutRects(viewOf().view),
 
@@ -848,7 +991,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         o[k] = {}
         for (const z of Object.keys(overrides[k])) o[k][z] = cloneRefs(overrides[k][z])
       }
-      return { v: 1, mode, collapsed: { ...collapsed }, tools: { ...tools }, overrides: o }
+      return { v: 1, mode, collapsed: { ...collapsed }, tools: { ...tools }, detents: { ...detentAt }, overrides: o }
     },
     restore(s) {
       if (destroyed || !isRecord(s)) return
@@ -862,6 +1005,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         for (const z of Object.keys(s.tools)) {
           const item = s.tools[z]
           if (spec.zones[z] && typeof item === 'string' && spec.items[item]?.type === 'tool') tools[z] = item
+        }
+      }
+      if (isRecord(s.detents)) {
+        for (const z of Object.keys(detentAt)) delete detentAt[z]
+        for (const z of Object.keys(s.detents)) {
+          const at = s.detents[z]
+          const stops = spec.zones[z]?.detents
+          if (stops && typeof at === 'number' && Number.isInteger(at) && at >= 0 && at < stops.length) detentAt[z] = at
         }
       }
       if (isRecord(s.overrides)) {
@@ -885,7 +1036,16 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (!Object.values(lists).some((l) => l !== null && idsOf(l).includes(item))) return false
       const next: Record<string, ItemRef[]> = {}
       const gone = new Set([item])
-      for (const z of zoneIds) { const l = lists[z]; if (l) next[z] = without(l, gone) }
+      // A panel item can be a button and a window: moving one placement leaves the other (a window stays a window).
+      const toWindow = WINDOW_KINDS.includes(zoneKindOf(spec, zone, narrow))
+      const isWindow = (z: string) => WINDOW_KINDS.includes(zoneKindOf(spec, z, narrow))
+      const heldHere = zoneIds.some((z) => lists[z] !== null && isWindow(z) === toWindow && idsOf(lists[z] as ItemRef[]).includes(item))
+      const twin = spec.items[item].type === 'panel' && heldHere
+      for (const z of zoneIds) {
+        const l = lists[z]
+        if (!l) continue
+        next[z] = twin && isWindow(z) !== toWindow ? cloneRefs(l) : without(l, gone)
+      }
       next[zone].splice(Math.min(Math.max(Math.trunc(index), 0), next[zone].length), 0, item)
       const key = ctxKey()
       overrides[key] = next
@@ -926,7 +1086,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       for (const u of unregister) u()
       unregister.length = 0
       for (const h of armTimers.values()) clearT(h)
-      armTimers.clear(); armed.clear(); subs.clear(); handlers.length = 0; rects.clear()
+      armTimers.clear(); armed.clear(); subs.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear()
       offPanels?.()
       offPanels = null
       panels = null

@@ -881,11 +881,13 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `collapsible`, `collapsed` | a collapse toggle (default for a `launcher`) and the initial state |
 | `keepOut` | floating panels keep away from it; default true for `dock`, `rail`, `strip`, `launcher` |
 | `narrow` | `false` hides the zone on a narrow screen; `{ kind?, items? }` replaces its kind and items there |
+| `insets` | the zone counts in `layout.insets()`; default true for `dock`, `rail`, `strip`, `sheet`, false for `launcher`, `panels` |
+| `detents`, `detent` | sheets: the stop heights as shares of the host's height (`[0.5, 1]`, 1 to 4, ascending) and the index it opens at (default 0). No `detents`: one free height, as before |
 
 | Item field | Meaning |
 |---|---|
 | `type` | `tool` (one active per zone, shows its `strip`), `toggle`, `action`, `panel` (opens a panel), `value` (a commands value) |
-| `icon`, `label` | required; `activeIcon`, `activeLabel` replace them while the item is active or armed; `title` is the tooltip |
+| `icon`, `label` | required; `activeIcon`, `activeLabel` replace them while the item is active or armed; `title` is the tooltip and `activeTitle` replaces it the same way (without it the tooltip does not change). The renderer's `aria-label` is the `label`, so all three follow the state |
 | `key` | a shortcut in `key:` syntax with `Mod` (`Mod+Z`); stored canonical |
 | `strip` | tools: the strip zone shown while the tool is active (a strip is visible only then) |
 | `panel`, `value` | the panel id or value name (default: the item id) |
@@ -893,13 +895,20 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `when` | false greys it out (drawn, `enabled: false`, emits nothing) |
 | `active`, `modified` | conditions for the active state and the "changed" dot |
 | `badge` | name of a state key holding a number or text |
-| `confirm` | the first tap arms it, a second within `confirmMs` (3 s) runs it |
+| `badgeColor` | a colour name for the badge, written and read like `color` (`ItemView.badgeColor`; null: the renderer's own) |
+| `confirm` | the first tap arms it, a second within `confirmMs` (3 s) runs it; folding its zone drops the pending first tap |
 | `color`, `compact` | passed to the renderer (`danger`...) |
+| `tint` | `active` (default) or `always`: with `always` the renderer tints the item with its `color` at rest too (softly), and fills it while active |
+| `expands` | the item says "expanded" (`aria-expanded`) instead of "pressed". Always the case for a tool with a `strip`; set it on a toggle or panel that opens a band the app draws itself (`ItemView.expands`) |
+| `hideBelow` | px: the item is left out while the host is shorter than this along its zone's axis (see *Hiding by available length*) |
 
 `modes` give, per mode, the items of a zone (replacing the zone's list) or `null` (the zone is hidden). Which list a zone
 uses: the user's own arrangement, else the mode's list, else `narrow.items` (when narrow), else `items`. An item is placed
-at most once per context (base, each mode, wide and narrow, all zones counted): give a panel button and its window two ids
-that share `"panel"`.
+at most once per context (base, each mode, wide and narrow, all zones counted), with one exception: **a `panel` item can be
+placed once as a button (`dock`, `rail`, `launcher`, `strip`) and once as its window (a `panels` or `sheet` zone)**, under
+the same id, so one item serves both. (Two ids that share `"panel"` also work.) Each placement has its own `ItemView`
+(same label, state and `panel`); `emit` takes the one of the zone it is told (`zone`), else the first visible zone.
+`moveItem` of such an item moves the placement of the kind of the target zone and leaves the other.
 
 `checkLayout(json, { bindings })` never throws and returns `{ errors, warnings }` (unknown ids, placed twice, bad
 conditions, a key bound to another command, unknown fields...). `parseLayout(json)` returns the normalized `LayoutSpec` or
@@ -974,6 +983,36 @@ layout = createLayout(host, json, { panels })
 
 The layout calls `panels.relayout()` (once per microtask) when those rectangles change.
 
+### Hiding by available length
+
+`hideBelow: 700` on an item leaves it out of the view (like a failed `show`: no entry, separators tidy up) while the host is
+shorter than 700 px **along the axis of its zone**: the host's height for a zone on the left or the right (rail,
+launcher), its width for a zone on the top or the bottom (dock, strip, sheet). It is the host's own size, not the zone's
+(a zone's size depends on what it holds), so pick the number from the layout you draw: the height of a rail of N tiles is
+yours to know, the item is dropped when the window cannot hold it. Items drop in the order of their thresholds, so the
+most important ones carry the lowest (or no) `hideBelow`. `layout.setHostSize(width, height)` gives the size; `createLayout`
+measures it (with the zones, once per frame, on resize). Until a size is known nothing is hidden; a `panels` zone has no axis,
+so `hideBelow` does nothing there.
+
+### Insets: what the zones cover
+
+`layout.insets()` is `{ top, right, bottom, left }` in px: for each edge, the distance from the edge of the host to the far
+side of the visible zones anchored to it (docks, strips and sheets go along the top or the bottom; a rail or a launcher
+along a side; `insets: false` / `true` on the zone overrides the default). A bottom dock under a sheet gives the sheet's top.
+Keep a 3D model centred in the host minus those insets. `layout.subscribeInsets(fn)` is called once per change (rounded to 0.1 px).
+A zone's rectangle is the one measured for `keepOut`; for a block that opens, closes or is dragged (its own box does not
+move), mark the animated box (usually the wrapper that clips it) with `data-gos-cover`: `createLayout` measures that box
+for the insets instead, and again every frame while a CSS transition or animation runs in the zone and when a `style` or
+`class` attribute changes in it. Without the DOM layer, report it with `setZoneCover(zone, rect | null)`; a cover with no
+size covers nothing.
+
+### Sheets with stops (detents)
+
+`"detents": [0.5, 1]` on a `sheet` zone (or on a `panels` zone whose `narrow.kind` is `sheet`) gives it stop heights, as shares
+of the host's height, and `"detent": 0` the stop it opens at. `ZoneView.detents` and `ZoneView.detent` (the index now) carry
+them; `layout.setDetent(zone, index)` moves the sheet (an index out of range, or a zone with no detents, is ignored) and the
+choice is in `snapshot()` (`detents: { <zone>: index }`). Dragging, snapping and the keyboard are the renderer's.
+
 ### Snapshot
 
 `layout.snapshot()` is plain JSON: `{ v: 1, mode, collapsed, tools, overrides }`, with no app state. `overrides` are the
@@ -985,9 +1024,10 @@ user's arrangement from `layout.moveItem(item, zone, index)` (per mode and per n
 `layout.view()` returns the same object until something visible changes; `layout.subscribe(fn)` is called once per change.
 `LayoutView = { mode, narrow, lang, navigating, focus, zones }`; each `ZoneView` has `id`, `kind` (after `narrow`),
 `side`, `label`, `visible`, `collapsible`, `collapsed`, `keepOut`, `owner` (the tool that shows a strip), `focused`,
-`toggleFocused` and `entries`: `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`. An
+`toggleFocused`, `modified` (any shown item of the zone is modified), `badge` (the shown items' badges as one number: numbers
+add up, a text badge counts 1; null when 0), `detents`, `detent` (sheets) and `entries`: `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`. An
 `ItemView` has `id`, `type`, `icon`, `label` (the language chosen by `setLang`), `title`, `key`, `enabled`, `active`,
-`modified`, `armed`, `focused`, `badge`, `strip`, `panel`, `value`, `color`, `compact`. Hidden zones are listed with
+`modified`, `armed`, `focused`, `badge`, `badgeColor`, `expands`, `strip`, `panel`, `value`, `color`, `tint`, `compact`. Hidden zones are listed with
 `visible: false` so a renderer can animate them away; separators never lead, trail or double up.
 
 ### DOM layer and Vue

@@ -29,6 +29,14 @@ export const DEFAULT_SIDE: Readonly<Record<ZoneKind, Side | null>> = {
 export const DEFAULT_KEEP_OUT: Readonly<Record<ZoneKind, boolean>> = {
   dock: true, rail: true, strip: true, launcher: true, panels: false, sheet: false,
 }
+/** Does a zone of this kind count in `layout.insets()` (the screen it covers) by default? */
+export const DEFAULT_INSETS: Readonly<Record<ZoneKind, boolean>> = {
+  dock: true, rail: true, strip: true, sheet: true, launcher: false, panels: false,
+}
+/** Kinds that draw a panel item as a window (the item's button is drawn by the other kinds). */
+export const WINDOW_KINDS: readonly ZoneKind[] = ['panels', 'sheet']
+/** At most this many stops. */
+export const MAX_DETENTS = 4
 
 export interface ZoneNarrow { kind?: ZoneKind; items?: ItemRef[] }
 export interface ZoneSpec {
@@ -40,6 +48,9 @@ export interface ZoneSpec {
   collapsed?: boolean            // initial state
   keepOut?: boolean              // default by kind
   narrow?: false | ZoneNarrow    // false hides the zone when narrow
+  insets?: boolean               // the zone counts in `layout.insets()`; default by kind
+  detents?: number[]             // sheets: stop heights, as shares (0-1] of the host's height, ascending
+  detent?: number                // sheets: index of the stop it opens at (default 0)
 }
 export interface ItemSpec {
   type: ItemType
@@ -48,6 +59,7 @@ export interface ItemSpec {
   activeIcon?: string
   activeLabel?: LayoutText
   title?: LayoutText
+  activeTitle?: LayoutText       // the tooltip while active (or armed), over `title`
   key?: string                   // canonical (`normalizeKey` syntax, modifiers first: `Mod+Z`)
   strip?: string                 // tools: the strip zone shown while active
   panel?: string                 // panel items: the panel id (default: the item id)
@@ -57,10 +69,16 @@ export interface ItemSpec {
   active?: Condition
   modified?: Condition
   badge?: string
+  badgeColor?: string            // colour name of the badge, like `color`
   confirm?: boolean
   color?: string
+  tint?: ItemTint                // `always`: `color` tints the item at rest too
   compact?: boolean
+  expands?: boolean              // says `aria-expanded` (always for a tool with a `strip`)
+  hideBelow?: number             // hidden while the host is shorter than this along the zone's axis (px)
 }
+export type ItemTint = 'active' | 'always'
+export const ITEM_TINTS: readonly ItemTint[] = ['active', 'always']
 export interface LayoutSpec {
   version: 1
   narrow: number
@@ -160,9 +178,10 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   return out
 }
 
-const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow']
-const ITEM_FIELDS = ['type', 'icon', 'label', 'activeIcon', 'activeLabel', 'title', 'key', 'strip', 'panel', 'value',
-  'show', 'when', 'active', 'modified', 'badge', 'confirm', 'color', 'compact']
+const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent']
+const ITEM_FIELDS = ['type', 'icon', 'label', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
+  'value', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'expands',
+  'hideBelow']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
   const path = `zones.${id}`
@@ -183,10 +202,29 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
     if (SIDES.includes(raw.side as Side)) zone.side = raw.side as Side
     else sink.errors.push(`${path}.side: must be one of ${SIDES.join(', ')}`)
   }
-  for (const k of ['collapsible', 'collapsed', 'keepOut'] as const) {
+  for (const k of ['collapsible', 'collapsed', 'keepOut', 'insets'] as const) {
     if (raw[k] === undefined) continue
     if (typeof raw[k] === 'boolean') zone[k] = raw[k] as boolean
     else sink.errors.push(`${path}.${k}: must be true or false`)
+  }
+  if (raw.detents !== undefined) {
+    const d = raw.detents
+    const sheetAnywhere = zone.kind === 'sheet' || (isRecord(raw.narrow) && raw.narrow.kind === 'sheet')
+    if (!Array.isArray(d) || d.length === 0 || d.length > MAX_DETENTS) {
+      sink.errors.push(`${path}.detents: must be a list of 1 to ${MAX_DETENTS} shares of the height (0 to 1, ascending)`)
+    } else if (!d.every((v, i) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1 && (i === 0 || v > (d[i - 1] as number)))) {
+      sink.errors.push(`${path}.detents: every share must be above 0 and at most 1, strictly ascending (got ${JSON.stringify(d)})`)
+    } else if (!sheetAnywhere) {
+      sink.warnings.push(`${path}.detents: ignored (this zone is a ${zone.kind}, not a sheet)`)
+    } else zone.detents = [...(d as number[])]
+  }
+  if (raw.detent !== undefined) {
+    const max = zone.detents ? zone.detents.length : 0
+    if (typeof raw.detent !== 'number' || !Number.isInteger(raw.detent) || raw.detent < 0) {
+      sink.errors.push(`${path}.detent: must be a whole number from 0 (an index of detents)`)
+    } else if (!zone.detents) sink.warnings.push(`${path}.detent: ignored (no detents)`)
+    else if (raw.detent >= max) sink.errors.push(`${path}.detent: ${raw.detent} is past the last of ${max} detents`)
+    else zone.detent = raw.detent
   }
   const n = raw.narrow
   if (n === false) zone.narrow = false
@@ -230,7 +268,7 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (p) sink.errors.push(`${path}.label: ${p}`)
     else item.label = raw.label as LayoutText
   }
-  for (const k of ['activeLabel', 'title'] as const) {
+  for (const k of ['activeLabel', 'title', 'activeTitle'] as const) {
     if (raw[k] === undefined) continue
     const p = textProblem(raw[k])
     if (p) sink.errors.push(`${path}.${k}: ${p}`)
@@ -267,6 +305,26 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   if (raw.badge !== undefined) {
     if (isString(raw.badge) && raw.badge.trim() !== '') item.badge = raw.badge
     else sink.errors.push(`${path}.badge: must be a state key (a non-empty string)`)
+  }
+  if (raw.badgeColor !== undefined) {
+    if (!isString(raw.badgeColor)) sink.errors.push(`${path}.badgeColor: must be a string`)
+    else if (raw.badge === undefined) sink.warnings.push(`${path}.badgeColor: ignored (the item has no badge)`)
+    else item.badgeColor = raw.badgeColor
+  }
+  if (raw.tint !== undefined) {
+    if (!ITEM_TINTS.includes(raw.tint as ItemTint)) sink.errors.push(`${path}.tint: must be one of ${ITEM_TINTS.join(', ')}`)
+    else if (raw.color === undefined && raw.tint === 'always') sink.warnings.push(`${path}.tint: ignored (the item has no color)`)
+    else item.tint = raw.tint as ItemTint
+  }
+  if (raw.expands !== undefined) {
+    if (typeof raw.expands !== 'boolean') sink.errors.push(`${path}.expands: must be true or false`)
+    else if (raw.expands && (t === 'action' || t === 'value')) sink.warnings.push(`${path}.expands: ignored (this item is a ${t})`)
+    else if (raw.expands) item.expands = true
+  }
+  if (raw.hideBelow !== undefined) {
+    if (typeof raw.hideBelow !== 'number' || !Number.isFinite(raw.hideBelow) || raw.hideBelow <= 0) {
+      sink.errors.push(`${path}.hideBelow: must be a positive number of pixels`)
+    } else item.hideBelow = raw.hideBelow
   }
   if (raw.confirm !== undefined) {
     if (typeof raw.confirm !== 'boolean') sink.errors.push(`${path}.confirm: must be true or false`)
@@ -365,9 +423,12 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
       for (const zone of Object.keys(spec.zones)) {
         const refs = zoneItemsOf(spec, zone, mode, narrowNow)
         if (!refs) continue
+        const inWindow = WINDOW_KINDS.includes(zoneKindOf(spec, zone, narrowNow))
         for (const id of idsOf(refs)) {
-          const first = seen.get(id)
-          if (first === undefined) seen.set(id, zone)
+          // A panel item may be placed once as a button and once as its window (a `panels` or `sheet` zone).
+          const slot = inWindow && spec.items[id]?.type === 'panel' ? `${id}#window` : id
+          const first = seen.get(slot)
+          if (first === undefined) seen.set(slot, zone)
           else {
             const where = `${mode === null ? 'base layout' : `mode "${mode}"`}${narrowNow ? ', narrow' : ''}`
             dup.add(`item "${id}" is placed twice in the ${where} (zones "${first}" and "${zone}"${first === zone ? ': twice in the same zone' : ''})`)

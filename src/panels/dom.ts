@@ -1,0 +1,668 @@
+// DOM controller of the panels layer: createPanels wraps the state core and wires real elements to it.
+// Nothing here touches the DOM at import time; every access happens in mount() / setHost().
+import { attach } from '../dom.ts'
+import { DEFAULT_PRESS } from '../config.ts'
+import { createGestures, type Gestures } from '../gestures.ts'
+import type { GestureEvent, PressConfig } from '../types.ts'
+import {
+  createPanelsCore,
+  type PanelCore,
+  type PanelDef,
+  type PanelsCore,
+  type PanelsCoreOptions,
+} from './store.ts'
+import type { Box } from './geometry.ts'
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Public types
+
+export interface PanelsOptions extends PanelsCoreOptions {
+  /** Press tolerances of the private Gestures instance. Ignored when `gestures` is given. */
+  press?: PressConfig | (() => PressConfig)
+  /** Share the app's Gestures instance instead of creating a private one (its press config is then used as is). */
+  gestures?: Gestures
+  /** Stop `pointerdown` at the panel root so gestures of the underlying surface (a map...) do not fire. Default true. */
+  isolate?: boolean
+  /** Window used for keyboard/blur tracking by `attach`. Default: the global window. */
+  window?: Window
+  /** One-shot next-frame scheduler returning a cancel function. Default: requestAnimationFrame, else a 16 ms timeout. */
+  frame?: (cb: () => void) => () => void
+}
+
+export interface PanelMountParts {
+  /** The element that gets position, size, z-index, opacity and the data-gos-* attributes. */
+  root: HTMLElement
+  /** Title bar: drag handle, double tap = collapse, arrow keys move. */
+  bar?: HTMLElement
+  /** Resize handle: drag, double tap = reset size, arrow keys resize. */
+  resize?: HTMLElement
+  /** Scrolling content element; only used to measure the 'content' minimum width. */
+  content?: HTMLElement
+}
+
+/** Returned by `mount`: call it to unmount. `update` swaps bar / resize / content without remounting the root. */
+export interface PanelMount {
+  (): void
+  update(parts: Partial<Omit<PanelMountParts, 'root'>>): void
+}
+
+export interface Panel extends PanelCore {
+  mount(parts: PanelMountParts): PanelMount
+}
+
+export interface Panels {
+  define(def: PanelDef): Panel
+  get(id: string): Panel | undefined
+  list(): Panel[]
+  /** Forgets a panel (definition, draft, measured size); unmounts it. Its saved layout is kept. */
+  remove(id: string): void
+  /** The host zone (positioned parent that bounds the panels). Default: parent of the first mounted root. */
+  setHost(el: HTMLElement | null): void
+  readonly config: PanelsCore['config']
+  readonly dirty: boolean
+  readonly canRearrange: boolean
+  readonly ready: Promise<void>
+  save: PanelsCore['save']
+  revert(): void
+  rearrange(): void
+  on: PanelsCore['on']
+  destroy(): void
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// contentMinWidth
+
+export interface ContentMinWidthOptions {
+  /** Scrolling content element (or a selector inside root). Default '[data-gos-content]'. */
+  content?: HTMLElement | string | null
+  /** Elements whose clipped text counts as overflow: a selector inside root, or a function. Default: everything in
+   *  '[data-gos-bar]' and '[data-gos-content]'. */
+  scan?: string | ((root: HTMLElement) => Iterable<HTMLElement>)
+  /** Floor of the result. Default 0 (the caller applies the config minWidth). */
+  floor?: number
+}
+
+const DEFAULT_SCAN = '[data-gos-bar] *, [data-gos-content] *'
+
+function computedStyleOf(el: HTMLElement): CSSStyleDeclaration | undefined {
+  const view = el.ownerDocument?.defaultView ?? (globalThis as { window?: Window }).window
+  const fn = view?.getComputedStyle ?? (globalThis as { getComputedStyle?: typeof getComputedStyle }).getComputedStyle
+  return typeof fn === 'function' ? fn.call(view, el) : undefined
+}
+
+/** Does something overflow: sideways scrolling content, or text that is cut ("..." or clipped on a single line)? */
+function hasOverflow(root: HTMLElement, content: HTMLElement | null, nodes: Iterable<HTMLElement>): boolean {
+  if (content && content.scrollWidth > content.clientWidth + 1) return true
+  for (const node of nodes) {
+    if (typeof node.clientWidth !== 'number' || node.clientWidth === 0 || node.scrollWidth <= node.clientWidth + 1) continue
+    const style = computedStyleOf(node)
+    if (!style) continue
+    if (style.textOverflow === 'ellipsis') return true
+    if (style.overflowX !== 'visible' && style.whiteSpace === 'nowrap' && node.textContent?.trim()) return true
+  }
+  return false
+}
+
+/**
+ * The smallest width at which nothing overflows. Between the 'min-content' width (narrower always scrolls sideways) and
+ * the 'max-content' width (no wrapping at all) it bisects: about ten measurements, made by setting widths on the root and
+ * restoring its own, in one frame (nothing is painted). Ported from Connect's measureMinWidth / hasOverflow.
+ */
+export function contentMinWidth(root: HTMLElement, o: ContentMinWidthOptions = {}): number {
+  const floor = o.floor ?? 0
+  const content =
+    typeof o.content === 'string' ? root.querySelector<HTMLElement>(o.content)
+    : (o.content ?? root.querySelector<HTMLElement>('[data-gos-content]'))
+  const nodes = (): Iterable<HTMLElement> =>
+    typeof o.scan === 'function' ? o.scan(root) : Array.from(root.querySelectorAll<HTMLElement>(o.scan ?? DEFAULT_SCAN))
+  const style = root.style
+  const previous = { width: style.width, minWidth: style.minWidth, maxWidth: style.maxWidth, height: style.height }
+  style.minWidth = '0'
+  style.maxWidth = 'none'
+  style.height = 'auto'
+  const widthAt = (value: string) => {
+    style.width = value
+    return Math.ceil(root.getBoundingClientRect().width)
+  }
+  const fits = (width: number) => {
+    style.width = `${width}px`
+    return !hasOverflow(root, content, nodes())
+  }
+  try {
+    let low = Math.max(floor, widthAt('min-content'))
+    let high = Math.max(low, widthAt('max-content'))
+    if (fits(low)) return low
+    // `low` overflows, `high` (no wrapping) does not: the limit lies between them.
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2)
+      if (fits(mid)) high = mid
+      else low = mid
+    }
+    return high
+  } finally {
+    style.width = previous.width
+    style.minWidth = previous.minWidth
+    style.maxWidth = previous.maxWidth
+    style.height = previous.height
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Controller
+
+const NO_DRAG_SELECTOR = 'button, a, input, select, textarea, [data-gos-no-drag]'
+const ARROWS: Record<string, [number, number] | undefined> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+const ARIA_KEYS = 'ArrowLeft ArrowRight ArrowUp ArrowDown'
+const OWNER = '__gosPanel'
+
+interface Ctx {
+  panel: Panel
+  root: HTMLElement
+  bar: HTMLElement | null
+  handle: HTMLElement | null
+  content: HTMLElement | null
+  alive: boolean
+  animate: boolean
+  written: Map<string, string | null>
+  barTeardown: (() => void) | null
+  handleTeardown: (() => void) | null
+  rootTeardown: (() => void) | null
+  observe: () => void
+  measure: () => void
+  apply: () => void
+}
+type Part = 'bar' | 'handle'
+interface Owner { ctx: Ctx; part: Part }
+
+const defaultFrame = (cb: () => void): (() => void) => {
+  const g = globalThis as { requestAnimationFrame?: (f: () => void) => number; cancelAnimationFrame?: (h: number) => void }
+  if (typeof g.requestAnimationFrame === 'function') {
+    const h = g.requestAnimationFrame(cb)
+    return () => g.cancelAnimationFrame?.(h)
+  }
+  const h = setTimeout(cb, 16)
+  return () => clearTimeout(h)
+}
+
+const within = (el: HTMLElement | null, target: unknown): boolean =>
+  !!el && (el === target || (typeof el.contains === 'function' && !!target && el.contains(target as Node)))
+
+export function createPanels(options: PanelsOptions = {}): Panels {
+  const core = createPanelsCore(options)
+  const isolate = options.isolate ?? true
+  const frame = options.frame ?? defaultFrame
+  const win = options.window
+  const mounts = new Map<string, Ctx>()
+  const wrappers = new WeakMap<PanelCore, Panel>()
+  let hostEl: HTMLElement | null = null
+  let destroyed = false
+
+  // One Gestures per panels (or the app's): a press config whose tap tolerance is the drag threshold.
+  const pressConfig = (): PressConfig => {
+    const p = typeof options.press === 'function' ? options.press() : (options.press ?? DEFAULT_PRESS)
+    const d = core.config.dragPx
+    return d === null ? p : { ...p, tapPx: d }
+  }
+  const ownGestures = options.gestures === undefined
+  const g: Gestures = options.gestures ?? createGestures({ config: pressConfig })
+
+  const resolveHost = (): HTMLElement | null => {
+    if (hostEl) return hostEl
+    for (const ctx of mounts.values()) return ctx.root.parentElement
+    return null
+  }
+
+  const find = (target: unknown): Owner | null => {
+    for (const ctx of mounts.values()) {
+      if (within(ctx.bar, target)) return { ctx, part: 'bar' }
+      if (within(ctx.handle, target)) return { ctx, part: 'handle' }
+    }
+    return null
+  }
+  const ownerOf = (e: GestureEvent, part: Part): Ctx | null => {
+    const o = e.data[OWNER] as Owner | undefined
+    return o && o.part === part && o.ctx.alive ? o.ctx : null
+  }
+
+  /** The smallest width the panel may take, from the config floor and def.minWidth ('content' is measured now). */
+  const minWidthOf = (ctx: Ctx): number => {
+    const { def } = ctx.panel
+    const floor = core.config.minWidth
+    const m = def.minWidth
+    if (typeof m === 'number') return Math.max(floor, m)
+    if (typeof m === 'function') return Math.max(floor, m(ctx.root))
+    if (m === 'content') {
+      const bar = ctx.bar
+      const content = ctx.content
+      const scan = (root: HTMLElement): HTMLElement[] => {
+        const out: HTMLElement[] = []
+        for (const part of [bar, content]) if (part && root.contains(part)) out.push(...Array.from(part.querySelectorAll<HTMLElement>('*')))
+        return out
+      }
+      return Math.max(floor, contentMinWidth(ctx.root, { content, scan }))
+    }
+    return floor
+  }
+
+  // Gesture handlers (registered once per panels; each press is matched to its panel by its target).
+
+  const offs: (() => void)[] = []
+  const HANDLER = { priority: 10 }
+  offs.push(
+    g.on(
+      'press',
+      (e) => {
+        const o = find(e.target)
+        if (!o) return
+        e.data[OWNER] = o
+        return { holdMs: null } // no long press on a title bar or a handle
+      },
+      { ...HANDLER, id: 'panel.press', label: 'Panel bar or handle pressed' },
+    ),
+  )
+
+  interface MoveData { x: number; y: number; auto: boolean }
+  const MOVE = '__gosMove'
+  offs.push(
+    g.on(
+      'drag',
+      (e) => {
+        const ctx = ownerOf(e, 'bar')
+        if (!ctx) return false
+        const { panel } = ctx
+        if (e.phase === 'start') {
+          if (panel.state.pinned) return false
+          const r = panel.rect
+          e.data[MOVE] = { x: panel.state.x ?? r.x, y: panel.state.y ?? r.y, auto: panel.state.auto } satisfies MoveData
+          e.data[MOVE + 'Start'] = { x: r.x, y: r.y }
+          panel.setStatus({ dragging: true })
+        }
+        const start = e.data[MOVE + 'Start'] as { x: number; y: number }
+        const origin = e.data[MOVE] as MoveData
+        // The move that crosses the threshold only starts the drag: apply it right away.
+        if (e.phase === 'move' || e.phase === 'start') {
+          const p = panel.clamp({ x: start.x + e.dx, y: start.y + e.dy })
+          panel.moveTo(p.x, p.y)
+        } else if (e.cancelled) {
+          // Escape, blur or a lost pointer: the panel goes back where it was.
+          if (origin.auto) panel.resetPosition()
+          else panel.moveTo(origin.x, origin.y)
+        } else {
+          const r = panel.rect
+          panel.moveTo(r.x, r.y, { snap: true })
+        }
+        if (e.phase === 'end') panel.setStatus({ dragging: false })
+        return true
+      },
+      { ...HANDLER, id: 'panel.move', label: 'Move a panel by its title bar', when: { button: 'left' } },
+    ),
+  )
+
+  interface ResizeData {
+    startW: number
+    startH: number
+    minW: number
+    touched: boolean
+    orig: { x: number | null; y: number | null; width: number | null; height: number | null }
+  }
+  const RESIZE = '__gosResize'
+  offs.push(
+    g.on(
+      'drag',
+      (e) => {
+        const ctx = ownerOf(e, 'handle')
+        if (!ctx) return false
+        const { panel } = ctx
+        if (e.phase === 'start') {
+          const s = panel.state
+          if (s.pinned || s.collapsed || (panel.def.resize ?? 'x') === 'none') return false
+          const r = panel.rect
+          e.data[RESIZE] = {
+            startW: r.width,
+            startH: r.height,
+            minW: minWidthOf(ctx),
+            touched: false,
+            orig: { x: s.x, y: s.y, width: s.width, height: s.height },
+          } satisfies ResizeData
+          panel.setStatus({ resizing: true })
+        }
+        const d = e.data[RESIZE] as ResizeData
+        if (e.phase === 'move' || e.phase === 'start') {
+          // Height follows only once the pointer really left the horizontal, and only for 'xy' panels.
+          if (panel.def.resize === 'xy' && Math.abs(e.dy) >= core.config.resizeHeightPx) d.touched = true
+          panel.resizeTo(Math.max(d.minW, d.startW + e.dx), d.touched ? d.startH + e.dy : undefined)
+        } else if (e.cancelled) {
+          panel.resetSize()
+          if (d.orig.width !== null) panel.resizeTo(d.orig.width, d.orig.height ?? undefined)
+          if (d.orig.x === null && d.orig.y === null) panel.resetPosition()
+          else if (d.orig.x !== null && d.orig.y !== null) panel.moveTo(d.orig.x, d.orig.y)
+        }
+        if (e.phase === 'end') panel.setStatus({ resizing: false })
+        return true
+      },
+      { ...HANDLER, id: 'panel.resize', label: 'Resize a panel by its handle', when: { button: 'left' } },
+    ),
+  )
+
+  offs.push(
+    g.on(
+      'doubleTap',
+      (e) => {
+        const ctx = ownerOf(e, 'bar')
+        if (!ctx) return false
+        ctx.panel.collapse()
+        return true
+      },
+      { ...HANDLER, id: 'panel.collapse', label: 'Collapse or expand a panel', when: { button: 'left' } },
+    ),
+    g.on(
+      'doubleTap',
+      (e) => {
+        const ctx = ownerOf(e, 'handle')
+        if (!ctx) return false
+        ctx.panel.resetSize()
+        return true
+      },
+      { ...HANDLER, id: 'panel.resetSize', label: 'Reset a panel to its original size', when: { button: 'left' } },
+    ),
+  )
+
+  // Mounting
+
+  const mountPanel = (panel: Panel, parts: PanelMountParts): PanelMount => {
+    const id = panel.id
+    mounts.get(id)?.rootTeardown?.()
+    const root = parts.root
+    const cancels = new Set<() => void>()
+    let observer: ResizeObserver | null = null
+    const ctx: Ctx = {
+      panel,
+      root,
+      bar: null,
+      handle: null,
+      content: parts.content ?? null,
+      alive: true,
+      animate: false,
+      written: new Map(),
+      barTeardown: null,
+      handleTeardown: null,
+      rootTeardown: null,
+      observe: () => undefined,
+      measure: () => undefined,
+      apply: () => undefined,
+    }
+    mounts.set(id, ctx)
+
+    const setAttr = (el: HTMLElement, name: string, value: string | null, key = `a:${name}`) => {
+      if (ctx.written.get(key) === value) return
+      ctx.written.set(key, value)
+      if (value === null) el.removeAttribute(name)
+      else el.setAttribute(name, value)
+    }
+    const flag = (name: string, on: boolean) => setAttr(root, `data-gos-${name}`, on ? '' : null)
+    const setStyle = (prop: 'transform' | 'width' | 'minWidth' | 'maxWidth' | 'height' | 'zIndex' | 'opacity', value: string) => {
+      const key = `s:${prop}`
+      if (ctx.written.get(key) === value) return
+      ctx.written.set(key, value)
+      root.style[prop] = value
+    }
+
+    ctx.apply = () => {
+      if (!ctx.alive) return
+      const s = panel.state
+      const r = panel.rect
+      const { def } = panel
+      setStyle('transform', `translate3d(${r.x}px, ${r.y}px, 0)`)
+      if (s.width !== null) {
+        // A width saved elsewhere (other font, grown content) never makes the content scroll sideways.
+        setStyle('width', `${s.width}px`)
+        setStyle('minWidth', 'min-content')
+        setStyle('maxWidth', '')
+      } else if (def.fit) {
+        const max = typeof def.fit === 'object' ? def.fit.max : 720
+        setStyle('width', 'max-content')
+        setStyle('minWidth', def.width !== undefined ? `${def.width}px` : '')
+        setStyle('maxWidth', `min(${max}px, calc(100% - ${core.config.margin * 2}px))`)
+      } else {
+        setStyle('width', def.width !== undefined ? `${def.width}px` : '')
+        setStyle('minWidth', '')
+        setStyle('maxWidth', '')
+      }
+      setStyle('height', s.height !== null && !s.collapsed ? `${s.height}px` : '')
+      setStyle('zIndex', String(s.order))
+      setStyle('opacity', String(s.opacity))
+      flag('ready', s.ready)
+      flag('animate', ctx.animate)
+      flag('dragging', s.dragging)
+      flag('resizing', s.resizing)
+      flag('collapsed', s.collapsed)
+      flag('pinned', s.pinned)
+      flag('visible', s.visible)
+      if (ctx.bar && ctx.written.has('own:aria')) setAttr(ctx.bar, 'aria-keyshortcuts', s.pinned ? null : ARIA_KEYS, 'a:aria')
+    }
+
+    ctx.measure = () => {
+      if (!ctx.alive) return
+      const host = resolveHost()
+      const box: Box | undefined = host ? { width: host.clientWidth, height: host.clientHeight } : undefined
+      core.reportGeometry(id, { width: root.offsetWidth, height: root.offsetHeight }, box)
+      if (!panel.state.ready) {
+        panel.setStatus({ ready: true })
+        // Two frames later: the starting position is placed without a transition, the next moves glide.
+        const cancelOuter = frame(() => {
+          cancels.delete(cancelOuter)
+          const cancelInner = frame(() => {
+            cancels.delete(cancelInner)
+            ctx.animate = true
+            ctx.apply()
+          })
+          cancels.add(cancelInner)
+        })
+        cancels.add(cancelOuter)
+      }
+    }
+
+    ctx.observe = () => {
+      observer?.disconnect()
+      observer = null
+      const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
+      if (typeof RO === 'undefined') return
+      observer = new RO(() => ctx.measure())
+      observer.observe(root)
+      const host = resolveHost()
+      if (host) observer.observe(host)
+    }
+
+    const setBar = (el: HTMLElement | null) => {
+      ctx.barTeardown?.()
+      ctx.barTeardown = null
+      ctx.written.delete('a:aria')
+      ctx.written.delete('own:aria')
+      ctx.bar = el
+      if (!el) return
+      const detach = attach(el, g, {
+        window: win,
+        filter: (ev) => {
+          const t = ev.target as Element | null
+          const hit = t && typeof t.closest === 'function' ? t.closest(NO_DRAG_SELECTOR) : null
+          return !(hit && hit !== el && el.contains(hit))
+        },
+      })
+      const onKey = (ev: KeyboardEvent) => {
+        if (ev.target !== el) return // the buttons of the bar handle their own keys
+        const cfg = core.config
+        if (ev.key === 'Enter') {
+          ev.preventDefault()
+          panel.collapse()
+          return
+        }
+        const delta = ARROWS[ev.key]
+        if (!delta || panel.state.pinned) return
+        ev.preventDefault()
+        const step = cfg.keyStep * (ev.shiftKey ? cfg.keyFastFactor : 1)
+        panel.moveBy(delta[0] * step, delta[1] * step)
+      }
+      el.addEventListener('keydown', onKey as EventListener)
+      const prev = { touchAction: el.style.touchAction, userSelect: el.style.userSelect }
+      el.style.touchAction = 'none'
+      el.style.userSelect = 'none'
+      let addedTab = false
+      if (!el.hasAttribute('tabindex')) {
+        el.setAttribute('tabindex', '0')
+        addedTab = true
+      }
+      let addedAria = false
+      if (!el.hasAttribute('aria-keyshortcuts')) {
+        addedAria = true
+        ctx.written.set('own:aria', null)
+      }
+      ctx.apply()
+      ctx.barTeardown = () => {
+        detach()
+        el.removeEventListener('keydown', onKey as EventListener)
+        el.style.touchAction = prev.touchAction
+        el.style.userSelect = prev.userSelect
+        if (addedTab) el.removeAttribute('tabindex')
+        if (addedAria) {
+          el.removeAttribute('aria-keyshortcuts')
+          ctx.written.delete('own:aria')
+          ctx.written.delete('a:aria')
+        }
+      }
+    }
+
+    const setHandle = (el: HTMLElement | null) => {
+      ctx.handleTeardown?.()
+      ctx.handleTeardown = null
+      ctx.handle = el
+      if (!el) return
+      const detach = attach(el, g, { window: win })
+      const onKey = (ev: KeyboardEvent) => {
+        const delta = ARROWS[ev.key]
+        const s = panel.state
+        const xy = panel.def.resize === 'xy'
+        if (!delta || s.pinned || s.collapsed || (panel.def.resize ?? 'x') === 'none') return
+        ev.preventDefault()
+        // Left/right change the width; up/down the height, for 'xy' panels only.
+        if (!delta[0] && !xy) return
+        const cfg = core.config
+        const step = cfg.keyStep * (ev.shiftKey ? cfg.keyFastFactor : 1)
+        // The size already chosen rather than the measure: a held key repeats faster than the measure follows.
+        const r = panel.rect
+        const width = s.width ?? r.width
+        const height = s.height ?? r.height
+        panel.resizeTo(
+          Math.max(minWidthOf(ctx), width + delta[0] * step),
+          delta[1] && xy ? height + delta[1] * step : undefined,
+        )
+      }
+      el.addEventListener('keydown', onKey as EventListener)
+      const prev = { touchAction: el.style.touchAction, userSelect: el.style.userSelect }
+      el.style.touchAction = 'none'
+      el.style.userSelect = 'none'
+      ctx.handleTeardown = () => {
+        detach()
+        el.removeEventListener('keydown', onKey as EventListener)
+        el.style.touchAction = prev.touchAction
+        el.style.userSelect = prev.userSelect
+      }
+    }
+
+    const onRootDown = (ev: Event) => {
+      panel.bringToFront()
+      if (isolate) ev.stopPropagation()
+    }
+    root.addEventListener('pointerdown', onRootDown)
+    const offChange = panel.on('change', () => ctx.apply())
+
+    setBar(parts.bar ?? null)
+    setHandle(parts.resize ?? null)
+    ctx.apply()
+    ctx.measure()
+    ctx.observe()
+
+    const unmount = (() => {
+      if (!ctx.alive) return
+      ctx.alive = false
+      for (const c of [...cancels]) c()
+      cancels.clear()
+      observer?.disconnect()
+      observer = null
+      ctx.barTeardown?.()
+      ctx.handleTeardown?.()
+      root.removeEventListener('pointerdown', onRootDown)
+      offChange()
+      if (mounts.get(id) === ctx) {
+        mounts.delete(id)
+        panel.setStatus({ ready: false, dragging: false, resizing: false })
+        core.forgetGeometry(id)
+      }
+      for (const name of ['ready', 'animate', 'dragging', 'resizing', 'collapsed', 'pinned', 'visible']) {
+        root.removeAttribute(`data-gos-${name}`)
+      }
+      for (const prop of ['transform', 'width', 'minWidth', 'maxWidth', 'height', 'zIndex', 'opacity'] as const) {
+        root.style[prop] = ''
+      }
+    }) as PanelMount
+    ctx.rootTeardown = unmount
+    unmount.update = (next) => {
+      if (!ctx.alive) return
+      if ('content' in next) ctx.content = next.content ?? null
+      if ('bar' in next && (next.bar ?? null) !== ctx.bar) setBar(next.bar ?? null)
+      if ('resize' in next && (next.resize ?? null) !== ctx.handle) setHandle(next.resize ?? null)
+    }
+    return unmount
+  }
+
+  const wrap = (api: PanelCore): Panel => {
+    let w = wrappers.get(api)
+    if (!w) {
+      const created = Object.create(api, {
+        mount: { value: (parts: PanelMountParts) => mountPanel(created as Panel, parts), enumerable: true },
+      }) as Panel
+      wrappers.set(api, (w = created))
+    }
+    return w
+  }
+
+  return {
+    define: (def) => wrap(core.define(def)),
+    get: (id) => {
+      const api = core.get(id)
+      return api ? wrap(api) : undefined
+    },
+    list: () => core.list().map(wrap),
+    remove(id) {
+      mounts.get(id)?.rootTeardown?.()
+      core.remove(id)
+    },
+    setHost(el) {
+      hostEl = el
+      for (const ctx of mounts.values()) {
+        ctx.observe()
+        ctx.measure()
+      }
+    },
+    get config() { return core.config },
+    get dirty() { return core.dirty },
+    get canRearrange() { return core.canRearrange },
+    get ready() { return core.ready },
+    save: () => core.save(),
+    revert: () => core.revert(),
+    rearrange: () => core.rearrange(),
+    on: (type, fn) => core.on(type, fn),
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      for (const ctx of [...mounts.values()]) ctx.rootTeardown?.()
+      for (const off of offs) off()
+      if (ownGestures) g.destroy()
+      core.destroy()
+    },
+  }
+}

@@ -278,7 +278,7 @@ import { createGestures, resolveConfig } from 'gesture-os'
 const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).press })
 ```
 
-A top-level `panels` key (reserved for the upcoming panels layer) is accepted without a warning; `resolveConfig`
+A top-level `panels` key (read by the panels layer, see [Panels](#panels)) is accepted without a warning; `resolveConfig`
 ignores it and the Vite virtual module passes it through untouched.
 
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
@@ -319,6 +319,122 @@ fake element, no jsdom.
 
 ```sh
 npm test && npm run typecheck && npm run build
+```
+
+## Panels
+
+Draggable, collapsible, resizable floating windows over a host zone (a map, a canvas, a dashboard). Headless: no
+component and no CSS are shipped. The controller moves and sizes your element, keeps it inside the host, avoids
+overlaps between panels that have no chosen position, remembers the layout (draft vs saved) and exposes its state as
+`data-gos-*` attributes. It is built on the core: a drag on a title bar is a `'panel.move'` handler of a Gestures
+instance.
+
+```ts
+import { createPanels, localStorageStore } from 'gesture-os/panels'   // framework-free, no DOM access at import time
+import 'gesture-os/panels/vue'                                        // optional Vue 3 composables (needs `vue`)
+```
+
+### Vanilla
+
+```ts
+const panels = createPanels({ store: localStorageStore('app.panels.v1') })
+panels.setHost(document.querySelector('#stage'))      // default: the parent of the first mounted root
+
+const logs = panels.define({ id: 'logs', width: 280, resize: 'xy', defaultPosition: { anchor: 'bottom-left', x: 8, y: 8 } })
+const unmount = logs.mount({
+  root: el,                                           // gets transform, width/height, z-index, opacity, data-gos-*
+  bar: el.querySelector('.bar'),                      // drag, double tap = collapse, arrows, Enter
+  resize: el.querySelector('.grip'),                  // optional: drag, double tap = original size, arrows
+  content: el.querySelector('.body'),                 // optional: used to measure minWidth: 'content'
+})
+
+logs.collapse(); logs.pin(); logs.hide(); logs.setOpacity(0.8)
+panels.on('dirty', (d) => (saveButton.disabled = !d))
+await panels.save(); panels.revert(); panels.rearrange()
+```
+
+A press on a `button, a, input, select, textarea` or `[data-gos-no-drag]` inside the bar never starts a drag.
+`isolate` (default `true`) stops `pointerdown` at the panel root so the gestures of the surface below do not fire.
+Pass your own `gestures` to share one instance with the app; otherwise a private one is used, whose tap tolerance is
+`panels.dragPx` (or `press.tapPx` when it is `null`).
+
+### Vue
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { usePanel } from 'gesture-os/panels/vue'
+const root = ref<HTMLElement | null>(null), bar = ref<HTMLElement | null>(null), grip = ref<HTMLElement | null>(null)
+const { panel, state } = usePanel({ id: 'logs', width: 280, resize: 'xy' }, { root, bar, resize: grip })
+</script>
+
+<template>
+  <section v-if="state.visible" ref="root" class="panel">   <!-- mounted whenever `root` exists -->
+    <header ref="bar">Logs <button @click="panel.hide()">x</button></header>
+    <div class="body"><slot /></div>
+    <button v-if="!state.collapsed && !state.pinned" ref="grip" class="grip" aria-label="Resize" />
+  </section>
+</template>
+```
+
+Once, in a parent: `providePanels({ store, autosave: false })` (provide/inject; destroyed with the scope). It must be an ancestor: a component cannot `providePanels` and `usePanel` itself, since Vue's `inject` does not see its own `provide`. Toolbars use
+`const { panels, dirty, canRearrange, list } = usePanels()` (refs refreshed on change). The `v-if` on the root is
+fine: the panel is unmounted and mounted again with it, and changes of `bar` / `resize` / `content` do not remount
+the root.
+
+### Config
+
+Tunables live under `panels` in the layered config (`resolvePanelsConfig(defaults, appJson, user)`, never throws,
+`checkPanelsConfig` lists warnings). The core `resolveConfig` ignores this key.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `margin` | 8 | Gap kept between a panel and the host edge (px) |
+| `snapPx` | 16 | Edge snapping distance at the end of a drag |
+| `gap` | 8 | Space left between automatically placed panels |
+| `cascadePx` | 24 | Cascade offset when nothing fits |
+| `dragPx` | null | Drag threshold on the bar; `null` = `press.tapPx` |
+| `keyStep` | 10 | Keyboard move/resize step (px) |
+| `keyFastFactor` | 4 | Step multiplier with Shift |
+| `minOpacity` / `opacityStep` | 0.4 / 0.05 | Opacity floor and slider step |
+| `minWidth` / `minHeight` | 120 / 96 | Floors of a stored size |
+| `maxSize` | 4000 | Ceiling of a stored size |
+| `resizeHeightPx` | 6 | Vertical travel before a resize also changes the height (`'xy'` only) |
+| `animateMs` | 240 | Duration of position/size transitions (use it in your CSS) |
+
+`PanelDef`: `id`, `defaultPosition: { anchor, x, y }`, `arrangeOrder` (smaller = placed first), `width`,
+`fit` (`true` or `{ max }`), `resize: 'none' | 'x' | 'xy'` (default `'x'`), `minWidth` (number, `'content'` or
+`(root) => number`), `clamp` (`'full'` or `{ grip }`), `initial`, `meta`. Zones to avoid when placing automatically:
+`keepOut` (array or function of the host box), empty by default.
+
+### Persistence
+
+`createPanels({ store, scope, autosave })`. A store has `load(scope)` and `save(scope, changed)` (`'saved' | 'offline'`).
+
+- `localStorageStore(key)`: `{ [scope]: { [id]: layout } }`. `localStorageStore(key, { layout: 'flat' })` reads and
+  writes `{ [id]: layout }` (one scope), for caches that predate scopes.
+- `layeredStore(cache, remote, { retryMs })`: instant local cache in front of an authoritative remote; unconfirmed
+  saves are sent again every `retryMs`, and win over the remote answer at load.
+- Your own adapter: implement `PanelStore` (optional `loadCached`, `onSynced`).
+
+With `autosave: true` (default) every change is saved when the gesture ends. With `autosave: false` the draft is
+only saved by `panels.save()`; `panels.dirty`, `revert()` (back to the saved layout) and `rearrange()` (forget the
+chosen positions) give a "Save / Reset / Rearrange" toolbar. The stacking order is never saved. The pure helpers
+(`sanitizeLayout`, `defaultLayout`, `sameLayout`, `mergeLayouts`, `clampPosition`, `snapToEdges`, `arrangePanels`...)
+are exported for a server to validate layouts.
+
+### Styling with `data-gos-*`
+
+The controller writes these on the root (present = true, absent = false) and never sets `display` or `visibility`:
+`data-gos-ready` (measured; hide the panel until then to avoid a flash), `data-gos-animate` (two frames after
+ready: enable your `transition: transform ...`), `data-gos-dragging`, `data-gos-resizing`, `data-gos-collapsed`,
+`data-gos-pinned`, `data-gos-visible`. Whether a hidden panel is rendered is up to the app.
+
+```css
+.panel:not([data-gos-ready]) { visibility: hidden }
+.panel[data-gos-animate]:not([data-gos-dragging]):not([data-gos-resizing]) { transition: transform .24s }
+.panel[data-gos-pinned] .bar { cursor: default }
+.panel[data-gos-collapsed] .body { display: none }
 ```
 
 ## Use it with an AI coding agent

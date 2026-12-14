@@ -1,0 +1,638 @@
+// DOM-free state core of the panels layer: registry, draft vs saved, stacking order, automatic placement,
+// dirty tracking, persistence and events. The DOM controller (createPanels) is layered on top of it:
+// it reports measured sizes (reportGeometry / setHostBox) and drives the interaction flags (setStatus).
+import {
+  anchoredPosition,
+  arrangePanels,
+  clampPosition,
+  snapToEdges,
+  type Anchor,
+  type Box,
+  type Point,
+  type Rect,
+} from './geometry.ts'
+import { DEFAULT_PANELS, type PanelsConfig } from './config.ts'
+import {
+  clampHeight,
+  clampOpacity,
+  clampWidth,
+  defaultLayout,
+  pickLayout,
+  sameLayout,
+  sanitizeLayout,
+  type PanelLayout,
+} from './layout.ts'
+import type { PanelStore } from './stores.ts'
+
+export interface PanelDef {
+  id: string
+  /** Default position, measured from an anchor corner of the host. Default: top-left, 8, 8. */
+  defaultPosition?: { anchor: Anchor; x: number; y: number }
+  /** Smaller = placed first, so it keeps its preferred place (most important first). */
+  arrangeOrder?: number
+  /** Default width (px). */
+  width?: number
+  /** Size to content; `{ max }` caps it. Used by the DOM controller. */
+  fit?: boolean | { max: number }
+  /** Resize handle behaviour. Used by the DOM controller. */
+  resize?: 'none' | 'x' | 'xy'
+  /** Minimum width: a number, 'content' (measured by the DOM controller) or a function of the root element. */
+  minWidth?: number | 'content' | ((root: HTMLElement) => number)
+  /** 'full': the whole panel stays in the host. `{ grip }`: at least `grip` px of it stay in the host. */
+  clamp?: 'full' | { grip: number }
+  /** Starting layout of a panel that was never saved. */
+  initial?: Partial<PanelLayout>
+  meta?: Record<string, unknown>
+}
+
+export interface PanelStatus { dragging: boolean; resizing: boolean; ready: boolean }
+
+export type PanelState = Readonly<PanelLayout & PanelStatus & { order: number; auto: boolean }>
+
+export type PanelEventType = 'change' | 'move' | 'resize' | 'show' | 'hide'
+
+export type SaveOutcome = 'saved' | 'offline' | 'nothing'
+
+export interface PanelsEvents {
+  /** Something visible changed (layout, order, measured geometry, auto position...). `ids` = affected panels. */
+  change: { ids: string[] }
+  /** The draft differs from the saved layout (true) or matches it again (false). */
+  dirty: boolean
+  /** A save finished. */
+  saved: 'saved' | 'offline'
+  /** rearrange() cleared every chosen position. */
+  arranged: undefined
+}
+export type PanelsEventType = keyof PanelsEvents
+
+/** The DOM-independent part of a panel. The DOM controller adds `mount` on top. */
+export interface PanelCore {
+  readonly id: string
+  readonly def: PanelDef
+  readonly state: PanelState
+  /** Displayed position (clamped, or automatic) and size (measured, else chosen, else def.width). */
+  readonly rect: Rect
+  moveTo(x: number, y: number, o?: { snap?: boolean }): void
+  moveBy(dx: number, dy: number): void
+  resizeTo(width: number, height?: number): void
+  resetSize(): void
+  resetPosition(): void
+  collapse(v?: boolean): void
+  pin(v?: boolean): void
+  show(): void
+  hide(): void
+  toggle(): void
+  setOpacity(v: number): void
+  bringToFront(): void
+  update(patch: Partial<PanelDef>): void
+  on(type: PanelEventType, fn: (state: PanelState) => void): () => void
+  /** Clamps a top-left position into the host for this panel (identity while host or size are unknown). */
+  clamp(p: Point): Point
+  /** Clamps then snaps to the host edges (snapPx). */
+  snap(p: Point): Point
+  /** For the DOM controller: sets the interaction flags. */
+  setStatus(patch: Partial<PanelStatus>): void
+}
+
+export interface PanelsCoreOptions {
+  config?: PanelsConfig | (() => PanelsConfig)
+  store?: PanelStore
+  /** Layout scope handed to the store. Default 'default'. */
+  scope?: string
+  /** Save the draft automatically (debounced) after a change. Default true. */
+  autosave?: boolean
+  /** Debounce of the autosave. Default 300 ms. */
+  autosaveMs?: number
+  /** Zones automatic placement avoids. Default: none. */
+  keepOut?: Rect[] | ((host: Box) => Rect[])
+  setTimeout?: (fn: () => void, ms: number) => unknown
+  clearTimeout?: (handle: any) => void
+}
+
+export interface PanelsCore {
+  define(def: PanelDef): PanelCore
+  get(id: string): PanelCore | undefined
+  list(): PanelCore[]
+  /** Forgets a panel (definition, draft, measured size). Its saved layout is kept. */
+  remove(id: string): void
+  /** Size of the host zone (null = unknown); automatic placement and clamping need it. */
+  setHostBox(box: Box | null): void
+  readonly hostBox: Box | null
+  /** A panel announces its measured size (and optionally the host's). No recompute when nothing changed. */
+  reportGeometry(id: string, size: Box, host?: Box): void
+  /** Panel closed or unmounted: it frees its place, the others may slide in. */
+  forgetGeometry(id: string): void
+  readonly config: PanelsConfig
+  readonly dirty: boolean
+  readonly canRearrange: boolean
+  /** Resolves once the store answered (or failed). */
+  readonly ready: Promise<void>
+  /** Asks the store again (e.g. after a failed first load). */
+  reload(): Promise<void>
+  save(): Promise<SaveOutcome>
+  /** Drops the draft: every panel goes back to the saved layout. */
+  revert(): void
+  /** Clears every chosen position: automatic placement again (a draft, like the rest). */
+  rearrange(): void
+  on<T extends PanelsEventType>(type: T, fn: (payload: PanelsEvents[T]) => void): () => void
+  destroy(): void
+}
+
+interface Entry {
+  def: PanelDef
+  layout: PanelLayout
+  order: number
+  status: PanelStatus
+  api: PanelCore
+  listeners: Map<PanelEventType, Set<(s: PanelState) => void>>
+  last: { view: string; move: string; size: string; visible: boolean } | null
+  lastLayout: PanelLayout
+}
+
+const isThenable = (v: unknown): v is PromiseLike<unknown> =>
+  typeof v === 'object' && v !== null && typeof (v as { then?: unknown }).then === 'function'
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
+  const scope = options.scope ?? 'default'
+  const store = options.store
+  const autosave = options.autosave ?? true
+  const autosaveMs = options.autosaveMs ?? 300
+  const setT = options.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms))
+  const clearT = options.clearTimeout ?? ((h) => globalThis.clearTimeout(h))
+  const getConfig = (): PanelsConfig => {
+    const c = typeof options.config === 'function' ? options.config() : options.config
+    return c ?? DEFAULT_PANELS
+  }
+
+  const entries = new Map<string, Entry>()
+  /** Saved layouts: partial entries (from the store), complete ones (after a save). Panels may not be defined yet. */
+  const savedMap = new Map<string, Partial<PanelLayout>>()
+  /** Saved here and not yet confirmed by the store. */
+  const pending = new Set<string>()
+  const sizes = new Map<string, Box>()
+  let host: Box | null = null
+  let topOrder = 0
+  let autoCache: Map<string, Point> | null = null
+  let lastDirty = false
+  let lastInteracting = false
+  let autosaveTimer: unknown
+  let destroyed = false
+  let syncing = false
+  let again = false
+  const listeners = new Map<PanelsEventType, Set<(p: any) => void>>()
+
+  const emit = <T extends PanelsEventType>(type: T, payload: PanelsEvents[T]) => {
+    for (const fn of [...(listeners.get(type) ?? [])]) fn(payload)
+  }
+
+  const baseOf = (id: string): PanelLayout => ({ ...defaultLayout(), ...entries.get(id)?.def.initial })
+  const savedOf = (id: string): PanelLayout => ({ ...baseOf(id), ...savedMap.get(id) })
+
+  const hostKnown = () => !!host && host.width > 0 && host.height > 0
+  const measured = (id: string): Box | undefined => {
+    const s = sizes.get(id)
+    return s && s.width > 0 && s.height > 0 ? s : undefined
+  }
+  const sizeOf = (e: Entry): Box => {
+    const m = sizes.get(e.def.id)
+    return {
+      width: m?.width ?? e.layout.width ?? e.def.width ?? 0,
+      height: m?.height ?? e.layout.height ?? 0,
+    }
+  }
+  const isAuto = (e: Entry) => e.layout.x === null && e.layout.y === null
+
+  const clampFor = (e: Entry, p: Point): Point => {
+    if (!hostKnown()) return p
+    const size = sizeOf(e)
+    const grip = e.def.clamp && e.def.clamp !== 'full' ? e.def.clamp.grip : null
+    if (grip === null) return clampPosition(p, host!, size, getConfig().margin)
+    const range = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+    return {
+      x: range(p.x, grip - size.width, host!.width - grip),
+      y: range(p.y, 0, host!.height - grip),
+    }
+  }
+
+  const keepOutZones = (): Rect[] => {
+    const k = options.keepOut
+    if (!k) return []
+    return typeof k === 'function' ? k(host!) : k
+  }
+
+  const defaultPositionOf = (e: Entry) => e.def.defaultPosition ?? { anchor: 'top-left' as Anchor, x: 8, y: 8 }
+
+  const autoPositions = (): Map<string, Point> => {
+    if (autoCache) return autoCache
+    const out = new Map<string, Point>()
+    if (hostKnown()) {
+      const cfg = getConfig()
+      const order = [...entries.values()]
+      const requests = order
+        .filter((e) => e.layout.visible && isAuto(e) && measured(e.def.id))
+        .map((e, i) => ({ e, i }))
+        .sort((a, b) => (a.e.def.arrangeOrder ?? 0) - (b.e.def.arrangeOrder ?? 0) || a.i - b.i)
+        .map(({ e }) => {
+          const size = measured(e.def.id)!
+          return { id: e.def.id, size, preferred: anchoredPosition(defaultPositionOf(e), host!, size, cfg.margin) }
+        })
+      const placed = arrangePanels(requests, host!, {
+        margin: cfg.margin,
+        gap: cfg.gap,
+        cascadePx: cfg.cascadePx,
+        keepOut: keepOutZones(),
+      })
+      for (const [id, p] of Object.entries(placed)) out.set(id, p)
+    }
+    autoCache = out
+    return out
+  }
+
+  const rectOf = (e: Entry): Rect => {
+    const size = sizeOf(e)
+    let pos: Point
+    if (!isAuto(e) && e.layout.x !== null && e.layout.y !== null) {
+      pos = clampFor(e, { x: e.layout.x, y: e.layout.y })
+    } else {
+      const auto = autoPositions().get(e.def.id)
+      if (auto) pos = auto
+      else {
+        const d = defaultPositionOf(e)
+        const margin = getConfig().margin
+        pos = hostKnown() && measured(e.def.id)
+          ? anchoredPosition(d, host!, size, margin)
+          : { x: d.anchor.endsWith('left') ? d.x : margin, y: d.anchor.startsWith('top') ? d.y : margin }
+      }
+    }
+    return { x: pos.x, y: pos.y, width: size.width, height: size.height }
+  }
+
+  const stateOf = (e: Entry): PanelState => ({
+    ...pickLayout(e.layout),
+    ...e.status,
+    order: e.order,
+    auto: isAuto(e),
+  })
+
+  const isDirty = () => {
+    for (const [id, e] of entries) if (!sameLayout(pickLayout(e.layout), savedOf(id))) return true
+    return false
+  }
+  const interacting = () => [...entries.values()].some((e) => e.status.dragging || e.status.resizing)
+
+  const clearAutosave = () => {
+    if (autosaveTimer !== undefined) {
+      clearT(autosaveTimer)
+      autosaveTimer = undefined
+    }
+  }
+
+  /** Recomputes what changed since the last call and tells the listeners; schedules the autosave. Re-entrancy safe. */
+  const sync = () => {
+    if (destroyed) return
+    if (syncing) {
+      again = true
+      return
+    }
+    syncing = true
+    try {
+      do {
+        again = false
+        const changedIds: string[] = []
+        let layoutChanged = false
+        const fire: [Entry, PanelEventType[]][] = []
+        for (const e of entries.values()) {
+          const r = rectOf(e)
+          const st = stateOf(e)
+          const view = JSON.stringify([st, r.x, r.y, r.width, r.height])
+          const move = `${r.x},${r.y}`
+          const size = `${r.width},${r.height}`
+          const prev = e.last
+          const types: PanelEventType[] = []
+          if (!prev || prev.view !== view) {
+            types.push('change')
+            changedIds.push(e.def.id)
+            if (prev) {
+              if (prev.move !== move) types.push('move')
+              if (prev.size !== size) types.push('resize')
+              if (prev.visible !== st.visible) types.push(st.visible ? 'show' : 'hide')
+            }
+          }
+          e.last = { view, move, size, visible: st.visible }
+          if (!sameLayout(pickLayout(e.layout), e.lastLayout)) {
+            layoutChanged = true
+            e.lastLayout = pickLayout(e.layout)
+          }
+          if (types.length) fire.push([e, types])
+        }
+        for (const [e, types] of fire) {
+          const st = stateOf(e)
+          for (const t of types) for (const fn of [...(e.listeners.get(t) ?? [])]) fn(st)
+        }
+        if (changedIds.length) emit('change', { ids: changedIds })
+        const dirty = isDirty()
+        if (dirty !== lastDirty) {
+          lastDirty = dirty
+          emit('dirty', dirty)
+        }
+        const busy = interacting()
+        if (autosave && store !== undefined && dirty && !busy && (layoutChanged || lastInteracting)) {
+          clearAutosave()
+          autosaveTimer = setT(() => {
+            autosaveTimer = undefined
+            void save()
+          }, autosaveMs)
+        }
+        lastInteracting = busy
+      } while (again)
+    } finally {
+      syncing = false
+    }
+  }
+
+  /** Any mutation: invalidate the automatic placement, then notify. */
+  const touch = () => {
+    autoCache = null
+    sync()
+  }
+
+  // Persistence
+
+  const applyLoaded = (raw: unknown) => {
+    if (!isRecord(raw)) return
+    const cfg = getConfig()
+    for (const [id, entry] of Object.entries(raw)) {
+      // A save made here and not yet confirmed is newer than the store's answer.
+      if (pending.has(id)) continue
+      const clean = sanitizeLayout(entry, cfg)
+      if (!Object.keys(clean).length) continue
+      const before = savedOf(id)
+      const next = { ...before, ...clean }
+      const e = entries.get(id)
+      // A draft edited before the answer is kept; otherwise the panel follows the saved layout.
+      const edited = e ? !sameLayout(pickLayout(e.layout), before) : false
+      savedMap.set(id, next)
+      if (e && !edited) Object.assign(e.layout, next)
+    }
+    touch()
+  }
+
+  const runLoad = (): Promise<void> => {
+    if (!store) return Promise.resolve()
+    const attempt = (get: () => unknown): PromiseLike<unknown> | null => {
+      try {
+        const v = get()
+        if (isThenable(v)) return v.then(applyLoaded, () => undefined)
+        applyLoaded(v)
+      } catch {
+        /* store unavailable: keep what we have */
+      }
+      return null
+    }
+    const first = store.loadCached ? attempt(() => store.loadCached!(scope)) : null
+    const second = first ? first.then(() => attempt(() => store.load(scope))) : attempt(() => store.load(scope))
+    return Promise.resolve(second).then(() => undefined)
+  }
+
+  let sending: Promise<unknown> = Promise.resolve()
+
+  const save = async (): Promise<SaveOutcome> => {
+    clearAutosave()
+    for (const [id, e] of entries) {
+      const draft = pickLayout(e.layout)
+      if (sameLayout(draft, savedOf(id))) continue
+      savedMap.set(id, draft)
+      pending.add(id)
+    }
+    touch() // dirty is now false
+    if (!pending.size) return 'nothing'
+    if (!store) {
+      pending.clear()
+      emit('saved', 'saved')
+      return 'saved'
+    }
+    const run = sending.then(async (): Promise<'saved' | 'offline'> => {
+      if (!pending.size) return 'saved'
+      const ids = [...pending]
+      const changed: Record<string, PanelLayout> = {}
+      for (const id of ids) changed[id] = pickLayout(savedOf(id))
+      let result: 'saved' | 'offline'
+      try {
+        result = await store.save(scope, changed)
+      } catch {
+        result = 'offline'
+      }
+      if (result === 'saved') for (const id of ids) pending.delete(id)
+      return result
+    })
+    sending = run.catch(() => undefined)
+    const result = await run
+    emit('saved', result)
+    return result
+  }
+
+  const unsubscribeSynced = store?.onSynced?.((s, ids) => {
+    if (s !== scope) return
+    for (const id of ids) pending.delete(id)
+  })
+
+  // Panels
+
+  const mutate = (e: Entry, patch: Partial<PanelLayout>) => {
+    Object.assign(e.layout, patch)
+    touch()
+  }
+
+  const makeApi = (e: Entry): PanelCore => {
+    const cfg = getConfig
+    const api: PanelCore = {
+      get id() { return e.def.id },
+      get def() { return e.def },
+      get state() { return stateOf(e) },
+      get rect() { return rectOf(e) },
+      moveTo(x, y, o) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return
+        let p = { x, y }
+        if (o?.snap) p = api.snap(p)
+        else p = api.clamp(p)
+        mutate(e, { x: Math.round(p.x), y: Math.round(p.y) })
+      },
+      moveBy(dx, dy) {
+        const r = rectOf(e)
+        api.moveTo(r.x + dx, r.y + dy)
+      },
+      resizeTo(width, height) {
+        if (!Number.isFinite(width) || (height !== undefined && !Number.isFinite(height))) return
+        const c = cfg()
+        const r = rectOf(e)
+        const patch: Partial<PanelLayout> = {}
+        // An automatically placed panel is frozen where it is displayed before it is resized.
+        if (isAuto(e) && measured(e.def.id)) {
+          patch.x = Math.round(r.x)
+          patch.y = Math.round(r.y)
+        }
+        const px = patch.x ?? r.x
+        const py = patch.y ?? r.y
+        const minW = Math.max(c.minWidth, typeof e.def.minWidth === 'number' ? e.def.minWidth : 0)
+        let w = clampWidth(width, { minWidth: minW, maxSize: c.maxSize })
+        if (hostKnown()) w = Math.max(minW, Math.min(w, Math.round(host!.width - px - c.margin)))
+        patch.width = w
+        if (height !== undefined) {
+          let h = clampHeight(height, c)
+          if (hostKnown()) h = Math.max(c.minHeight, Math.min(h, Math.round(host!.height - py - c.margin)))
+          patch.height = h
+        }
+        mutate(e, patch)
+      },
+      resetSize() { mutate(e, { width: null, height: null }) },
+      resetPosition() { mutate(e, { x: null, y: null }) },
+      collapse(v) { mutate(e, { collapsed: v ?? !e.layout.collapsed }) },
+      pin(v) { mutate(e, { pinned: v ?? !e.layout.pinned }) },
+      show() {
+        const wasHidden = !e.layout.visible
+        e.layout.visible = true
+        if (wasHidden) bringTop(e)
+        touch()
+      },
+      hide() { mutate(e, { visible: false }) },
+      toggle() {
+        if (e.layout.visible) api.hide()
+        else api.show()
+      },
+      setOpacity(v) {
+        if (!Number.isFinite(v)) return
+        mutate(e, { opacity: clampOpacity(v, cfg()) })
+      },
+      bringToFront() {
+        if (e.order === topOrder) return
+        bringTop(e)
+        touch()
+      },
+      update(patch) {
+        const { id: _id, ...rest } = patch
+        Object.assign(e.def, rest)
+        touch()
+      },
+      on(type, fn) {
+        let set = e.listeners.get(type)
+        if (!set) e.listeners.set(type, (set = new Set()))
+        set.add(fn)
+        return () => { set!.delete(fn) }
+      },
+      clamp: (p) => clampFor(e, p),
+      snap(p) {
+        if (!hostKnown()) return p
+        if (e.def.clamp && e.def.clamp !== 'full') return clampFor(e, p)
+        const c = cfg()
+        return snapToEdges(p, host!, sizeOf(e), c.margin, c.snapPx)
+      },
+      setStatus(patch) {
+        let changed = false
+        for (const k of Object.keys(patch) as (keyof PanelStatus)[]) {
+          const v = patch[k]
+          if (v !== undefined && e.status[k] !== v) {
+            e.status[k] = v
+            changed = true
+          }
+        }
+        if (changed) touch()
+      },
+    }
+    return api
+  }
+
+  const bringTop = (e: Entry) => {
+    e.order = ++topOrder
+  }
+
+  const ready = runLoad()
+
+  const core: PanelsCore = {
+    define(def) {
+      if (!def || typeof def.id !== 'string' || !def.id) throw new TypeError('panel id must be a non-empty string')
+      const existing = entries.get(def.id)
+      if (existing) {
+        existing.api.update(def)
+        return existing.api
+      }
+      const e = { def: { ...def }, order: ++topOrder, status: { dragging: false, resizing: false, ready: false }, listeners: new Map(), last: null } as unknown as Entry
+      // Never saved: default < def.initial; a saved entry (possibly loaded before the definition) wins.
+      e.layout = { ...defaultLayout(), ...def.initial, ...savedMap.get(def.id) }
+      e.lastLayout = pickLayout(e.layout)
+      e.api = makeApi(e)
+      entries.set(def.id, e)
+      touch()
+      return e.api
+    },
+    get: (id) => entries.get(id)?.api,
+    list: () => [...entries.values()].map((e) => e.api),
+    remove(id) {
+      if (!entries.delete(id)) return
+      sizes.delete(id)
+      touch()
+    },
+    setHostBox(box) {
+      const next = box && box.width > 0 && box.height > 0 ? { width: box.width, height: box.height } : null
+      if (next?.width === host?.width && next?.height === host?.height) return
+      host = next
+      touch()
+    },
+    get hostBox() { return host ? { ...host } : null },
+    reportGeometry(id, size, hostSize) {
+      let changed = false
+      if (hostSize) {
+        const h = hostSize.width > 0 && hostSize.height > 0 ? hostSize : null
+        if (h?.width !== host?.width || h?.height !== host?.height) {
+          host = h ? { width: h.width, height: h.height } : null
+          changed = true
+        }
+      }
+      const cur = sizes.get(id)
+      if (!cur || cur.width !== size.width || cur.height !== size.height) {
+        sizes.set(id, { width: size.width, height: size.height })
+        changed = true
+      }
+      if (changed) touch()
+    },
+    forgetGeometry(id) {
+      if (sizes.delete(id)) touch()
+    },
+    get config() { return getConfig() },
+    get dirty() { return isDirty() },
+    get canRearrange() {
+      for (const e of entries.values()) if (e.layout.x !== null || e.layout.y !== null) return true
+      return false
+    },
+    ready,
+    reload: runLoad,
+    save,
+    revert() {
+      clearAutosave()
+      for (const [id, e] of entries) Object.assign(e.layout, savedOf(id))
+      touch()
+    },
+    rearrange() {
+      for (const e of entries.values()) {
+        e.layout.x = null
+        e.layout.y = null
+      }
+      touch()
+      emit('arranged', undefined)
+    },
+    on(type, fn) {
+      let set = listeners.get(type)
+      if (!set) listeners.set(type, (set = new Set()))
+      set.add(fn)
+      return () => { set!.delete(fn) }
+    },
+    destroy() {
+      destroyed = true
+      clearAutosave()
+      unsubscribeSynced?.()
+      listeners.clear()
+      for (const e of entries.values()) e.listeners.clear()
+    },
+  }
+  return core
+}

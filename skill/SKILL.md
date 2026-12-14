@@ -25,3 +25,13 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
     - On `end` with `e.cancelled` (Escape, blur, lost pointer), remove the rectangle and change nothing.
 12. A progress ring or bar for a long press = a `holdProgress` handler (draw on `start`/`move`, remove on `end`, read `e.progress`/`e.elapsed`), never a local timer or `requestAnimationFrame` loop. Cancelling a press when the pointer leaves its target = return `{ inside }` (e.g. `insideOf(el)`) from a `'press'` handler, not a `pointerleave` listener.
 13. A non-mouse cursor (hand tracking, gamepad, game character) goes through `createVirtualPointer(gestures, ...)` (`move`, `down`, `up`, `cancel`), never by calling handlers directly or faking DOM events.
+
+## Floating panels (`gesture-os/panels`)
+
+1. Draggable, collapsible, resizable windows over a host zone are `createPanels` panels, never hand-written drag, resize or snap code. The title bar and handle go through `panel.mount({ root, bar, resize })`; do not add `pointerdown` listeners to them.
+2. Never hard-code thresholds (margin, snap distance, drag threshold, key steps, minimum sizes). They come from `panels` in the layered config (`resolvePanelsConfig`); the drag threshold is `panels.dragPx`, else `press.tapPx`.
+3. Style through the `data-gos-*` attributes (`ready`, `animate`, `dragging`, `resizing`, `collapsed`, `pinned`, `visible`; present = true), not classes toggled in JS. No CSS ships with the kit; the app decides whether a hidden panel is rendered.
+4. Use one `createPanels` per host zone. Persistence is an adapter (`localStorageStore`, `layeredStore`, or a `PanelStore`); with `autosave: false` the draft is saved by `panels.save()` and `dirty`, `revert()`, `rearrange()` drive the toolbar.
+5. Controls inside the title bar must be `button, a, input, select, textarea` or carry `data-gos-no-drag`, otherwise they start a drag.
+6. In Vue use `providePanels` once and `usePanel(def, { root, bar, resize })` per panel; vue imports live only in `gesture-os/panels/vue`.
+

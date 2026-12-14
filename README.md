@@ -858,7 +858,14 @@ An item used by anything calls `layout.emit(item, gesture, input)`: gestures `ta
 6. the built-in: a tool sets or clears the zone's active tool, a panel item toggles its panel.
 
 `emit` returns true when something took it. The built-ins are commands registered with `fallback: true`: an app command of
-the same name, registered before or after, wins silently.
+the same name, registered before or after, wins silently, and the built-in comes back when that command is removed.
+
+A handler takes the trigger unless it returns `false`, as everywhere in gesture-os: a handler that only watches (a log,
+an analytics hook) must `return false`, or it silently stops the commands and the built-ins. To follow what is shown
+rather than what is pressed, use `layout.subscribe`.
+
+`setTool(zone, item | null)` takes the zone that **holds** the tool (`'bottom'`), not its strip zone. A confirm item that
+is armed shows its `activeLabel` / `activeIcon` (« Confirmer ? »): `ItemView.label` and `icon` already carry them.
 
 ### Commands, keys, navigation
 

@@ -9,7 +9,8 @@
 - Floating panels keep out of docked zones: `layout.keepOut(host)`, `layoutKeepOut`, and a coalesced `panels.relayout()`.
 - `layout.snapshot()` / `restore()` (mode, collapsed zones, active tools, the user's moves via `moveItem` / `resetItems`).
 - `createLayout(host, spec)` DOM layer (narrow from the host width, zone measuring, item gestures) and `gesture-os/layout/vue` (`provideLayout`, `useLayout`, `watchLayoutState`, `useLayoutZone`, `useLayoutItem`).
-- Commands: `CommandOptions.fallback` registers a command that yields silently to any other of the same name.
+- Commands: `CommandOptions.fallback` registers a command that yields silently to any other of the same name, and comes back when that one is removed.
+- Panels: when no free place exists, an automatic panel takes the one that covers the least of the `keepOut` zones (it used to cascade from its preferred place, even right under a docked bar).
 - Panels: a panel is never wider than its host. A stored width gets `max-width: calc(100% - 2 * margin)`; when the content's min-content does not fit, the `min-width: min-content` floor is released (measured, re-checked on resize); `resizeTo` and a `minWidth` of any kind are capped by the host. (A first grip drag no longer widens a window past a phone screen.)
 - Panels: a root that goes away (`v-if`, `<Transition>` leave, disposed component) keeps its inline styles and `data-gos-*` attributes, so a leave transition does not jump to (0, 0). `unmount({ keepStyles: true })` for the vanilla API; the Vue composable uses it unless the root is replaced.
 - Panels: `panels.relayout()` (and `PanelsCore.relayout()`): re-measures, re-reads `keepOut` and places the automatic panels again, without moving the ones the user placed.

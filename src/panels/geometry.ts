@@ -67,6 +67,10 @@ const overlaps = (a: Rect, b: Rect, gap: number) =>
   a.x + a.width + gap > b.x &&
   a.y < b.y + b.height + gap &&
   a.y + a.height + gap > b.y
+/** Area two rectangles share (0 when they only touch). */
+const sharedArea = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
 
 export interface ArrangeRequest {
   id: string
@@ -91,7 +95,8 @@ export interface ArrangeOptions {
  *
  * In list order (most important first): a panel stays at its preferred place when it is free, otherwise it takes the
  * nearest free place (against an already placed panel, a host corner or the edge of a keep-out zone). If there is none
- * it cascades (shifted by a few pixels): it overlaps, but its title stays visible.
+ * it takes the place that covers the least of the keep-out zones and cascades (shifted by a few pixels): it may
+ * overlap another panel, but its title stays visible.
  * Large hosts do not change: all panels fit at their preferred place.
  */
 export function arrangePanels(
@@ -161,11 +166,31 @@ export function arrangePanels(
       }
     }
 
-    // Cascade: from the first panel without room, shift it (a zero offset would stack it exactly on the previous one).
-    if (!best) cascade += 1
-    const position =
-      best ??
-      clampPosition({ x: want.x + cascade * cascadePx, y: want.y + cascade * cascadePx }, host, size, margin)
+    // No free place: the place that covers the least of the keep-out zones (the app's own controls stay usable),
+    // the nearest among equals; then the cascade, from the first panel without room, shifts it (a zero offset would
+    // stack it exactly on the previous one), unless the shift covers more of the keep-out zones.
+    let position = best
+    if (!position) {
+      cascade += 1
+      const covered = (p: Point) => keepOut.reduce((sum, zone) => sum + sharedArea(rectAt(p), zone), 0)
+      let base = want
+      let baseCovered = covered(want)
+      let baseDistance = 0
+      if (baseCovered > 0) {
+        for (const raw of candidates) {
+          const candidate = clampPosition(raw, host, size, margin)
+          const area = covered(candidate)
+          const distance = (candidate.x - want.x) ** 2 + (candidate.y - want.y) ** 2
+          if (area < baseCovered || (area === baseCovered && distance < baseDistance)) {
+            base = candidate
+            baseCovered = area
+            baseDistance = distance
+          }
+        }
+      }
+      const shifted = clampPosition({ x: base.x + cascade * cascadePx, y: base.y + cascade * cascadePx }, host, size, margin)
+      position = covered(shifted) > baseCovered ? base : shifted
+    }
     result[id] = position
     placed.push(rectAt(position))
   }

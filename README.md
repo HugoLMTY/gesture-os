@@ -905,12 +905,15 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `keepOut` | floating panels keep away from it; default true for `dock`, `rail`, `strip`, `launcher` |
 | `narrow` | `false` hides the zone on a narrow screen; `{ kind?, items? }` replaces its kind and items there |
 | `insets` | the zone counts in `layout.insets()`; default true for `dock`, `rail`, `strip`, `sheet`, false for `launcher`, `panels` |
-| `detents`, `detent` | sheets: the stop heights as shares of the host's height (`[0.5, 1]`, 1 to 4, ascending) and the index it opens at (default 0). No `detents`: one free height, as before |
+| `detents`, `detent` | sheets: the stops (`[0.5, 1]`, 1 to 4: shares of the host's height, ascending; `"header"` first and `"content"` last, see *Sheets with stops*) and the index it opens at (default 0). No `detents`: one free height, as before |
+| `detentMax` | sheets with a `"content"` stop: the most it may take, as a share of the host's height (above 0, at most 1; default 0.92) |
+| `modified` | a condition (like an item's): the zone's `modified` is on while it holds, besides any of its items being modified. It marks the zone (a folded launcher's dot) without marking an item |
 
 | Item field | Meaning |
 |---|---|
 | `type` | `tool` (one active per zone, shows its `strip`), `toggle`, `action`, `panel` (opens a panel), `value` (a commands value) |
-| `icon`, `label` | required; `activeIcon`, `activeLabel` replace them while the item is active or armed; `title` is the tooltip and `activeTitle` replaces it the same way (without it the tooltip does not change). The renderer's `aria-label` is the `label`, so all three follow the state |
+| `icon`, `label` | required; `activeIcon`, `activeLabel` replace them while the item is active or armed; `title` is the tooltip and `activeTitle` replaces it the same way (without it the tooltip does not change). The renderer's `aria-label` is the `label` (unless `ariaLabel` is set), so all three follow the state |
+| `ariaLabel`, `activeAriaLabel` | text (string or `{ <lang>: string }`, like `label`): the spoken name, when it must differ from the short visible `label`. `ItemView.ariaLabel` carries `activeAriaLabel` while the item is active or armed (else `ariaLabel`); null when the spec gives none: the renderer says `label` |
 | `key` | a shortcut in `key:` syntax with `Mod` (`Mod+Z`); stored canonical |
 | `strip` | tools: the strip zone shown while the tool is active (a strip is visible only then) |
 | `panel`, `value` | the panel id or value name (default: the item id) |
@@ -1008,14 +1011,28 @@ The layout calls `panels.relayout()` (once per microtask) when those rectangles 
 
 ### Hiding by available length
 
-`hideBelow: 700` on an item leaves it out of the view (like a failed `show`: no entry, separators tidy up) while the host is
-shorter than 700 px **along the axis of its zone**: the host's height for a zone on the left or the right (rail,
-launcher), its width for a zone on the top or the bottom (dock, strip, sheet). It is the host's own size, not the zone's
-(a zone's size depends on what it holds), so pick the number from the layout you draw: the height of a rail of N tiles is
-yours to know, the item is dropped when the window cannot hold it. Items drop in the order of their thresholds, so the
-most important ones carry the lowest (or no) `hideBelow`. `layout.setHostSize(width, height)` gives the size; `createLayout`
-measures it (with the zones, once per frame, on resize). Until a size is known nothing is hidden; a `panels` zone has no axis,
-so `hideBelow` does nothing there.
+`hideBelow: 700` on an item leaves it out of the view (like a failed `show`: no entry, separators tidy up) while **the room its
+zone has along its axis** is under 700 px. The axis is the height for a zone on the left or the right (rail, launcher) and
+the width for a zone on the top or the bottom (dock, strip, sheet); a `panels` zone has no axis, so `hideBelow` does nothing
+there. The room is:
+
+> the host's length along the axis, minus what the other zones cover of that axis where they overlap this zone's span.
+
+Exactly: the *other* zones that count in `insets` (their `insets` field, by default docks, rails, strips and sheets) and
+are anchored across the axis (a top, bottom or sheet zone for a vertical axis; a left or right zone for a horizontal one)
+cover from their edge to the far side of their box: their live cover (`setZoneCover`, a `data-gos-cover` box) when there is
+one, else their measured box. A zone only counts if its box overlaps this zone's span across the axis by more than 0 px
+(touching is not overlapping); this zone's span is its own measured box, or the whole host while it has none. The largest
+cover from each end counts, and the room is never negative. A rail with a sheet over its bottom has the host's height minus
+the sheet's height, **live while the sheet opens, closes or is dragged** (the view is re-read at every change of a box or a
+cover, and a subscriber is told when an item comes or goes); a dock beside the rail, not under it, takes nothing from it.
+
+Until a host size is known nothing is hidden. Items drop in the order of their thresholds, so the most important ones carry
+the lowest (or no) `hideBelow`. `layout.setHostSize(width, height)` gives the size; `createLayout` measures the host (with
+the zones, once per frame, on resize). **`createLayout(host, spec, { hostSize })`** takes the size yourself, for an app whose
+host is not the box that matters: a `{ width, height }` or a function returning one (or null for the host's own), read at
+each measure and used for `hideBelow`, `insets()` and the narrow flag; zone boxes stay relative to the host's top left; call
+`layout.measure()` when it changes.
 
 ### Insets: what the zones cover
 
@@ -1032,9 +1049,14 @@ size covers nothing.
 ### Sheets with stops (detents)
 
 `"detents": [0.5, 1]` on a `sheet` zone (or on a `panels` zone whose `narrow.kind` is `sheet`) gives it stop heights, as shares
-of the host's height, and `"detent": 0` the stop it opens at. `ZoneView.detents` and `ZoneView.detent` (the index now) carry
-them; `layout.setDetent(zone, index)` moves the sheet (an index out of range, or a zone with no detents, is ignored) and the
-choice is in `snapshot()` (`detents: { <zone>: index }`). Dragging, snapping and the keyboard are the renderer's.
+of the host's height, and `"detent": 0` the stop it opens at. A stop can also be **`"header"`** (the sheet's header and grab
+bar only; first in the list) or **`"content"`** (the content's natural height, capped by `detentMax`, a share of the host's
+height, 0.92 by default; last in the list), mixed with shares in ascending order: `["header", 0.5, "content"]`. The renderer
+measures them (the core knows no sizes): at a `"content"` stop the sheet follows the content's height while it changes, and the
+stop is never below the one before it. `ZoneView.detents` (numbers and the two words), `ZoneView.detentMax` and
+`ZoneView.detent` (the index) carry them; `layout.setDetent(zone, index)` moves the sheet (an index out of range, or a zone
+with no detents, is ignored) and the choice is in `snapshot()` (`detents: { <zone>: index }`). Dragging, snapping and the
+keyboard are the renderer's. The all-numbers form is unchanged.
 
 ### Snapshot
 
@@ -1047,9 +1069,9 @@ user's arrangement from `layout.moveItem(item, zone, index)` (per mode and per n
 `layout.view()` returns the same object until something visible changes; `layout.subscribe(fn)` is called once per change.
 `LayoutView = { mode, narrow, lang, navigating, focus, zones }`; each `ZoneView` has `id`, `kind` (after `narrow`),
 `side`, `label`, `visible`, `collapsible`, `collapsed`, `keepOut`, `owner` (the tool that shows a strip), `focused`,
-`toggleFocused`, `modified` (any shown item of the zone is modified), `badge` (the shown items' badges as one number: numbers
-add up, a text badge counts 1; null when 0), `detents`, `detent` (sheets) and `entries`: `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`. An
-`ItemView` has `id`, `type`, `icon`, `label` (the language chosen by `setLang`), `title`, `key`, `enabled`, `active`,
+`toggleFocused`, `modified` (any shown item of the zone is modified, or the zone's own `modified` condition holds), `badge` (the shown items' badges as one number: numbers
+add up, a text badge counts 1; null when 0), `detents`, `detentMax`, `detent` (sheets) and `entries`: `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`. An
+`ItemView` has `id`, `type`, `icon`, `label` (the language chosen by `setLang`), `ariaLabel`, `title`, `key`, `enabled`, `active`,
 `modified`, `armed`, `focused`, `badge`, `badgeColor`, `expands`, `strip`, `panel`, `value`, `color`, `tint`, `compact`. Hidden zones are listed with
 `visible: false` so a renderer can animate them away; separators never lead, trail or double up.
 

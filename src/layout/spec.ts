@@ -37,6 +37,10 @@ export const DEFAULT_INSETS: Readonly<Record<ZoneKind, boolean>> = {
 export const WINDOW_KINDS: readonly ZoneKind[] = ['panels', 'sheet']
 /** At most this many stops. */
 export const MAX_DETENTS = 4
+/** A sheet stop: a share (0-1] of the host's height, `'header'` (the header and grab bar only) or `'content'` (the content's natural height). */
+export type Detent = number | 'header' | 'content'
+/** The cap of a `'content'` stop when the zone gives no `detentMax`: a share of the host's height. */
+export const DEFAULT_DETENT_MAX = 0.92
 
 export interface ZoneNarrow { kind?: ZoneKind; items?: ItemRef[] }
 export interface ZoneSpec {
@@ -49,13 +53,17 @@ export interface ZoneSpec {
   keepOut?: boolean              // default by kind
   narrow?: false | ZoneNarrow    // false hides the zone when narrow
   insets?: boolean               // the zone counts in `layout.insets()`; default by kind
-  detents?: number[]             // sheets: stop heights, as shares (0-1] of the host's height, ascending
+  detents?: Detent[]             // sheets: stops: shares (0-1] of the host's height, ascending, with `'header'` first and `'content'` last
   detent?: number                // sheets: index of the stop it opens at (default 0)
+  detentMax?: number             // sheets: the most a `'content'` stop may take, as a share (0-1] of the host's height (default 0.92)
+  modified?: Condition           // the zone's `modified` is on while it holds (besides any of its items being modified)
 }
 export interface ItemSpec {
   type: ItemType
   icon: string
   label: LayoutText
+  ariaLabel?: LayoutText         // the spoken name, when it must differ from the visible `label`
+  activeAriaLabel?: LayoutText   // ... while the item is active or armed, over `ariaLabel`
   activeIcon?: string
   activeLabel?: LayoutText
   title?: LayoutText
@@ -178,8 +186,8 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   return out
 }
 
-const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent']
-const ITEM_FIELDS = ['type', 'icon', 'label', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
+const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified']
+const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'expands',
   'hideBelow']
 
@@ -210,13 +218,25 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
   if (raw.detents !== undefined) {
     const d = raw.detents
     const sheetAnywhere = zone.kind === 'sheet' || (isRecord(raw.narrow) && raw.narrow.kind === 'sheet')
+    const share = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1
     if (!Array.isArray(d) || d.length === 0 || d.length > MAX_DETENTS) {
-      sink.errors.push(`${path}.detents: must be a list of 1 to ${MAX_DETENTS} shares of the height (0 to 1, ascending)`)
-    } else if (!d.every((v, i) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1 && (i === 0 || v > (d[i - 1] as number)))) {
-      sink.errors.push(`${path}.detents: every share must be above 0 and at most 1, strictly ascending (got ${JSON.stringify(d)})`)
+      sink.errors.push(`${path}.detents: must be a list of 1 to ${MAX_DETENTS} stops (shares of the height above 0 and at most 1, ascending; "header" first, "content" last)`)
+    } else if (!d.every((v, i) => v === 'header' ? i === 0 : v === 'content' ? i === d.length - 1 : share(v) && (i === 0 || d[i - 1] === 'header' || v > (d[i - 1] as number)))) {
+      sink.errors.push(`${path}.detents: every stop must be a share above 0 and at most 1, strictly ascending, "header" only first and "content" only last (got ${JSON.stringify(d)})`)
     } else if (!sheetAnywhere) {
       sink.warnings.push(`${path}.detents: ignored (this zone is a ${zone.kind}, not a sheet)`)
-    } else zone.detents = [...(d as number[])]
+    } else zone.detents = [...(d as Detent[])]
+  }
+  if (raw.detentMax !== undefined) {
+    if (typeof raw.detentMax !== 'number' || !Number.isFinite(raw.detentMax) || raw.detentMax <= 0 || raw.detentMax > 1) {
+      sink.errors.push(`${path}.detentMax: must be a share of the height above 0 and at most 1`)
+    } else if (!zone.detents || !zone.detents.includes('content')) sink.warnings.push(`${path}.detentMax: ignored (no "content" stop)`)
+    else zone.detentMax = raw.detentMax
+  }
+  if (raw.modified !== undefined) {
+    const p = conditionProblem(raw.modified)
+    if (p) sink.errors.push(`${path}.modified: ${p}`)
+    else zone.modified = Array.isArray(raw.modified) ? [...(raw.modified as string[])] : (raw.modified as string)
   }
   if (raw.detent !== undefined) {
     const max = zone.detents ? zone.detents.length : 0
@@ -268,7 +288,7 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (p) sink.errors.push(`${path}.label: ${p}`)
     else item.label = raw.label as LayoutText
   }
-  for (const k of ['activeLabel', 'title', 'activeTitle'] as const) {
+  for (const k of ['ariaLabel', 'activeAriaLabel', 'activeLabel', 'title', 'activeTitle'] as const) {
     if (raw[k] === undefined) continue
     const p = textProblem(raw[k])
     if (p) sink.errors.push(`${path}.${k}: ${p}`)

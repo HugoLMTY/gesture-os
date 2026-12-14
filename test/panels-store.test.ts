@@ -551,3 +551,39 @@ test('update patches the definition without changing the id', () => {
   assert.equal(a.def.width, 150)
   assert.equal(a.def.resize, 'xy')
 })
+
+test('orders stay 1..n: bringing to the front renumbers, removing a panel closes the gap', () => {
+  const core = make()
+  const ps = ['a', 'b', 'c', 'd'].map((id) => core.define({ id }))
+  for (let i = 0; i < 100; i++) ps[i % 4]!.bringToFront()
+  assert.deepEqual(ps.map((p) => p.state.order).sort(), [1, 2, 3, 4])
+  ps[1]!.bringToFront()
+  assert.equal(ps[1]!.state.order, 4)
+  const top = ps[2]!
+  top.bringToFront()
+  core.remove('a')
+  assert.deepEqual(['b', 'c', 'd'].map((id) => core.get(id)!.state.order).sort(), [1, 2, 3])
+  assert.equal(top.state.order, 3)
+  const e = core.define({ id: 'e' })
+  assert.equal(e.state.order, 4)
+})
+
+test('relayout() reads keepOut again and moves only the automatic panels; the draft stays clean', () => {
+  let zones: { x: number; y: number; width: number; height: number }[] = []
+  const core = make({ keepOut: () => zones })
+  const a = core.define({ id: 'a' })
+  const b = core.define({ id: 'b' })
+  core.setHostBox(HOST)
+  core.reportGeometry('a', { width: 200, height: 100 })
+  core.reportGeometry('b', { width: 200, height: 100 })
+  b.moveTo(400, 300)
+  const seen: string[][] = []
+  core.on('change', (e) => seen.push(e.ids))
+  core.relayout()
+  assert.equal(seen.length, 0) // nothing changed
+  zones = [{ x: 0, y: 0, width: 100, height: 600 }]
+  core.relayout()
+  assert.equal(a.rect.x, 100)
+  assert.deepEqual({ x: b.rect.x, y: b.rect.y }, { x: 400, y: 300 })
+  assert.deepEqual(seen.flat(), ['a'])
+})

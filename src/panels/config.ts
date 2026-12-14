@@ -15,6 +15,7 @@ export interface PanelsConfig {
   minHeight: number       // 96: floor of a stored height
   maxSize: number         // 4000: ceiling of a stored size
   resizeHeightPx: number  // 6: vertical travel before a resize also changes the height
+  zBase: number           // 0: z-index of the panel at the bottom of the stack is zBase + 1, the top one zBase + n
   animateMs: number       // 240: duration of the position/size transition once a panel is ready
 }
 
@@ -32,6 +33,7 @@ export const DEFAULT_PANELS: PanelsConfig = Object.freeze({
   minHeight: 96,
   maxSize: 4000,
   resizeHeightPx: 6,
+  zBase: 0,
   animateMs: 240,
 })
 

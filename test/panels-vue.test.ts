@@ -133,3 +133,33 @@ test('usePanels without providePanels throws a clear error', () => {
   const app = createApp({})
   assert.throws(() => app.runWithContext(() => usePanels()), /providePanels/)
 })
+
+test('a root that goes away keeps its place and look (a leave transition runs); a replaced root is cleaned', async () => {
+  const { scope, run } = setup()
+  const host = new El()
+  const root = ref<El | null>(null)
+  run(() => usePanel({ id: 'k', width: 200 }, { root: root as never }))
+  const r1 = host.child(new El())
+  root.value = r1
+  await nextTick()
+  assert.equal(r1.style.transform, 'translate3d(8px, 8px, 0)')
+  root.value = null // v-if false: the element may still be leaving
+  await nextTick()
+  assert.equal(r1.count(), 0)
+  assert.equal(r1.style.transform, 'translate3d(8px, 8px, 0)')
+  assert.ok(r1.style.zIndex)
+  assert.equal(r1.attrs.has('data-gos-visible'), true)
+
+  const r2 = host.child(new El())
+  root.value = r2
+  await nextTick()
+  const r3 = host.child(new El())
+  root.value = r3 // replaced while the panel lives: the old element is cleaned
+  await nextTick()
+  assert.equal(r2.style.transform, '')
+  assert.equal(r2.attrs.has('data-gos-visible'), false)
+  assert.equal(r3.style.transform, 'translate3d(8px, 8px, 0)')
+
+  scope.stop() // component disposed: the element is on its way out, it is left alone
+  assert.equal(r3.style.transform, 'translate3d(8px, 8px, 0)')
+})

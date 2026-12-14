@@ -126,7 +126,10 @@ export function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): Us
       )
       onCleanup(() => {
         stop()
-        unmount()
+        // The root going away (v-if, unmount: a leave transition may still be running) keeps its place and look;
+        // the root replaced by another one while the panel lives is cleaned.
+        const replaced = !!parts.root.value && parts.root.value !== root
+        unmount({ keepStyles: !replaced })
       })
     },
     { flush: 'post', immediate: true },

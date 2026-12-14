@@ -134,6 +134,12 @@ export interface PanelsCore {
   revert(): void
   /** Clears every chosen position: automatic placement again (a draft, like the rest). */
   rearrange(): void
+  /**
+   * Re-reads what automatic placement depends on (`keepOut`, the config, the host box if the DOM controller reports
+   * it) and places the automatically placed panels again. A panel the user placed is not moved (it is only clamped
+   * into the host, as always). Nothing is written to the draft: a no-op when nothing changed.
+   */
+  relayout(): void
   on<T extends PanelsEventType>(type: T, fn: (payload: PanelsEvents[T]) => void): () => void
   destroy(): void
 }
@@ -172,7 +178,6 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   const pending = new Set<string>()
   const sizes = new Map<string, Box>()
   let host: Box | null = null
-  let topOrder = 0
   let autoCache: Map<string, Point> | null = null
   let lastDirty = false
   let lastInteracting = false
@@ -476,7 +481,11 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         const py = patch.y ?? r.y
         const minW = Math.max(c.minWidth, typeof e.def.minWidth === 'number' ? e.def.minWidth : 0)
         let w = clampWidth(width, { minWidth: minW, maxSize: c.maxSize })
-        if (hostKnown()) w = Math.max(minW, Math.min(w, Math.round(host!.width - px - c.margin)))
+        if (hostKnown()) {
+          w = Math.max(minW, Math.min(w, Math.round(host!.width - px - c.margin)))
+          // Never wider than the area itself (a measured 'content' minimum may be larger than a small screen).
+          w = Math.min(w, Math.max(1, Math.round(host!.width - c.margin * 2)))
+        }
         patch.width = w
         if (height !== undefined) {
           let h = clampHeight(height, c)
@@ -505,7 +514,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         mutate(e, { opacity: clampOpacity(v, cfg()) })
       },
       bringToFront() {
-        if (e.order === topOrder) return
+        if (e.order === entries.size) return
         bringTop(e)
         touch()
       },
@@ -542,9 +551,13 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     return api
   }
 
-  const bringTop = (e: Entry) => {
-    e.order = ++topOrder
+  /** Orders stay 1..n (no gaps, no growth): the DOM controller adds `config.zBase` to make a z-index. */
+  const compactOrders = (top?: Entry) => {
+    const sorted = [...entries.values()].filter((x) => x !== top).sort((a, b) => a.order - b.order)
+    if (top) sorted.push(top)
+    sorted.forEach((x, i) => { x.order = i + 1 })
   }
+  const bringTop = (e: Entry) => compactOrders(e)
 
   const ready = runLoad()
 
@@ -556,7 +569,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         existing.api.update(def)
         return existing.api
       }
-      const e = { def: { ...def }, order: ++topOrder, status: { dragging: false, resizing: false, ready: false }, listeners: new Map(), last: null } as unknown as Entry
+      const e = { def: { ...def }, order: entries.size + 1, status: { dragging: false, resizing: false, ready: false }, listeners: new Map(), last: null } as unknown as Entry
       // Never saved: default < def.initial; a saved entry (possibly loaded before the definition) wins.
       e.layout = { ...defaultLayout(), ...def.initial, ...savedMap.get(def.id) }
       e.lastLayout = pickLayout(e.layout)
@@ -570,6 +583,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     remove(id) {
       if (!entries.delete(id)) return
       sizes.delete(id)
+      compactOrders()
       touch()
     },
     setHostBox(box) {
@@ -610,6 +624,9 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     revert() {
       clearAutosave()
       for (const [id, e] of entries) Object.assign(e.layout, savedOf(id))
+      touch()
+    },
+    relayout() {
       touch()
     },
     rearrange() {

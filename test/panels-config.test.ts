@@ -5,7 +5,7 @@ import { DEFAULT_PANELS, checkPanelsConfig, resolvePanelsConfig } from '../src/p
 test('defaults match the spec (Connect numbers)', () => {
   assert.deepEqual({ ...DEFAULT_PANELS }, {
     margin: 8, snapPx: 16, gap: 8, cascadePx: 24, dragPx: null, keyStep: 10, keyFastFactor: 4,
-    minOpacity: 0.4, opacityStep: 0.05, minWidth: 120, minHeight: 96, maxSize: 4000, resizeHeightPx: 6, animateMs: 240,
+    minOpacity: 0.4, opacityStep: 0.05, minWidth: 120, minHeight: 96, maxSize: 4000, resizeHeightPx: 6, zBase: 0, animateMs: 240,
   })
 })
 

@@ -454,6 +454,26 @@ panels.on('dirty', (d) => (saveButton.disabled = !d))
 await panels.save(); panels.revert(); panels.rearrange()
 ```
 
+`panels.relayout()` tells the panels that what automatic placement depends on changed: it re-measures the host and the
+panels, re-reads `keepOut` (a keep-out zone that moved or appeared, a toolbar that opened) and places the automatic
+panels again. A panel the user placed is never moved by it (it is only kept inside the host, as always), and nothing is
+written to the draft. Call it instead of an empty `panel.update({})`.
+
+**Width.** A panel is never wider than its host (minus the margins), whatever its content: a stored width is capped
+with `max-width: calc(100% - 2 * margin)`, a resize and `minWidth` are capped by the host, and the `min-width:
+min-content` floor that stops a saved width from making the content scroll sideways is released as soon as the content's
+own minimum does not fit in the host (`min-width` beats `max-width`, so it is measured and switched off, and measured
+again when the host or the panel resizes). A header that cannot shrink should still be written so that its text does
+not count in its `min-content` (`min-width: 0` and an ellipsis).
+
+**Stacking.** Bringing a panel to the front renumbers the orders `1..n` (nothing grows without bound; hiding or removing
+a panel closes the gap), and `z-index` is `panels.zBase + order` (`zBase` 0 by default). The order is never saved.
+
+**Leaving.** Unmounting a root that is about to disappear (the Vue composable does it for a `v-if` / `<Transition>` leave
+and for a disposed component) keeps its inline position, size, z-index and `data-gos-*` attributes, so a leave transition
+plays where the panel is instead of at (0, 0); only the dragging / resizing flags are cleared. A root replaced by another
+element while the panel lives is cleaned. With the vanilla API, `unmount({ keepStyles: true })` does the same.
+
 A press on a `button, a, input, select, textarea` or `[data-gos-no-drag]` inside the bar never starts a drag.
 `isolate` (default `true`) stops `pointerdown` at the panel root so the gestures of the surface below do not fire.
 Pass your own `gestures` to share one instance with the app; otherwise a private one is used, whose tap tolerance is
@@ -501,6 +521,7 @@ Tunables live under `panels` in the layered config (`resolvePanelsConfig(default
 | `minWidth` / `minHeight` | 120 / 96 | Floors of a stored size |
 | `maxSize` | 4000 | Ceiling of a stored size |
 | `resizeHeightPx` | 6 | Vertical travel before a resize also changes the height (`'xy'` only) |
+| `zBase` | 0 | The z-index of a panel is `zBase + order`: orders are 1..n (the bottom panel is `zBase + 1`) |
 | `animateMs` | 240 | Duration of position/size transitions (use it in your CSS) |
 
 `PanelDef`: `id`, `defaultPosition: { anchor, x, y }`, `arrangeOrder` (smaller = placed first), `width`,

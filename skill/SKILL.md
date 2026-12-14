@@ -45,6 +45,15 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 6. A skin that shows a value subscribes with `os.watch(name, fn)`; after a change the app made itself call `os.notify(name)`. `os.snapshot()` and `os.restore()` are the plain-JSON state of every value.
 7. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
 
+## Layout (`gesture-os/layout`)
+
+1. An app's menus (dock, rail, strips, launcher, floating-panel buttons) are a JSON layout read by `createLayout` / `createLayoutCore`, never hand-written visibility and key code. Validate it with `checkLayout` (errors and warnings) and render only `layout.view()`.
+2. What an item does is a trigger `<item>:<gesture>`: bind it in `bindings`, or `layout.on('wire:tap', fn)` (return `false` to pass). Do not put click handlers on item elements; register them with `layout.item(el, id, zone)` / `useLayoutItem`. Tools and panel buttons toggle by themselves.
+3. Conditions (`show`, `when`, `active`, `modified`, `badge`) read the app state function given as `state`; call `layout.refresh()` (or `watchLayoutState`) when it changes. Never filter items in the template.
+4. An item is placed once per mode and screen size: a panel button and its window are two ids with the same `"panel"`. Item keys are `key:` strings with `Mod`; `layout.bindings()` is dynamic, read it at each dispatch.
+5. Floating panels keep out of docked zones with `createPanels({ keepOut: layoutKeepOut(() => layout) })` and `layout.zone(el, id)`; do not subtract the menus' sizes by hand. Menu navigation is `layoutCommands` (`layout:next`, `layout:activate`...) with `LAYOUT_BINDINGS`.
+6. A user's arrangement is `layout.moveItem` and is saved with `layout.snapshot()` / `restore()`; a keyboard activation of a native button emits `tap` with `source: 'key'` from a `click` with `detail === 0`.
+
 ## Hands (`gesture-os/hands`)
 
 1. Hand tracking is `createHands`; never hand-write pinch, fist, L or swipe detection from landmarks. Every source (camera, MJPEG stream, `createNetworkSource().push(frame)`, an iPhone's Vision message) produces a `HandFrame` and goes through `hands.push`; do not add a second path.

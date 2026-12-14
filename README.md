@@ -825,6 +825,187 @@ warned, bad values replaced by the default). `resolveHandsConfig(...layers)` nev
 **Every threshold is a guess to tune in front of a real camera**: the ratios and times come from two apps' tuning on their
 own setups; the tests use drawn hands and made-up samples.
 
+## Layout
+
+`gesture-os/layout` is the data side of an app's menus. The app describes its dock, rail, strips, floating panels,
+launcher and sheet in JSON; GestureOS reads and checks it, works out **what to show** (modes, conditions, narrow
+screens, the user's moves), turns what the user does into triggers `<item>:<gesture>` for the commands layer, drives the
+navigation by keyboard or hand, and keeps floating panels out of the docked zones. It draws nothing: a renderer (Mastok's
+`MLayout`, your own components) reads `layout.view()`. It is framework-free; a thin DOM layer and a thin Vue helper sit on top.
+
+```ts
+import { createLayoutCore, parseLayout, checkLayout } from 'gesture-os/layout'     // no DOM
+import { createLayout } from 'gesture-os/layout'                                   // + measuring and pointer gestures
+import { provideLayout, useLayout, useLayoutItem, useLayoutZone } from 'gesture-os/layout/vue'
+
+const layout = createLayout(host, json, {
+  state: () => appState,                       // for show / when / active / modified / badge
+  actions: { undo: () => store.undo() },       // the same as os.command('undo', fn)
+  panels,                                      // optional: createPanels(...)
+})
+layout.on('wire:tap', (e) => { /* ... */ })    // or os.command('wire', ...) / a binding `wire:tap`
+layout.subscribe((view) => render(view))
+```
+
+### The format
+
+```json
+{
+  "version": 1,
+  "narrow": 600,
+  "zones": {
+    "bottom": { "kind": "dock",  "items": ["views", "explode", "|", "xray"] },
+    "right":  { "kind": "rail",  "items": [["undo", "redo"], "layers"] },
+    "strip":  { "kind": "strip", "items": [] },
+    "float":  { "kind": "panels", "items": ["layers-window"], "narrow": { "kind": "sheet" } },
+    "stack":  { "kind": "launcher", "items": ["save"], "collapsed": true }
+  },
+  "items": {
+    "views":  { "type": "tool", "icon": "eye", "label": "Views", "key": "V", "strip": "strip" },
+    "undo":   { "type": "action", "icon": "undo", "label": { "fr": "Annuler", "en": "Undo" }, "key": "Mod+Z", "when": "canUndo" }
+  },
+  "modes": { "bench": { "bottom": ["wire"], "right": null } }
+}
+```
+
+A zone is a list of `items`: an item id, `"|"` (a separator) or a list of ids (a group, drawn together, one level deep).
+Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z0-9_.-]*` and are not a reserved origin
+(`mouse`, `key`, `hand`...) nor `layout`. Icons are kebab-case names, drawn by the renderer.
+
+| Zone field | Meaning |
+|---|---|
+| `kind` | `dock`, `rail`, `panels`, `strip`, `launcher` or `sheet` |
+| `items` | the items, `"\|"` and groups |
+| `label` | text (string, or `{ <lang>: string }`) |
+| `side` | `top`, `bottom`, `left`, `right`; default by kind (`dock` bottom, `rail` right, `launcher` left; `panels` none) |
+| `collapsible`, `collapsed` | a collapse toggle (default for a `launcher`) and the initial state |
+| `keepOut` | floating panels keep away from it; default true for `dock`, `rail`, `strip`, `launcher` |
+| `narrow` | `false` hides the zone on a narrow screen; `{ kind?, items? }` replaces its kind and items there |
+
+| Item field | Meaning |
+|---|---|
+| `type` | `tool` (one active per zone, shows its `strip`), `toggle`, `action`, `panel` (opens a panel), `value` (a commands value) |
+| `icon`, `label` | required; `activeIcon`, `activeLabel` replace them while the item is active or armed; `title` is the tooltip |
+| `key` | a shortcut in `key:` syntax with `Mod` (`Mod+Z`); stored canonical |
+| `strip` | tools: the strip zone shown while the tool is active (a strip is visible only then) |
+| `panel`, `value` | the panel id or value name (default: the item id) |
+| `show` | `evalWhen` condition on the app state: false removes the item |
+| `when` | false greys it out (drawn, `enabled: false`, emits nothing) |
+| `active`, `modified` | conditions for the active state and the "changed" dot |
+| `badge` | name of a state key holding a number or text |
+| `confirm` | the first tap arms it, a second within `confirmMs` (3 s) runs it |
+| `color`, `compact` | passed to the renderer (`danger`...) |
+
+`modes` give, per mode, the items of a zone (replacing the zone's list) or `null` (the zone is hidden). Which list a zone
+uses: the user's own arrangement, else the mode's list, else `narrow.items` (when narrow), else `items`. An item is placed
+at most once per context (base, each mode, wide and narrow, all zones counted): give a panel button and its window two ids
+that share `"panel"`.
+
+`checkLayout(json, { bindings })` never throws and returns `{ errors, warnings }` (unknown ids, placed twice, bad
+conditions, a key bound to another command, unknown fields...). `parseLayout(json)` returns the normalized `LayoutSpec` or
+throws a `LayoutError` with every error; it is idempotent.
+
+### Triggers and the order of emit
+
+An item used by anything calls `layout.emit(item, gesture, input)`: gestures `tap`, `hold`, `doubleTap` (pointer), and
+`open`, `close`, `collapse`, `pin`, `opacity`, `move` (window gestures, panel items only). Order:
+
+1. guards: a hidden or disabled item emits nothing;
+2. a `confirm` item arms on its first tap and stops there; the second tap goes on;
+3. the `layout.on('<item>:<gesture>', handler, { priority, when })` handlers (patterns `wire:tap`, `*:tap`, `wire:*`, `*`;
+   the most specific first, one taker, return `false` to pass);
+4. `commands.trigger('<item>:<gesture>')`: the bindings (so `"wire:tap"` can be rebound, and a command named like the item
+   is the fallback for the origin);
+5. for a `tap` still not taken, the command named like the item;
+6. the built-in: a tool sets or clears the zone's active tool, a panel item toggles its panel.
+
+`emit` returns true when something took it. The built-ins are commands registered with `fallback: true`: an app command of
+the same name, registered before or after, wins silently, and the built-in comes back when that command is removed.
+
+A handler takes the trigger unless it returns `false`, as everywhere in gesture-os: a handler that only watches (a log,
+an analytics hook) must `return false`, or it silently stops the commands and the built-ins. To follow what is shown
+rather than what is pressed, use `layout.subscribe`.
+
+`setTool(zone, item | null)` takes the zone that **holds** the tool (`'bottom'`), not its strip zone. A confirm item that
+is armed shows its `activeLabel` / `activeIcon` (« Confirmer ? »): `ItemView.label` and `icon` already carry them.
+
+### Commands, keys, navigation
+
+`createLayoutCore` makes its own commands instance, or takes yours (`commands`). The items' `key`s are not baked into a
+bindings layer: `layout.bindings()` lists the items shown and enabled right now, so read it at each dispatch:
+
+```ts
+const os = createCommands({
+  state: () => ({ ...appState, ...layout?.layoutState() }),                  // layout.navigating, layout.mode, layout.narrow
+  bindings: () => resolveBindings(layout?.bindings(), LAYOUT_BINDINGS, mine),
+})
+layoutCommands(layout, os)                                                    // layout:focus / next / prev / zone / activate / exit
+```
+
+Navigation moves a focus over the enabled items of the visible zones. A collapsed zone counts as its own toggle
+(`focus.item === ZONE_TOGGLE`). `next` and `prev` wrap, `nextZone` / `prevZone` cycle the zones, `activate` emits a tap
+(with the source of the command), `exit` ends it. The focus follows changes: a hidden item moves it on, a zone that goes
+away passes it to the next one. Default bindings (`LAYOUT_BINDINGS`):
+
+| Command | Hand (`LAYOUT_NAV_BINDINGS`) | Keys, only while `layout.navigating` |
+|---|---|---|
+| `layout:focus` | `hand:fistHold`, `hand:pinchHold` | |
+| `layout:next` | `hand:moveRight`, `hand:moveDown` | Arrow right, down |
+| `layout:prev` | `hand:moveLeft`, `hand:moveUp` | Arrow left, up |
+| `layout:zone` | `hand:flick` | Tab (Shift+Tab goes back) |
+| `layout:activate` | `hand:pinch` | Enter, Space |
+| `layout:exit` | `hand:open` | Escape |
+
+Outside the navigation all of them but `layout:focus` return `false`, so `hand:pinch` and `Escape` still reach the app.
+The hand names are plain trigger strings; `gesture-os/hands` has to emit them.
+
+### Panels and keepOut
+
+`createLayoutCore(json, { panels })` (or `layout.attachPanels(panels)`) lights up `panel` items while their panel is
+visible and toggles it on tap. The renderer reports each zone's rectangle (`layout.setZoneRect(id, rect | null)`, relative to the
+host; the DOM layer measures it for you), and `layout.keepOut(host)` returns the rectangles of the visible zones with
+`keepOut`. Pass it to the panels, whichever is created first:
+
+```ts
+let layout
+const panels = createPanels({ keepOut: layoutKeepOut(() => layout) })
+layout = createLayout(host, json, { panels })
+```
+
+The layout calls `panels.relayout()` (once per microtask) when those rectangles change.
+
+### Snapshot
+
+`layout.snapshot()` is plain JSON: `{ v: 1, mode, collapsed, tools, overrides }`, with no app state. `overrides` are the
+user's arrangement from `layout.moveItem(item, zone, index)` (per mode and per narrow) until `layout.resetItems(zone?)`.
+`restore()` is lenient: unknown zones, items and modes are ignored, never thrown.
+
+### The view model
+
+`layout.view()` returns the same object until something visible changes; `layout.subscribe(fn)` is called once per change.
+`LayoutView = { mode, narrow, lang, navigating, focus, zones }`; each `ZoneView` has `id`, `kind` (after `narrow`),
+`side`, `label`, `visible`, `collapsible`, `collapsed`, `keepOut`, `owner` (the tool that shows a strip), `focused`,
+`toggleFocused` and `entries`: `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`. An
+`ItemView` has `id`, `type`, `icon`, `label` (the language chosen by `setLang`), `title`, `key`, `enabled`, `active`,
+`modified`, `armed`, `focused`, `badge`, `strip`, `panel`, `value`, `color`, `compact`. Hidden zones are listed with
+`visible: false` so a renderer can animate them away; separators never lead, trail or double up.
+
+### DOM layer and Vue
+
+`createLayout(host, spec, opts)` is the core plus: the narrow flag measured from the host's width (or `narrow: true | false`),
+`layout.zone(el, zoneId)` (measures the element into `keepOut`, returns cleanup), `layout.item(el, itemId, zoneId?)` (one
+`createGestures` per item: tap, hold, doubleTap, with a doubleTap nobody takes falling back to a tap), `measure()` and
+`destroy()`. Nothing touches the DOM at import time. In Vue, `provideLayout(layout)`, `useLayout()` (`{ layout, view }`),
+`watchLayoutState(source)` (calls `refresh()`), `useLayoutZone(zone, elRef)` and `useLayoutItem(item, elRef, zone?)`.
+
+### What a renderer must do
+
+- Draw `view.zones`, nothing else; keep hidden zones in the tree if it animates them.
+- Register zone and item elements (`useLayoutZone` / `useLayoutItem`); do not also call `emit` from a mouse or touch `click`.
+- For keyboard activation of a native button, call `layout.emit(item, 'tap', { source: 'key' })` on a `click` whose `detail` is `0`.
+- Show `armed` (usually the `activeLabel`), `modified`, `badge` and `focused`; grey out `enabled: false`.
+- Call `layout.refresh()` when the app state changes and `setLang` when the language does.
+
 ## Use it with an AI coding agent
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a

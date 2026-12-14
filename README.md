@@ -278,8 +278,8 @@ import { createGestures, resolveConfig } from 'gesture-os'
 const gestures = createGestures({ config: () => resolveConfig(app, userPrefs).press })
 ```
 
-A top-level `panels` key (read by the panels layer, see [Panels](#panels)) is accepted without a warning; `resolveConfig`
-ignores it and the Vite virtual module passes it through untouched.
+A top-level `panels` key (read by the panels layer, see [Panels](#panels)) and a `hands` key (see [Hands](#hands)) are accepted without a warning; `resolveConfig`
+ignores them and the Vite virtual module passes it through untouched.
 
 `resolveConfig` never throws, drops unknown keys and falls back on non-finite or negative numbers;
 `checkConfig(layer)` returns the warnings. The plugin logs them and reloads the page when the file changes.
@@ -436,6 +436,174 @@ ready: enable your `transition: transform ...`), `data-gos-dragging`, `data-gos-
 .panel[data-gos-pinned] .bar { cursor: default }
 .panel[data-gos-collapsed] .body { display: none }
 ```
+
+## Hands
+
+`gesture-os/hands` turns hand landmarks into the same kind of events as the pointer: named `<origin>:<gesture>`, taken
+through `on()` with priorities and `when`. **No display, no bindings**: no HUD, no Vue, no CSS, no command mapping (the
+app, or a later lot, binds `hand:pinchDrag` to something). Zero runtime dependency; `@mediapipe/tasks-vision` (1.4.0) is an
+**optional** peer dependency, imported dynamically at the first start of a MediaPipe source and never otherwise.
+
+```ts
+import { createHands, createCameraSource, createMediaPipeDetector, resolveHandsConfig } from 'gesture-os/hands'
+
+const config = resolveHandsConfig(app, userPrefs)            // layers with a `hands` key, like resolveConfig
+const hands = createHands({ config, pointer })               // pointer = createVirtualPointer(gestures), for the viewfinder
+hands.use('wall')                                            // enable the recognizers you want: 'view', 'wall', 'finder'
+hands.on('hand:pinchDrag', (e) => { if (e.phase === 'move') pan(e.detail.dx as number, e.detail.dy as number); return true })
+hands.on('hands:spread', (e) => { explode(e.detail.ds as number); return true }, { priority: 1 })
+
+const detector = createMediaPipeDetector({ settings: config.mediapipe })   // nothing is loaded yet
+const camera = createCameraSource({ detector })
+hands.attach(camera)
+await camera.start()                                         // the module and the model load here
+```
+
+### The common format: `HandFrame`
+
+Every source produces the same thing and `hands.push(frame)` is the only way in (`normalizeFrame` re-reads whatever
+arrives and drops what is malformed):
+
+```ts
+interface HandFrame {
+  t: number                 // ms, increasing
+  aspect: number            // picture width / height (points are 0..1 in the picture, y down)
+  mirror?: boolean          // the picture is the camera's own and the user faces it: x is flipped for the user (default config.mirror = true)
+  hands: Hand[]             // at most two
+  source?: string
+}
+interface Hand {
+  points: { x: number; y: number; z?: number }[]   // 21, MediaPipe's order: 0 wrist, 1-4 thumb, 5-8 index, 9-12 middle, 13-16 ring, 17-20 little
+  handedness: 'left' | 'right' | null              // the USER's real hand, after the camera mirror is accounted for; null = unknown
+  depth?: number; score?: number; confidence?: number[]; category?: { name: string; score: number }
+}
+```
+
+GestureOS computes the per-hand summary itself (`summarizeHand`: palm centre mirrored for the user, `size` = wrist to
+middle knuckle in picture heights, `pinch` = thumb tip to index tip over `size`, `pose`, `score`), so an iPhone building
+a frame from Vision's points (`createPhoneHandReader`, `frameFromPhone`) goes through exactly the same path as the camera.
+`HandSample` (HomeSku's main hand + `other`) is still available (`sampleOf`, `parseHandSample`) for relays.
+
+### Sources
+
+All are `HandSource`s (`start()`, `stop()`, `status`, `error`, `onFrame`, `onStatus`); `hands.attach(source)` listens to
+one and cancels gestures in progress when it stops or fails.
+
+| Source | What | Notes |
+| --- | --- | --- |
+| `createCameraSource({ detector })` | `getUserMedia` into a hidden `<video>` | needs https or localhost; says why when refused (`status: 'error'`, `error`) |
+| `createMjpegSource({ url, detector, mode })` | an MJPEG stream (an ESP32, ustreamer on a Pi): `'fetch'` (default, stream reader, newest picture wins) or `'img'` (an `<img>` drawn to a canvas) | retries by itself; `createMjpegParser` is exported |
+| `createNetworkSource()` | `source.push(frame)` for frames received from elsewhere; `source.pushPhone(message, now)` for an iPhone's Vision message | the same `normalizeFrame` path; `{ handedness: 'swap' }` for a sender that reports MediaPipe-style labels |
+
+**MediaPipe** is a `Detector` (`createMediaPipeDetector({ settings })`): `HandLandmarker` by default, `GestureRecognizer`
+with `mediapipe.recognizer: true` (its label then only *confirms* a pose when its score is at least `poses.categoryScore`;
+the fingers decide otherwise). The package, the WASM and the model are fetched **at the first `detect`/`start`**, once;
+a failed load can be retried. The GPU delegate falls back to the CPU. Any other detector is `{ detect(image, t) }`, which
+is also how the sources are tested (inject a fake).
+
+**Serving the model yourself (the default).** `mediapipe.modelUrl` is `mediapipe/hand_landmarker.task` and `wasmUrl` is
+`mediapipe/wasm`, relative to the page: copy `node_modules/@mediapipe/tasks-vision/wasm/` to `public/mediapipe/wasm/` and
+download `hand_landmarker.task` (and `gesture_recognizer.task` if you use it) into `public/mediapipe/`. Nothing then
+comes from the internet. Google's addresses exist as an option (`GOOGLE_MODELS`), never the default.
+
+**Privacy.** No image ever leaves the page: the camera, MJPEG and `<img>` pictures are decoded locally, given to the
+detector and dropped; only the 21 points per hand leave a source, and `normalizeFrame` keeps nothing else. Keep it so
+when you relay frames (send points, not pictures).
+
+**Handedness.** MediaPipe labels assume a mirrored (selfie) picture; our frames are the camera's own, so the label is
+**swapped** (`frameOf`, `flipped: true` if you really feed a flipped picture). Vision's chirality (iPhone) is the real
+hand and is kept. A source that cannot tell gives `null`; roles still work. `frame.mirror` only flips x (the user's right
+is the larger x), it never changes the side.
+
+### Poses
+
+One classifier (`classifyPose`, from the landmarks only; distances, never the order of y, so a turned hand reads the same):
+`pinch` (thumb tip on index tip, the index not folded, the other fingers out: "OK"), `fist`, `open`, `L` (index out, ring
+and little folded, thumb out), `point` (index alone), `thumbup`, `victory`, `other`. Each has a score (0.4 at the
+threshold, 1 with `poses.marginFull` to spare). Thresholds are ratios of wrist-to-tip over wrist-to-PIP:
+
+| `hands.poses.` | default | |
+| --- | --- | --- |
+| `extended` / `folded` | 1.25 / 1.05 | a finger is out above, folded below |
+| `indexOut` | 0.95 | the index is not folded (a fist is not a pinch) |
+| `pinchOn` / `pinchOthers` | 0.3 / 1.05 | pinch ratio below; the other fingers' ratio above |
+| `thumbOut` / `thumbUp` | 0.6 / 0.35 | thumb reach from the index knuckle, and how far above it for a thumbs-up |
+| `minScore` / `categoryScore` | 0.5 / 0.5 | a pose below is `other`; a GestureRecognizer label is believed from here |
+| `marginFull` | 0.3 | ratio margin that scores 1 |
+
+### Recognizers and events
+
+`hands.use(name)` enables a recognizer (returns the function that disables it); with none enabled only poses are read.
+Events are offered to `hands.on(trigger, handler, { priority, when, id, label })`: the first handler (by priority) that
+returns `true` takes a discrete event; a continuous gesture (`phase: 'start' | 'move' | 'end'`) belongs to its first taker
+until the end. `when: { hand: 'left' }` filters by side. Every `HandEvent` has `trigger`, `role`, `gesture`, `hand`
+(`'left' | 'right' | null`), `hands`, `t`, optional `x`, `y`, `phase`, `cancelled` (end only: `hands.cancel()` or a lost
+source), `detail`.
+
+Origins: `hand:` the main hand, `offhand:` the other, `hands:` both. Roles never say left or right; the event's `hand`
+does. Wall events exist for both roles (`hand:` and `offhand:`).
+
+| Recognizer | Event | Payload (`detail`) |
+| --- | --- | --- |
+| always (poses) | `<role>:fist`, `open`, `L`, `point`, `thumbup`, `victory` | `score`; once when the pose is entered (`holds.poseMs`) |
+| always | `<role>:fistHold`, `openHold`, `LHold`, `pointHold` | once, when the pose is held still `holds.holdMs` |
+| `view` (Teardown) | `<role>:pinchDrag` start / move / end | move: `dx`, `dy` (rotate) |
+| | `<role>:fistDrag` | move: `dx`, `dy` (pan) |
+| | `hands:grab` | move: `grip`, `from`, `to`, `scale`, `turn` (two-hand grab: zoom, turn) |
+| | `hands:spread` | move: `ds` (two open hands apart) |
+| | `<role>:threeDrag`, `<role>:dial` | move: `dx`/`dy`; `at` (the C-hand lever) |
+| | `hands:still` | two open hands held still |
+| | `hands:count` | `n`, fingers counted |
+| `view` or `finder` | (the pointer) | `aim` moves the virtual pointer, a lowered index taps it |
+| `wall` (HomeSku) | `<role>:pinch` | a quick pinch press, `x`, `y` |
+| | `<role>:pinchHold` | a long pinch, once |
+| | `<role>:fistDrag` / `pinchDrag` | move: `axis`, `offset` (pages), `steps` (vertical grab steps) |
+| | `<role>:flick` | `direction: 'left' \| 'right'`, `page: 'next' \| 'previous'` |
+| | `<role>:thumbupHold`, `victoryHold` | a held thumbs-up / V, once |
+
+`view`'s `modes` option limits what it reads (`hands.use('view', { modes: ['rotate', 'aim'] })`); `wall` takes a `context`
+(`{ pinchDrags, fist }`: a pinch pulls the pages on a page with no widgets). `hands.pose(role)` / `hands.poses()` give the
+current pose of each role (`pose`, `score`, `since`, `handedness`, `x`, `y`, `size`, `pinch`, `depth`), `hands.wall(role)`
+the wall state (hold ring, pinch ring, drag) and `hands.view` / `hands.finder` the view state, for an app's own display.
+Bindings of a composite such as `offhand:fist+hand:pinch` are for the command layer, not for this package.
+
+### The dominant hand
+
+`hands.dominant` (and `hands.dominant = 'left'` at runtime, or `hands.dominant` in config) is `'right'`, `'left'` or
+`'auto'` (the default). With a side, the main hand (`hand`) is the user's right (left) hand. With `'auto'` the first hand
+that makes an action pose (pinch, fist, L) becomes the main hand and **stays** while it is tracked, and for
+`graceMs` (800) after it left the picture, so one lost frame does not swap the roles; before any election the hand seen is
+provisionally main, so a lone open hand is `hand`.
+
+### The viewfinder: a virtual pointer
+
+`hands.use('finder')` (or `view` with the `aim` mode) drives a `createVirtualPointer(gestures)`: pointing the L hand
+at the screen moves the pointer (turn of the hand, plus a little of its travel: `view.aimTurnX`, `aimTurnY`, `aimMove`),
+and lowering the index is a **real `tap`** (move, down, up; two fingers out holds Shift, to deselect). The app's `on('tap')`
+handlers receive it like any other tap, and `view.*` holds every threshold (`aimFrames`, `clickFrames`, `crookMin`…).
+
+### Config
+
+`hands` is a top-level section of `gesture-os.config.json` (the core `checkConfig` accepts it; `checkHandsConfig(layer)`
+checks it, with the same rules as the others: finite numbers at least zero, ratios and times in range, enums, unknown keys
+warned, bad values replaced by the default). `resolveHandsConfig(...layers)` never throws. Defaults:
+
+- `dominant` `"auto"`, `graceMs` 800, `mirror` true.
+- `poses`: the table above.
+- `holds`: `poseMs` 120, `holdMs` 1000, `holdSlop` 0.5, `gapMs` 150.
+- `wall` (HomeSku's reader, times in ms, distances in hand sizes): `minScore` 0.5, `engageMs` 300, `lostMs` 500, `pinchOn` 0.3,
+  `pinchOff` 0.55, `pinchMs` 150, `pinchHoldMs` 600, `pageTravel` 4, `pageCommit` 1/3, `axisLock` 0.35, `axisRatio` 1.3,
+  `flickSpeed` 3, `flickMin` 0.6, `flickMs` 200, `regainMs` 700, `regainMin` 0.8, `headingMin` 0.25, `grabMs` 300,
+  `grabStep` 0.25, `thumbsMs` 1000, `victoryMs` 1000, `holdDrainMs` 1000, `holdScore` 0.7, `holdCooldownMs` 3000,
+  `holdSlop` 0.5, `poseGapMs` 150, `aspect` 16/9.
+- `view` (Teardown's reader, flat): `pinchIn` 0.3, `pinchOut` 0.45, `aimTurnX` 0.7, `aimTurnY` 0.5, `aimMove` 0.8, `holdMs` 1000, … (every
+  key of `DEFAULT_VIEW`; the old `GESTURE.aimTurn.x` is `aimTurnX`).
+- `mediapipe`: `modelUrl` `"mediapipe/hand_landmarker.task"`, `recognizerModelUrl` `"mediapipe/gesture_recognizer.task"`,
+  `wasmUrl` `"mediapipe/wasm"`, `recognizer` false, `delegate` `"auto"` (`"GPU"`, `"CPU"`), `numHands` 2, `minDetection` 0.6,
+  `minPresence` 0.6, `minTracking` 0.5.
+
+**Every threshold is a guess to tune in front of a real camera**: the ratios and times come from two apps' tuning on their
+own setups; the tests use drawn hands and made-up samples.
 
 ## Use it with an AI coding agent
 

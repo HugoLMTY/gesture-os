@@ -199,6 +199,15 @@ Reads `<root>/gesture-os.config.json` (optional; missing file = `{}`), exposes i
 Also ship `virtual.d.ts` declaring the module. App usage:
 `import app from 'virtual:gesture-os-config'; createGestures({ config: () => resolveConfig(app, userPrefs).press })`.
 
+## hands (src/hands/, subpath `gesture-os/hands`; no DOM at import time, no display, no bindings)
+- `HandFrame { t, aspect, mirror?, hands: Hand[<=2], source? }`; `Hand { points[21] (MediaPipe order), handedness: 'left'|'right'|null (the user's real hand), depth?, score?, confidence?, category? }`. `normalizeFrame(unknown)` is the one entry for anything from outside (drops a malformed hand, keeps no extra field, so no picture can ride along).
+- `classifyPose(points, aspect, cfg.poses)` -> `{ pose: 'open'|'fist'|'pinch'|'L'|'point'|'thumbup'|'victory'|'other', score }` from wrist-to-tip / wrist-to-PIP ratios; `summarizeHand` adds palm centre (x mirrored when the frame says so), `size`, `pinch`. A GestureRecognizer `category` only confirms (score >= `categoryScore`, never over a pinch).
+- Sources implement `HandSource { kind, status: off|loading|connecting|live|error, error, start, stop, onFrame, onStatus }`: camera (`CameraEnv` injected), MJPEG (`MjpegEnv` injected; `createMjpegParser`), network (`push(frame)`, `pushPhone(message, now)`). MediaPipe is a `Detector { detect(image, t) }` made by `createMediaPipeDetector({ settings, load })`: lazy `load` (default `import('@mediapipe/tasks-vision')`), once, GPU then CPU, strictly increasing timestamps. MediaPipe's label is for a mirrored picture, so `frameOf` swaps it unless `flipped`; Vision's chirality is kept.
+- `createRoles({ dominant, graceMs })`: `right` / `left` pick by handedness; `auto` elects the first hand with an action pose (pinch, fist, L), keeps it while tracked and `graceMs` after, follows its side (a nearer hand never takes over), provisional main before election. Roles: `hand`, `offhand`, `hands`.
+- `createHandBus()`: `Gestures.on` semantics for `<origin>:<gesture>` (priority, first `true` takes a discrete event, a continuous one belongs to its first taker, `when.hand`, `cancelAll` ends with `cancelled: true`).
+- `createHands({ config, pointer, screen })`: `push`, `on`, `use('view'|'wall'|'finder')`, `attach(source)`, `dominant`, `pose(role)`, `poses()`, `wall(role)`, `view`, `finder`, `cancel`, `describe`, `destroy`. Pipeline: normalizeFrame -> summaries -> roles -> poses -> view -> finder -> wall. The view reader is Teardown's (`createViewReader`, commands -> events; `aim` / `click` drive the `VirtualPointer`), the wall reader HomeSku's (`createWallReader`, pure, time from the samples).
+- Config (`hands` top-level key, `resolveHandsConfig`, `checkHandsConfig`): `dominant`, `graceMs`, `mirror`, `poses`, `holds`, `view`, `wall`, `mediapipe`; defaults in `DEFAULT_HANDS`. Invalid values are replaced by the default, unknown keys are warned.
+
 ## Tooling
 - Node >= 22. Tests: `node --test` on TypeScript files directly (Node 22.18+ strips types natively; use
   `node --experimental-strip-types` flag in the script only if needed). Therefore: erasable TS only (no enums,

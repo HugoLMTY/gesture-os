@@ -24,9 +24,9 @@ const NULLABLE_PRESS = ['holdPx', 'holdTouchPx', 'holdDragPx']
 const PRESS_KEYS = [...Object.keys(DEFAULT_PRESS), ...NULLABLE_PRESS] as (keyof PressConfig)[]
 const MARQUEE_KEYS = Object.keys(DEFAULT_MARQUEE) as (keyof MarqueeConfig)[]
 const CROSSINGS: readonly string[] = ['leftward-or-shift', 'leftward', 'shift', 'never', 'always']
-// `panels` is reserved for the panels layer (src/panels/): accepted without a warning, ignored by resolveConfig
+// `panels` and `hands` are reserved for their layers (src/panels/, src/hands/): accepted without a warning, ignored by resolveConfig
 // (the Vite virtual module still passes it through untouched), so an app can already carry it in its config file.
-const TOP_KEYS = ['press', 'marquee', 'panels']
+const TOP_KEYS = ['press', 'marquee', 'panels', 'hands']
 
 function validCrossing(v: unknown): v is Crossing {
   return typeof v === 'string' && CROSSINGS.includes(v)

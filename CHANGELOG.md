@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Panels demo: colours come from the shadcn CSS variables (`--card`, `--muted`, `--border`, `--ring`...) with the old values as fallbacks, plus a "Palette" select (Default, Teardown light, Teardown dark). README: new "Theme" section under Panels.
+- Panels demo: colours come from the shadcn CSS variables (`--card`, `--muted`, `--border`, `--ring`...) with the old values as fallbacks, plus a "Palette" select (Default, Teardown light, Teardown dark). README: new "Theme" section under Panels. The demo's icons are Lucide's (`lock`, `lock-open`, `x`), the only icon set for skins.
 
 ## 0.3.0 (2026-12-14)
 

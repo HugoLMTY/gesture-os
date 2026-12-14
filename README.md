@@ -457,6 +457,9 @@ the `shadcn` preset of anubis-ui generates, so the panels take the colours of th
 The "Palette" select in the demo toolbar sets these variables on `<html>` (Teardown light and dark); "Default" removes
 them and the fallbacks apply.
 
+Icons come from [Lucide](https://lucide.dev) only, in the demo and in any skin: the demo inlines `lock`, `lock-open`
+and `x` (ISC licence), so it needs no package.
+
 ## Use it with an AI coding agent
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a

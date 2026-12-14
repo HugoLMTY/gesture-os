@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-14)
 
 - `gesture-os/layout` (no renderer): a JSON format for an app's menus (zones `dock`, `rail`, `panels`, `strip`, `launcher`, `sheet`; items `tool`, `toggle`, `action`, `panel`, `value`; modes; narrow overrides; groups and separators) with `checkLayout` / `parseLayout` (every error and warning at once, `LayoutError`).
 - `createLayoutCore`: the render model (`layout.view()`, stable until something visible changes), conditions (`show`, `when`, `active`, `modified`, `badge`), strips owned by active tools, collapsible zones, `confirm` items that arm on a first tap.

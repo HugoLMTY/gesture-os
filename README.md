@@ -689,9 +689,27 @@ one and cancels gestures in progress when it stops or fails.
 
 | Source | What | Notes |
 | --- | --- | --- |
-| `createCameraSource({ detector })` | `getUserMedia` into a hidden `<video>` | needs https or localhost; says why when refused (`status: 'error'`, `error`) |
-| `createMjpegSource({ url, detector, mode })` | an MJPEG stream (an ESP32, ustreamer on a Pi): `'fetch'` (default, stream reader, newest picture wins) or `'img'` (an `<img>` drawn to a canvas) | retries by itself; `createMjpegParser` is exported |
+| `createCameraSource({ detector, deviceId?, maxFps? })` | `getUserMedia` into a hidden `<video>` | needs https or localhost; says why when refused (`status: 'error'`, `error`, `errorCode`) |
+| `createMjpegSource({ url, detector, mode, maxFps?, maxWidth?, graceMs?, stallMs? })` | an MJPEG stream (an ESP32, ustreamer on a Pi): `'fetch'` (default, stream reader, newest picture wins) or `'img'` (an `<img>` drawn to a canvas) | retries by itself, and says when it is stalled; `createMjpegParser` is exported |
 | `createNetworkSource()` | `source.push(frame)` for frames received from elsewhere; `source.pushPhone(message, now)` for an iPhone's Vision message | the same `normalizeFrame` path; `{ handedness: 'swap' }` for a sender that reports MediaPipe-style labels |
+
+**Frame rate.** `maxFps` (camera and MJPEG, both modes) skips the pictures that arrive faster, before the detector
+(default: no cap). **Camera choice.** `deviceId` asks for `{ deviceId: { exact } }` merged into the default video
+constraints; if that camera is gone (`NotFoundError` / `OverconstrainedError`) the device's default camera is used
+instead, once. Your own `constraints` are used as they are, with no fallback.
+
+**Errors have a code.** `source.errorCode` (`''` when not in error) and the third argument of `onStatus(fn(status, error,
+code))` are one of `SourceErrorCode`: `denied` (permission refused), `no-camera`, `busy` (taken by another app),
+`insecure` (no camera API: needs https or localhost), `disconnected` (the track ended), `no-video` (the video does not
+play), `detector` (hand tracking failed to load), `stalled` (below), `failed` (anything else). The English `error` message is
+unchanged; translate by code.
+
+**A stalled MJPEG stream is told.** No picture within `graceMs` (3000) of starting, or none for `stallMs` (4000) while
+live, sets `status: 'error'`, `errorCode: 'stalled'` ("Camera stream stalled"). The source keeps retrying and goes `live`
+again by itself when pictures come back. In `'img'` mode a stream that ends is noticed by the `<img>`'s error; one that stays open
+but sends nothing new cannot be seen (the image keeps its last picture). **`maxWidth`** (960) bounds the picture given to the
+detector in both modes: `'img'` draws to a canvas that wide, `'fetch'` scales a wider decoded image down (an `OffscreenCanvas`
+or a canvas where there is one; the `env.scale` hook replaces it), and the frame carries the scaled size.
 
 **MediaPipe** is a `Detector` (`createMediaPipeDetector({ settings })`): `HandLandmarker` by default, `GestureRecognizer`
 with `mediapipe.recognizer: true` (its label then only *confirms* a pose when its score is at least `poses.categoryScore`;
@@ -759,16 +777,20 @@ does. Wall events exist for both roles (`hand:` and `offhand:`).
 | | `<role>:flick` | `direction: 'left' \| 'right'`, `page: 'next' \| 'previous'` |
 | | `<role>:thumbupHold`, `victoryHold` | a held thumbs-up / V, once |
 
-`view`'s `modes` option limits what it reads (`hands.use('view', { modes: ['rotate', 'aim'] })`); `wall` takes a `context`
+`view`'s `modes` option limits what it reads (`hands.use('view', { modes: ['rotate', 'aim'] })`); `wall` takes a `roles` list (`hands.use('wall', { roles: ['hand'] })`: readers for the main hand only; `hands.wall('offhand')`
+is then `null` and no `offhand:*` wall event is emitted; default both) and a `context`
 (`{ pinchDrags, fist }`: a pinch pulls the pages on a page with no widgets). `hands.pose(role)` / `hands.poses()` give the
 current pose of each role (`pose`, `score`, `since`, `handedness`, `x`, `y`, `size`, `pinch`, `depth`), `hands.wall(role)`
 the wall state (hold ring, pinch ring, drag) and `hands.view` / `hands.finder` the view state, for an app's own display.
+`hands.cancel()` (also called when an attached source stops, fails or reconnects) forgets the poses and the elected main
+hand too: `hands.pose(role)` is `null` until the next frame with hands.
 Bindings of a composite such as `offhand:fist+hand:pinch` are for the command layer, not for this package.
 
 ### The dominant hand
 
-`hands.dominant` (and `hands.dominant = 'left'` at runtime, or `hands.dominant` in config) is `'right'`, `'left'` or
-`'auto'` (the default). With a side, the main hand (`hand`) is the user's right (left) hand. With `'auto'` the first hand
+`hands.dominant` (and `hands.dominant = 'left'` at runtime, or `hands.dominant` in config) is `'right'`, `'left'`,
+`'nearest'` or `'auto'` (the default). `'nearest'` ignores handedness: the main hand is the one nearest to where the
+previous main hand was (kept for `graceMs`), else the larger hand (`size`, wrist to middle knuckle). With a side, the main hand (`hand`) is the user's right (left) hand. With `'auto'` the first hand
 that makes an action pose (pinch, fist, L) becomes the main hand and **stays** while it is tracked, and for
 `graceMs` (800) after it left the picture, so one lost frame does not swap the roles; before any election the hand seen is
 provisionally main, so a lone open hand is `hand`.
@@ -786,7 +808,7 @@ handlers receive it like any other tap, and `view.*` holds every threshold (`aim
 checks it, with the same rules as the others: finite numbers at least zero, ratios and times in range, enums, unknown keys
 warned, bad values replaced by the default). `resolveHandsConfig(...layers)` never throws. Defaults:
 
-- `dominant` `"auto"`, `graceMs` 800, `mirror` true.
+- `dominant` `"auto"` (or `left`, `right`, `nearest`), `graceMs` 800, `mirror` true.
 - `poses`: the table above.
 - `holds`: `poseMs` 120, `holdMs` 1000, `holdSlop` 0.5, `gapMs` 150.
 - `wall` (HomeSku's reader, times in ms, distances in hand sizes): `minScore` 0.5, `engageMs` 300, `lostMs` 500, `pinchOn` 0.3,

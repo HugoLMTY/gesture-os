@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "narrow": 600,
+  "zones": {
+    "stack": {
+      "kind": "launcher",
+      "label": "Fenêtres",
+      "items": ["game-timer", "game-score", "game-teams", "game-objectives", "game-logs", "|", ["save", "rearrange", "reset"]],
+      "collapsed": true
+    }
+  },
+  "items": {
+    "game-timer": { "type": "panel", "icon": "timer", "label": "Temps" },
+    "game-score": { "type": "panel", "icon": "trophy", "label": "Score", "show": "hasScoreWindow" },
+    "game-teams": { "type": "panel", "icon": "users", "label": "Équipes", "color": "success" },
+    "game-objectives": { "type": "panel", "icon": "map-pin", "label": "Objectifs", "color": "warning" },
+    "game-logs": { "type": "panel", "icon": "scroll-text", "label": "Journal" },
+
+    "br-registrations": { "type": "panel", "icon": "user-plus", "label": "Inscriptions", "color": "success" },
+    "br-zone": { "type": "panel", "icon": "crosshair", "label": "Zone" },
+    "br-players": { "type": "panel", "icon": "users", "label": "Joueurs", "color": "success" },
+    "br-feed": { "type": "panel", "icon": "skull", "label": "Éliminations" },
+    "br-crates": { "type": "panel", "icon": "package", "label": "Caisses", "color": "warning", "show": "cratesEnabled" },
+
+    "launch-status": { "type": "panel", "icon": "rocket", "label": "Lancement" },
+    "launch-teams": { "type": "panel", "icon": "users", "label": "Équipes prêtes" },
+    "launch-modules": { "type": "panel", "icon": "radio", "label": "Modules" },
+
+    "save": {
+      "type": "action", "icon": "save", "label": "Enregistrer", "when": "hasUnsavedChanges", "compact": true,
+      "title": "Disposition non enregistrée"
+    },
+    "rearrange": { "type": "action", "icon": "layout-grid", "label": "Réorganiser", "when": "canRearrange", "compact": true },
+    "reset": {
+      "type": "action", "icon": "rotate-ccw", "label": "Réinitialiser", "activeLabel": "Confirmer ?", "confirm": true,
+      "when": "hasUnsavedChanges", "color": "danger", "compact": true
+    }
+  },
+  "modes": {
+    "game": {},
+    "br": {
+      "stack": ["game-timer", "game-score", "br-zone", "br-players", "br-feed", "br-crates", "game-logs", "|", ["save", "rearrange", "reset"]]
+    },
+    "br-prego": {
+      "stack": ["game-timer", "game-score", "br-registrations", "br-crates", "game-logs", "|", ["save", "rearrange", "reset"]]
+    },
+    "launch": {
+      "stack": ["launch-status", "launch-teams", "launch-modules", "|", ["save", "rearrange", "reset"]]
+    },
+    "launch-br": {
+      "stack": ["launch-status", "br-registrations", "br-zone", "br-players", "br-feed", "br-crates", "launch-modules", "|", ["save", "rearrange", "reset"]]
+    }
+  }
+}

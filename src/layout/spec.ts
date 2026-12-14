@@ -1,0 +1,436 @@
+// The layout format: types, reading, checking. Pure (no DOM, no clock). An app describes its menus in JSON, GestureOS
+// reads and checks it here; `core.ts` turns the spec into what to show.
+import { normalizeTrigger, parseTrigger, RESERVED_ORIGINS, resolveBindings } from '../bindings.ts'
+import type { BindingsLayer } from '../bindings.ts'
+
+export type ZoneKind = 'dock' | 'rail' | 'panels' | 'strip' | 'launcher' | 'sheet'
+export type Side = 'top' | 'bottom' | 'left' | 'right'
+export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value'
+/** A label: one string, or one string per language (`{ fr: 'Calques', en: 'Layers' }`). */
+export type LayoutText = string | Record<string, string>
+/** A condition in `evalWhen` syntax (`name`, `!name`, `name:value`; a list: all must hold) against the app state. */
+export type Condition = string | string[]
+/** An item id, `"|"` (a separator) or a group of item ids (drawn together). Groups are one level deep. */
+export type ItemRef = string | string[]
+
+export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet']
+export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
+export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value']
+export const SEPARATOR = '|'
+export const DEFAULT_NARROW = 600
+export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
+export const ICON_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** Default side of a kind (panels have none: they float). */
+export const DEFAULT_SIDE: Readonly<Record<ZoneKind, Side | null>> = {
+  dock: 'bottom', rail: 'right', strip: 'bottom', launcher: 'left', sheet: 'bottom', panels: null,
+}
+/** Does a zone of this kind keep floating panels away by default? */
+export const DEFAULT_KEEP_OUT: Readonly<Record<ZoneKind, boolean>> = {
+  dock: true, rail: true, strip: true, launcher: true, panels: false, sheet: false,
+}
+
+export interface ZoneNarrow { kind?: ZoneKind; items?: ItemRef[] }
+export interface ZoneSpec {
+  kind: ZoneKind
+  items: ItemRef[]
+  label?: LayoutText
+  side?: Side                    // default by kind
+  collapsible?: boolean          // default true for a launcher
+  collapsed?: boolean            // initial state
+  keepOut?: boolean              // default by kind
+  narrow?: false | ZoneNarrow    // false hides the zone when narrow
+}
+export interface ItemSpec {
+  type: ItemType
+  icon: string
+  label: LayoutText
+  activeIcon?: string
+  activeLabel?: LayoutText
+  title?: LayoutText
+  key?: string                   // canonical (`normalizeKey` syntax, modifiers first: `Mod+Z`)
+  strip?: string                 // tools: the strip zone shown while active
+  panel?: string                 // panel items: the panel id (default: the item id)
+  value?: string                 // value items: the value name (default: the item id)
+  show?: Condition
+  when?: Condition
+  active?: Condition
+  modified?: Condition
+  badge?: string
+  confirm?: boolean
+  color?: string
+  compact?: boolean
+}
+export interface LayoutSpec {
+  version: 1
+  narrow: number
+  zones: Record<string, ZoneSpec>
+  items: Record<string, ItemSpec>
+  /** mode -> zone -> items (replaces the zone's items in that mode), or null (the zone is hidden in that mode). */
+  modes: Record<string, Record<string, ItemRef[] | null>>
+}
+
+export interface LayoutCheck { errors: string[]; warnings: string[] }
+export interface CheckLayoutOptions {
+  /** The app's bindings layer: a key declared on an item and bound to another command there is a warning. */
+  bindings?: BindingsLayer | null
+}
+
+/** Thrown by `parseLayout`: `errors` holds every problem found (the message is the first few). */
+export class LayoutError extends Error {
+  errors: string[]
+  warnings: string[]
+  constructor(errors: string[], warnings: string[] = []) {
+    super(`invalid layout: ${errors.slice(0, 3).join('; ')}${errors.length > 3 ? ` (+${errors.length - 3} more)` : ''}`)
+    this.name = 'LayoutError'
+    this.errors = errors
+    this.warnings = warnings
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isString = (v: unknown): v is string => typeof v === 'string'
+
+/** Why `id` cannot be a zone, item or mode id (they become trigger origins `<item>:<gesture>`); null when it can. */
+export function idProblem(id: unknown): string | null {
+  if (!isString(id)) return 'must be a string'
+  if (!ID_PATTERN.test(id)) return `"${id}" is not a valid id (a letter, then letters, digits, "_", "." or "-")`
+  const low = id.toLowerCase()
+  if (RESERVED_ORIGINS.includes(low) || low === 'layout') return `"${id}" is a reserved name`
+  return null
+}
+
+/** Why a condition cannot be read by `evalWhen`; null when it can. */
+export function conditionProblem(v: unknown): string | null {
+  const list = Array.isArray(v) ? v : [v]
+  if (list.length === 0 && Array.isArray(v)) return null
+  for (const raw of list) {
+    if (!isString(raw)) return 'must be a string or a list of strings'
+    let s = raw.trim()
+    if (s.startsWith('!')) s = s.slice(1).trim()
+    const i = s.indexOf(':')
+    const name = (i < 0 ? s : s.slice(0, i)).trim()
+    if (raw.trim() !== '' && name === '') return `"${raw}" names no state key`
+  }
+  return null
+}
+
+const textProblem = (v: unknown): string | null => {
+  if (isString(v)) return v.trim() === '' ? 'must not be empty' : null
+  if (!isRecord(v) || Object.keys(v).length === 0) return 'must be a string or an object { <lang>: string }'
+  for (const k of Object.keys(v)) if (!isString(v[k]) || (v[k] as string).trim() === '') return `[${k}] must be a non-empty string`
+  return null
+}
+
+/** Canonical key text (`Mod+Z`) of a key written in `normalizeKey` syntax, or null when it is not a key. */
+export function canonicalKey(key: unknown): string | null {
+  if (!isString(key) || key.trim() === '') return null
+  if (parseTrigger(`key:${key}`) === null) return null
+  const t = normalizeTrigger(`key:${key}`)
+  return t === null ? null : t.slice(4)
+}
+
+// ---- reading ----
+
+interface Sink { errors: string[]; warnings: string[] }
+
+function readRefs(path: string, value: unknown, items: Record<string, unknown> | null, sink: Sink): ItemRef[] {
+  if (!Array.isArray(value)) { sink.errors.push(`${path}: must be a list of items`); return [] }
+  const out: ItemRef[] = []
+  const known = (id: string, at: string) => {
+    if (items && !Object.prototype.hasOwnProperty.call(items, id)) sink.errors.push(`${at}: item "${id}" is not defined in items`)
+  }
+  value.forEach((ref, i) => {
+    const at = `${path}[${i}]`
+    if (isString(ref)) {
+      if (ref !== SEPARATOR) known(ref, at)
+      out.push(ref)
+    } else if (Array.isArray(ref)) {
+      const group: string[] = []
+      ref.forEach((id, j) => {
+        const gat = `${at}[${j}]`
+        if (Array.isArray(id)) sink.errors.push(`${gat}: groups cannot be nested`)
+        else if (!isString(id)) sink.errors.push(`${gat}: must be an item id`)
+        else if (id === SEPARATOR) sink.errors.push(`${gat}: a group cannot hold a separator`)
+        else { known(id, gat); group.push(id) }
+      })
+      out.push(group)
+    } else sink.errors.push(`${at}: must be an item id, "|" or a group (a list of item ids)`)
+  })
+  return out
+}
+
+const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow']
+const ITEM_FIELDS = ['type', 'icon', 'label', 'activeIcon', 'activeLabel', 'title', 'key', 'strip', 'panel', 'value',
+  'show', 'when', 'active', 'modified', 'badge', 'confirm', 'color', 'compact']
+
+function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
+  const path = `zones.${id}`
+  if (!isRecord(raw)) { sink.errors.push(`${path}: must be an object`); return null }
+  for (const k of Object.keys(raw)) if (!ZONE_FIELDS.includes(k)) sink.warnings.push(`${path}.${k}: unknown field`)
+  const kind = raw.kind
+  if (!ZONE_KINDS.includes(kind as ZoneKind)) {
+    sink.errors.push(`${path}.kind: unknown kind ${JSON.stringify(kind)} (${ZONE_KINDS.join(', ')})`)
+    return null
+  }
+  const zone: ZoneSpec = { kind: kind as ZoneKind, items: raw.items === undefined ? [] : readRefs(`${path}.items`, raw.items, items, sink) }
+  if (raw.label !== undefined) {
+    const p = textProblem(raw.label)
+    if (p) sink.errors.push(`${path}.label: ${p}`)
+    else zone.label = raw.label as LayoutText
+  }
+  if (raw.side !== undefined) {
+    if (SIDES.includes(raw.side as Side)) zone.side = raw.side as Side
+    else sink.errors.push(`${path}.side: must be one of ${SIDES.join(', ')}`)
+  }
+  for (const k of ['collapsible', 'collapsed', 'keepOut'] as const) {
+    if (raw[k] === undefined) continue
+    if (typeof raw[k] === 'boolean') zone[k] = raw[k] as boolean
+    else sink.errors.push(`${path}.${k}: must be true or false`)
+  }
+  const n = raw.narrow
+  if (n === false) zone.narrow = false
+  else if (n !== undefined) {
+    if (!isRecord(n)) sink.errors.push(`${path}.narrow: must be false or an object { kind?, items? }`)
+    else {
+      for (const k of Object.keys(n)) if (k !== 'kind' && k !== 'items') sink.warnings.push(`${path}.narrow.${k}: unknown field`)
+      const out: ZoneNarrow = {}
+      if (n.kind !== undefined) {
+        if (ZONE_KINDS.includes(n.kind as ZoneKind)) out.kind = n.kind as ZoneKind
+        else sink.errors.push(`${path}.narrow.kind: unknown kind ${JSON.stringify(n.kind)} (${ZONE_KINDS.join(', ')})`)
+      }
+      if (n.items !== undefined) out.items = readRefs(`${path}.narrow.items`, n.items, items, sink)
+      zone.narrow = out
+    }
+  }
+  return zone
+}
+
+function readItem(id: string, raw: unknown, zones: Record<string, unknown> | null, sink: Sink): ItemSpec | null {
+  const path = `items.${id}`
+  if (!isRecord(raw)) { sink.errors.push(`${path}: must be an object`); return null }
+  for (const k of Object.keys(raw)) if (!ITEM_FIELDS.includes(k)) sink.warnings.push(`${path}.${k}: unknown field`)
+  const type = raw.type
+  if (!ITEM_TYPES.includes(type as ItemType)) {
+    sink.errors.push(`${path}.type: unknown type ${JSON.stringify(type)} (${ITEM_TYPES.join(', ')})`)
+    return null
+  }
+  const t = type as ItemType
+  const item = { type: t, icon: '', label: '' } as ItemSpec
+  if (!isString(raw.icon) || !ICON_PATTERN.test(raw.icon)) {
+    sink.errors.push(`${path}.icon: must be a Lucide icon name in kebab-case (got ${JSON.stringify(raw.icon)})`)
+  } else item.icon = raw.icon
+  if (raw.activeIcon !== undefined) {
+    if (isString(raw.activeIcon) && ICON_PATTERN.test(raw.activeIcon)) item.activeIcon = raw.activeIcon
+    else sink.errors.push(`${path}.activeIcon: must be a Lucide icon name in kebab-case (got ${JSON.stringify(raw.activeIcon)})`)
+  }
+  if (raw.label === undefined) sink.errors.push(`${path}.label: is required`)
+  else {
+    const p = textProblem(raw.label)
+    if (p) sink.errors.push(`${path}.label: ${p}`)
+    else item.label = raw.label as LayoutText
+  }
+  for (const k of ['activeLabel', 'title'] as const) {
+    if (raw[k] === undefined) continue
+    const p = textProblem(raw[k])
+    if (p) sink.errors.push(`${path}.${k}: ${p}`)
+    else item[k] = raw[k] as LayoutText
+  }
+  if (raw.key !== undefined) {
+    const k = canonicalKey(raw.key)
+    if (k === null) sink.errors.push(`${path}.key: ${JSON.stringify(raw.key)} is not a key (expected "W", "Mod+Z", "Shift+Space"...)`)
+    else item.key = k
+  }
+  if (raw.strip !== undefined) {
+    if (t !== 'tool') sink.errors.push(`${path}.strip: only a tool can own a strip (this item is a ${t})`)
+    else if (!isString(raw.strip)) sink.errors.push(`${path}.strip: must be a zone id`)
+    else if (zones && !Object.prototype.hasOwnProperty.call(zones, raw.strip)) sink.errors.push(`${path}.strip: unknown zone "${raw.strip}"`)
+    else {
+      const z = zones ? zones[raw.strip] : null
+      if (isRecord(z) && z.kind !== 'strip') sink.errors.push(`${path}.strip: zone "${raw.strip}" is not a strip zone`)
+      item.strip = raw.strip
+    }
+  }
+  for (const k of ['panel', 'value'] as const) {
+    if (raw[k] === undefined) continue
+    if (!isString(raw[k]) || (raw[k] as string).trim() === '') sink.errors.push(`${path}.${k}: must be a non-empty string`)
+    else if (k === 'panel' && t !== 'panel') sink.warnings.push(`${path}.panel: ignored (this item is a ${t}, not a panel)`)
+    else if (k === 'value' && t !== 'value') sink.warnings.push(`${path}.value: ignored (this item is a ${t}, not a value)`)
+    else item[k] = raw[k] as string
+  }
+  for (const k of ['show', 'when', 'active', 'modified'] as const) {
+    if (raw[k] === undefined) continue
+    const p = conditionProblem(raw[k])
+    if (p) sink.errors.push(`${path}.${k}: ${p}`)
+    else item[k] = Array.isArray(raw[k]) ? [...(raw[k] as string[])] : (raw[k] as string)
+  }
+  if (raw.badge !== undefined) {
+    if (isString(raw.badge) && raw.badge.trim() !== '') item.badge = raw.badge
+    else sink.errors.push(`${path}.badge: must be a state key (a non-empty string)`)
+  }
+  if (raw.confirm !== undefined) {
+    if (typeof raw.confirm !== 'boolean') sink.errors.push(`${path}.confirm: must be true or false`)
+    else if (raw.confirm && t !== 'action') sink.errors.push(`${path}.confirm: only an action can be confirmed (this item is a ${t})`)
+    else if (raw.confirm) item.confirm = true
+  }
+  if (raw.color !== undefined) {
+    if (isString(raw.color)) item.color = raw.color
+    else sink.errors.push(`${path}.color: must be a string`)
+  }
+  if (raw.compact !== undefined) {
+    if (typeof raw.compact === 'boolean') item.compact = raw.compact
+    else sink.errors.push(`${path}.compact: must be true or false`)
+  }
+  return item
+}
+
+// ---- resolving (shared with the core) ----
+
+/** Kind of a zone as shown: `narrow.kind` replaces it when the layout is narrow. */
+export function zoneKindOf(spec: LayoutSpec, zone: string, narrow: boolean): ZoneKind {
+  const z = spec.zones[zone]
+  return narrow && z.narrow && z.narrow.kind ? z.narrow.kind : z.kind
+}
+
+/**
+ * The items a zone holds in a mode, before the user's own moves: the mode's list, else `narrow.items` when narrow,
+ * else the zone's. `null` = the zone is hidden (the mode says `null`, or `narrow: false` when narrow).
+ */
+export function zoneItemsOf(spec: LayoutSpec, zone: string, mode: string | null, narrow: boolean): ItemRef[] | null {
+  const z = spec.zones[zone]
+  if (narrow && z.narrow === false) return null
+  const m = mode !== null && Object.prototype.hasOwnProperty.call(spec.modes, mode) ? spec.modes[mode] : null
+  if (m && Object.prototype.hasOwnProperty.call(m, zone)) return m[zone]
+  if (narrow && z.narrow && z.narrow.items) return z.narrow.items
+  return z.items
+}
+
+/** Every item id of a list of refs, groups flattened, separators left out. */
+export const idsOf = (refs: readonly ItemRef[]): string[] =>
+  refs.flatMap((r) => (Array.isArray(r) ? r : r === SEPARATOR ? [] : [r]))
+
+function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warnings: string[] } {
+  const sink: Sink = { errors: [], warnings: [] }
+  if (!isRecord(json)) { sink.errors.push('layout must be an object'); return { spec: null, ...sink } }
+  if (json.version !== 1) sink.errors.push(`version: must be 1 (got ${JSON.stringify(json.version)})`)
+  let narrow = DEFAULT_NARROW
+  if (json.narrow !== undefined) {
+    if (typeof json.narrow === 'number' && Number.isFinite(json.narrow) && json.narrow > 0) narrow = json.narrow
+    else sink.errors.push('narrow: must be a positive number of pixels')
+  }
+  const rawZones = isRecord(json.zones) ? json.zones : null
+  const rawItems = isRecord(json.items) ? json.items : null
+  if (!rawZones) sink.errors.push('zones: must be an object')
+  if (!rawItems) sink.errors.push('items: must be an object')
+  const spec: LayoutSpec = { version: 1, narrow, zones: {}, items: {}, modes: {} }
+
+  for (const id of Object.keys(rawItems ?? {})) {
+    const p = idProblem(id)
+    if (p) { sink.errors.push(`items.${id}: ${p}`); continue }
+    const item = readItem(id, (rawItems as Record<string, unknown>)[id], rawZones, sink)
+    if (item) spec.items[id] = item
+  }
+  for (const id of Object.keys(rawZones ?? {})) {
+    const p = idProblem(id)
+    if (p) { sink.errors.push(`zones.${id}: ${p}`); continue }
+    const zone = readZone(id, (rawZones as Record<string, unknown>)[id], rawItems, sink)
+    if (zone) spec.zones[id] = zone
+  }
+  if (json.modes !== undefined) {
+    if (!isRecord(json.modes)) sink.errors.push('modes: must be an object')
+    else {
+      for (const mode of Object.keys(json.modes)) {
+        const p = idProblem(mode)
+        if (p) { sink.errors.push(`modes.${mode}: ${p}`); continue }
+        const raw = json.modes[mode]
+        if (!isRecord(raw)) { sink.errors.push(`modes.${mode}: must be an object { <zone>: items | null }`); continue }
+        const out: Record<string, ItemRef[] | null> = {}
+        for (const zone of Object.keys(raw)) {
+          if (!rawZones || !Object.prototype.hasOwnProperty.call(rawZones, zone)) {
+            sink.errors.push(`modes.${mode}.${zone}: unknown zone "${zone}"`)
+            continue
+          }
+          out[zone] = raw[zone] === null ? null : readRefs(`modes.${mode}.${zone}`, raw[zone], rawItems, sink)
+        }
+        spec.modes[mode] = out
+      }
+    }
+  }
+
+  // An item placed twice in the same mode (every zone counts, with the mode's lists applied), wide and narrow.
+  const dup = new Set<string>()
+  for (const mode of [null, ...Object.keys(spec.modes)]) {
+    for (const narrowNow of [false, true]) {
+      const seen = new Map<string, string>()
+      for (const zone of Object.keys(spec.zones)) {
+        const refs = zoneItemsOf(spec, zone, mode, narrowNow)
+        if (!refs) continue
+        for (const id of idsOf(refs)) {
+          const first = seen.get(id)
+          if (first === undefined) seen.set(id, zone)
+          else {
+            const where = `${mode === null ? 'base layout' : `mode "${mode}"`}${narrowNow ? ', narrow' : ''}`
+            dup.add(`item "${id}" is placed twice in the ${where} (zones "${first}" and "${zone}"${first === zone ? ': twice in the same zone' : ''})`)
+          }
+        }
+      }
+    }
+  }
+  sink.errors.push(...dup)
+
+  // Defined but placed nowhere (no mode, no narrow list).
+  const placed = new Set<string>()
+  for (const zone of Object.keys(spec.zones)) {
+    const z = spec.zones[zone]
+    for (const id of idsOf(z.items)) placed.add(id)
+    if (z.narrow && z.narrow.items) for (const id of idsOf(z.narrow.items)) placed.add(id)
+  }
+  for (const mode of Object.keys(spec.modes)) for (const zone of Object.keys(spec.modes[mode])) {
+    const refs = spec.modes[mode][zone]
+    if (refs) for (const id of idsOf(refs)) placed.add(id)
+  }
+  for (const id of Object.keys(spec.items)) if (!placed.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
+
+  // Two items on the same key.
+  const keys = new Map<string, string>()
+  for (const id of Object.keys(spec.items)) {
+    const k = spec.items[id].key
+    if (k === undefined) continue
+    const other = keys.get(k)
+    if (other === undefined) keys.set(k, id)
+    else sink.warnings.push(`items.${id}.key: "${k}" is also the key of "${other}"`)
+  }
+  return { spec, errors: sink.errors, warnings: sink.warnings }
+}
+
+/**
+ * Checks a layout JSON without throwing: `errors` make it unusable, `warnings` are worth a look (an item placed nowhere,
+ * two items on one key, a key that `bindings` gives to another command).
+ */
+export function checkLayout(json: unknown, opts: CheckLayoutOptions = {}): LayoutCheck {
+  let r: ReturnType<typeof read>
+  try { r = read(json) } catch (err) { return { errors: [`layout could not be read: ${String(err)}`], warnings: [] } }
+  const warnings = [...r.warnings]
+  if (r.spec && opts.bindings) {
+    let bound: ReturnType<typeof resolveBindings> = {}
+    try { bound = resolveBindings(opts.bindings) } catch { /* a layer that cannot be read has no keys */ }
+    for (const id of Object.keys(r.spec.items)) {
+      const key = r.spec.items[id].key
+      if (key === undefined) continue
+      for (const command of Object.keys(bound)) {
+        if (command === id) continue
+        if (bound[command].some((s) => s.trigger === `key:${key}`)) {
+          warnings.push(`items.${id}.key: "${key}" is also bound to "${command}" in bindings (the item calls "${id}")`)
+        }
+      }
+    }
+  }
+  return { errors: r.errors, warnings }
+}
+
+/** The normalized spec of a layout JSON; throws a `LayoutError` carrying every error when it is not valid. */
+export function parseLayout(json: unknown): LayoutSpec {
+  const r = read(json)
+  if (r.errors.length > 0 || !r.spec) throw new LayoutError(r.errors.length > 0 ? r.errors : ['layout could not be read'], r.warnings)
+  return r.spec
+}

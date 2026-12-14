@@ -491,3 +491,23 @@ test('gestures: implicit layout tap through trigger() does not touch the gesture
   assert.equal(r.os.trigger('undo:tap'), true)
   assert.equal(n, 1)
 })
+
+test('fallback: yields to the app command silently and comes back when it goes away', () => {
+  const os = createCommands()
+  const warn = console.warn
+  const warned: unknown[] = []
+  console.warn = (...a: unknown[]) => { warned.push(a) }
+  try {
+    const calls: string[] = []
+    os.command('layers', () => { calls.push('fallback') }, { fallback: true })
+    const off = os.command('layers', () => { calls.push('app') })
+    os.run('layers')
+    off()
+    os.run('layers')
+    os.command('layers', () => { calls.push('app2') })
+    os.command('layers', () => { calls.push('late fallback') }, { fallback: true })
+    os.run('layers')
+    assert.deepEqual(calls, ['app', 'fallback', 'app2'])
+    assert.equal(warned.length, 0)
+  } finally { console.warn = warn }
+})

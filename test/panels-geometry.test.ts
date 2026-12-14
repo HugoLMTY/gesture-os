@@ -184,3 +184,14 @@ test('arrangePanels is deterministic', () => {
   const keepOut = mapKeepOutZones(h)
   assert.deepEqual(arrangePanels(requests, h, { keepOut }), arrangePanels(requests, h, { keepOut }))
 })
+
+test('arrangePanels: nothing free -> the place that covers the least of the keep-out zones', () => {
+  // A tall window under a full-width toolbar: it cannot avoid the bar, it covers as little of it as it can.
+  const host = { width: 1000, height: 460 }
+  const toolbar: Rect = { x: 0, y: 0, width: 1000, height: 50 }
+  const out = arrangePanels([{ id: 'a', size: { width: 300, height: 420 }, preferred: { x: 8, y: 8 } }], host, { keepOut: [toolbar] })
+  assert.equal(out.a.y, 32)
+  // Without keep-out zones nothing changes: the cascade from the preferred place.
+  const plain = arrangePanels([{ id: 'a', size: { width: 300, height: 420 }, preferred: { x: 8, y: 8 } }], host)
+  assert.deepEqual(plain.a, { x: 8, y: 8 })
+})

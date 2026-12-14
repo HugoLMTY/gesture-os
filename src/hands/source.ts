@@ -21,8 +21,8 @@ export interface HandSource {
   readonly status: SourceStatus
   /** Why it is in error (a short message), '' otherwise. */
   readonly error: string
-  /** The same, as a code to translate or branch on; '' when not in error. */
-  readonly errorCode: SourceErrorCode | ''
+  /** The same, as a code to translate or branch on; '' when not in error. Optional so a source written outside keeps compiling; every source of this package sets it. */
+  readonly errorCode?: SourceErrorCode | ''
   start(): Promise<void>
   stop(): void
   onFrame(fn: (frame: HandFrame) => void): () => void

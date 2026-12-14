@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.2 (2026-12-14)
 
 - Layout: `hideBelow` compares with the room the item's zone really has along its axis: the host's length minus what the other zones (those that count in `insets`) cover of that axis where they overlap the zone's span (live covers, else measured boxes), so a rail follows the sheet that opens over it. The view is now re-read, and subscribers told, when a zone's box or cover changes.
 - Layout: `createLayout(host, spec, { hostSize })` (a `{ width, height }` or a function) gives the size measured against, for a host that is not the box that matters (`HostSize`).

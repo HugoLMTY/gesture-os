@@ -44,3 +44,11 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 5. A continuous setting (explode, opacity, zoom, volume) is a value: `os.value(name, { range, get, set, commit, snap, smooth })`. Every writer goes through GestureOS: gesture or hand through bindings (`map`, `gain`, `smooth`), keys through `step`, a slider through `os.grab(name, 'slider')`, MCP through `os.run(name, { to })`. Never write the setting from two places. Put the undo entry in `commit`, not in `set`; an end with `e.cancelled` never commits.
 6. A skin that shows a value subscribes with `os.watch(name, fn)`; after a change the app made itself call `os.notify(name)`. `os.snapshot()` and `os.restore()` are the plain-JSON state of every value.
 7. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
+
+## Hands (`gesture-os/hands`)
+
+1. Hand tracking is `createHands`; never hand-write pinch, fist, L or swipe detection from landmarks. Every source (camera, MJPEG stream, `createNetworkSource().push(frame)`, an iPhone's Vision message) produces a `HandFrame` and goes through `hands.push`; do not add a second path.
+2. Bind to `<origin>:<gesture>` through `hands.on(trigger, handler, { priority, when })`, return `true` only when taking it; `hand:` is the main hand, `offhand:` the other, `hands:` both. Never write left or right in a trigger: the event's `hand` says it, and `hands.dominant` (`right` | `left` | `auto`) decides who is `hand`.
+3. Thresholds come from `hands` in the layered config (`resolveHandsConfig`), never from literals. Enable only the recognizers you use (`hands.use('wall' | 'view' | 'finder')`).
+4. `@mediapipe/tasks-vision` is an optional peer, loaded at the first `start()`; serve the model and the WASM from the app (`hands.mediapipe.modelUrl` / `wasmUrl`). No image leaves the page: relay points, never pictures.
+5. Pointing and clicking from the hand is the viewfinder (`hands.use('finder')` with a `createVirtualPointer`), so it reaches the app's `tap` handlers; do not synthesise DOM clicks.

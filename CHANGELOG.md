@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `gesture-os/hands` (no display, no bindings): a common `HandFrame` format (21 points per hand, handedness after the camera mirror, depth, aspect, time) and the per-hand summary computed by GestureOS; sources (device camera, MJPEG stream, network push, iPhone Vision messages) that take the same path; MediaPipe `@mediapipe/tasks-vision` 1.4.0 as an optional peer dependency, imported at the first start, model and WASM addresses in the config (served by the app by default); no image leaves the page.
+- One pose classifier from the landmarks (pinch, fist, open, L, point, thumbs-up, V); roles `hand` / `offhand` / `hands`, with `hands.dominant` `right` | `left` | `auto` (settable at runtime, sticky with a grace delay); events `<origin>:<gesture>` through `on()` (priority, single taker, `when.hand`); Teardown's view reader and HomeSku's wall reader become recognizers (`hands.use('view' | 'wall' | 'finder')`); the viewfinder drives a virtual pointer and a lowered index is a real `tap`.
+- Config: a `hands` section (`dominant`, `graceMs`, `mirror`, `poses`, `holds`, `view`, `wall`, `mediapipe`) with `resolveHandsConfig` and `checkHandsConfig`; the core `checkConfig` accepts the `hands` key.
+
 ## 0.4.0
 
 - Commands, bindings and values in the core: `createCommands()` registers a function under a name; the new `bindings` config key says which triggers call it (`mouse:rightClick`, `touch2:tap`, `key:Mod+Z`, `hand:fist`, `undo:tap`...), layered like the rest (`resolveBindings`, `checkBindings`, `normalizeTrigger`, `parseTrigger`, `evalWhen`). One taker per trigger, ordered by modifiers, priority and registration, with `when`.

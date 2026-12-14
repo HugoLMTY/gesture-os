@@ -26,6 +26,10 @@
       "types": "./dist/panels/vue.d.ts",
       "default": "./dist/panels/vue.js"
     },
+    "./hands": {
+      "types": "./dist/hands/index.d.ts",
+      "default": "./dist/hands/index.js"
+    },
     "./virtual": {
       "types": "./virtual.d.ts"
     }
@@ -44,15 +48,20 @@
     "prepare": "npm run build"
   },
   "devDependencies": {
+    "@mediapipe/tasks-vision": "1.4.0",
     "@types/node": "^22.20.8",
     "typescript": "^5.9.3",
     "vue": "^3.5.47"
   },
   "peerDependencies": {
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "@mediapipe/tasks-vision": "^1.4.0"
   },
   "peerDependenciesMeta": {
     "vue": {
+      "optional": true
+    },
+    "@mediapipe/tasks-vision": {
       "optional": true
     }
   }

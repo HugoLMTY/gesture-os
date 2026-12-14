@@ -12,6 +12,7 @@
 - Layout: sheet `detents` / `detent` (zone fields), `ZoneView.detents` / `.detent`, `layout.setDetent(zone, index)`, kept in `snapshot()` (`detents`).
 - Layout: `ZoneView.modified` and `ZoneView.badge` (the items' badges summed), for a zone-level indicator.
 - Layout: folding a zone now drops the pending first tap of its `confirm` items.
+- Fix: `useLayoutZone` / `useLayoutItem` registered again at every view change (their watch source was a getter returning a new array), clearing keep-out rectangles and covers for a frame and rebuilding item gestures mid-press; they now watch a list of sources.
 
 ## 0.5.0 (2026-12-14)
 

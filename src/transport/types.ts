@@ -39,11 +39,18 @@ export interface Outgoing<B = unknown> {
   body?: B
 }
 
+/**
+ * `connecting`: no live link yet, or lost. A transport whose link can resume (the relay's) goes `connecting` with
+ * `peers()` still listed while it tries to come back as the same screen: `self.id` and the peers are then those of
+ * before, and `open` follows with nothing else to tell; if it cannot resume, the peers are emptied first. So `connecting`
+ * does not mean "nobody is there".
+ */
 export type TransportStatus = 'connecting' | 'open' | 'closed'
 
 export interface Transport {
   /** This screen. The same object until `update()` changes it. */
   readonly self: Peer
+  /** See `TransportStatus`: `connecting` can come with peers still listed (a resume attempt). */
   readonly status: TransportStatus
   /** The other screens this one reaches now (never itself). The same array until it changes. */
   peers(): readonly Peer[]

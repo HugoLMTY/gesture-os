@@ -1,6 +1,7 @@
 // The relay without its transport: who is connected, who reaches whom, and the routing of envelopes. Pure: no Node API,
 // no timers (the clock is injectable; the grace period of a lost stream is a deadline applied by `sweep()` and on use). An HTTP adapter (`./http.ts`) and the tests drive it through `connect()`.
-// The relay never reads a body and keeps nothing: an envelope lives only while it is being delivered.
+// The relay never reads a body and keeps nothing: an envelope lives only while it is being delivered, except for the short,
+// bounded queue of a screen whose stream dropped and may come back (`detach()`, `resumeMs`).
 import { DEFAULT_MAX_BYTES, newPeerId } from '../transport/types.ts'
 import type { Envelope, Peer } from '../transport/types.ts'
 import { BRIDGE_CODE_ALPHABET, BRIDGE_CODE_LENGTH, normalizeBridgeCode } from '../transport/bridge.ts'

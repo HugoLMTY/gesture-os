@@ -1533,16 +1533,33 @@ link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })
 ```
 
 `link` is a normal `Transport` (same as the in-memory hub): `peers()`, `send`, `on(channel)`, `onStatus`, `update`,
-`close`. It is `connecting` until the server says hello, and again after a lost stream: peers are emptied, it
-reconnects with a growing delay (`retryMs`, up to 15 s) and the messages sent meanwhile wait in a queue of 64.
+`close`. It is `connecting` until the server says hello, and again after a lost stream. It then reconnects at once,
+and after that with a growing delay (`retryMs`, up to 15 s); the messages sent meanwhile wait in a queue of 64. While the
+relay's grace period lasts (see "Short drops" below) the peers, the bridges and the incoming requests stay as they were:
+`connecting` can come with peers still listed, and a reconnection that the relay recognises puts the status back to `open`
+with nothing else to tell. Without a grace period (or when it ends first) the peers are emptied, the bridges end
+(`closed`, reason `left`) and the requests `expired`. `close()` tells the relay (`POST /leave`, also on `pagehide`;
+`leaveOnPageHide: false` turns that off) so the other screens do not wait.
 `EventSource` cannot set headers: authentication rides on cookies, or on a token your app puts in the URL
 (`relayTransport('/api/gos?token=...')`; the query string is sent on the stream and on every POST). `headers` adds
 headers to the POSTs only. Pass `fetch` and `EventSource` to run it outside a browser or in a test.
 
-Server side, `relay.core` gives `stats()` (`accounts`, `devices`, `bridges`, `codes`, `requests`) and
+Server side, `relay.core` gives `stats()` (`accounts`, `devices`, `detached`, `bridges`, `codes`, `requests`) and
 `bridge(peerA, peerB)` to let two screens of different accounts reach each other without asking them (the screens ask
 each other with the bridges below); `relay.close()` ends every stream. `createRelayCore` is the same logic without HTTP, for tests or another adapter. The wire protocol is in
 [SPEC.md](SPEC.md).
+
+**Short drops.** A phone sleeps, Wi-Fi blips, a proxy closes an idle stream: the stream is lost without the screen having
+left. For `resumeMs` (default 10 s; `createRelay({ resumeMs })`, 0 turns it off) the relay keeps that screen as it
+was: same peer id, still in the other screens' lists (they notice nothing), same bridges, pending requests and `nearby`
+flag. What was sent to it meanwhile (messages and bridge events, up to 256 items and 4 times `maxBytes`) is queued and
+delivered, in order, right after its `hello`. When the same account and device connects again in time, it resumes
+(`hello.resumed`); past the limit or after the queue overflows the screen is dropped as if it had left (the others are
+told, its bridges end with `left`) and the next connection is a new screen. The client takes the server's value
+(`hello.resume`). Only a stream that ended without a `POST /leave` is kept: `transport.close()` and a `pagehide` leave at
+once. A message that the server had already written to the dead stream is lost, as before: a protocol that needs
+delivery acknowledges. The relay cannot tell a stale stream from a live one before its own write fails (up to a heartbeat):
+a reconnection that arrives while the old stream still looks attached replaces it and is a new screen.
 
 **Limits.** A message is at most 256 KiB once serialized (`maxBytes`), and 120 messages per second per device
 (`rate`); an account has at most 32 devices (`maxDevicesPerAccount`). Over them the message is refused (413, 429).
@@ -1640,14 +1657,16 @@ each device its own full address.
 
 **Closing.** Either side closes with `bridge.close(peerId)`; both are told (`closed`, reason `closed`). A bridge also ends
 when a screen disconnects (the other side gets reason `left`) and after 10 minutes without an envelope through it
-(`idleMs`; any message between the two, either way, counts; reason `idle`). A bridge lives on one connection: after a
-reconnection the relay gives the screen a new connection, so the bridge does not come back (both sides get `closed` with
-reason `left`) and has to be asked again. A request nobody answers expires after 60 s (`expired`, on both sides).
+(`idleMs`; any message between the two, either way, counts; reason `idle`). A bridge lives as long as the screen: a
+stream that drops and comes back within the grace period (`resumeMs`, 10 s) keeps it, with nothing to tell either side. Past
+it, or after `close()`, the screen is gone: both sides get `closed` with reason `left` and the bridge has to be asked
+again. While a screen is away the bridge still idles out and can be closed by the other side (the screen is told when it
+is back). A request nobody answers expires after 60 s (`expired`, on both sides).
 
 **Limits** (`createRelayCore({ bridge: { ... } })`, `createRelay({ core })`): `codeMs` 5 min, `requestMs` 60 s, `handleMs`
 5 min, `idleMs` 10 min, `attempts` 5 per minute (join and ask), `listings` 20 per minute, `maxRequests` 8 waiting for one
 screen, `maxOutgoing` 4 waiting from one screen, `maxBridges` 8 open per screen, `maxNearby` 20 names per list. The
-attempt budget is kept per device across reconnections. The core has no timer: `core.sweep()` applies the expiries (the
+attempt budget is kept per device across reconnections, and a detached screen keeps its budgets. The core has no timer: `core.sweep()` applies the expiries (the
 HTTP adapter calls it on its heartbeat, and the core also applies them when it is used). A bridge opened with
 `core.bridge()` on the server does not idle out.
 
@@ -1682,8 +1701,9 @@ link.routes()                                                 // { [peerId]: 'di
   between screens on the same network. Add `{ urls: 'stun:...' }` to let two screens behind ordinary home routers find
   each other. There is no TURN server (nothing relays media or data for you): the relay is the fallback.
 - **Failure.** An attempt that fails or is not open after `connectTimeoutMs` (default 8 s) stays on the relay and is
-  tried again after `retryMs` (default 30 s). A closed channel or a peer that leaves falls back at once; after the
-  relay reconnects (the ids change) it starts again. `close()` closes every channel and the relay.
+  tried again after `retryMs` (default 30 s). A closed channel or a peer that leaves falls back at once. While the relay
+  transport is resuming a lost stream (`connecting`, peers still listed) the open channels stay up; after a reconnection
+  that is not a resume (the ids change) it starts again. `close()` closes every channel and the relay.
 - **Order.** Each route keeps its order, but when a route changes, two messages sent one after the other can arrive in
   the other order (the first still on the relay, the second already direct). The protocols above acknowledge and
   tolerate it; an app channel that cannot should number its messages.

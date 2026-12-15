@@ -195,7 +195,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     incoming = []
     base.setPeers([])
     base.setStatus('connecting')
-    for (const peer of gone) fire({ type: 'closed', peer, reason: 'left' })      // a bridge does not survive a new connection
+    for (const peer of gone) fire({ type: 'closed', peer, reason: 'left' })      // a bridge survives a resume, not a new connection
     for (const r of waiting) fire({ type: 'expired', id: r.id })
   }
   const endGrace = () => {

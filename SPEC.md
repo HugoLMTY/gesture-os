@@ -654,9 +654,11 @@ transport types) and keeps nothing. Server: `createRelay` (Node, `gesture-os/rel
 - `authenticate(req)` returns `Who = { account, device?, name?, meta? }` or `null` (401), for **every** request.
 - The client chooses a `device` id (`[1, 128]` characters). It is scoped by the account: two accounts may use the same
   id without clashing. `authenticate` may return `device` to force it (the client's one is then ignored).
-- The **peer id** is different: the relay draws an opaque random id at each connection and tells it to the client in
-  `hello.self`. A peer id cannot be guessed or claimed. A device connecting again (same account and device) replaces
-  its previous connection: the old stream gets `event: closed` `{ reason: 'replaced' }` and ends.
+- The **peer id** is different: the relay draws an opaque random id at each new connection and tells it to the client in
+  `hello.self`. A peer id cannot be guessed or claimed. A device connecting again (same account and device) while its
+  previous stream is still attached replaces it: the old stream gets `event: closed` `{ reason: 'replaced' }` and ends, and
+  the new connection has a new id. When the previous stream ended without a leave (see Resume below) the same device
+  takes the screen back instead, with the same id.
 - Reachability: screens of one account reach each other (`kind: 'own'`); two screens of different accounts only
   through a bridge (`kind: 'bridge'`): opened by the two screens after an acceptance (see Bridges below) or by the server
   (`core.bridge`). It ends when either one leaves.
@@ -666,15 +668,18 @@ Answers `200 text/event-stream` with `Cache-Control: no-store` and `X-Accel-Buff
 name (default: `Who.name`, else `device`); `meta` is an optional URL-encoded JSON object (at most 2000 characters in
 the URL; it is added over `Who.meta`). Any other query parameter is left to the app (a token, for example).
 Events (`event: <name>` then `data: <json>`):
-- `hello` `{ self: Peer, peers: Peer[], maxBytes }`: always first. `self.id` is this connection's peer id.
+- `hello` `{ self: Peer, peers: Peer[], maxBytes, resumed: boolean, resume: number }`: always first. `self.id` is this
+  connection's peer id. `resumed` is true when this stream took over a screen that was waiting (same id, see Resume).
+  `resume` is the relay's grace period in ms (`resumeMs`, 0: none): the client uses this value, not its own.
 - `peers` `{ peers: Peer[] }`: the reachable peers changed (a screen came, left, was renamed, a bridge opened or
   closed). Never lists the receiver. The full list each time.
 - `message` an `Envelope`, with `from` and `t` stamped by the relay.
 - `bridge` a bridge event (see Bridges): `{ type: 'request', id, from: { name, meta? } }`, `{ type: 'opened', peer }`,
   `{ type: 'closed', peer, reason: 'closed' | 'left' | 'idle' }`, `{ type: 'declined', id }`, `{ type: 'expired', id }`.
-- `closed` `{ reason }`: the relay ends this stream (`replaced`, `shutdown`, `slow`). The stream ends right after.
+- `closed` `{ reason }`: the relay ends this stream (`replaced`, `shutdown`, `slow`, `overflow`, `left`). The stream ends right
+  after, and the screen is gone: there is nothing to resume.
 - Comment lines (`: hb`) every `heartbeatMs` (default 15 s) keep proxies and browsers from closing an idle stream.
-The stream closing means the device left. Errors: 401, 405 (`Allow: GET`), 400 (bad device, name or meta),
+The stream closing without a `closed` event or a `POST /leave` is a drop, not a leave: see Resume. Errors: 401, 405 (`Allow: GET`), 400 (bad device, name or meta),
 429 (`limit`: the account already has `maxDevicesPerAccount` devices, 32 by default).
 
 ## `POST <base>/send`
@@ -686,6 +691,36 @@ to every reachable peer. The device must have an open stream for the authenticat
   `too-big` 413 (the envelope is over `maxBytes`, 256 KiB by default), `unreachable` 404 (`to` is unknown or not
   reachable), `rate` 429 (more than `rate.messages` in `rate.perMs` for this device, 120 per second by default),
   `closed` 409, `no-stream` 409 (no open stream for this device: the client reconnects).
+
+## `POST <base>/leave`
+Same rules as the other POSTs (JSON content type, 401, 405, 400 without a `device`). Body `{ device, id? }`: the deliberate
+leave. The screen goes at once, whatever the grace period: the other screens are told, its bridges end with `left`. It works
+on a screen that is waiting for its comeback too. Idempotent: `200 { ok: true }` also when there is nothing to leave. With
+`id` (the peer id the client was given) a leave addressed to an earlier connection is ignored, so that the last words of
+a page that reloads cannot end the page that replaced it. No `no-stream` answer. The client sends it from `close()` and on
+`pagehide`, best effort (`keepalive`).
+
+## Resume (a short drop is not a leave)
+`resumeMs` (default 10 000, 0 turns it off). When a stream ends without `closed` from the relay and without a leave, the
+screen is **detached** for `resumeMs`:
+- It keeps its peer id, stays in the other screens' lists (no `peers` event), keeps its bridges, pending requests, live code,
+  `nearby` flag, rate and attempt budgets, and keeps counting for `maxDevicesPerAccount`. It cannot send (`send` answers
+  `no-stream`), and nothing is written to it.
+- What would have gone to it is queued: messages (direct or broadcast) and `bridge` events, in order, at most 256 items and
+  4 times `maxBytes` (`resumeQueue`). `peers` events are not queued: the next `hello` carries the current list. Past a limit
+  the screen is dropped at once, for real (it missed something). Bridges still idle out and can be closed by the other side
+  during the gap.
+- The same account and device connecting within `resumeMs` **resumes**: same id, `hello.resumed: true`, `hello.peers` is the
+  current list, then the queued items follow in order (`hello` is always first). `name`, `meta` and the address of the new
+  request replace the old ones; the others are told only if the name or meta changed. Once resumed, items that arrive go
+  behind the queue.
+- After `resumeMs` without a resume it is dropped exactly as a leave: the others get `peers`, bridges end with `closed`
+  `left`, requests `expired`. The deadline is applied by `sweep()`, when the core is used, and (HTTP adapter) by a timer set at
+  the drop, so it does not wait for a heartbeat.
+- A device that connects while its previous stream still looks attached (the relay has not noticed the loss yet) replaces it
+  as above: a new id. A write that fails, or the heartbeat, is how a dead stream is noticed.
+- Limits: what the relay had already written to the dead stream is lost; nothing is kept beyond the queue; the state is in
+  memory like the rest (a restart is a leave).
 
 ## `POST <base>/update`
 `Content-Type: application/json`, body `{ device, name?, meta? }`. `name` is a string of at most 200 characters, `meta` a
@@ -717,7 +752,8 @@ POSTs (JSON content type, `device`, an open stream, 401, 409 `no-stream`, 405). 
 - A request nobody answered in 60 s ends with `expired` `{ id }` on both sides (also when the asker leaves: the asked side
   gets `expired`; the asked side leaves: the asker does). A bridge with no envelope between its two screens for 10 minutes
   (either direction) ends with `closed` reason `idle` on both; a disconnect of either gives the other `closed` reason
-  `left`. Expiries are applied when the core is used and on the relay's heartbeat. A bridge never survives a new connection.
+  `left`. Expiries are applied when the core is used and on the relay's heartbeat. A bridge survives a drop that resumes in time
+  (see Resume) and nothing else.
 
 ## Limits and errors common to the POSTs
 - The body size limit (`maxBytes` plus 1 KiB) is enforced while reading: `413 { ok: false, reason: 'too-big' }`, and the
@@ -728,10 +764,22 @@ POSTs (JSON content type, `device`, an open stream, 401, 409 `no-stream`, 405). 
 - Bodies are never logged. Delivery is best effort: a protocol that needs more acknowledges itself.
 
 ## Client behaviour (`relayTransport`)
-`connecting` until `hello`. A stream error: `connecting`, peers emptied, new stream after `retryMs`, doubling up to 15 s
-(reset at `hello`). Each connection has a new peer id. Messages sent while connecting wait in a queue of 64 and are
-flushed in order at `hello`; POSTs are sent one after the other. A `closed` event with `replaced`: a device id the app
-chose is not retaken and the transport closes; a generated one is replaced by a new one. `close()` ends the stream.
+`connecting` until `hello`. A stream error: `connecting`, a new stream, then `retryMs`, doubling up to 15 s (reset at
+`hello`). Messages sent while connecting wait in a queue of 64 and are flushed in order at `hello`; POSTs are sent one after
+the other. A `closed` event with `replaced`: a device id the app chose is not retaken and the transport closes; a generated
+one is replaced by a new one. `close()` first posts `/leave` (`keepalive`), then ends the stream; `pagehide` posts it too
+(option `leaveOnPageHide`, default on).
+
+When the last `hello` announced `resume > 0` and the stream is lost without a `closed` event, the client **pauses** instead
+of forgetting: status `connecting` with the peers, the bridges and the incoming requests as they were (so `connecting` can
+come with peers listed), the first new stream at once, the next ones with the backoff, and a timer of `resume` ms.
+- `hello` with `resumed: true` and the same `self.id`: status `open`, the list of `hello` replaces the peers (only real
+  joins and leaves are reported), the queued messages are sent, nothing else is announced.
+- `hello` that is not a resume (or has another id), or the timer ending first: what a lost stream does without a grace
+  period happens then: peers emptied, bridges `closed` with `left`, incoming requests `expired`; the attempts go on. A `closed`
+  event from the relay (other than a replace in the pause) does it at once.
+- A 409 `no-stream` while `open` is treated as a pause too (the relay may still hold the screen).
+Without `resume` the client behaves as before: peers emptied at the error, a new connection, a new id.
 
 # Direct path (gesture-os/transport, `directTransport`) — signalling
 

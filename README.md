@@ -84,10 +84,10 @@ no two-pointer gestures yet. These pages are concepts, not a shipped feature.
 ## Install
 
 ```sh
-npm install github:HugoLMTY/gesture-os#v0.5.3   # npm release to come
+npm install gesture-os
 ```
 
-The `prepare` script builds `dist/` on install. Node >= 22 for the tests; any modern browser at runtime.
+Node >= 22 for the tests; any modern browser at runtime.
 
 ## Quick start
 
@@ -1164,6 +1164,19 @@ when taking the gesture. Copy it into your agent's skills folder (for Claude Cod
 
 Issues and pull requests are welcome. Run `npm test && npm run typecheck && npm run build` before opening one;
 [`SPEC.md`](SPEC.md) is the source of truth for the behaviour.
+
+## Publishing
+
+Bump `version` in `package.json` and move the CHANGELOG's *Unreleased* notes under that version, in a pull request. Once
+it is merged on main, the *CI and publish* workflow ([`release.yml`](.github/workflows/release.yml)) publishes the
+version to npm, tags the commit `v<version>` and makes a GitHub release from its CHANGELOG section; pull requests get the
+same checks (typecheck, tests) without publishing. A version with a hyphen (`0.6.0-rc.1`) goes out under the dist-tag
+`next`: an app tries it with `npm install gesture-os@next` before the release, and a range like `^0.5.3` never picks it.
+A published version can never be replaced: fix forward with the next one.
+
+The workflow holds no npm token: it is the package's *trusted publisher* (npm, OIDC). The package's very first version is
+published by hand (`npm publish` from a clone of main, with two-factor authentication); then, on the package's npm page,
+*Settings* → *Trusted publishing*: GitHub Actions, owner `HugoLMTY`, repository `gesture-os`, workflow `release.yml`.
 
 ## License
 

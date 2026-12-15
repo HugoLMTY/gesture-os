@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Publishing: the package goes to npm (`npm install gesture-os`). `private` is gone; a workflow checks every pull request (typecheck, tests) and, on main, publishes a version that is not on npm yet, then tags it and makes a GitHub release (README, *Publishing*).
 - Docs: the README and `ObstacleOptions` say to give `edge` whenever an obstacle is not flush against a host edge (a band floating above a bottom bar, a wrapper taller than what it draws), with an example. The default (the half of the host the box's centre is in) is unchanged: it cannot tell a floating band from a tall wrapper, so no other rule is more robust; tests pin it.
 
 ## 0.5.3 (2026-12-15)

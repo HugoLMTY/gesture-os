@@ -168,6 +168,13 @@ const ARROWS: Record<string, [number, number] | undefined> = {
   ArrowDown: [0, 1],
 }
 const OWNER = '__gosGrid'
+
+/** A part of a tile that keeps its own gestures: a button, a field, a link or `data-gos-no-drag` inside the root. */
+function leftAlone(root: HTMLElement, target: unknown): boolean {
+  const t = target as Element | null
+  const hit = t && typeof t.closest === 'function' ? t.closest(NO_DRAG_SELECTOR) : null
+  return !!hit && hit !== root && root.contains(hit)
+}
 const FLAGS = ['tile', 'lifted', 'dragging', 'resizing']
 
 type Found = { edge: GridEdge; reason: GridRefusalReason; requested: number; granted: number }
@@ -345,9 +352,7 @@ export function createGrid(options: GridOptions): Grid {
     }
     for (const ctx of mounts.values()) {
       if (!within(ctx.root, target)) continue
-      const t = target as Element | null
-      const hit = t && typeof t.closest === 'function' ? t.closest(NO_DRAG_SELECTOR) : null
-      if (hit && hit !== ctx.root && ctx.root.contains(hit)) return null
+      if (leftAlone(ctx.root, target)) return null
       return { ctx, part: 'body' }
     }
     return within(resolveHost(), target) ? { ctx: null, part: 'cell' } : null
@@ -842,7 +847,13 @@ export function createGrid(options: GridOptions): Grid {
       if (el) ctx.handleTeardown = handleParts(el, 'handle')
     }
 
-    const detachRoot = attach(root, g, { window: win, track: 'window', filter: (ev) => !within(ctx.grip, ev.target) && !within(ctx.handle, ev.target) })
+    // A press on a button, a field or a `data-gos-no-drag` part is not the grid's: filtered before `attach` captures the
+    // pointer, or the click that follows would land on the root instead of the button.
+    const detachRoot = attach(root, g, {
+      window: win,
+      track: 'window',
+      filter: (ev) => !within(ctx.grip, ev.target) && !within(ctx.handle, ev.target) && !leftAlone(root, ev.target),
+    })
     const onRootKey = (ev: KeyboardEvent) => keyStep(ev, ctx, 'root')
     let addedTab = false
     if (keysOn) {

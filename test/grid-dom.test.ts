@@ -262,6 +262,8 @@ test('a press on a button, a link or a [data-gos-no-drag] part of the tile never
   }
   assert.equal(r.of('commit').length, 0)
   assert.equal(r.of('select').length, 0)
+  // Not even captured by the root: the click that follows must reach the button, not the tile.
+  assert.deepEqual(r.A.root.captured, [])
 })
 
 test('a nested gesture of the app (same Gestures, higher priority) wins over moving the tile', () => {

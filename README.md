@@ -1276,6 +1276,69 @@ The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an
 gesture: go through `on()`, read `describe()` first to avoid overlaps, keep thresholds in config, return `true` only
 when taking the gesture. Copy it into your agent's skills folder (for Claude Code, `.claude/skills/gesture-os/`).
 
+## Relay
+
+Screens signed in to the same account, on different networks, see each other and exchange small JSON messages
+(handoff, presence, your own `app:<name>` channels) in near real time. The relay is the piece you add to your own API
+server to make that work, on any host that can keep a response open. It is **not** a hosted service, not an account
+system (your app authenticates each request), not storage (it keeps no message, and never reads a body), and not
+WebRTC or WebSocket (it is plain HTTP: Server-Sent Events down, POST up).
+
+```js
+import { createServer } from 'node:http'
+import { createRelay } from 'gesture-os/relay'
+
+const relay = createRelay({
+  // Called for every request. Return who it is, or null for a 401. Only `account` is required.
+  authenticate: async (req) => { const user = await mySession(req); return user ? { account: user.id } : null },
+})
+const mount = relay.http('/api/gos')                 // bare node:http, or app.use(mount) in Express / Connect
+createServer((req, res) => { if (!mount(req, res)) myOtherRoutes(req, res) }).listen(8080)
+```
+
+In the page, on the same origin so the session cookie goes along:
+
+```js
+import { relayTransport } from 'gesture-os/transport'
+const link = relayTransport('/api/gos', { name: 'Living-room tablet', meta: { width: innerWidth } })
+link.onPeers((peers) => console.log(peers.map((p) => p.name)))
+link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })
+```
+
+`link` is a normal `Transport` (same as the in-memory hub): `peers()`, `send`, `on(channel)`, `onStatus`, `update`,
+`close`. It is `connecting` until the server says hello, and again after a lost stream: peers are emptied, it
+reconnects with a growing delay (`retryMs`, up to 15 s) and the messages sent meanwhile wait in a queue of 64.
+`EventSource` cannot set headers: authentication rides on cookies, or on a token your app puts in the URL
+(`relayTransport('/api/gos?token=...')`; the query string is sent on the stream and on every POST). `headers` adds
+headers to the POSTs only. Pass `fetch` and `EventSource` to run it outside a browser or in a test.
+
+Server side, `relay.core` gives `stats()` (`accounts`, `devices`, `bridges`) and `bridge(peerA, peerB)` to let two
+screens of different accounts reach each other (the handshake that asks both people is not built yet); `relay.close()`
+ends every stream. `createRelayCore` is the same logic without HTTP, for tests or another adapter. The wire protocol is in
+[SPEC.md](SPEC.md).
+
+**Limits.** A message is at most 256 KiB once serialized (`maxBytes`), and 120 messages per second per device
+(`rate`); an account has at most 32 devices (`maxDevicesPerAccount`). Over them the message is refused (413, 429).
+A name is at most 200 characters, a meta at most 4096 bytes.
+
+**What the host must allow.** One long-lived response per open screen: no short request timeout, no response
+buffering (the relay sets `Cache-Control: no-store` and `X-Accel-Buffering: no`; with another proxy, turn buffering
+off for the path), and enough open connections. Platforms that kill a request after seconds (some serverless
+functions) cannot host it. A heartbeat comment every 15 s (`heartbeatMs`) keeps idle streams alive.
+
+**Security.**
+- Authenticate every request in `authenticate`, on the stream and on the POSTs; the relay trusts it entirely. Check the
+  `Origin` header there if the API accepts cookies from other sites: a page elsewhere could open a stream as the user.
+- The relay routes only inside an account, or across a bridge accepted on the server. A peer id is random per
+  connection and cannot be guessed, and `from` is stamped by the server, never taken from the client.
+- Bodies are opaque to it: it does not read, log or keep them. Any confidentiality between screens is the app's (the
+  traffic is as private as your HTTPS). Names and meta are shown to the other screens of the account.
+- Size, rate and device limits bound what one client can cost.
+- It is one process with its state in memory. Several instances (or a restart) split the screens into islands: they
+  need a shared store, which is not built yet. Clients reconnect by themselves after a restart.
+
+Try it: `npm run build`, then `node examples/relay/server.mjs` (a fake authentication, for the example only).
+
 ## Roadmap
 
 - Two-finger view gestures (pan, zoom, rotate) as a separate module.

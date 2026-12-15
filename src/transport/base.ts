@@ -23,6 +23,8 @@ export interface TransportBase {
   /** The reachable peers changed (this screen and malformed entries are left out). */
   setPeers(peers: readonly unknown[]): void
   setStatus(status: TransportStatus): void
+  /** The link gave this screen another id (a relay does at each connection). `self` becomes a new object. */
+  setSelfId(id: string): void
 }
 
 const samePeer = (a: Peer, b: Peer): boolean =>
@@ -99,6 +101,9 @@ export function createTransportBase(o: TransportBaseOptions): TransportBase {
       if (next.length === peers.length && next.every((p, i) => samePeer(p, peers[i]))) return
       peers = next
       for (const fn of [...peerFns]) safe(() => fn(peers))
+    },
+    setSelfId(id) {
+      if (typeof id === 'string' && id !== '' && id !== self.id) self = { ...self, id }
     },
     setStatus(s) {
       if (s === status) return

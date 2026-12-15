@@ -72,3 +72,11 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 2. The content is the app's JSON: `serialize` returns it, `hydrate` rebuilds it (it may be async; a throw becomes a refusal). `close` runs only on a move, after the target confirmed. Check the `{ ok, reason }` of `send` / `copy`; a failed transfer leaves the view where it was.
 3. The link is a `Transport`: `broadcastTransport({ name })` for tabs, `createMemoryHub()` for tests, `gesture-os/relay` for other devices. Decide who may send with `accept`; the default refuses `bridge` peers.
 4. Targets come from `handoff.targets()` / `on('targets')`; draw them as chips with Move and Copy. Keys and gestures start a transfer with the commands `handoff.send`, `handoff.copy`, `handoff.cancel`.
+
+## Relay (`gesture-os/relay`, client `relayTransport`)
+
+1. Screens of one account on different networks talk through the relay, mounted by the app in its own Node server: `createRelay({ authenticate })` and `relay.http('/api/gos')`. Never write a second channel (WebSocket, polling) beside it; protocols (handoff, presence, `app:<name>`) go through a `Transport`.
+2. `authenticate(req)` runs on every request and returns `{ account }` from the app's own session, or `null`. Never trust the `device`, `name` or any id the client sends for access control; the relay itself separates accounts.
+3. In the page, `relayTransport('/api/gos', { name })` gives a `Transport`; use it like the memory hub. Authentication rides on cookies, or on a token in the URL (EventSource cannot set headers). Do not read `transport.self.id` before `status === 'open'`: the id is given by the server at each connection.
+4. Bodies are opaque to the relay and not stored. Respect the limits (256 KiB a message, 120 per second per device); a message sent while `connecting` is queued (64), one sent while closed is refused.
+5. The relay is one process in memory: do not promise cross-instance delivery. `gesture-os/relay` imports Node: never import it from code that ships to the browser.

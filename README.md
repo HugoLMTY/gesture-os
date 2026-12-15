@@ -618,6 +618,114 @@ them and the fallbacks apply.
 Icons come from [Lucide](https://lucide.dev) only, in the demo and in any skin: the demo inlines `lock`, `lock-open`
 and `x` (ISC licence), so it needs no package.
 
+## Grid
+
+`gesture-os/grid` is a grid of tiles (widgets) on whole cells: move a tile, resize it, push the others down when it
+lands on them, bound each tile's size, drop a new one from a tray. It is **controlled**: your app owns the tiles; the
+controller shows what would happen (`preview`, `track`) and tells you what the user did (`commit`); you apply it.
+No styles are written: you place a tile with `grid.box(tile)` (or `tileBox`) in your own CSS. Zero dependencies, no DOM
+access at import time; the pure core (`gesture-os/grid`: `resolveGrid`, `moveTile`, `resizeTile`, `fitSize`,
+`sanitizeGrid`, `gridMetrics`…) runs on a server too.
+
+**Why not `gesture-os/panels`?** Panels are free floating windows with edges, snapping and dock zones. A grid is
+discrete (cells), has no overlap (pushing), and a layout is data you save and revalidate. Different model, so a
+separate module with the same habits (a pure `geometry`, a DOM controller, `data-gos-*` attributes, a `grid` config key).
+
+### Vanilla
+
+```js
+import { createGrid } from "gesture-os/grid"
+
+const limits = {
+  columns: 4, rows: 12,
+  sizeOf: () => ({ min: { width: 1, height: 1 }, max: { width: 4, height: 4 } }),
+}
+const grid = createGrid({ limits, tiles, cells: "square" })
+
+grid.setHost(hostEl)                       // default: parent of the first mounted tile
+const m = grid.mount({ id: "a", root: tileEl, grip: gripEl, resize: handleEl })
+m.update({ resize: null })                 // change the parts without remounting
+
+grid.on("preview", (plan) => render(plan ?? tiles))        // null: nothing differs
+grid.on("commit", ({ tiles: next }) => { tiles = next; save(next) })
+grid.on("refused", ({ id, reason, edge, fresh }) => fresh && flash(id, reason))
+grid.on("select", ({ id, double }) => {})                  // tap / double tap on a tile
+grid.on("cell", ({ col, row, double }) => openPicker(col, row)) // tap on an empty cell
+
+trayItemEl.addEventListener("pointerdown", (e) => grid.beginPlace("photo", { width: 2, height: 2 }, e))
+grid.destroy()
+```
+
+Position a tile with `grid.box(tile)` (`{x, y, width, height}` in host pixels, from `grid.metrics()`);
+`rowsToShow(tiles, limits)` gives the rows to draw (used rows plus spare ones). Tiles are never mutated.
+
+### Vue
+
+```ts
+import { provideGrid, useGrid, useGridTile } from "gesture-os/grid/vue"
+
+provideGrid({ tiles, limits, host })        // in an ancestor; refs or getters
+const { grid, plan, track, metrics, busy } = useGrid()          // in the grid component
+const { box, dragging, resizing } = useGridTile(() => tile.id, { root, grip, resize }) // in each tile
+```
+
+`useGridTile` throws if no `provideGrid` is in an ancestor.
+
+### Config
+
+Under the `grid` key of a layered config; `resolveGridConfig(...layers)` reads it (the core `resolveConfig` knows the
+key and does not warn), `checkGridConfig(layer)` lists problems.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `gap` | `8` | Pixels between cells (also `grid.setGap`) |
+| `dragPx` | `6` | Movement before a mouse press becomes a drag (`null`: the press config's `tapPx`) |
+| `touchHoldMs` | `220` | Touch: hold on a tile body before it lifts (a quick swipe scrolls the page instead) |
+| `edgeScrollZone` | `72` | Pixels from the scroll edge where a drag auto-scrolls |
+| `edgeScrollSpeed` | `18` | Maximum auto-scroll pixels per frame |
+| `placeMargin` | `24` | A tray drop counts if released within this margin of the host |
+| `clickGuardMs` | `350` | Window in which the click that ends a drag is swallowed |
+
+### Events
+
+| Event | Payload |
+| --- | --- |
+| `preview` | The plan (all tiles as they would be) or `null` |
+| `track` | The pointer-following box, its target cells, `valid`, `inside` |
+| `commit` | `{ kind: "move" \| "resize" \| "place", id, tile, tiles, source: "pointer" \| "key" \| "api" }` |
+| `refused` | `{ id, kind, reason: "edge" \| "min" \| "max" \| "push", edge, source, requested, granted, fresh }`; `fresh` is true once per contact |
+| `select`, `cell` | Taps, `double` for a double tap |
+| `cancel` | `{ kind, id }`: Escape, blur, pointer cancel, tile removed, `grid.cancel()` |
+| `metrics`, `holdProgress` | Cell size changed (ResizeObserver); touch hold progress |
+
+Also `grid.moveTo / resizeTo / placeAt` (same checks, `source: "api"`), `grid.busy()`, `grid.recentlyDragged()`.
+Keys are off by default (`keys: true`: arrows move the focused tile, from the handle they resize, Enter selects).
+
+### Attributes
+
+On a tile root: `data-gos-tile` (id), `data-gos-lifted`, `data-gos-dragging`, `data-gos-resizing`. On the host:
+`data-gos-active="move|resize|place"`. Put `data-gos-no-drag` on a part that must keep its own gestures (a photo being
+reframed): a press there never starts a move. `button, a, input, select, textarea` are already left alone.
+
+### On the server
+
+```ts
+import { sanitizeGrid } from "gesture-os/grid"
+const clean = sanitizeGrid(untrusted, limits, { accept: (id) => known.has(id) })
+```
+
+Lenient, never throws: drops bad or duplicate ids (the first wins), clamps sizes, pushes overlaps down, drops what
+leaves the grid, keeps the input order.
+
+### Notes
+
+- Touch: a plain swipe on a tile body scrolls; a hold of `touchHoldMs` lifts it. Grip and handle drag at once.
+- The grid claims `tap` / `doubleTap` at priority 10 on its own press handlers; a shared `Gestures` is accepted
+  (`gestures` option), otherwise it makes a private one.
+- A dragged tile that moved swallows the click that follows, except a plain tap.
+- The host must not be scaled with `transform`.
+- `transposed` / `transposedRange` convert a layout and its size ranges to the other orientation.
+
 ## Hands
 
 `gesture-os/hands` turns hand landmarks into the same kind of events as the pointer: named `<origin>:<gesture>`, taken

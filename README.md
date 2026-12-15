@@ -1222,6 +1222,54 @@ items with `drag: true`), `measure()` and
 - Show `armed` (usually the `activeLabel`), `modified`, `badge` and `focused`; grey out `enabled: false`.
 - Call `layout.refresh()` when the app state changes and `setLang` when the language does.
 
+## Handoff
+
+`gesture-os/handoff` takes a view and sends it to another screen (a browser tab, a window, a device running the app),
+where it reappears as an exact copy. By default it is *moved*: the source closes it once the target confirmed. It can be
+*copied*: the source keeps it. The core is pure (no DOM, no network at import time); the link between screens is an
+injected `Transport` (`gesture-os/transport`, re-exported by `gesture-os/handoff`).
+
+```ts
+import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
+
+const transport = broadcastTransport({ name: 'Studio tab' })          // the tabs and windows of this browser
+const handoff = createHandoff({ transport, os, layout, panels })     // each part given travels, nothing else to declare
+
+handoff.register(boardEl, {                                           // the element you gave to attach(), or any object
+  kind: 'board',                                                      // a screen only receives the kinds it registered
+  serialize: () => board.toJSON(),                                    // the content is yours (JSON)
+  hydrate: (content) => board.load(content),                          // may be async; a throw refuses the transfer
+  close: () => board.hide(),                                          // 'move' only, after the target confirmed
+})
+
+handoff.on('targets', (list) => renderChips(list))                    // { id, name, kind, kinds, meta? }[]
+const result = await handoff.send(list[0].id)                         // or handoff.copy(id); { ok: true } or { ok: false, reason }
+```
+
+What travels, and who owns it: the **content** is the app's (`serialize` / `hydrate`); the **settings** are `os`
+(`os.snapshot()`: the values of `createCommands()`); the **menus** are `layout` (mode, collapsed zones, active tools); the
+**windows** are `panels`. A part is any object with `snapshot()` and `restore()`. On the target the content is hydrated
+first, then the settings, the layout and the panels: what the content creates must exist before it is set. `handoff.capture()`
+and `handoff.apply(state)` do the same without a transport (save a view, restore it).
+
+- **Move or copy.** `send(id)` moves, `send(id, { mode: 'copy' })` and `copy(id)` copy. On a move the source's `close()` is
+  called only after the target applied the view and answered; on a refusal, a timeout (`timeoutMs`, 8 s), a `cancel()` or a
+  failed send nothing is closed and the result says why (`refused`, `timeout`, `cancelled`, `unsupported-kind`, `failed`,
+  `too-big`, `busy`, `no-target`, `no-view`). A view is sent once at a time. `cancel()` stops a transfer the target has not
+  applied yet; one it applied stays there (the source then keeps its own view too).
+- **Who may send.** `accept(offer)` decides on the target; the default accepts the screens of your own account or browser
+  (peers of kind `'own'`) and refuses `'bridge'`.
+- **Commands.** With `os` (or `commands`) `handoff.send` (`{ to?, mode? }`), `handoff.copy` and `handoff.cancel` are
+  registered, so a key, a gesture or a hand pose can start a transfer; with a single target `to` is optional.
+- **Events.** `handoff.on('targets' | 'transfer' | 'received' | 'sent', fn)`: `transfer` reports every state change on both
+  sides (`offering`, `receiving`, `done`, `failed`, `cancelled`), `received` fires on the target after the view is applied,
+  `sent` on the source after the ack.
+
+Transports that exist today: `createMemoryHub()` (in-process, for tests and demos) and `broadcastTransport()` (the tabs and
+windows of one browser, over BroadcastChannel; a tab that closes or crashes leaves the target list). The account relay,
+for screens on other devices, is a separate entry, `gesture-os/relay`, documented in its own section. The wire protocol is
+in [SPEC.md](SPEC.md), and a runnable page is in `examples/handoff/` (open it in two tabs).
+
 ## Use it with an AI coding agent
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a

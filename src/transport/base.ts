@@ -1,0 +1,110 @@
+// What every transport shares: listeners, the peers list, the status, stamping and checking of envelopes.
+// A transport gives `post` (how an envelope leaves) and calls `receive`, `setPeers` and `setStatus` as things happen.
+import { DEFAULT_MAX_BYTES, isEnvelope, isPeer } from './types.ts'
+import type { Envelope, Outgoing, Peer, Transport, TransportStatus } from './types.ts'
+
+export interface TransportBaseOptions {
+  self: Peer
+  /** Sends one stamped envelope. False: it could not be queued. Called only while not closed. */
+  post(env: Envelope): boolean
+  /** `self` changed (name, meta): tell the link. */
+  announce?(self: Peer): void
+  /** Called once by `close()`. */
+  leave?(): void
+  status?: TransportStatus
+  now?: () => number
+  maxBytes?: number
+}
+
+export interface TransportBase {
+  readonly transport: Transport
+  /** An envelope came in. Ignored when malformed, from this screen, or for another peer. */
+  receive(env: unknown): void
+  /** The reachable peers changed (this screen and malformed entries are left out). */
+  setPeers(peers: readonly unknown[]): void
+  setStatus(status: TransportStatus): void
+}
+
+const samePeer = (a: Peer, b: Peer): boolean =>
+  a.id === b.id && a.name === b.name && a.kind === b.kind && JSON.stringify(a.meta ?? null) === JSON.stringify(b.meta ?? null)
+
+export function createTransportBase(o: TransportBaseOptions): TransportBase {
+  const now = o.now ?? (() => Date.now())
+  const maxBytes = o.maxBytes ?? DEFAULT_MAX_BYTES
+  let self: Peer = { ...o.self }
+  let status: TransportStatus = o.status ?? 'open'
+  let peers: readonly Peer[] = []
+  const handlers = new Map<string, Set<(msg: Envelope) => void>>()
+  const peerFns = new Set<(peers: readonly Peer[]) => void>()
+  const statusFns = new Set<(s: TransportStatus) => void>()
+  const safe = (fn: () => void) => { try { fn() } catch (err) { console.error(err) } }
+  const add = <T>(set: Set<T>, fn: T): (() => void) => { set.add(fn); return () => { set.delete(fn) } }
+
+  const transport: Transport = {
+    get self() { return self },
+    get status() { return status },
+    peers: () => peers,
+    send(msg: Outgoing): boolean {
+      if (status === 'closed' || !msg || typeof msg.channel !== 'string' || msg.channel === '' || typeof msg.type !== 'string' || msg.type === '') return false
+      if (msg.to !== undefined && (typeof msg.to !== 'string' || msg.to === '' || msg.to === self.id)) return false
+      const env: Envelope = { v: 1, channel: msg.channel, type: msg.type, from: self.id, body: msg.body ?? null, t: now() }
+      if (msg.to !== undefined) env.to = msg.to
+      let text: string
+      try { text = JSON.stringify(env) } catch { return false }
+      if (typeof text !== 'string' || text.length > maxBytes) return false
+      try { return o.post(JSON.parse(text) as Envelope) } catch (err) { console.error(err); return false }
+    },
+    on(channel, fn) {
+      let set = handlers.get(channel)
+      if (!set) handlers.set(channel, (set = new Set()))
+      return add(set, fn)
+    },
+    onPeers: (fn) => add(peerFns, fn),
+    onStatus: (fn) => add(statusFns, fn),
+    update(patch) {
+      if (status === 'closed' || !patch) return
+      const next: Peer = { ...self }
+      if (typeof patch.name === 'string') next.name = patch.name
+      if (patch.meta !== undefined) next.meta = patch.meta
+      if (samePeer(self, next)) return
+      self = next
+      if (o.announce) safe(() => o.announce?.(self))
+    },
+    close() {
+      if (status === 'closed') return
+      if (o.leave) safe(() => o.leave?.())
+      api.setPeers([])
+      api.setStatus('closed')
+      handlers.clear(); peerFns.clear(); statusFns.clear()
+    },
+  }
+
+  const api: TransportBase = {
+    transport,
+    receive(env) {
+      if (status === 'closed' || !isEnvelope(env) || env.from === self.id) return
+      if (env.to !== undefined && env.to !== self.id) return
+      for (const key of [env.channel, '*']) for (const fn of [...(handlers.get(key) ?? [])]) safe(() => fn(env))
+    },
+    setPeers(list) {
+      if (status === 'closed' && list.length > 0) return
+      const seen = new Set<string>()
+      const next: Peer[] = []
+      for (const p of list) {
+        if (!isPeer(p) || p.id === self.id || seen.has(p.id)) continue
+        seen.add(p.id)
+        next.push(p.meta === undefined ? { id: p.id, name: p.name, kind: p.kind } : { id: p.id, name: p.name, kind: p.kind, meta: p.meta })
+      }
+      next.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      if (next.length === peers.length && next.every((p, i) => samePeer(p, peers[i]))) return
+      peers = next
+      for (const fn of [...peerFns]) safe(() => fn(peers))
+    },
+    setStatus(s) {
+      if (s === status) return
+      status = s
+      for (const fn of [...statusFns]) safe(() => fn(s))
+    },
+  }
+  return api
+}

@@ -481,3 +481,37 @@ fires on repeat only with `repeat: true`; a value step binding fires on repeat u
   `when`, single taker, `run`/`describe`, keys (`attachKeys`), and a "Values" subsection with the explode example;
   in the Panels section, the panel commands. CHANGELOG `0.4.0`. `package.json` version `0.4.0`. `skill/SKILL.md`:
   short section on commands, bindings and values.
+
+# Handoff (gesture-os/handoff) — protocol
+
+A view (its content, settings, menus and windows) moves or is copied from a *source* screen to a *target* screen. The
+messages travel on the channel `handoff` of a `Transport` (`gesture-os/transport`): envelopes `{ v: 1, channel, type, from,
+to?, body, t }`, JSON only. The sender and the clock are stamped by the transport. A message of an unknown `type` or with a
+malformed `body` is ignored, never answered with an error: a newer version must not break an older one.
+
+## Messages
+- `hello` `{ kinds: string[] }`: the kinds of view the screen registered (what it can receive). Sent to everybody when the
+  handoff starts, when the registered kinds change, and to a peer that appears. A screen answers a hello (with a hello to
+  that peer only) when it comes from a peer it had not heard from yet, so everybody ends up knowing everybody; a hello
+  from a known peer only updates its kinds and is not answered (no storm). A peer that never said hello is not a target.
+  A target is a peer that said hello with at least one kind this screen can send.
+- `offer` `{ id, mode: 'move' | 'copy', state }` to one peer. `id` is unique per transfer. `state` is
+  `{ v: 1, kind, content, settings, layout, panels, size }`: `settings`, `layout` and `panels` are the `snapshot()` of the
+  parts the source has (null when it has none), `size` is `{ width, height }` or null. `kind` must be registered on the
+  target, `accept` must agree (default: peers of kind `own`), and the state version must be 1.
+- `ack` `{ id }`: the target applied the state (content hydrated, then settings, layout, panels). On receipt a move closes
+  the view on the source.
+- `nack` `{ id, reason, message? }`: refused or failed. `reason` is one of `refused`, `unsupported-kind`, `failed`,
+  `too-big`, `busy`; anything else reads as `failed`. Nothing is closed on the source.
+- `cancel` `{ id }` from the source: the target drops an offer it has not applied yet (still deciding, or not yet
+  arrived); one it already applied stays applied (it is not rolled back), and the source, which gave up, keeps its view.
+
+## Rules
+- The source waits for `ack` or `nack` for `timeoutMs` (default 8000). After that the result is `timeout` and the view stays;
+  a late `ack` is ignored. One outgoing transfer per view at a time (`busy`).
+- The target remembers the ids of the recent offers it applied (64): an offer with a known id is acked again and not applied
+  twice, so a source may retry. An id the source cancelled before it arrived is dropped.
+- Restores are lenient by nature: `os`, `layout` and `panels` ignore what they do not know, and the protocol adds no
+  strictness. A part that the target does not have is skipped.
+- Seams: a `preview` message type (a live preview while dragging) and bridges between accounts (`PeerKind` `'bridge'`, the
+  `accept` hook) are reserved; a screen that does not know them ignores them.

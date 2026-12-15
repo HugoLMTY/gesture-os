@@ -61,3 +61,10 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. Thresholds come from `hands` in the layered config (`resolveHandsConfig`), never from literals. Enable only the recognizers you use (`hands.use('wall' | 'view' | 'finder')`).
 4. `@mediapipe/tasks-vision` is an optional peer, loaded at the first `start()`; serve the model and the WASM from the app (`hands.mediapipe.modelUrl` / `wasmUrl`). No image leaves the page: relay points, never pictures.
 5. Pointing and clicking from the hand is the viewfinder (`hands.use('finder')` with a `createVirtualPointer`), so it reaches the app's `tap` handlers; do not synthesise DOM clicks.
+
+## Handoff (`gesture-os/handoff`)
+
+1. Moving or copying a view to another screen is `createHandoff({ transport, os, layout, panels })` and `handoff.register(element, { kind, serialize, hydrate, close })`; never hand-write a `postMessage` / `BroadcastChannel` protocol for it. The settings, menus and windows travel through the parts given (`snapshot()` / `restore()`): do not copy them by hand into `serialize`.
+2. The content is the app's JSON: `serialize` returns it, `hydrate` rebuilds it (it may be async; a throw becomes a refusal). `close` runs only on a move, after the target confirmed. Check the `{ ok, reason }` of `send` / `copy`; a failed transfer leaves the view where it was.
+3. The link is a `Transport`: `broadcastTransport({ name })` for tabs, `createMemoryHub()` for tests, `gesture-os/relay` for other devices. Decide who may send with `accept`; the default refuses `bridge` peers.
+4. Targets come from `handoff.targets()` / `on('targets')`; draw them as chips with Move and Copy. Keys and gestures start a transfer with the commands `handoff.send`, `handoff.copy`, `handoff.cancel`.

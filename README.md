@@ -1270,6 +1270,67 @@ windows of one browser, over BroadcastChannel; a tab that closes or crashes leav
 for screens on other devices, is a separate entry, `gesture-os/relay`, documented in its own section. The wire protocol is
 in [SPEC.md](SPEC.md), and a runnable page is in `examples/handoff/` (open it in two tabs).
 
+### Placing devices and dragging to an edge
+
+Chips are the base. On top of them the person can place their devices on a plan once (a few millimetres off is fine), and
+then drag the view towards a screen edge that has a neighbour: the edge lights, the neighbour shows the card coming in
+at the right height in real time, and a release (or a throw) sends the view there. The library provides the model, the
+maths, the protocol and the progress values; **it draws nothing**, a component library does.
+
+```ts
+import { createHandoffSpatial, trackHandoffSpatial, approxSizeMm } from 'gesture-os/handoff'
+
+const spatial = createHandoffSpatial({
+  handoff, transport,
+  device: 'studio-laptop',                                // this screen's stable id: the app keeps it across reloads
+  size: () => ({ width: host.clientWidth, height: host.clientHeight }),
+  store: { load: () => JSON.parse(localStorage.gosPlan ?? 'null'), save: (a) => { localStorage.gosPlan = JSON.stringify(a) } },
+})
+spatial.place({ x: 0, y: 0, ...approxSizeMm(innerWidth, innerHeight) })                  // this screen, on the plan
+spatial.place({ x: 330, y: 40, width: 70, height: 150 }, 'phone')                         // a neighbour to its right
+trackHandoffSpatial(host, spatial)                                                         // data-gos-handoff* and --gos-handoff-*
+
+layout.on('card:drag', (e) => {                           // an item { "type": "action", ..., "drag": true }
+  const at = { x: e.at!.x - hostLeft, y: e.at!.y - hostTop }                               // host coordinates
+  if (e.phase === 'start') spatial.start(at)
+  else if (e.phase === 'move') spatial.move(at)
+  else if (e.cancelled) spatial.cancel()
+  else void spatial.end(at)                               // sent, or null: the card springs back
+})
+```
+
+- **The plan** is `Arrangement`: `{ v: 1, t, screens: { [device]: { x, y, width, height } } }` in millimetres, origin top
+  left, y down. Pure functions in `gesture-os/handoff`: `place`, `unplace`, `neighbours(a, device, { gap })` (facing edges
+  within `gap`, 30 mm, whose spans overlap: the span of my edge that touches, and `map(pos)` from my position along the edge to
+  the neighbour's), `neighbourAt`, `snap(a, device, rect, { within })` (for the placement screen: touches or aligns with the
+  screens nearby, never overlaps), `approxSizeMm`, `isArrangement` (a lenient, bounded reader for what comes from a
+  network or a storage). A device that is not placed has no neighbour: it stays a chip.
+- **The plan is shared.** `setArrangement` / `place` / `unplace` save to `store`, and send the plan to the other screens of
+  the account; the last change wins (`t`, the larger text on a tie), also for a screen that joins later. It never goes
+  through, nor comes from, a bridge peer. `spatial.screens()` lists the known devices (placed ones, online or not, and online
+  ones not placed yet) for the placement screen; `spatial.neighbours()` the ones of this screen, with `peer: null` when
+  the device is offline (not a drop target).
+- **Aiming.** While the card is dragged, `spatial.aim` (and `on('aim')`, at every move) says the edge within `edgeZone` (72 px)
+  that has an *online* neighbour at that position, `pos` along it, `progress` from 0 (outside the zone) to 1 (at the edge) and
+  the `target`. A finger cannot pass the physical edge, so the zone starts before it and the speed counts: `velocity` is
+  smoothed from the last moves.
+- **The neighbour sees it coming.** Up to `previewHz` (30) times a second the target gets a preview; `on('incoming')`
+  there gives `{ id, from, edge, pos, progress, mode, kind, image }`: `edge` is *its own* edge the card comes through and `pos`
+  the mapped position along it. `image` is the view's `preview()` (a `data:image/` URL of at most 64 KB, asked once at the
+  start of the drag, never waited for) or null. `null` ends it: the card left, the drag was cancelled or dropped, the sender
+  disappeared, or 2 s passed without news.
+- **Release.** `end()` sends (`handoff.send` with the edge it comes through) when the aim is at least half way, or the
+  speed towards that edge is at least `flingSpeed` (1.2 px/ms); a throw from further away counts too when the line lands
+  on an edge that has an online neighbour. Otherwise it resolves `null`. `on('drop')` always fires, with the result.
+  The target's `received` and `transfer` events carry `via: { edge, pos }` so the card can enter through the right edge.
+- **What a renderer reads.** `trackHandoffSpatial(el, spatial)` sets `data-gos-handoff` (`idle` | `aiming` | `incoming`),
+  `data-gos-handoff-edge`, `data-gos-handoff-mode` and the custom properties `--gos-handoff-progress`, `--gos-handoff-pos`
+  (0..1), `--gos-handoff-x`, `--gos-handoff-y` (the pointer, px, aiming only), `--gos-handoff-vx`, `--gos-handoff-vy` (px/ms),
+  and returns a cleanup. No styles: light the edge, draw the ghost, spring the card back on a `null` drop.
+- **What is approximate.** The sizes (`approxSizeMm` assumes 96 CSS px per inch; a phone's real density differs) and the
+  placement (by eye), so a neighbour is "about there"; a gap of a few centimetres is tolerated on purpose. The mapped
+  position is proportional to the edge span, not to the physical distance. `pos` is a hint to draw with, never an address.
+
 ## Use it with an AI coding agent
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a

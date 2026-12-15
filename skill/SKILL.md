@@ -73,6 +73,8 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. The link is a `Transport`: `broadcastTransport({ name })` for tabs, `createMemoryHub()` for tests, `gesture-os/relay` for other devices. Decide who may send with `accept`; the default refuses `bridge` peers.
 4. Targets come from `handoff.targets()` / `on('targets')`; draw them as chips with Move and Copy. Keys and gestures start a transfer with the commands `handoff.send`, `handoff.copy`, `handoff.cancel`.
 
+5. To drag the view towards a screen edge, place the devices once (`createHandoffSpatial({ handoff, transport, device, size, store })`, `spatial.place(rect, device)`; `approxSizeMm` for the size) and feed `spatial.start/move/end/cancel` from the `<item>:drag` stream of a layout item with `drag: true` (host coordinates). Draw from `spatial.aim`, `on('incoming')` or `trackHandoffSpatial(el, spatial)` (`data-gos-handoff*`, `--gos-handoff-*`); the library draws nothing. Never write a second preview protocol.
+
 ## Relay (`gesture-os/relay`, client `relayTransport`)
 
 1. Screens of one account on different networks talk through the relay, mounted by the app in its own Node server: `createRelay({ authenticate })` and `relay.http('/api/gos')`. Never write a second channel (WebSocket, polling) beside it; protocols (handoff, presence, `app:<name>`) go through a `Transport`.

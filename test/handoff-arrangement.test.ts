@@ -49,6 +49,96 @@ test('the gap tolerance applies to the facing edges, and spans must overlap', ()
   assert.equal(neighbours(slight, 'me').length, 1)
 })
 
+// ---- reach: 'direction' (screens that do not touch: windows of a desktop, a screen across the room)
+const dir = (a: Arrangement, device = 'me', opts: { gap?: number; corner?: number } = {}) =>
+  neighbours(a, device, { reach: 'direction', ...opts }).map((n) => [n.device, n.edge, Math.round(n.from * 1000) / 1000, Math.round(n.to * 1000) / 1000])
+
+test('direction: screens that touch are found as with touch', () => {
+  const a = plan({ me: R(300, 200), r: R(600, 200), l: R(0, 200), t: R(300, 0), b: R(300, 400) })
+  assert.deepEqual(dir(a), [['l', 'left', 0, 1], ['r', 'right', 0, 1], ['t', 'top', 0, 1], ['b', 'bottom', 0, 1]])
+  // from r: l is behind me (hidden); t and b stand beyond its corners and nothing faces its top and bottom edges
+  assert.deepEqual(dir(a, 'r'), [['me', 'left', 0, 1], ['t', 'top', 0, 1], ['b', 'bottom', 0, 1]])
+  assert.deepEqual(dir(a, 'r', { corner: 0 }), [['me', 'left', 0, 1]])
+})
+
+test('direction: a screen that does not touch is reached, however far, and from the whole edge', () => {
+  const far = plan({ me: R(0, 0), r: R(1500, 0) })
+  assert.deepEqual(neighbours(far, 'me'), [])                      // touch: 1200 mm away is nobody
+  assert.deepEqual(dir(far), [['r', 'right', 0, 1]])
+  assert.deepEqual(dir(far, 'r'), [['me', 'left', 0, 1]])
+  // it faces only the lower half of my edge: the half that faces nothing leads to it too, positions are approximate
+  const low = plan({ me: R(0, 0), r: R(400, 100, 300, 200) })
+  assert.deepEqual(dir(low), [['r', 'right', 0, 1]])
+  const [n] = neighbours(low, 'me', { reach: 'direction' })
+  assert.equal(n.map(0.75), 0.25); assert.equal(n.map(1), 0.5)     // where it does face, the position is the facing one
+  assert.equal(n.map(0), 0); assert.equal(n.map(0.25), 0)          // above it: its nearest end
+  assert.equal(neighbourAt(low, 'me', 'right', 0.1, { reach: 'direction' })?.device, 'r')
+  assert.equal(neighbourAt(low, 'me', 'right', 0.1), null)
+  assert.equal(neighbourAt(low, 'me', 'left', 0.5, { reach: 'direction' }), null)
+})
+
+test('direction: several screens one way share the edge, the nearest first', () => {
+  // two screens side by side on my right: each takes the part it faces, the dead strip between them is halved
+  const halves = plan({ me: R(0, 0, 300, 300), tr: R(350, 0, 300, 140), br: R(350, 160, 300, 140) })
+  assert.deepEqual(dir(halves), [['tr', 'right', 0, 0.5], ['br', 'right', 0.5, 1]])
+  // a small near one in front of a tall far one: the far one keeps what shows either side
+  const front = plan({ me: R(0, 0, 300, 300), near: R(320, 100, 200, 100), far: R(600, 0, 300, 300) })
+  assert.deepEqual(dir(front), [['far', 'right', 0, 0.333], ['near', 'right', 0.333, 0.667], ['far', 'right', 0.667, 1]])
+  assert.equal(neighbourAt(front, 'me', 'right', 0.5, { reach: 'direction' })?.device, 'near')
+  assert.equal(neighbourAt(front, 'me', 'right', 0.9, { reach: 'direction' })?.device, 'far')
+  // a sliver left of a far screen (under 5 % of the edge) is not kept
+  const sliver = plan({ me: R(0, 0, 300, 300), near: R(320, 0, 200, 290), far: R(600, 0, 300, 300) })
+  assert.deepEqual(dir(sliver), [['near', 'right', 0, 1]])
+})
+
+test('direction: a screen wholly behind a nearer one is not reached by that edge', () => {
+  const row = plan({ me: R(0, 0), b: R(300, 0), c: R(600, 0) })
+  assert.deepEqual(dir(row), [['b', 'right', 0, 1]])
+  assert.deepEqual(dir(row, 'b'), [['me', 'left', 0, 1], ['c', 'right', 0, 1]])
+  assert.deepEqual(dir(row, 'c'), [['b', 'left', 0, 1]])
+})
+
+test('direction: windows on top of each other count for the direction their centre mostly lies in', () => {
+  const right = plan({ me: R(0, 0, 400, 300), o: R(250, 40, 400, 300) })
+  assert.deepEqual(neighbours(right, 'me'), [])                    // touch: an overlap is nobody
+  assert.deepEqual(dir(right), [['o', 'right', 0, 1]])
+  assert.deepEqual(dir(right, 'o'), [['me', 'left', 0, 1]])
+  const below = plan({ me: R(0, 0, 400, 300), o: R(30, 200, 400, 300) })
+  assert.deepEqual(dir(below), [['o', 'bottom', 0, 1]])
+  assert.deepEqual(dir(below, 'o'), [['me', 'top', 0, 1]])
+  // exactly one over the other (two tabs of one window): no direction at all
+  assert.deepEqual(dir(plan({ me: R(0, 0), twin: R(0, 0) })), [])
+  // an overlapping window does not take the edge from the screen that really stands beyond it... unless it is the nearer
+  const both = plan({ me: R(0, 0, 400, 300), o: R(250, 0, 400, 140), r: R(400, 160, 300, 140) })
+  assert.deepEqual(dir(both), [['o', 'right', 0, 0.5], ['r', 'right', 0.5, 1]])
+})
+
+test('direction: a screen beyond a corner gets the free end of both edges of that corner', () => {
+  const corner = plan({ me: R(0, 0, 300, 300), d: R(400, 400) })
+  assert.deepEqual(neighbours(corner, 'me'), [])
+  assert.deepEqual(dir(corner), [['d', 'right', 0, 1], ['d', 'bottom', 0, 1]])        // alone: the whole of each edge leads to it
+  const [n] = neighbours(corner, 'me', { reach: 'direction' })
+  assert.equal(n.map(1), 0); assert.equal(n.map(0), 0)             // it is entered by the end nearest to me
+  assert.deepEqual(dir(corner, 'd'), [['me', 'left', 0, 1], ['me', 'top', 0, 1]])
+  // with a screen that really faces the edge, the corner one only gets its end where it is free
+  const withR = plan({ me: R(0, 0, 300, 300), r: R(320, 0, 300, 150), d: R(400, 400) })
+  assert.deepEqual(dir(withR), [['r', 'right', 0, 0.75], ['d', 'right', 0.75, 1], ['d', 'bottom', 0, 1]])
+  const full = plan({ me: R(0, 0, 300, 300), r: R(320, 0, 300, 300), d: R(400, 400) })
+  assert.deepEqual(dir(full), [['r', 'right', 0, 1], ['d', 'bottom', 0, 1]])
+  // corner: 0 leaves corner screens out; another share is used as given
+  assert.deepEqual(dir(corner, 'me', { corner: 0 }), [])
+  assert.deepEqual(dir(withR, 'me', { corner: 0.4 }), [['r', 'right', 0, 0.6], ['d', 'right', 0.6, 1], ['d', 'bottom', 0, 1]])
+})
+
+test('direction: the order does not depend on the order of the plan, and a device that is not placed has none', () => {
+  const a = plan({ z: R(350, 0, 300, 300), me: R(0, 0, 300, 300), y: R(350, 0, 300, 300) })   // two screens at the very same place
+  const b = plan({ y: R(350, 0, 300, 300), z: R(350, 0, 300, 300), me: R(0, 0, 300, 300) })
+  assert.deepEqual(dir(a), dir(b))
+  assert.deepEqual(dir(a), [['y', 'right', 0, 1]])
+  assert.deepEqual(neighbours(a, 'ghost', { reach: 'direction' }), [])
+  assert.deepEqual(neighbours(emptyArrangement(), 'me', { reach: 'direction' }), [])
+})
+
 test('a device that is not placed has no neighbour', () => {
   const a = plan({ r: R(300, 0), me: R(0, 0) })
   assert.deepEqual(neighbours(a, 'ghost'), [])

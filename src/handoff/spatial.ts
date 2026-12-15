@@ -5,7 +5,7 @@
 import { CHANNEL_HANDOFF } from '../transport/types.ts'
 import type { Envelope, Peer, Transport } from '../transport/types.ts'
 import { approxSizeMm, neighbours as neighboursOf, opposite, place as placeIn, readArrangement, unplace as unplaceIn, emptyArrangement } from './arrangement.ts'
-import type { Arrangement, Edge, Neighbour, PlacedScreen } from './arrangement.ts'
+import type { Arrangement, Edge, Neighbour, NeighbourOptions, PlacedScreen } from './arrangement.ts'
 import type { Handoff, HandoffMode, HandoffView, TransferResult } from './core.ts'
 import { pairPlacement, validMm } from './pairing.ts'
 
@@ -73,6 +73,12 @@ export interface SpatialOptions {
   /** The view host in CSS px; `at` of the drag is in the same coordinates (relative to the host). */
   size: () => { width: number; height: number }
   store?: ArrangementStore
+  /**
+   * Which screens an edge leads to (`neighbours` of the plan): `{ reach: 'direction' }` reaches every screen lying in
+   * that direction, touching or not, where the default (`touch`) only reaches the ones whose edge is within `gap` mm.
+   * With `direction` only the screens that are online count (an offline one would hide the screens behind it).
+   */
+  neighbours?: NeighbourOptions
   /** px from an edge where aiming starts. Default 72. */
   edgeZone?: number
   /** px/ms towards an edge that counts as a throw. Default 1.2. */
@@ -213,7 +219,15 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     for (const d of Object.keys(arr.screens)) if (!seen.has(d)) out.push({ device: d, peer: null, name: d, placed: arr.screens[d], self: false, desktop: null })
     return out
   }
-  const neighbours = (): SpatialNeighbour[] => neighboursOf(arr, device).map((n) => {
+  // With `reach: 'direction'` a placed screen that is offline would hide the screens behind it: the plan is read
+  // without the screens that are not there now (so `neighbours()` then never has `peer: null`).
+  const planNow = (): Arrangement => {
+    if (o.neighbours?.reach !== 'direction') return arr
+    const here: Record<string, PlacedScreen> = {}
+    for (const d of Object.keys(arr.screens)) if (d === device || peerOfDevice(d)) here[d] = arr.screens[d]
+    return { v: 1, t: arr.t, screens: here }
+  }
+  const neighbours = (): SpatialNeighbour[] => neighboursOf(planNow(), device, o.neighbours).map((n) => {
     const p = peerOfDevice(n.device)
     return { ...n, peer: p ? p.id : null, name: p ? p.name : n.device }
   })
@@ -366,7 +380,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       if (!pick) pick = thrown(d)
       drag = null
       endPreview(d, 'drop')
-      if (!pick) { const x = exitOf(d); if (x && !neighboursOf(arr, device).some((m) => m.edge === x.edge && x.pos >= m.from && x.pos <= m.to)) sendExit(x.edge, x.pos) }   // a placed neighbour, even offline, is not a stranger
+      if (!pick) { const x = exitOf(d); if (x && !neighboursOf(arr, device, o.neighbours).some((m) => m.edge === x.edge && x.pos >= m.from && x.pos <= m.to)) sendExit(x.edge, x.pos) }   // a placed neighbour, even offline, is not a stranger
       let result: TransferResult | null = null
       if (pick && pick.aim.edge && pick.aim.target) {
         aim = pick.aim

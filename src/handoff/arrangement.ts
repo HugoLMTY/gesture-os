@@ -14,7 +14,24 @@ export interface Neighbour {
   /** My 0..1 position along my edge -> its 0..1 position along its opposite edge (clamped). */
   map(pos: number): number
 }
-export interface NeighbourOptions { /** mm tolerated between two facing edges. Default 30. */ gap?: number }
+export interface NeighbourOptions {
+  /** mm tolerated between two facing edges. Default 30. */
+  gap?: number
+  /**
+   * Which screens an edge leads to.
+   * `touch` (default): the screens whose facing edge is within `gap` of mine, over the part of my edge they face.
+   * `direction`: every screen that lies in that direction, however far, and even one that overlaps mine (the windows
+   * of one desktop are rarely tiled). Positions are approximate on purpose: an edge with a screen in its direction
+   * leads somewhere over its whole length, and where along the edge only chooses between several screens. The
+   * nearest screen takes the part of my edge it faces, a farther one what is left of the part it faces, a screen
+   * that stands beyond a corner the free end of the two edges of that corner, and the parts that face nothing go to
+   * the span next to them. One screen can then have several spans on one edge (either side of a nearer one). A screen
+   * wholly behind a nearer one is not offered by that edge.
+   */
+  reach?: 'touch' | 'direction'
+  /** With `direction`: the share (0..1) of an edge's end that a screen standing beyond that corner gets when it is free. 0: such a screen is not offered. Default 0.25. */
+  corner?: number
+}
 
 export const MAX_SCREENS = 64
 const MAX_MM = 100000
@@ -65,10 +82,92 @@ const span = (a0: number, a1: number, b0: number, b1: number): [number, number] 
   return hi > lo ? [lo, hi] : null
 }
 
+/** `piece` minus every interval of `taken`. */
+const minus = (piece: [number, number], taken: readonly [number, number][]): [number, number][] => {
+  let free: [number, number][] = [piece]
+  for (const [t0, t1] of taken) {
+    const next: [number, number][] = []
+    for (const [f0, f1] of free) {
+      if (t1 <= f0 || t0 >= f1) { next.push([f0, f1]); continue }
+      if (t0 > f0) next.push([f0, t0])
+      if (t1 < f1) next.push([t1, f1])
+    }
+    free = next
+  }
+  return free.filter(([f0, f1]) => f1 - f0 > 1e-9)
+}
+/** A leftover of a span cut by a nearer screen is dropped under this share of the edge: too small to aim at. */
+const MIN_PIECE = 0.05
+
+/** `reach: 'direction'`: see `NeighbourOptions.reach`. */
+function directional(a: Arrangement, device: string, me: PlacedScreen, gap: number, corner: number): Neighbour[] {
+  const out: Neighbour[] = []
+  const others = Object.entries(a.screens).filter(([id]) => id !== device)
+  for (const edge of EDGES) {
+    const horizontal = edge === 'left' || edge === 'right'     // the edge is a vertical line: positions run along y
+    const [m0, mLen] = horizontal ? [me.y, me.height] : [me.x, me.width]
+    // rank 0: it faces my edge; rank 1: it stands beyond a corner. Then the nearest first.
+    const cands: { id: string; o0: number; oLen: number; from: number; to: number; rank: 0 | 1; dist: number }[] = []
+    for (const [id, o] of others) {
+      const [o0, oLen] = horizontal ? [o.y, o.height] : [o.x, o.width]
+      // from my edge to its near side along the edge's normal (negative: it starts before my edge)
+      const dist = edge === 'right' ? o.x - (me.x + me.width) : edge === 'left' ? me.x - (o.x + o.width)
+        : edge === 'bottom' ? o.y - (me.y + me.height) : me.y - (o.y + o.height)
+      const cx = o.x + o.width / 2 - (me.x + me.width / 2), cy = o.y + o.height / 2 - (me.y + me.height / 2)
+      const along = edge === 'right' ? cx : edge === 'left' ? -cx : edge === 'bottom' ? cy : -cy
+      const s = span(m0, m0 + mLen, o0, o0 + oLen)
+      if (s) {
+        if (dist < -gap) {
+          // it lies over my own area (windows on top of each other): it counts for the one direction its centre mostly
+          // lies in, measured in "touching distances" so that a wide and a tall screen compare
+          const nx = Math.abs(cx) / ((me.width + o.width) / 2), ny = Math.abs(cy) / ((me.height + o.height) / 2)
+          const [mine, other] = horizontal ? [nx, ny] : [ny, nx]
+          if (!(along > 0) || other > mine) continue
+        }
+        cands.push({ id, o0, oLen, from: (s[0] - m0) / mLen, to: (s[1] - m0) / mLen, rank: 0, dist: Math.max(dist, 0) + Math.max(along, 0) * 1e-6 })
+      } else if (dist >= -gap && corner >= MIN_PIECE) {
+        // beyond a corner: it faces no part of this edge, it may get the end nearest to it
+        const before = o0 + oLen / 2 < m0 + mLen / 2
+        const off = before ? m0 - (o0 + oLen) : o0 - (m0 + mLen)
+        cands.push({ id, o0, oLen, from: before ? 0 : 1 - corner, to: before ? corner : 1, rank: 1, dist: Math.hypot(Math.max(dist, 0), Math.max(off, 0)) })
+      }
+    }
+    cands.sort((p, q) => p.rank - q.rank || p.dist - q.dist || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
+    const taken: [number, number][] = []
+    const got: { c: (typeof cands)[number]; from: number; to: number }[] = []
+    for (const c of cands) {
+      for (const [f0, f1] of minus([c.from, c.to], taken)) {
+        const cut = f1 - f0 < c.to - c.from - 1e-9
+        if (!cut || f1 - f0 >= MIN_PIECE) got.push({ c, from: f0, to: f1 })
+      }
+      taken.push([c.from, c.to])
+    }
+    // the parts of the edge that face nothing go to the span next to them: a screen in this direction can be aimed at
+    // from anywhere along the edge. Between two spans, half each; next to a corner screen's end, all to the screen
+    // that faces the edge (the corner one keeps its share, no more).
+    got.sort((p, q) => p.from - q.from)
+    got.forEach((g, i) => {
+      if (i === 0) g.from = 0
+      const next = got[i + 1]
+      if (!next) g.to = 1
+      else if (next.from > g.to) g.to = next.from = g.c.rank < next.c.rank ? next.from : g.c.rank > next.c.rank ? g.to : (g.to + next.from) / 2
+    })
+    for (const g of got) {
+      const { o0, oLen } = g.c
+      out.push({ device: g.c.id, edge, from: clamp01(g.from), to: clamp01(g.to), map: (pos) => clamp01((m0 + clamp01(pos) * mLen - o0) / oLen) })
+    }
+  }
+  return out.sort((p, q) => EDGES.indexOf(p.edge) - EDGES.indexOf(q.edge) || p.from - q.from)
+}
+
 export function neighbours(a: Arrangement, device: string, opts: NeighbourOptions = {}): Neighbour[] {
   const me = a.screens[device]
   if (!me) return []
   const gap = opts.gap ?? 30
+  if (opts.reach === 'direction') {
+    const share = opts.corner
+    return directional(a, device, me, gap, typeof share === 'number' && Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0.25)
+  }
   const out: Neighbour[] = []
   for (const [id, o] of Object.entries(a.screens)) {
     if (id === device) continue

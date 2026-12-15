@@ -1326,6 +1326,16 @@ layout.on('card:drag', (e) => {                           // an item { "type": "
   the neighbour's), `neighbourAt`, `snap(a, device, rect, { within })` (for the placement screen: touches or aligns with the
   screens nearby, never overlaps), `approxSizeMm`, `isArrangement` (a lenient, bounded reader for what comes from a
   network or a storage). A device that is not placed has no neighbour: it stays a chip.
+- **Screens that do not touch.** `neighbours(a, device, { reach: 'direction' })`, and `createHandoffSpatial({ neighbours:
+  { reach: 'direction' } })` for the controller, make an edge lead to every screen that lies in its direction, however
+  far, and even to one that overlaps this one (the windows of one desktop are rarely tiled; an overlapping window counts
+  for the one direction its centre mostly lies in). An edge with a screen in its direction leads somewhere over its whole
+  length; where along the edge only chooses between several screens: the nearest takes the part of the edge it faces, a
+  farther one what still shows either side of it, and the parts that face nothing go to the span next to them. A screen
+  beyond a corner gets the free end of both edges of that corner (`corner`, a share of the edge, 0.25; 0 leaves such
+  screens out). A screen wholly behind a nearer one is not offered by that edge: it stays a chip. The controller then
+  reads the plan without the screens that are offline, which would hide the ones behind them. The default (`touch`) is
+  unchanged.
 - **The plan is shared.** `setArrangement` / `place` / `unplace` save to `store`, and send the plan to the other screens of
   the account; the last change wins (`t`, the larger text on a tie), also for a screen that joins later. It never goes
   through, nor comes from, a bridge peer. `spatial.screens()` lists the known devices (placed ones, online or not, and online

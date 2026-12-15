@@ -16,9 +16,14 @@ import type { Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSp
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
 
-/** Pointer gestures of an item, then the ones of a floating window (panel items only). */
-export type LayoutGesture = 'tap' | 'hold' | 'doubleTap' | 'open' | 'close' | 'collapse' | 'pin' | 'opacity' | 'move'
+/**
+ * Pointer gestures of an item (`drag` is continuous and only for items with `drag: true`), then the ones of a floating
+ * window (panel items only).
+ */
+export type LayoutGesture = 'tap' | 'hold' | 'doubleTap' | 'drag' | 'open' | 'close' | 'collapse' | 'pin' | 'opacity' | 'move'
 export const POINTER_GESTURES: readonly LayoutGesture[] = ['tap', 'hold', 'doubleTap']
+/** Phases of the continuous gestures (`drag`). */
+export type LayoutPhase = 'start' | 'move' | 'end'
 export const WINDOW_GESTURES: readonly LayoutGesture[] = ['open', 'close', 'collapse', 'pin', 'opacity', 'move']
 
 /** What a renderer needs of one item. Everything is plain data. */
@@ -37,6 +42,7 @@ export interface ItemView {
   focused: boolean               // the navigation's focus
   badge: string | number | null
   badgeColor: string | null      // colour name of the badge (like `color`); null: the renderer's own
+  drag: boolean                  // the item is a handle: a press that moves emits the `drag` stream (see `emit`)
   expands: boolean               // says "expanded" (aria-expanded) instead of "pressed": it opens a strip or a band
   strip: string | null           // tools: the strip zone they own
   panel: string | null           // panel items: the panel id
@@ -116,6 +122,12 @@ export interface EmitInput {
   zone?: string                  // the zone the item was used in (default: the first visible zone that holds it)
   native?: unknown
   actor?: string
+  /** `drag` only: the phase (required), the travel since the start, a stream id (two pointers: one each) and `end`'s flag. */
+  phase?: LayoutPhase
+  dx?: number
+  dy?: number
+  id?: string | number           // default '': one stream per item
+  cancelled?: boolean
 }
 export interface LayoutEvent {
   item: string
@@ -128,6 +140,12 @@ export interface LayoutEvent {
   mods: Mods
   native?: unknown
   actor?: string
+  /** `drag` only: `phase` always, `dx` / `dy` (travel since the start, 0 at it), `cancelled` on `end`, the stream `id`. */
+  phase?: LayoutPhase
+  dx?: number
+  dy?: number
+  cancelled?: boolean
+  id?: string | number
 }
 export type LayoutHandler = (e: LayoutEvent) => boolean | void   // false = not taken
 export interface LayoutHandlerOptions {
@@ -233,7 +251,7 @@ export interface LayoutCore {
 
   /** Handles `<item>:<gesture>`; patterns `wire:tap`, `*:tap`, `wire:*`, `*`. One taker; returning false passes. */
   on(pattern: string, handler: LayoutHandler, opts?: LayoutHandlerOptions): () => void
-  /** An item was used. Returns true when something took it. See README for the order. */
+  /** An item was used. Returns true when something took it. See docs/layout.md (Triggers and the order of emit) for the order. */
   emit(item: string, gesture: LayoutGesture, input?: EmitInput): boolean
 
   /** `{ <item>: ['key:<key>'] }` for the items that are shown and enabled now. Read it at each dispatch. */
@@ -436,10 +454,23 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   // ---- the view ----
 
+  /** What a toggle item follows in the commands: its toggle (`setting`, default the id) or the choice option; undefined = nothing, the app state. */
+  const settingOn = (id: string, def: ItemSpec): boolean | undefined => {
+    if (def.choice !== undefined) {
+      const v = safe(() => commands.get<string>(def.choice as string), undefined)
+      return typeof v === 'string' ? v === def.option : undefined
+    }
+    const v = safe(() => commands.get<boolean>(def.setting ?? id), undefined)
+    return typeof v === 'boolean' ? v : undefined
+  }
+
   const activeOf = (id: string, zone: string, def: ItemSpec, st: Record<string, unknown>): boolean => {
     if (def.active !== undefined) return evalWhen(def.active, st)
     if (def.type === 'tool') return tools[zone] === id
-    if (def.type === 'toggle') return !!st[id]
+    if (def.type === 'toggle') {
+      const on = settingOn(id, def)
+      return on === undefined ? !!st[id] : on
+    }
     if (def.type === 'panel') return safe(() => panels?.get(def.panel ?? id)?.state.visible === true, false)
     return false
   }
@@ -548,6 +579,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       color: def.color ?? null,
       tint: def.tint ?? 'active',
       compact: def.compact === true,
+      drag: def.drag === true,
     }
   }
 
@@ -818,6 +850,13 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       notify()
       return true
     }
+    if (def.type === 'toggle' && settingOn(id, def) !== undefined) {
+      // an untaken tap: the setting itself changes, and its watchers refresh the view
+      const src = { source: 'layout' }
+      return def.choice !== undefined
+        ? commands.run(def.choice, { ...src, to: def.option })
+        : commands.run(def.setting ?? id, src)
+    }
     return false
   }
 
@@ -828,14 +867,15 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     if (w === undefined) return true
     return typeof w === 'function' ? safe(() => w(e) !== false, false) : evalWhen(w, st)
   }
-  const runHandlers = (e: LayoutEvent): boolean => {
+  const takenBy = (e: LayoutEvent): HandlerReg | null => {
     const st = fullState()
     const list = handlers
       .filter((h) => handlerMatches(h, e, st))
       .sort((a, b) => (b.opts.priority ?? 0) - (a.opts.priority ?? 0) || b.spec - a.spec || a.seq - b.seq)
-    for (const h of list) if (safe(() => h.handler(e), false) !== false) return true
-    return false
+    for (const h of list) if (safe(() => h.handler(e), false) !== false) return h
+    return null
   }
+  const runHandlers = (e: LayoutEvent): boolean => takenBy(e) !== null
 
   /** Names of the commands the bindings give to this trigger. */
   const boundCommands = (trigger: string): string[] => {
@@ -844,9 +884,89 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return safe(() => commands.describe(), []).filter((d) => d.triggers.includes(canon)).map((d) => d.name)
   }
 
+  // ---- drag streams: the taker of `start` owns the stream, `move` and `end` go to it only ----
+
+  interface DragStream { taker: HandlerReg | null; zone: string; last: EmitInput }
+  const dragStreams = new Map<string, DragStream>()
+  const dragKey = (item: string, id: string | number | undefined) => `${item}\u0000${id ?? ''}`
+
+  const deliverDrag = (item: string, s: DragStream, input: EmitInput, phase: LayoutPhase) => {
+    const trigger = `${item}:drag`
+    const mods: Mods = { ...NO_MODS }
+    for (const k of Object.keys(NO_MODS) as (keyof Mods)[]) if (input.mods?.[k]) mods[k] = true
+    const dx = input.dx ?? 0, dy = input.dy ?? 0
+    const source = input.source ?? 'layout'
+    s.last = { ...input, phase }
+    if (s.taker) {
+      // a handler removed during the stream no longer hears it
+      if (!handlers.includes(s.taker)) return
+      const e: LayoutEvent = { item, gesture: 'drag', trigger, zone: s.zone, mode, source, mods, phase, dx, dy }
+      if (input.at) e.at = { ...input.at }
+      if (input.native !== undefined) e.native = input.native
+      if (input.actor !== undefined) e.actor = input.actor
+      if (input.id !== undefined) e.id = input.id
+      if (phase === 'end') e.cancelled = input.cancelled === true
+      const h = s.taker.handler
+      safe(() => h(e), undefined)
+      return
+    }
+    const ti: TriggerInput = { source, mods, phase, args: { item, zone: s.zone, mode, dx, dy } }
+    if (input.id !== undefined) ti.id = input.id
+    if (phase === 'end') ti.cancelled = input.cancelled === true
+    if (input.at) ti.at = input.at
+    if (input.native !== undefined) ti.native = input.native
+    if (input.actor !== undefined) ti.actor = input.actor
+    commands.trigger(trigger, ti)
+  }
+  const cancelDrag = (item: string, key: string, s: DragStream) => {
+    dragStreams.delete(key)
+    deliverDrag(item, s, { ...s.last, cancelled: true }, 'end')
+  }
+
+  const emitDrag = (item: string, input: EmitInput, viaCommands: boolean): boolean => {
+    const phase = input.phase
+    if (phase !== 'start' && phase !== 'move' && phase !== 'end') return false
+    const key = dragKey(item, input.id)
+    if (phase !== 'start') {
+      // no check of `enabled` here: a stream that started must be able to end
+      const s = dragStreams.get(key)
+      if (!s) return false
+      if (phase === 'end') dragStreams.delete(key)
+      deliverDrag(item, s, input, phase)
+      return true
+    }
+    const old = dragStreams.get(key)
+    if (old) cancelDrag(item, key, old)
+    const found = locate(item, input.zone)
+    if (!found || !found.item.enabled) return false
+    const source = input.source ?? 'layout'
+    const mods: Mods = { ...NO_MODS }
+    for (const k of Object.keys(NO_MODS) as (keyof Mods)[]) if (input.mods?.[k]) mods[k] = true
+    const trigger = `${item}:drag`
+    const e: LayoutEvent = {
+      item, gesture: 'drag', trigger, zone: found.zone, mode, source, mods, phase, dx: input.dx ?? 0, dy: input.dy ?? 0,
+    }
+    if (input.at) e.at = { ...input.at }
+    if (input.native !== undefined) e.native = input.native
+    if (input.actor !== undefined) e.actor = input.actor
+    if (input.id !== undefined) e.id = input.id
+    const taker = takenBy(e)
+    if (taker) { dragStreams.set(key, { taker, zone: found.zone, last: input }); return true }
+    if (!viaCommands) return false
+    const ti: TriggerInput = { source, mods, phase, args: { item, zone: found.zone, mode, dx: e.dx, dy: e.dy } }
+    if (input.id !== undefined) ti.id = input.id
+    if (input.at) ti.at = input.at
+    if (input.native !== undefined) ti.native = input.native
+    if (input.actor !== undefined) ti.actor = input.actor
+    if (!commands.trigger(trigger, ti)) return false
+    dragStreams.set(key, { taker: null, zone: found.zone, last: input })
+    return true
+  }
+
   const emitItem = (item: string, gesture: LayoutGesture, input: EmitInput, viaCommands: boolean): boolean => {
     if (destroyed) return false
     const def = spec.items[item]
+    if (gesture === 'drag') return !!def && def.drag === true && emitDrag(item, input, viaCommands)
     if (!def || !(POINTER_GESTURES.includes(gesture) || WINDOW_GESTURES.includes(gesture))) return false
     if (WINDOW_GESTURES.includes(gesture) && def.type !== 'panel') return false
     const found = locate(item, input.zone)
@@ -1294,6 +1414,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
     destroy() {
       if (destroyed) return
+      for (const [key, s] of [...dragStreams]) cancelDrag(key.slice(0, key.indexOf('\u0000')), key, s)
       destroyed = true
       for (const u of unregister) u()
       unregister.length = 0
@@ -1306,6 +1427,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     },
   }
 
+  // a setting changed from anywhere, or one was registered or removed: the items that follow settings are read again
+  unregister.push(commands.watch('*', () => notify()))
+  unregister.push(commands.onSettings(() => notify()))
   if (ownCommands) unregister.push(layoutCommands(api, commands))
   if (opts.panels) api.attachPanels(opts.panels)
   publishedKey = viewOf().key

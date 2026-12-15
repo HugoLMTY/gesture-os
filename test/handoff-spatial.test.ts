@@ -276,6 +276,51 @@ test('neighbours { reach: direction }: an offline screen does not hide the one b
   assert.equal(C.received.length, 1)
 })
 
+test('aim: false: over something that takes the drop no edge is aimed at, the neighbour is told, nothing leaves through an edge', async () => {
+  const { A, B, F, settle, clk } = await plusRig()
+  const aims: (string | null | undefined)[] = []
+  A.sp.on('aim', (a) => { aims.push(a ? a.edge : undefined) })
+  A.sp.start({ x: 500, y: 300 })
+  A.sp.move({ x: 990, y: 300 })
+  await settle()
+  assert.equal(A.sp.aim?.edge, 'right'); assert.equal(lastIncoming(B)?.edge, 'left')
+  // the same place, but a bar of the app's stands there: no aim, and B sees the card leave
+  A.sp.move({ x: 992, y: 300 }, { aim: false })
+  assert.deepEqual([A.sp.aim?.edge, A.sp.aim?.target, A.sp.aim?.progress], [null, null, 0])
+  assert.deepEqual(A.sp.aim?.at, { x: 992, y: 300 })                 // the position still follows
+  assert.equal(aims[aims.length - 1], null)
+  await settle()
+  assert.equal(lastIncoming(B), null)
+  // it holds for that position only
+  A.sp.move({ x: 993, y: 300 })
+  assert.equal(A.sp.aim?.edge, 'right')
+  await settle()
+  assert.equal(lastIncoming(B)?.edge, 'left')
+  // a mode given with it is kept
+  A.sp.move({ x: 994, y: 300 }, { aim: false, mode: 'copy' })
+  assert.equal(A.sp.aim?.mode, 'copy'); assert.equal(A.sp.aim?.edge, null)
+  // released there: nothing is sent, however fast it went, and no pairing exit is told
+  clk.advance(4)
+  A.sp.move({ x: 999, y: 300 }, { aim: false })
+  const before = B.seen.length
+  assert.equal(await A.sp.end(), null)
+  await settle()
+  assert.equal(B.received.length, 0)
+  assert.equal(B.seen.slice(before).some((m) => m.type === 'exit'), false)
+
+  // started over it: the same; `end(at)` keeps what the last position said
+  const up = { x: 500, y: 2 }                                     // the top edge, where F stands
+  assert.equal(A.sp.start(up, { aim: false }), true)
+  assert.equal(A.sp.aim?.edge, null)
+  assert.equal(await A.sp.end(up), null)
+  A.sp.start({ x: 500, y: 300 }); A.sp.move(up)
+  assert.equal(A.sp.aim?.edge, 'top')
+  const done = A.sp.end(up)
+  await settle()
+  assert.equal((await done)?.ok, true)
+  assert.equal(F.received.length, 1); assert.equal(B.received.length, 0)
+})
+
 test('an offline neighbour is not a target', async () => {
   const r = rig()
   const A = r.join('A'), B = r.join('B')

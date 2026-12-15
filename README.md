@@ -1345,6 +1345,10 @@ layout.on('card:drag', (e) => {                           // an item { "type": "
   that has an *online* neighbour at that position, `pos` along it, `progress` from 0 (outside the zone) to 1 (at the edge) and
   the `target`. A finger cannot pass the physical edge, so the zone starts before it and the speed counts: `velocity` is
   smoothed from the last moves.
+- **Where the app takes the drop itself.** A bar or a chip of the app's may stand inside an edge zone (a bar docked at the
+  top of the view). Give `aim: false` with the positions over it, `spatial.move(at, { aim: false })` (also on `start`): no
+  edge is aimed at there, the neighbour stops seeing the card come, and a release there sends nothing through an edge (no
+  throw, no pairing exit). It holds for that position only; the next `move` without it aims again.
 - **The neighbour sees it coming.** Up to `previewHz` (30) times a second the target gets a preview; `on('incoming')`
   there gives `{ id, from, edge, pos, progress, mode, kind, image }`: `edge` is *its own* edge the card comes through and `pos`
   the mapped position along it. `image` is the view's `preview()` (a `data:image/` URL of at most 64 KB, asked once at the

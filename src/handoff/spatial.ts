@@ -120,8 +120,14 @@ export interface HandoffSpatial {
   unplace(device?: string): void
   screens(): ScreenInfo[]
   neighbours(): SpatialNeighbour[]
-  start(at: { x: number; y: number }, opts?: { view?: object; mode?: HandoffMode }): boolean
-  move(at: { x: number; y: number }, opts?: { mode?: HandoffMode }): void
+  /**
+   * `aim: false` (also on `move`): at this position the card is over something of the app's that takes the drop (a chip,
+   * a bar that lists the screens), so no edge is aimed at there, however near: the `aim` has no edge, the neighbour stops
+   * seeing the card come, and a release there sends nothing through an edge (no throw, no pairing exit). It holds for
+   * that position only: the next `move` without it aims again.
+   */
+  start(at: { x: number; y: number }, opts?: { view?: object; mode?: HandoffMode; aim?: boolean }): boolean
+  move(at: { x: number; y: number }, opts?: { mode?: HandoffMode; aim?: boolean }): void
   end(at?: { x: number; y: number }): Promise<TransferResult | null>
   cancel(): void
   readonly aim: Aim | null
@@ -165,6 +171,8 @@ interface Drag {
   id: string; key: object | undefined; kind: string; mode: HandoffMode
   last: { x: number; y: number }; lastT: number; v: { x: number; y: number }
   n: Neighbour | null; aim: Aim
+  /** The last position was given with `aim: false`: no edge is aimed at there. */
+  off: boolean
   image: string | null; imageSent: Set<string>
   previewPeer: string | null; lastSend: number; pending: { to: string; body: Record<string, unknown> } | null; timer: unknown
 }
@@ -310,7 +318,8 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     else if (d.timer === undefined) d.timer = setTimer(() => { d.timer = undefined; flush(d) }, wait)
   }
 
-  const track = (d: Drag, at: { x: number; y: number }, mode?: HandoffMode) => {
+  /** `aimOn`: false, no edge is aimed at for this position; true, edges are; undefined keeps what the last position said. */
+  const track = (d: Drag, at: { x: number; y: number }, mode?: HandoffMode, aimOn?: boolean) => {
     const t = now()
     const dt = t - d.lastT
     if (dt > 0) {
@@ -320,9 +329,12 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     }
     d.last = { x: at.x, y: at.y }
     if (mode === 'move' || mode === 'copy') d.mode = mode
-    const c = compute(d.last, d.mode, d.v)
+    if (aimOn !== undefined) d.off = !aimOn
+    const c = aimNow(d)
     d.aim = c.aim; d.n = c.n
   }
+  const aimNow = (d: Drag): { aim: Aim; n: Neighbour | null } =>
+    d.off ? { aim: { at: { ...d.last }, edge: null, pos: 0, progress: 0, target: null, mode: d.mode, velocity: { ...d.v } }, n: null } : compute(d.last, d.mode, d.v)
 
   const api: HandoffSpatial = {
     arrangement: () => arr,
@@ -345,6 +357,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
         id: newId(), key: opts.view, kind: view.kind, mode,
         last: { x: at.x, y: at.y }, lastT: now(), v: { x: 0, y: 0 }, n: null,
         aim: { at: { x: at.x, y: at.y }, edge: null, pos: 0, progress: 0, target: null, mode, velocity: { x: 0, y: 0 } },
+        off: false,
         image: null, imageSent: new Set(), previewPeer: null, lastSend: -Infinity, pending: null, timer: undefined,
       }
       drag = d
@@ -355,7 +368,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
           if (drag === d && typeof img === 'string' && img !== '' && img.length <= MAX_PREVIEW_IMAGE) d.image = img
         }, (err) => console.error(err))
       }
-      track(d, at)
+      track(d, at, undefined, opts.aim !== false)
       queuePreview(d)
       emit('aim', d.aim)
       return true
@@ -363,7 +376,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     move(at, opts = {}) {
       const d = drag
       if (!d || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return
-      track(d, at, opts.mode)
+      track(d, at, opts.mode, opts.aim !== false)
       queuePreview(d)
       emit('aim', d.aim)
     },
@@ -373,14 +386,14 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) track(d, at)
       const idle = now() - d.lastT                           // a pointer that rested before the release is not throwing
       if (idle > 0) { const k = Math.exp(-idle / SMOOTH_MS); d.v = { x: d.v.x * k, y: d.v.y * k } }
-      let aim: Aim = { ...compute(d.last, d.mode, d.v).aim }
+      let aim: Aim = { ...aimNow(d).aim }
       let pick: { aim: Aim; n: Neighbour } | null = null
       const cur = d.n && aim.edge ? { aim, n: d.n } : null
       if (cur && cur.aim.edge && (cur.aim.progress >= 0.5 || toward(cur.aim.edge, d.v) >= flingSpeed)) pick = cur
-      if (!pick) pick = thrown(d)
+      if (!pick && !d.off) pick = thrown(d)                 // released over something that takes the drop: not a throw
       drag = null
       endPreview(d, 'drop')
-      if (!pick) { const x = exitOf(d); if (x && !neighboursOf(arr, device, o.neighbours).some((m) => m.edge === x.edge && x.pos >= m.from && x.pos <= m.to)) sendExit(x.edge, x.pos) }   // a placed neighbour, even offline, is not a stranger
+      if (!pick && !d.off) { const x = exitOf(d); if (x && !neighboursOf(arr, device, o.neighbours).some((m) => m.edge === x.edge && x.pos >= m.from && x.pos <= m.to)) sendExit(x.edge, x.pos) }   // a placed neighbour, even offline, is not a stranger
       let result: TransferResult | null = null
       if (pick && pick.aim.edge && pick.aim.target) {
         aim = pick.aim

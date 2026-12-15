@@ -1270,6 +1270,88 @@ windows of one browser, over BroadcastChannel; a tab that closes or crashes leav
 for screens on other devices, is a separate entry, `gesture-os/relay`, documented in its own section. The wire protocol is
 in [SPEC.md](SPEC.md), and a runnable page is in `examples/handoff/` (open it in two tabs).
 
+## Presence
+
+`gesture-os/presence` lets several people look at the same view from different screens: who is there, in what role,
+where their pointer is, whose view to follow, which settings are shared, and the operations the app sends to everybody.
+It is the multiplayer core: no DOM, no network, only a `Transport` (tabs, the account relay, the in-memory hub) and
+injected clocks. Everything travels on the channel `presence`.
+
+```ts
+import { createPresence, broadcastTransport } from 'gesture-os/presence'
+
+const transport = broadcastTransport({ name: 'Studio tab' })          // or relayTransport('/api/gos', { name }) for other devices
+const presence = createPresence({ transport, session: 'board-42', name: 'Ada', os })   // `os`: createCommands(), optional
+
+presence.on('participants', (list) => renderAvatars(list))            // { id, name, color, role, owner, self, cursor, following, kind, meta? }[]
+presence.on('cursor', ({ id, cursor }) => moveRemoteCursor(id, cursor))
+board.onpointermove = (e) => presence.cursor({ x: e.offsetX / board.clientWidth, y: e.offsetY / board.clientHeight })
+board.onpointerleave = () => presence.cursor(null)
+
+presence.view({ x: camera.x, y: camera.y, zoom: camera.zoom })        // what my view shows (JSON, yours)
+presence.follow(list[1].id)                                           // then `view` events come from that person only
+presence.on('view', ({ state }) => camera.set(state))
+
+presence.op('shape:add', shape)                                       // an operation of the app, to everybody; false if my role forbids it
+presence.on('op', ({ from, type, body, role }) => apply(type, body))
+```
+
+Only screens of the same `session` see each other. Participants are listed self first, then by name; `participants()` is
+the same array until someone comes, leaves or changes (name, color, role, owner, following, meta), and never changes for a
+cursor (`participant.cursor` is updated in place and the `cursor` event says so). The cursor is sent at most `cursorHz`
+times a second (20), the latest position wins, and `cursor(null)` goes at once; `view` is throttled the same way (`viewHz`,
+15) and the last view is given to newcomers. `follow(id)` shows `following` to everybody; the `view` event only fires for the
+person you follow (once at the start of following, with their last view), and following ends when they leave. The
+position's `x` and `y` are in your own unit (usually 0..1 of the view), `space` says what they are relative to. Drawing the
+cursors, avatars and follow badges is the job of a component library, not of this core.
+
+**Roles.** One rule, computed the same way on every screen. A participant is an *owner* in my eyes when it claims `owner` and
+I trust it (`trust(peer)`, by default the peers of kind `own`: your own tabs and devices), or it is me and my `owner` option
+is true. Its effective role is the last role an owner gave it with `setRole(id, role)`, else the role it claims when it is
+an owner, else `guestRole` (default `observer`). Assignments travel in a `role` message and in the `hello` of every owner, so
+a newcomer learns them. The sender checks its own role (the call returns `false`) and every receiver checks the sender's
+(the message is dropped and `refused` is emitted), so a modified client gains nothing.
+
+| Role | Cursor, view, follow | Ops | Settings |
+| --- | --- | --- | --- |
+| `full` | yes | all | yes |
+| `comment` | yes | only types that start with `comment:` | no |
+| `observer` | yes | no | no |
+
+Tabs and devices of one account need nothing: everybody is owner and `full`. For a host and a guest, join through a bridge,
+with the host as owner and the guest told whom to believe:
+
+```ts
+const host = createPresence({ transport: hostLink, name: 'Host' })    // owner, full
+const guest = createPresence({
+  transport: guestLink, name: 'Guest', owner: false,
+  trust: (peer) => peer.kind === 'own' || peer.id === hostId,        // the guest believes the host's claims
+})                                                                    // observer on both screens until...
+host.setRole(guest.self.id, 'comment')                                // ...the host says otherwise; both screens agree
+```
+
+**Shared settings.** With `os` (a `createCommands()`), a change made here to a value, toggle or choice is sent as
+`setting`, at most `settingsHz` times a second (20) per name, with the latest value winning and the last one always sent;
+a setting received is applied with `os.restore()` and never sent back. `settings` chooses which are shared: `true` (all, the
+default with `os`), `false`, a list of names, or a predicate. Unknown names and wrong types are ignored, and only `full`
+may change settings.
+
+**Simulation.** `createSimulation({ hub, participants })` (same entry) plays scripted participants on a memory hub, for a demo
+or a test without a second device. Each one joins with its own `createPresence` and plays steps at times in ms:
+`{ at, cursor }`, `{ at, view }`, `{ at, op: [type, body] }`, `{ at, setting: [name, value] }`, `{ at, follow }`, `{ at, leave: true }`;
+`loop: true` plays the script again. The clocks are injectable (`now`, `setTimer`, `clearTimer`).
+
+```ts
+const hub = createMemoryHub()
+const sim = createSimulation({ hub, participants: [{ name: 'Grace', steps: [
+  { at: 0, cursor: { x: 0.2, y: 0.2 } }, { at: 800, cursor: { x: 0.6, y: 0.4, down: true } }, { at: 1500, op: ['comment:add', { text: 'here?' }] },
+], loop: true }] })
+sim.start()
+```
+
+Not in this lot: declaring which roles a command allows (an op is judged by its type prefix only), comments and pins on the
+view, recording and replaying a session, and the rendering of cursors and avatars. The wire protocol is in [SPEC.md](SPEC.md).
+
 ## Use it with an AI coding agent
 
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a

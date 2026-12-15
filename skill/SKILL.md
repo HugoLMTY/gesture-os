@@ -73,6 +73,12 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. The link is a `Transport`: `broadcastTransport({ name })` for tabs, `createMemoryHub()` for tests, `gesture-os/relay` for other devices. Decide who may send with `accept`; the default refuses `bridge` peers.
 4. Targets come from `handoff.targets()` / `on('targets')`; draw them as chips with Move and Copy. Keys and gestures start a transfer with the commands `handoff.send`, `handoff.copy`, `handoff.cancel`.
 
+## Presence (`gesture-os/presence`)
+
+1. Several people on one view (avatars, remote cursors, follow, shared settings, ops) is `createPresence({ transport, session, os })`; never hand-write a second multiplayer protocol on the transport. The app's own operations go through `presence.op(type, body)` and arrive as the `op` event; a view to follow is `presence.view(state)` and the `view` event.
+2. Roles are decided by owners (`presence.setRole`) and checked by sender and receiver: do not re-implement permission checks on the wire, check `op()` returning `false` and listen to `refused`. Guests over a bridge need `owner: false` and a `trust` that names the host. `comment` may only send ops whose type starts with `comment:`.
+3. Test and demo with `createSimulation({ hub, participants })` on a `createMemoryHub()`, not with a hand-made second client. Drawing the cursors is the app's (or a component library's); the core only gives `participants()` and the `cursor` event.
+
 ## Relay (`gesture-os/relay`, client `relayTransport`)
 
 1. Screens of one account on different networks talk through the relay, mounted by the app in its own Node server: `createRelay({ authenticate })` and `relay.http('/api/gos')`. Never write a second channel (WebSocket, polling) beside it; protocols (handoff, presence, `app:<name>`) go through a `Transport`.

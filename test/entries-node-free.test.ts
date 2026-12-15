@@ -34,3 +34,12 @@ test('browser entries never import a node: module or the relay server code', () 
 test('the guard sees an import (sanity check of the scanner)', () => {
   assert.deepEqual(specifiers("import { a } from 'node:fs'\nexport * from '../relay/http.ts'\nconst x = await import('node:http')"), ['node:fs', '../relay/http.ts', 'node:http'])
 })
+
+test('gesture-os/presence is scanned and stays free of Node imports', () => {
+  const own = files(join(SRC, 'presence'))
+  assert.ok(own.length >= 3)
+  for (const file of own) {
+    const specs = specifiers(readFileSync(file, 'utf8'))
+    assert.deepEqual(specs.filter((s) => s.startsWith('node:') || s.includes('relay/') || s.includes('vite')), [], relative(SRC, file))
+  }
+})

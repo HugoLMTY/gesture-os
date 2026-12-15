@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Commands: `os.toggle(name, def)` and `os.choice(name, def)` register on/off and one-of-a-list settings, owned like values (flip / set / cycle, `{ to }`, `{ by }`, binding `step`, one `commit` per change, `when`, watchers, `notify`).
+- Commands: `watch` and `get` are generic over `SettingValue` (`number | boolean | string`); `os.watch('*', fn)` hears every setting; `describe()` reports `kind: 'toggle' | 'choice'` and a choice's `options`; `os.onSettings(fn)` tells when a setting is registered or removed.
+- Commands: `snapshot()` now returns `{ values, toggles, choices }` and `restore()` takes any part, leniently (set and watchers, never commit).
+- Layout: a `toggle` item follows the commands toggle of its name or `setting`: active from the setting, an untaken tap flips it, the view refreshes on outside changes and on late registration. Item fields `choice` + `option` drive mutually exclusive items from a commands choice.
+- Layout: an item with `"drag": true` is a handle. Pressing it and moving emits the continuous gesture `<item>:drag` (`start` / `move` / `end`, `cancelled` on Escape or a pointer cancel) with `at`, `dx`, `dy` and `mods`; the taker of `start` (a `layout.on('<item>:drag')` handler, or a `ContinuousCommand` bound to the trigger) owns the stream, and `EmitInput.id` keeps two pointers apart. `ItemView.drag`; `LayoutEvent` and `EmitInput` gain the optional `phase`, `dx`, `dy`, `cancelled` and `id`. A plain tap on the same item still taps.
+- Panels: `panels.snapshot()` / `panels.restore(snapshot)` (`PanelsSnapshot`): every panel's layout and stacking order as plain JSON, with its position as a share of the travel it has in its host, so an arrangement comes back at the same relative place in a host of another size. Lenient; a panel defined later gets its entry then; a restore never emits `refused`.
 - Publishing: the package goes to npm (`npm install gesture-os`). `private` is gone; a workflow checks every pull request (typecheck, tests) and, on main, publishes a version that is not on npm yet, then tags it and makes a GitHub release (README, *Publishing*).
 - Docs: the README and `ObstacleOptions` say to give `edge` whenever an obstacle is not flush against a host edge (a band floating above a bottom bar, a wrapper taller than what it draws), with an example. The default (the half of the host the box's centre is in) is unchanged: it cannot tell a floating band from a tall wrapper, so no other rule is more robust; tests pin it.
 

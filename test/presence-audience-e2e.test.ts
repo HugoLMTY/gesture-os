@@ -80,9 +80,9 @@ withCleanup('audience e2e: both sides opt in and the guest takes part as it alwa
   await until(() => owner.presence.get(idOf(guest)) !== undefined && guest.presence.get(idOf(owner)) !== undefined, 'both see each other')
   const g = owner.presence.get(idOf(guest))!
   assert.deepEqual([g.kind, g.role, g.owner], ['bridge', 'comment', false])
-  guest.presence.cursor({ x: 0.25, y: 0.5 })
+  guest.presence.cursor({ x: 0.25, y: 0.5, z: 0.75 })
   await until(() => owner.presence.get(idOf(guest))?.cursor !== null, 'cursor')
-  assert.deepEqual(owner.presence.get(idOf(guest))?.cursor, { x: 0.25, y: 0.5 })
+  assert.deepEqual(owner.presence.get(idOf(guest))?.cursor, { x: 0.25, y: 0.5, z: 0.75 })
   assert.equal(owner.presence.follow(idOf(guest)), true)
   assert.equal(owner.presence.setRole(idOf(guest), 'comment'), true)
   await until(() => guest.presence.self.role === 'comment', 'role given')

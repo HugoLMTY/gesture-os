@@ -8,7 +8,14 @@ import type { Commands, SettingValue } from '../commands.ts'
 
 export type Role = 'full' | 'comment' | 'observer'
 /** x, y in the app's own unit (usually 0..1 of the view); `space` names what they are relative to. */
-export interface Cursor { x: number; y: number; down?: boolean; space?: string }
+export interface Cursor {
+  x: number
+  y: number
+  /** A third coordinate when the position is a point in space rather than on the view; `space` still names the frame. */
+  z?: number
+  down?: boolean
+  space?: string
+}
 export interface Participant {
   /** The transport peer id. */
   id: string
@@ -147,6 +154,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 function readCursor(v: unknown): Cursor | null {
   if (!isRecord(v) || !num(v.x) || !num(v.y)) return null
   const c: Cursor = { x: v.x, y: v.y }
+  if (num(v.z)) c.z = v.z                                   // not a finite number: the coordinate is dropped, not the cursor
   if (typeof v.down === 'boolean') c.down = v.down
   if (typeof v.space === 'string' && v.space.length <= PRESENCE_LIMITS.id) c.space = v.space
   return c

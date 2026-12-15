@@ -34,6 +34,13 @@
     .grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px;
       border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; border-radius: 0 0 10px 0 }
     .panel[data-gos-pinned] .grip { display: none }
+    /* Obstacles: no panel covers them, a dragged panel slides along them and sticks to them at the drop. */
+    .obstacle { position: absolute; left: 50%; display: flex; align-items: center; justify-content: center; gap: 8px;
+      border-radius: 12px; background: var(--muted, #343c52); color: var(--muted-foreground, #8d99b8);
+      border: 1px dashed var(--border, #4a5472); translate: -50% 0 }
+    #bottom-bar { bottom: 8px; width: 420px; height: 48px }
+    #strip { bottom: 64px; width: 320px; height: 40px; transition: opacity .3s, translate .3s, visibility 0s }
+    #strip[hidden] { display: flex; opacity: 0; translate: -50% 24px; visibility: hidden; transition: opacity .3s, translate .3s, visibility 0s .3s }
   </style>
 </head>
 <body>
@@ -43,10 +50,14 @@
     <button id="save">Save</button>
     <button id="revert">Revert</button>
     <button id="rearrange">Rearrange</button>
+    <button id="toggle-strip">Strip</button>
     <label>Palette <select id="palette"><option>Default</option><option>Teardown light</option><option>Teardown dark</option></select></label>
     <span id="status"></span>
   </div>
-  <div id="stage"></div>
+  <div id="stage">
+    <div id="bottom-bar" class="obstacle">Bottom bar (obstacle)</div>
+    <div id="strip" class="obstacle">Tool strip (obstacle, 12 px gap)</div>
+  </div>
   <!-- Run `npm run build`, then serve the repository root (e.g. `npx serve .`) and open /examples/panels/ -->
   <script type="module" src="./demo.js"></script>
 </body>

@@ -3,7 +3,7 @@
 // (hello, beat, bye) that only feed the peers list. Control messages never reach an `on()` handler.
 import { createTransportBase } from './base.ts'
 import { isPeer, newPeerId } from './types.ts'
-import type { Envelope, Peer, Transport } from './types.ts'
+import type { Peer, Transport, WireEnvelope } from './types.ts'
 
 /** The part of the BroadcastChannel API that is used: a fake can be injected. */
 export interface BroadcastChannelLike {
@@ -35,7 +35,7 @@ export interface BroadcastTransportOptions {
 }
 
 type Wire =
-  | { gos: 1; k: 'env'; env: Envelope }
+  | { gos: 1; k: 'env'; env: WireEnvelope }
   | { gos: 1; k: 'hello' | 'beat' | 'bye'; peer: Peer }
 
 export function broadcastTransport(opts: BroadcastTransportOptions): Transport {
@@ -81,11 +81,18 @@ export function broadcastTransport(opts: BroadcastTransportOptions): Transport {
   }
   const onHide = () => { base.transport.close() }
 
+  // An envelope that lists several recipients is kept only by a listed tab, which gets it with `to` set to itself (the others are not disclosed to it).
+  const addressedToMe = (env: unknown): unknown => {
+    const to = (env as { to?: unknown } | null)?.to
+    if (!Array.isArray(to)) return env
+    return to.includes(base.transport.self.id) ? { ...(env as object), to: base.transport.self.id } : undefined
+  }
+
   const onMessage = (data: unknown) => {
     if (typeof data !== 'object' || data === null) return
     const m = data as Partial<Wire> & { env?: unknown; peer?: unknown }
     if (m.gos !== 1) return                     // not ours (another library on the same channel name)
-    if (m.k === 'env') { base.receive(m.env); return }
+    if (m.k === 'env') { base.receive(addressedToMe(m.env)); return }
     if ((m.k !== 'hello' && m.k !== 'beat' && m.k !== 'bye') || !isPeer(m.peer) || m.peer.id === base.transport.self.id) return
     // Whatever the peer says, on a tab link it is an `own` screen.
     const peer: Peer = m.peer.meta === undefined ? { id: m.peer.id, name: m.peer.name, kind: 'own' } : { id: m.peer.id, name: m.peer.name, kind: 'own', meta: m.peer.meta }

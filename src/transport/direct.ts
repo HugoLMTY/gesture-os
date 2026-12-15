@@ -3,7 +3,7 @@
 // reserved channel `signal`. When a data channel opens, the messages between those two screens go direct; otherwise
 // everything stays on `base`, with no difference for the layers above. No TURN: the relay is the fallback.
 // No DOM types here: the few WebRTC members used are declared structurally, as `relay.ts` does for EventSource.
-import { DEFAULT_MAX_BYTES, isEnvelope } from './types.ts'
+import { cleanRecipients, DEFAULT_MAX_BYTES, isEnvelope } from './types.ts'
 import type { Envelope, Outgoing, Peer, Transport } from './types.ts'
 
 /** Reserved: offers, answers and ICE candidates travel in it on `base`. Never delivered to `on()`, even `'*'`, and refused by `send`. */
@@ -98,6 +98,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  * channel; as soon as one has, it is split: direct to each peer with an open channel, and through `base` addressed
  * (`to`) to each of the others. Each peer gets it exactly once, and none is skipped, because `base` reaches exactly
  * `base.peers()`. Cost: with a mix, the others cost one `base` message each (they count against the relay's rate).
+ * A message to several chosen peers (`to` an array) is split the same way: direct to each listed peer whose channel is open,
+ * and the rest in ONE `base` message addressed to the remaining ids (a single one when none has a channel). An array that is
+ * unusable (see `Outgoing.to`) is refused here, as `base` would, never turned into a broadcast.
  *
  * Ordering: each route keeps its order (data channel ordered, `base` ordered), but while a route changes, two messages
  * sent one after the other may arrive in the other order. Protocols that acknowledge tolerate it.
@@ -337,12 +340,28 @@ export function directTransport(base: Transport, opts: DirectTransportOptions = 
     send(msg: Outgoing): boolean {
       if (closed || base.status === 'closed' || !isRecord(msg) || msg.channel === CHANNEL_SIGNAL) return false
       if (direct.size === 0 || typeof msg.channel !== 'string' || msg.channel === '' || typeof msg.type !== 'string' || msg.type === '') return base.send(msg)
+      let ids: string[] | null = null
+      if (Array.isArray(msg.to)) {
+        ids = cleanRecipients(msg.to, base.self.id)
+        if (!ids) return false
+      }
       const env: Record<string, unknown> = { v: 1, channel: msg.channel, type: msg.type, from: base.self.id, body: msg.body ?? null, t: now() }
-      if (msg.to !== undefined) env.to = msg.to
+      if (ids) env.to = ids.length === 1 ? ids[0] : ids
+      else if (msg.to !== undefined) env.to = msg.to
       let text: string
       try { text = JSON.stringify(env) } catch { return base.send(msg) }
       if (typeof text !== 'string') return base.send(msg)
       if (text.length > limit()) return false              // too big for `base`: refused here too, not sent direct past the limit the relay would apply
+      if (ids) {
+        // Chosen peers: direct to those with an open channel (each is told `to` its own id), the rest in one `base` message.
+        let ok = false
+        const rest: string[] = []
+        for (const id of ids) {
+          if (sendDirect(id, JSON.stringify({ ...env, to: id }), msg.channel)) ok = true; else rest.push(id)
+        }
+        if (rest.length > 0) ok = base.send({ ...msg, to: rest }) || ok
+        return ok
+      }
       if (msg.to !== undefined) return (typeof msg.to === 'string' && sendDirect(msg.to, text, msg.channel)) || base.send(msg)
       // Broadcast: split by route (see the header).
       const open = base.peers().filter((p) => direct.has(p.id))

@@ -3,7 +3,7 @@
 // (EventSource cannot set headers). No Node API here: this file runs in browsers.
 import { createTransportBase } from './base.ts'
 import { isPeer, isUserLabel, newPeerId } from './types.ts'
-import type { Envelope, Peer, Transport } from './types.ts'
+import type { Peer, Transport, WireEnvelope } from './types.ts'
 
 export interface EventSourceLike {
   addEventListener(type: string, fn: (ev: { data?: string }) => void): void
@@ -133,7 +133,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
   let graceHandle: unknown
   let lastId: string | undefined  // the peer id the relay last gave, offered back as `resume` until the state is forgotten
   let chain: Promise<void> = Promise.resolve()
-  const queue: Envelope[] = []
+  const queue: WireEnvelope[] = []
   let nearbyOn = false
   let nearbyAvailable = true      // until a `hello` says otherwise
   let incoming: BridgeIncoming[] = []
@@ -159,7 +159,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     })
     return true
   }
-  const sendNow = (env: Envelope): boolean =>
+  const sendNow = (env: WireEnvelope): boolean =>
     postJson('/send', env.to === undefined ? { device, channel: env.channel, type: env.type, body: env.body } : { device, channel: env.channel, type: env.type, to: env.to, body: env.body })
 
   const base = createTransportBase({

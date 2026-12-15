@@ -3,7 +3,7 @@
 import { createTransportBase } from './base.ts'
 import type { TransportBase } from './base.ts'
 import { newPeerId } from './types.ts'
-import type { Envelope, Peer, Transport } from './types.ts'
+import type { Envelope, Peer, Transport, WireEnvelope } from './types.ts'
 
 export interface MemoryHubOptions {
   /** Queue the envelopes until `flush()` (to test delays, order and loss). Default false: delivered at once. */
@@ -56,15 +56,20 @@ export function createMemoryHub(opts: MemoryHubOptions = {}): MemoryHub {
     if (opts.drop?.(env, to)) return
     members.get(to)?.base.receive(env)
   }
-  const post = (from: Member, env: Envelope): boolean => {
+  const post = (from: Member, env: WireEnvelope): boolean => {
     const targets: Member[] = []
-    if (env.to !== undefined) {
+    if (Array.isArray(env.to)) {
+      // Several chosen peers: the reachable ones get it, the others are skipped; none reachable is an unknown `to`.
+      for (const id of env.to) { const t = members.get(id); if (t && reach(from, t)) targets.push(t) }
+      if (targets.length === 0) return false
+    } else if (env.to !== undefined) {
       const t = members.get(env.to)
       if (!t || !reach(from, t)) return false
       targets.push(t)
     } else for (const other of members.values()) if (reach(from, other)) targets.push(other)
     for (const t of targets) {
       const copy = JSON.parse(JSON.stringify(env)) as Envelope
+      if (Array.isArray(env.to)) copy.to = t.id          // the other recipients are not disclosed
       if (opts.manual) queue.push({ env: copy, to: t.id }); else deliver(copy, t.id)
     }
     return true

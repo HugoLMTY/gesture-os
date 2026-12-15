@@ -2,7 +2,7 @@
 // no timers (the clock is injectable; the grace period of a lost stream is a deadline applied by `sweep()` and on use). An HTTP adapter (`./http.ts`) and the tests drive it through `connect()`.
 // The relay never reads a body and keeps nothing: an envelope lives only while it is being delivered, except for the short,
 // bounded queue of a screen whose stream dropped and may come back (`detach()`, `resumeMs`).
-import { DEFAULT_MAX_BYTES, MAX_USER, newPeerId } from '../transport/types.ts'
+import { cleanRecipients, DEFAULT_MAX_BYTES, MAX_RECIPIENTS, MAX_USER, newPeerId } from '../transport/types.ts'
 import type { Envelope, Peer } from '../transport/types.ts'
 import { BRIDGE_CODE_ALPHABET, BRIDGE_CODE_LENGTH, normalizeBridgeCode } from '../transport/bridge.ts'
 
@@ -327,24 +327,39 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     if (links.size > 0 && expireIdle(now())) notify()
     if (!withinBudget(e)) return { ok: false, reason: 'rate' }
     if (!isRecord(msg) || !text(msg.channel, 100) || !text(msg.type, 100)) return { ok: false, reason: 'invalid' }
-    if (msg.to !== undefined && !text(msg.to, 200)) return { ok: false, reason: 'invalid' }
+    // `to`: one id, a list of ids (one message for the size and the rate, a copy for each reachable one), or absent (broadcast).
+    let to: string | string[] | undefined
+    if (Array.isArray(msg.to)) {
+      if (msg.to.length > MAX_RECIPIENTS || !msg.to.every((id) => text(id, 200))) return { ok: false, reason: 'invalid' }
+      const ids = cleanRecipients(msg.to, e.id)
+      if (!ids) return { ok: false, reason: 'invalid' }          // empty once cleaned: never a broadcast
+      to = ids
+    } else if (msg.to !== undefined) {
+      if (!text(msg.to, 200)) return { ok: false, reason: 'invalid' }
+      to = msg.to
+    }
     const env: Envelope = { v: 1, channel: msg.channel, type: msg.type, from: e.id, body: msg.body === undefined ? null : msg.body, t: now() }
-    if (msg.to !== undefined) env.to = msg.to
+    // Measured as sent (the whole list in `to`); each recipient is handed `to` as its own id, which is never longer than that.
     let json: string
-    try { json = JSON.stringify(env) } catch { return { ok: false, reason: 'invalid' } }
+    try { json = JSON.stringify(to === undefined ? env : { ...env, to }) } catch { return { ok: false, reason: 'invalid' } }
     if (typeof json !== 'string') return { ok: false, reason: 'invalid' }
     if (byteLength(json) > maxBytes) return { ok: false, reason: 'too-big' }
     const targets: Entry[] = []
-    if (env.to !== undefined) {
-      const t = byId.get(env.to)
+    if (Array.isArray(to)) {
+      for (const id of to) { const t = byId.get(id); if (t && reach(e, t)) targets.push(t) }       // unknown or unreachable ids are skipped
+      if (targets.length === 0) return { ok: false, reason: 'unreachable' }
+    } else if (to !== undefined) {
+      const t = byId.get(to)
       if (!t || !reach(e, t)) return { ok: false, reason: 'unreachable' }
       targets.push(t)
     } else for (const other of byId.values()) if (reach(e, other)) targets.push(other)
+    if (typeof to === 'string') env.to = to
     for (const t of targets) {
       const l = e.account === t.account ? undefined : linkOf(e.id, t.id)
       if (l) l.last = env.t              // traffic keeps a bridge alive
-      if (queueing(t)) enqueue(t, { kind: 'message', json }, sizeOf(json))
-      else safe(() => t.sink.message(JSON.parse(json) as Envelope))
+      const mine = Array.isArray(to) ? JSON.stringify({ ...env, to: t.id }) : json
+      if (queueing(t)) enqueue(t, { kind: 'message', json: mine }, sizeOf(mine))
+      else safe(() => t.sink.message(JSON.parse(mine) as Envelope))
     }
     return { ok: true, delivered: targets.length }
   }

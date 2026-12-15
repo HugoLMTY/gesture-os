@@ -1,12 +1,16 @@
 // What every transport shares: listeners, the peers list, the status, stamping and checking of envelopes.
 // A transport gives `post` (how an envelope leaves) and calls `receive`, `setPeers` and `setStatus` as things happen.
-import { DEFAULT_MAX_BYTES, isEnvelope, isPeer, isUserLabel } from './types.ts'
-import type { Envelope, Outgoing, Peer, Transport, TransportStatus } from './types.ts'
+import { cleanRecipients, DEFAULT_MAX_BYTES, isEnvelope, isPeer, isUserLabel } from './types.ts'
+import type { Envelope, Outgoing, Peer, Transport, TransportStatus, WireEnvelope } from './types.ts'
 
 export interface TransportBaseOptions {
   self: Peer
-  /** Sends one stamped envelope. False: it could not be queued. Called only while not closed. */
-  post(env: Envelope): boolean
+  /**
+   * Sends one stamped envelope. False: it could not be queued. Called only while not closed. `env.to` is absent (broadcast), one
+   * id, or an array of two or more distinct ids (never this screen's, never empty): the transport delivers to each recipient an
+   * envelope whose `to` is that recipient's own id.
+   */
+  post(env: WireEnvelope): boolean
   /** `self` changed (name, meta): tell the link. */
   announce?(self: Peer): void
   /** Called once by `close()`. */
@@ -52,13 +56,21 @@ export function createTransportBase(o: TransportBaseOptions): TransportBase {
     get maxBytes() { return maxBytes },
     send(msg: Outgoing): boolean {
       if (status === 'closed' || !msg || typeof msg.channel !== 'string' || msg.channel === '' || typeof msg.type !== 'string' || msg.type === '') return false
-      if (msg.to !== undefined && (typeof msg.to !== 'string' || msg.to === '' || msg.to === self.id)) return false
-      const env: Envelope = { v: 1, channel: msg.channel, type: msg.type, from: self.id, body: msg.body ?? null, t: now() }
-      if (msg.to !== undefined) env.to = msg.to
+      let to: string | string[] | undefined
+      if (Array.isArray(msg.to)) {
+        const ids = cleanRecipients(msg.to, self.id)
+        if (!ids) return false                    // never a broadcast by default: an unusable list sends nothing
+        to = ids.length === 1 ? ids[0] : ids
+      } else if (msg.to !== undefined) {
+        if (typeof msg.to !== 'string' || msg.to === '' || msg.to === self.id) return false
+        to = msg.to
+      }
+      const env: WireEnvelope = { v: 1, channel: msg.channel, type: msg.type, from: self.id, body: msg.body ?? null, t: now() }
+      if (to !== undefined) env.to = to
       let text: string
       try { text = JSON.stringify(env) } catch { return false }
       if (typeof text !== 'string' || text.length > maxBytes) return false
-      try { return o.post(JSON.parse(text) as Envelope) } catch (err) { console.error(err); return false }
+      try { return o.post(JSON.parse(text) as WireEnvelope) } catch (err) { console.error(err); return false }
     },
     on(channel, fn) {
       let set = handlers.get(channel)

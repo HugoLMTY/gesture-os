@@ -32,7 +32,10 @@ export interface Envelope<B = unknown> {
   type: string
   /** Peer id of the sender. */
   from: string
-  /** Peer id of the one receiver; absent: every peer the sender reaches. */
+  /**
+   * Peer id of the one receiver (always the receiving screen's own id, even when the sender addressed several: the other
+   * recipients are not disclosed); absent: every peer the sender reaches.
+   */
   to?: string
   body: B
   /** The sender's clock (ms). */
@@ -42,8 +45,38 @@ export interface Envelope<B = unknown> {
 export interface Outgoing<B = unknown> {
   channel: string
   type: string
-  to?: string
+  /**
+   * One peer id, several (`readonly string[]`: exactly these peers, as ONE message for the size limit and the relay's rate
+   * limits), or absent (every reachable peer). In an array duplicates and this screen's own id are dropped, every id must be a
+   * non-empty string, and there are at most `MAX_RECIPIENTS`; an array that is empty once cleaned sends nothing and `send()`
+   * returns false: it never turns into a broadcast. A one-element array is the string form. Each recipient sees `to` as its own id.
+   */
+  to?: string | readonly string[]
   body?: B
+}
+
+/**
+ * An envelope as a transport's `post` and the relay's wire carry it before delivery: `to` may list several recipients.
+ * Whoever delivers it hands each recipient a plain `Envelope` whose `to` is that recipient's own id.
+ */
+export type WireEnvelope<B = unknown> = Omit<Envelope<B>, 'to'> & { to?: string | string[] }
+
+/** Most recipients one `Outgoing.to` array may name. */
+export const MAX_RECIPIENTS = 64
+
+/**
+ * The recipients of an `Outgoing.to` array as a clean list: duplicates and `selfId` dropped, order kept. `null` when the
+ * array is not usable: too long (more than `MAX_RECIPIENTS` entries as given), an entry that is not a non-empty string, or
+ * nothing left once cleaned. Callers must then send nothing (never a broadcast).
+ */
+export function cleanRecipients(to: readonly unknown[], selfId?: string): string[] | null {
+  if (!Array.isArray(to) || to.length > MAX_RECIPIENTS) return null
+  const out: string[] = []
+  for (const id of to) {
+    if (typeof id !== 'string' || id === '') return null
+    if (id !== selfId && !out.includes(id)) out.push(id)
+  }
+  return out.length > 0 ? out : null
 }
 
 /**

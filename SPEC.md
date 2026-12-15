@@ -236,7 +236,7 @@ watches it, so nothing desynchronises. Same constraints as the core: no DOM in `
 - `src/index.ts` re-exports bindings, commands, keys. `src/panels/index.ts` re-exports panels/commands.
 - `src/config.ts`: accept a top-level `bindings` key (validated by `checkBindings`, warnings prefixed `bindings.`),
   ignored by `resolveConfig` exactly like `panels`. Export `DEFAULT_BINDINGS: Bindings = {}`.
-- Tests: `test/bindings.test.ts`, `test/commands.test.ts`, `test/values.test.ts`, `test/keys.test.ts`,
+- Tests: `test/bindings.test.ts`, `test/commands.test.ts`, `test/values.test.ts`, `test/settings-commands.test.ts`, `test/layout-settings.test.ts`, `test/keys.test.ts`,
   `test/panels-commands.test.ts`. Existing tests must keep passing untouched.
 
 ## Triggers
@@ -378,13 +378,16 @@ export interface Commands {
   trigger(trigger: string, input?: TriggerInput): boolean
   key(input: { key: string; code?: string; mods: Mods; repeat?: boolean; native?: unknown }): boolean
   grab(name: string, source: CommandSource, opts?: { actor?: string }): ValueGrab | null
-  watch(name: string, fn: (v: number, e: ValueEvent) => void): () => void
+  watch<T extends SettingValue = number>(name: string, fn: (v: T, e: ValueEvent) => void): () => void   // '*' = every setting
+  toggle(name: string, def: ToggleDef): () => void
+  choice(name: string, def: ChoiceDef): () => void
+  onSettings(fn: () => void): () => void
   notify(name: string, source?: CommandSource): void
   get(name: string): number | undefined
   holder(name: string): string | null          // who holds a value now (e.g. 'hands:spread', 'slider'), null when free
-  describe(): { name: string; kind: 'command' | 'value'; label?: string; triggers: string[] }[]
-  snapshot(): { values: Record<string, number> }
-  restore(s: { values?: Record<string, number> }): void
+  describe(): { name: string; kind: 'command' | 'value' | 'toggle' | 'choice'; label?: string; triggers: string[]; options?: string[] }[]
+  snapshot(): { values: Record<string, number>; toggles: Record<string, boolean>; choices: Record<string, string> }
+  restore(s: { values?: Record<string, number>; toggles?: Record<string, boolean>; choices?: Record<string, string> }): void
   destroy(): void
 }
 export function createCommands(opts?: CommandsOptions): Commands
@@ -438,6 +441,29 @@ falls back to `drag`. `destroy()` unregisters these handlers.
   that are no-ops.
 - `run(name, { to })` sets (clamped) and commits; `{ by }` adds; neither = toggle. Returns false when held or unknown.
 - `watch(name, fn)` is told after every set by GestureOS with `(v, { value, source, trigger, phase, actor })`.
+
+### Toggles and choices
+`toggle(name, { get(): boolean, set(v, e), commit?(from, to, e), label?, priority?, when? })` and
+`choice(name, { options: string[] | () => string[], get(): string, set(v, e), commit?, label?, priority?, when? })`
+are discrete settings. Registration, replacement (across kinds too, with the warning), `fallback` commands, `when`,
+`ValueEvent` and the safe callbacks are those of values. `SettingValue = number | boolean | string`.
+- Discrete trigger or `run(name)`: a toggle flips; a choice goes to the next option, wrapping. `run(name, { to })` sets
+  (toggle: a boolean; already there: no write, no commit, `true`; choice: a string that is not an option: `false`).
+  `{ by: n }` (a binding's `step`) moves a choice n options, wrapping, either way. A current value outside the options:
+  forward goes to the first option, backward to the last. An empty list refuses.
+- One `set`, the watchers, then one `commit(from, to)` per change; watchers are told only when `set` did not throw.
+  A `get` that throws or answers another type counts as unreadable (`run` returns `false`, left out of `snapshot`).
+- Not continuous: a `start` phase is skipped and the next candidate is tried; `holder` is always `null`.
+  Key auto-repeat: a toggle only with `repeat: true`; a choice like a value (`repeat` ?? `step` present).
+- `watch<T>(name, fn)` and `get<T>(name)` work for every kind (`T` defaults to `number`). `watch('*', fn)` is told of
+  every change of every setting after that name's own watchers, with `e.value` = the name. `notify(name)` works for
+  every kind. `onSettings(fn)` is called when a setting is registered or removed.
+- `describe()`: `kind` is `'command' | 'value' | 'toggle' | 'choice'`; a choice also lists `options`.
+- `snapshot()` returns `{ values, toggles, choices }`; `restore(s)`: each part optional; unknown names, wrong types, held
+  values and a choice outside its options are ignored; `set` + watchers with source `'restore'`, never `commit`.
+- Layout: a `toggle` item with a registered toggle named `setting` (default: the item id) is active while it is on and
+  a tap nobody took flips it (the built-in step, after handlers and bindings); `choice` + `option` do the same for a
+  choice (`run(choice, { to: option })`). The layout watches `'*'` and `onSettings` to refresh.
   `notify(name, source = 'app')` re-reads `get()` and tells the watchers if it differs from the last value told
   (for changes the app made itself, e.g. its own undo).
 - `snapshot()` = `{ values: { [name]: get() } }` for every registered value (plain JSON, for MCP and a future

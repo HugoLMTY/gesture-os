@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.4 (2026-12-15)
 
 - Grid: new module `gesture-os/grid` (and `gesture-os/grid/vue`), a controlled grid of tiles on cells: move, resize, push-down cascade, per-tile size ranges, tray drops (`beginPlace`), touch hold vs scroll, edge auto-scroll, optional keys, pure `sanitizeGrid` for servers, `grid` config key (`resolveGridConfig`). Demo in `examples/grid/`.
 - Publishing: the package goes to npm (`npm install gesture-os`). `private` is gone; a workflow checks every pull request (typecheck, tests) and, on main, publishes a version that is not on npm yet, then tags it and makes a GitHub release (README, *Publishing*).

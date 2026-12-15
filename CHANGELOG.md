@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Panels: obstacles, elements no panel ever covers (`panels.setObstacle(id, rect | null, { gap?, snap? })`, `panels.trackObstacle(id, el, options)`, `panels.obstacles`; `markObstacle(el, options)` for every controller; Vue `usePanelObstacle` and the `v-panel-obstacle` directive). Unlike `keepOut`, which only steers the automatic placement, they apply to every panel: a panel that would cover one is shown at the nearest free place `gap` px away (default the config gap) and goes back to its chosen place when the obstacle leaves; a drag slides along it (the free place nearest the pointer, so it goes round or crosses over once that side is nearer); a key move, a resize and a grow stop at it (refusal `reason: 'obstacle'`, `state.canGrow`); at the drop a panel within 16 px sticks to it and lines up with its edges or centre (`snap: false` to turn that off). `trackObstacle` follows size changes, transitions, animations, style and class changes and window resizes; `relayout()` measures again. Pure helpers: `avoidZones`, `snapToObstacles`, `obstacleBounds`, `coveredArea`; `arrangePanels` takes `obstacles`.
+
 ## 0.5.4 (2026-12-15)
 
 - Grid: new module `gesture-os/grid` (and `gesture-os/grid/vue`), a controlled grid of tiles on cells: move, resize, push-down cascade, per-tile size ranges, tray drops (`beginPlace`), touch hold vs scroll, edge auto-scroll, optional keys, pure `sanitizeGrid` for servers, `grid` config key (`resolveGridConfig`). Demo in `examples/grid/`.

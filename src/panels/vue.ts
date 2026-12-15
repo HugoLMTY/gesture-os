@@ -11,9 +11,10 @@ import {
   type MaybeRefOrGetter,
   type Ref,
   type ShallowRef,
+  type Directive,
 } from 'vue'
-import { createPanels, type Panel, type Panels, type PanelsOptions } from './dom.ts'
-import type { PanelDef, PanelState } from './store.ts'
+import { createPanels, markObstacle, type Panel, type Panels, type PanelsOptions } from './dom.ts'
+import type { PanelDef, PanelObstacleOptions, PanelState } from './store.ts'
 import type { Rect } from './geometry.ts'
 
 /** Injection key of the provided Panels (exported for `app.provide` and tests). */
@@ -137,4 +138,59 @@ export function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): Us
 
   if (getCurrentScope()) onScopeDispose(offChange)
   return { panel, state }
+}
+
+/** What `usePanelObstacle` and `v-panel-obstacle` take: `false` = not an obstacle (now), `true` or nothing = defaults. */
+export type PanelObstacleValue = boolean | PanelObstacleOptions | null | undefined
+
+const optionsOf = (v: PanelObstacleValue): PanelObstacleOptions | null =>
+  v === false ? null : v === true || v === null || v === undefined ? {} : { ...v }
+const sameOptions = (a: PanelObstacleOptions | null, b: PanelObstacleOptions | null) =>
+  a === b || (!!a && !!b && a.gap === b.gap && a.snap === b.snap)
+
+/**
+ * Marks an element of this component as an obstacle for every panels controller (`markObstacle`) while the ref is set
+ * and `options` is not `false`: no panel covers it, a drag slides around it and sticks to it. No `providePanels` needed
+ * above: it can be called in the component that provides the panels, or anywhere else.
+ */
+export function usePanelObstacle(el: Ref<HTMLElement | null | undefined>, options?: MaybeRefOrGetter<PanelObstacleValue>): void {
+  const stop = watch(
+    [el, () => { const o = optionsOf(options === undefined ? undefined : toValue(options)); return o && JSON.stringify([o.gap, o.snap]) }],
+    ([element], _old, onCleanup) => {
+      const o = optionsOf(options === undefined ? undefined : toValue(options))
+      if (!element || !o) return
+      onCleanup(markObstacle(element, o))
+    },
+    { flush: 'post', immediate: true },
+  )
+  if (getCurrentScope()) onScopeDispose(stop)
+}
+
+const DIRECTIVE_MARK = '__gosPanelObstacle'
+interface Marked { options: PanelObstacleOptions | null; unmark: (() => void) | null }
+type MarkedElement = HTMLElement & { [DIRECTIVE_MARK]?: Marked }
+
+/**
+ * `v-panel-obstacle`: no panel covers this element (`markObstacle`). `v-panel-obstacle="{ gap: 12, snap: false }"` sets
+ * the options, `v-panel-obstacle="false"` turns it off. Register it (`app.directive('panel-obstacle', vPanelObstacle)`)
+ * or use it as `vPanelObstacle` in `<script setup>`.
+ */
+export const vPanelObstacle: Directive<HTMLElement, PanelObstacleValue> = {
+  mounted(el, binding) {
+    const options = optionsOf(binding.value)
+    ;(el as MarkedElement)[DIRECTIVE_MARK] = { options, unmark: options ? markObstacle(el, options) : null }
+  },
+  updated(el, binding) {
+    const marked = (el as MarkedElement)[DIRECTIVE_MARK]
+    const options = optionsOf(binding.value)
+    if (!marked || sameOptions(marked.options, options)) return
+    marked.unmark?.()
+    marked.options = options
+    marked.unmark = options ? markObstacle(el, options) : null
+  },
+  beforeUnmount(el) {
+    const marked = (el as MarkedElement)[DIRECTIVE_MARK]
+    marked?.unmark?.()
+    delete (el as MarkedElement)[DIRECTIVE_MARK]
+  },
 }

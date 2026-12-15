@@ -4,10 +4,14 @@
 import {
   anchoredPosition,
   arrangePanels,
+  avoidZones,
   clampPosition,
+  obstacleBounds,
   snapToEdges,
+  snapToObstacles,
   type Anchor,
   type Box,
+  type ObstacleZone,
   type Point,
   type Rect,
 } from './geometry.ts'
@@ -55,8 +59,11 @@ export type PanelState = Readonly<PanelLayout & PanelStatus & { order: number; a
 /** What was asked: a position (`move`), a size (`resize`, absolute) or a size step (`grow`, relative: `panel.grow`, keys). */
 export type PanelRefusalKind = 'move' | 'resize' | 'grow'
 export type PanelEdge = 'top' | 'right' | 'bottom' | 'left'
-/** `edge`: the host's edge (margin included); `max`: `maxSize`; `min`: the smallest size (config, `minWidth`, content). */
-export type PanelRefusalReason = 'edge' | 'max' | 'min'
+/**
+ * `edge`: the host's edge (margin included); `max`: `maxSize`; `min`: the smallest size (config, `minWidth`, content);
+ * `obstacle`: a zone no panel may cover (`setObstacle`, `trackObstacle`), its gap included.
+ */
+export type PanelRefusalReason = 'edge' | 'max' | 'min' | 'obstacle'
 /** Who asked: a held pointer drag, a keyboard step, or a direct call. */
 export type PanelRefusalSource = 'pointer' | 'key' | 'api'
 
@@ -136,6 +143,14 @@ export interface PanelCore {
   setStatus(patch: Partial<PanelStatus>): void
 }
 
+/** How a panel treats an obstacle: see `setObstacle`. */
+export interface PanelObstacleOptions {
+  /** Room kept between a panel and the obstacle (px). Default: the config's `gap` (8). */
+  gap?: number
+  /** At the end of a drag, a panel within `snapPx` of it sticks to it and lines up with its edges. Default true. */
+  snap?: boolean
+}
+
 export interface PanelsCoreOptions {
   config?: PanelsConfig | (() => PanelsConfig)
   store?: PanelStore
@@ -145,7 +160,7 @@ export interface PanelsCoreOptions {
   autosave?: boolean
   /** Debounce of the autosave. Default 300 ms. */
   autosaveMs?: number
-  /** Zones automatic placement avoids. Default: none. */
+  /** Zones automatic placement avoids (a panel the user placed may still cover them: see `setObstacle`). Default: none. */
   keepOut?: Rect[] | ((host: Box) => Rect[])
   setTimeout?: (fn: () => void, ms: number) => unknown
   clearTimeout?: (handle: any) => void
@@ -164,6 +179,16 @@ export interface PanelsCore {
   reportGeometry(id: string, size: Box, host?: Box): void
   /** Panel closed or unmounted: it frees its place, the others may slide in. */
   forgetGeometry(id: string): void
+  /**
+   * An element of the app no panel may cover (a toolbar, a list of avatars…), in host coordinates; `null` removes it.
+   * Unlike `keepOut`, every panel keeps clear of it, placed automatically or by hand: a panel that would cover it (moved,
+   * expanded, grown by its content, or the obstacle appearing under it) is shown at the nearest free place, `gap` px
+   * away; while dragged it slides around it; a resize stops at it; at the end of a drag it sticks to it and lines up
+   * with its edges (`snap`). The place the user chose is kept: the panel goes back to it once the obstacle is gone.
+   */
+  setObstacle(id: string, rect: Rect | null, options?: PanelObstacleOptions): void
+  /** The obstacles, as set (host coordinates, gap and snap resolved). */
+  readonly obstacles: ReadonlyMap<string, Readonly<ObstacleZone>>
   readonly config: PanelsConfig
   readonly dirty: boolean
   readonly canRearrange: boolean
@@ -221,6 +246,8 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   /** Saved here and not yet confirmed by the store. */
   const pending = new Set<string>()
   const sizes = new Map<string, Box>()
+  /** Obstacles as given (gap null = the config's, read when used). */
+  const obstacles = new Map<string, { rect: Rect; gap: number | null; snap: boolean }>()
   let host: Box | null = null
   let autoCache: Map<string, Point> | null = null
   let lastDirty = false
@@ -252,9 +279,8 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   }
   const isAuto = (e: Entry) => e.layout.x === null && e.layout.y === null
 
-  const clampFor = (e: Entry, p: Point): Point => {
+  const clampFor = (e: Entry, p: Point, size: Box = sizeOf(e)): Point => {
     if (!hostKnown()) return p
-    const size = sizeOf(e)
     const grip = e.def.clamp && e.def.clamp !== 'full' ? e.def.clamp.grip : null
     if (grip === null) return clampPosition(p, host!, size, getConfig().margin)
     const range = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -268,6 +294,18 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     const k = options.keepOut
     if (!k) return []
     return typeof k === 'function' ? k(host!) : k
+  }
+
+  const obstacleList = (): ObstacleZone[] => {
+    const gap = getConfig().gap
+    return [...obstacles.values()].map((o) => ({ rect: o.rect, gap: o.gap ?? gap, snap: o.snap }))
+  }
+  /** The obstacles grown by their gap: what a panel's rectangle must not overlap. */
+  const obstacleZones = (): Rect[] => obstacleList().map(obstacleBounds)
+  /** The place where the panel covers no obstacle, from a place already clamped into the host. */
+  const avoidFor = (e: Entry, p: Point, size: Box = sizeOf(e)): Point => {
+    if (!obstacles.size || !hostKnown() || size.width <= 0 || size.height <= 0) return p
+    return avoidZones(p, size, obstacleZones(), (q) => clampFor(e, q, size))
   }
 
   const defaultPositionOf = (e: Entry) => e.def.defaultPosition ?? { anchor: 'top-left' as Anchor, x: 8, y: 8 }
@@ -291,6 +329,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         gap: cfg.gap,
         cascadePx: cfg.cascadePx,
         keepOut: keepOutZones(),
+        obstacles: obstacleZones(),
       })
       for (const [id, p] of Object.entries(placed)) out.set(id, p)
     }
@@ -302,10 +341,12 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     const size = sizeOf(e)
     let pos: Point
     if (!isAuto(e) && e.layout.x !== null && e.layout.y !== null) {
-      pos = clampFor(e, { x: e.layout.x, y: e.layout.y })
+      // The chosen place, clamped into the host and out of the obstacles (only as displayed: the draft keeps the place).
+      pos = avoidFor(e, clampFor(e, { x: e.layout.x, y: e.layout.y }, size), size)
     } else {
       const auto = autoPositions().get(e.def.id)
-      if (auto) pos = auto
+      // Crowded host: the arrangement may give up and cover a zone; an obstacle still wins over another panel.
+      if (auto) pos = avoidFor(e, auto, size)
       else {
         const d = defaultPositionOf(e)
         const margin = getConfig().margin
@@ -317,12 +358,29 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     return { x: pos.x, y: pos.y, width: size.width, height: size.height }
   }
 
+  /**
+   * Room the obstacles leave a panel at `r` to grow: the first one to its right (over the height it will have) and the
+   * first one below it (over the width it will have). An obstacle it already covers does not stop it.
+   */
+  const obstacleRoom = (r: Rect, height = r.height, width = r.width): { width: number; height: number } => {
+    let w = Infinity
+    let h = Infinity
+    for (const z of obstacleZones()) {
+      const covers = z.x < r.x + r.width && z.x + z.width > r.x && z.y < r.y + r.height && z.y + z.height > r.y
+      if (covers) continue
+      if (z.x >= r.x + r.width - 0.5 && z.y < r.y + height && z.y + z.height > r.y) w = Math.min(w, Math.floor(z.x - r.x))
+      if (z.y >= r.y + r.height - 0.5 && z.x < r.x + width && z.x + z.width > r.x) h = Math.min(h, Math.floor(z.y - r.y))
+    }
+    return { width: w, height: h }
+  }
+
   /** Largest width / height the panel may get at its place (the limits `resizeTo` applies). */
   const maxSizeAt = (r: Rect): Box => {
     const c = getConfig()
+    const room = obstacleRoom(r)
     return {
-      width: hostKnown() ? Math.min(c.maxSize, Math.round(host!.width - r.x - c.margin), Math.max(1, Math.round(host!.width - c.margin * 2))) : c.maxSize,
-      height: hostKnown() ? Math.min(c.maxSize, Math.round(host!.height - r.y - c.margin)) : c.maxSize,
+      width: Math.min(room.width, hostKnown() ? Math.min(c.maxSize, Math.round(host!.width - r.x - c.margin), Math.max(1, Math.round(host!.width - c.margin * 2))) : c.maxSize),
+      height: Math.min(room.height, hostKnown() ? Math.min(c.maxSize, Math.round(host!.height - r.y - c.margin)) : c.maxSize),
     }
   }
 
@@ -537,6 +595,34 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     return { edge: toward, reason: 'edge', requested, granted }
   }
 
+  /**
+   * The end of a drag, from a place already clamped and out of the obstacles: it sticks to an obstacle near it (and lines
+   * up with its edges), else to the host's edges near it, axis by axis; a snap that would cover an obstacle is dropped.
+   */
+  const snapFree = (e: Entry, p: Point): Point => {
+    if (!hostKnown()) return p
+    if (e.def.clamp && e.def.clamp !== 'full') return p
+    const c = getConfig()
+    const size = sizeOf(e)
+    const edges = snapToEdges(p, host!, size, c.margin, c.snapPx)
+    if (!obstacles.size) return edges
+    const near = snapToObstacles(p, size, obstacleList(), c.snapPx)
+    const zones = obstacleZones()
+    const free = (q: Point) => {
+      const fitted = clampFor(e, q, size)
+      if (fitted.x !== q.x || fitted.y !== q.y) return false
+      return !zones.some((z) => z.x < q.x + size.width && z.x + z.width > q.x && z.y < q.y + size.height && z.y + z.height > q.y)
+    }
+    const tries: Point[] = [
+      { x: near.x ?? edges.x, y: near.y ?? edges.y },
+      { x: near.x ?? p.x, y: near.y ?? p.y },
+      { x: near.x ?? edges.x, y: p.y },
+      { x: p.x, y: near.y ?? edges.y },
+      edges,
+    ]
+    return tries.find(free) ?? p
+  }
+
   const makeApi = (e: Entry): PanelCore => {
     const cfg = getConfig
     const api: PanelCore = {
@@ -548,8 +634,12 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return
         const at = rectOf(e)
         const limit = api.clamp({ x, y })
-        const p = o?.snap ? api.snap({ x, y }) : limit
+        // Out of the obstacles: the place stored is the place shown (a drag slides around them, a key stops at them).
+        const free = avoidFor(e, limit)
+        const p = o?.snap ? snapFree(e, free) : free
         const found = [axisRefusal(at.x, x, limit.x, 'left', 'right'), axisRefusal(at.y, y, limit.y, 'top', 'bottom')]
+        const blocked = [axisRefusal(at.x, limit.x, free.x, 'left', 'right'), axisRefusal(at.y, limit.y, free.y, 'top', 'bottom')]
+        for (const b of blocked) if (b) found.push({ ...b, reason: 'obstacle' })
         mutate(e, { x: Math.round(p.x), y: Math.round(p.y) })
         report(e, 'move', o?.source ?? 'api', found.filter((f) => f !== null))
       },
@@ -568,10 +658,10 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         const c = cfg()
         const r = rectOf(e)
         const found: Omit<PanelRefusal, 'id' | 'kind' | 'source' | 'fresh'>[] = []
-        const sizeRefusal = (edge: PanelEdge, current: number, asked: number, final: number) => {
+        const sizeRefusal = (edge: PanelEdge, current: number, asked: number, final: number, stopped = false) => {
           const wanted = Math.round(asked)
           if (wanted === final) return
-          const reason: PanelRefusalReason = final > wanted ? 'min' : final >= c.maxSize ? 'max' : 'edge'
+          const reason: PanelRefusalReason = final > wanted ? 'min' : final >= c.maxSize ? 'max' : stopped ? 'obstacle' : 'edge'
           const requested = reason === 'min' ? current - wanted : wanted - current
           const granted = Math.max(0, reason === 'min' ? current - final : final - current)
           if (requested > 0 && granted < requested) found.push({ edge, reason, requested, granted })
@@ -591,13 +681,21 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
           // Never wider than the area itself (a measured 'content' minimum may be larger than a small screen).
           w = Math.min(w, Math.max(1, Math.round(host!.width - c.margin * 2)))
         }
+        // An obstacle to the right or below stops the panel's side, as the host's edge does (never under the minimum).
+        const at = { x: px, y: py, width: r.width, height: r.height }
+        const roomX = obstacleRoom(at, height === undefined ? r.height : Math.max(r.height, Math.round(height))).width
+        const stoppedX = w > roomX && roomX >= minW
+        if (stoppedX) w = roomX
         patch.width = w
-        sizeRefusal('right', e.layout.width ?? r.width, width, w)
+        sizeRefusal('right', e.layout.width ?? r.width, width, w, stoppedX)
         if (height !== undefined) {
           let h = clampHeight(height, c)
           if (hostKnown()) h = Math.max(c.minHeight, Math.min(h, Math.round(host!.height - py - c.margin)))
+          const roomY = obstacleRoom(at, r.height, Math.max(r.width, w)).height
+          const stoppedY = h > roomY && roomY >= c.minHeight
+          if (stoppedY) h = roomY
           patch.height = h
-          sizeRefusal('bottom', e.layout.height ?? r.height, height, h)
+          sizeRefusal('bottom', e.layout.height ?? r.height, height, h, stoppedY)
         }
         mutate(e, patch)
         report(e, o?.kind ?? 'resize', o?.source ?? 'api', found)
@@ -640,9 +738,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       clamp: (p) => clampFor(e, p),
       snap(p) {
         if (!hostKnown()) return p
-        if (e.def.clamp && e.def.clamp !== 'full') return clampFor(e, p)
-        const c = cfg()
-        return snapToEdges(p, host!, sizeOf(e), c.margin, c.snapPx)
+        return snapFree(e, avoidFor(e, clampFor(e, p)))
       },
       setStatus(patch) {
         let changed = false
@@ -722,6 +818,30 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     forgetGeometry(id) {
       if (sizes.delete(id)) touch()
     },
+    setObstacle(id, rect, o = {}) {
+      if (typeof id !== 'string' || id === '') return
+      const valid = rect && [rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) && rect.width > 0 && rect.height > 0
+      if (!valid) {
+        if (obstacles.delete(id)) touch()
+        return
+      }
+      // Whole pixels, grown outwards: a panel placed against it at a whole pixel never covers a fraction of it.
+      const x = Math.floor(rect.x)
+      const y = Math.floor(rect.y)
+      const next = {
+        rect: { x, y, width: Math.ceil(rect.x + rect.width) - x, height: Math.ceil(rect.y + rect.height) - y },
+        gap: typeof o.gap === 'number' && Number.isFinite(o.gap) && o.gap >= 0 ? o.gap : null,
+        snap: o.snap ?? true,
+      }
+      const old = obstacles.get(id)
+      if (old && JSON.stringify(old) === JSON.stringify(next)) return
+      obstacles.set(id, next)
+      touch()
+    },
+    get obstacles() {
+      const gap = getConfig().gap
+      return new Map([...obstacles].map(([id, o]) => [id, { rect: { ...o.rect }, gap: o.gap ?? gap, snap: o.snap }]))
+    },
     get config() { return getConfig() },
     get dirty() { return isDirty() },
     get canRearrange() {
@@ -756,6 +876,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     destroy() {
       destroyed = true
       clearAutosave()
+      obstacles.clear()
       unsubscribeSynced?.()
       listeners.clear()
       for (const e of entries.values()) e.listeners.clear()

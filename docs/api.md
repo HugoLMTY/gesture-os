@@ -120,6 +120,8 @@ Floating windows: drag, collapse, resize, pin, snap, opacity, saved layouts. [Gu
 | `isValidPanelId` · `isValidScope` · `PANEL_ID_PATTERN` · `SCOPE_PATTERN` · `MAX_PANELS_PER_SCOPE` | validation | Ids and scopes a server accepts (64 panels per scope). |
 | `arrangePanels(requests, host, options?)` | function | Automatic placement with no overlap and keep-out zones. |
 | `clampPosition` · `anchoredPosition` · `snapToEdges` | function | Geometry. |
+| `markObstacle(el, options?)` | function → unmark | An element no panel covers, for every controller ([Obstacles](panels.md#obstacles)). Per controller: `panels.setObstacle` / `trackObstacle`. |
+| `avoidZones` · `snapToObstacles` · `obstacleBounds` · `coveredArea` | function | Obstacle geometry. |
 | `clampWidth` · `clampHeight` · `clampOpacity` · `defaultLayout` · `pickLayout` · `sameLayout` | function | Layout values. |
 | `contentMinWidth(root, options?)` | function | The narrowest width at which nothing overflows. |
 
@@ -129,7 +131,7 @@ Types: `Panels`, `Panel`, `PanelsOptions`, `PanelMount`, `PanelMountParts`, `Unm
 `PanelRefusalKind`, `PanelRefusalReason`, `PanelRefusalSource`, `PanelEdge`, `PanelCanGrow`, `StepOptions`,
 `ResizeOptions`, `PanelEventType`, `PanelsEvents`, `PanelsEventType`, `PanelsConfig`, `PanelCommandsTarget`,
 `PanelCommandsOptions`, `ContentMinWidthOptions`, `Box`, `Point`, `Rect`, `Anchor`, `AnchoredDefault`, `ArrangeRequest`,
-`ArrangeOptions`.
+`ArrangeOptions`, `PanelObstacleOptions`, `ObstacleZone`, `ObstacleSnap`.
 
 ### `gesture-os/panels/vue`
 
@@ -137,6 +139,7 @@ Types: `Panels`, `Panel`, `PanelsOptions`, `PanelMount`, `PanelMountParts`, `Unm
 |---|---|
 | `providePanels(options?)` | Creates the controller for the subtree (in an **ancestor** of the panels). |
 | `usePanels()` · `usePanel(def, parts)` | The controller (in a child); one panel mounted while the component lives. |
+| `usePanelObstacle(elRef, options?)` · `vPanelObstacle` | Marks an element as an obstacle (`markObstacle`) while it lives; `false` turns it off. |
 | `panelsKey` | The injection key. |
 
 [Guide](panels.md#vue)

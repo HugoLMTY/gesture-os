@@ -8,6 +8,7 @@ import {
   createPanelsCore,
   type PanelCore,
   type PanelDef,
+  type PanelObstacleOptions,
   type PanelsCore,
   type PanelsCoreOptions,
 } from './store.ts'
@@ -73,8 +74,22 @@ export interface Panels {
   save: PanelsCore['save']
   revert(): void
   rearrange(): void
-  /** Re-measures the panels and the host, re-reads `keepOut`, and places the automatic panels again. See PanelsCore. */
+  /**
+   * Re-measures the panels, the host and the tracked obstacles, re-reads `keepOut`, and places the automatic panels
+   * again. See PanelsCore. Call it when an obstacle moves without changing size and without a transition of its own.
+   */
   relayout(): void
+  /** An obstacle in host coordinates (`null` removes it). See PanelsCore. */
+  setObstacle: PanelsCore['setObstacle']
+  readonly obstacles: PanelsCore['obstacles']
+  /**
+   * Follows an element of the app as an obstacle no panel of this controller covers (see `setObstacle`): measured
+   * against the host now, when it changes size, style or class, every frame while it (or something inside it)
+   * transitions or animates, when the window is resized and at `relayout()`. Not shown (no box), it stops counting
+   * until it shows again. Returns the function that stops following it. The same id again replaces the element.
+   * To mark an element for every controller at once, see `markObstacle`.
+   */
+  trackObstacle(id: string, el: HTMLElement, options?: PanelObstacleOptions): () => void
   on: PanelsCore['on']
   destroy(): void
 }
@@ -158,6 +173,47 @@ export function contentMinWidth(root: HTMLElement, o: ContentMinWidthOptions = {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Marked obstacles: elements no panel of any controller covers
+
+interface Mark { readonly id: string; readonly el: HTMLElement; readonly options: PanelObstacleOptions | undefined }
+const marks = new Map<HTMLElement, Mark>()
+const markListeners = new Set<(mark: Mark, on: boolean) => void>()
+let markSeq = 0
+
+/** Follows the marks: called now for every element already marked, then at each mark and unmark. Returns unsubscribe. */
+function onMarks(fn: (mark: Mark, on: boolean) => void): () => void {
+  markListeners.add(fn)
+  for (const mark of [...marks.values()]) fn(mark, true)
+  return () => { markListeners.delete(fn) }
+}
+
+/**
+ * Marks an element of the app as an obstacle for every panels controller, those that exist and those created later
+ * (each one follows it with `trackObstacle`, against its own host): no panel covers it, a drag slides around it and
+ * sticks to it. Marking it again changes its options. Returns the function that unmarks it.
+ *
+ * ```ts
+ * const unmark = markObstacle(document.querySelector('.toolbar')!, { gap: 12 })
+ * ```
+ */
+export function markObstacle(el: HTMLElement, options?: PanelObstacleOptions): () => void {
+  if (!el) return () => {}
+  const old = marks.get(el)
+  if (old) {
+    marks.delete(el)
+    for (const fn of [...markListeners]) fn(old, false)
+  }
+  const mark: Mark = { id: `gos-mark-${++markSeq}`, el, options: options ? { ...options } : undefined }
+  marks.set(el, mark)
+  for (const fn of [...markListeners]) fn(mark, true)
+  return () => {
+    if (marks.get(el) !== mark) return
+    marks.delete(el)
+    for (const fn of [...markListeners]) fn(mark, false)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Controller
 
 const NO_DRAG_SELECTOR = 'button, a, input, select, textarea, [data-gos-no-drag]'
@@ -214,6 +270,13 @@ export function createPanels(options: PanelsOptions = {}): Panels {
   let hostEl: HTMLElement | null = null
   let destroyed = false
 
+  // Obstacles: elements measured against the host, by id.
+  interface Tracked { el: HTMLElement; options: PanelObstacleOptions | undefined; off: () => void }
+  const tracked = new Map<string, Tracked>()
+  let cancelObstacles: (() => void) | null = null
+  let obstacleObserver: ResizeObserver | null = null
+  const following = new Set<HTMLElement>()
+
   // One Gestures per panels (or the app's): a press config whose tap tolerance is the drag threshold.
   const pressConfig = (): PressConfig => {
     const p = typeof options.press === 'function' ? options.press() : (options.press ?? DEFAULT_PRESS)
@@ -228,6 +291,101 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     for (const ctx of mounts.values()) return ctx.root.parentElement
     return null
   }
+
+  /** `visibility: hidden` (on it or an ancestor): it keeps its box but is not there for the eye, so no obstacle. */
+  const invisible = (el: HTMLElement) => {
+    const view = el.ownerDocument?.defaultView
+    return typeof view?.getComputedStyle === 'function' && view.getComputedStyle(el).visibility === 'hidden'
+  }
+  /** Reads where the tracked obstacles are, in host coordinates (inside its border: where a panel's 0, 0 is). */
+  const measureObstacles = () => {
+    if (destroyed || !tracked.size) return
+    const host = resolveHost()
+    if (!host) return // no host yet: measured when the first panel mounts or `setHost` is called
+    const h = host.getBoundingClientRect()
+    const ox = h.left + (host.clientLeft || 0)
+    const oy = h.top + (host.clientTop || 0)
+    for (const [id, o] of tracked) {
+      const r = o.el.isConnected === false || invisible(o.el) ? null : o.el.getBoundingClientRect()
+      core.setObstacle(id, r && r.width > 0 && r.height > 0 ? { x: r.left - ox, y: r.top - oy, width: r.width, height: r.height } : null, o.options)
+    }
+  }
+  const scheduleObstacles = () => {
+    if (destroyed || cancelObstacles || !tracked.size) return
+    cancelObstacles = frame(() => {
+      cancelObstacles = null
+      measureObstacles()
+    })
+  }
+  /** Measures every frame while a tracked element (or something inside it) transitions or animates. */
+  const running = (el: HTMLElement) =>
+    typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }).some((a) => a.playState === 'running') : false
+  const follow = (el: HTMLElement) => {
+    if (destroyed) return
+    const idle = following.size === 0
+    following.add(el)
+    if (!idle) return // one loop follows every element that moves
+    const tick = () => {
+      if (destroyed) { following.clear(); return }
+      measureObstacles()
+      for (const m of [...following]) if (!running(m)) following.delete(m)
+      if (following.size > 0) frame(tick)
+    }
+    frame(tick)
+  }
+  const view = (win ?? (globalThis as { window?: Window }).window) as Window | undefined
+  /** The host is observed too: a host that changes size moves what is measured against it. */
+  let observedHost: HTMLElement | null = null
+  const observeHost = () => {
+    const host = resolveHost()
+    if (!obstacleObserver || host === observedHost) return
+    if (observedHost) (obstacleObserver as { unobserve?: (el: Element) => void }).unobserve?.(observedHost)
+    observedHost = host
+    if (host) obstacleObserver.observe(host)
+  }
+  const onWindowResize = () => scheduleObstacles()
+
+  const trackObstacle = (id: string, el: HTMLElement, options?: PanelObstacleOptions): (() => void) => {
+    if (destroyed || typeof id !== 'string' || id === '' || !el) return () => {}
+    tracked.get(id)?.off()
+    if (!obstacleObserver) {
+      const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
+      if (typeof RO !== 'undefined') obstacleObserver = new RO(scheduleObstacles)
+    }
+    observeHost()
+    if (!tracked.size) view?.addEventListener?.('resize', onWindowResize)
+    obstacleObserver?.observe(el)
+    const onMotion = () => follow(el)
+    el.addEventListener('transitionrun', onMotion)
+    el.addEventListener('animationstart', onMotion)
+    const MO = (globalThis as { MutationObserver?: new (cb: () => void) => { observe(el: Node, o: object): void; disconnect(): void } }).MutationObserver
+    const mo = typeof MO === 'function' ? new MO(scheduleObstacles) : null
+    mo?.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] })
+    const entry: Tracked = {
+      el,
+      options,
+      off: () => {
+        if (tracked.get(id) !== entry) return
+        tracked.delete(id)
+        el.removeEventListener('transitionrun', onMotion)
+        el.removeEventListener('animationstart', onMotion)
+        mo?.disconnect()
+        following.delete(el)
+        if (![...tracked.values()].some((t) => t.el === el)) (obstacleObserver as { unobserve?: (el: Element) => void } | null)?.unobserve?.(el)
+        if (!tracked.size) view?.removeEventListener?.('resize', onWindowResize)
+        core.setObstacle(id, null)
+      },
+    }
+    tracked.set(id, entry)
+    measureObstacles()
+    return entry.off
+  }
+
+  // Elements marked for every controller (`markObstacle`).
+  const offMarks = onMarks((mark, on) => {
+    if (on) trackObstacle(mark.id, mark.el, mark.options)
+    else tracked.get(mark.id)?.off()
+  })
 
   const find = (target: unknown): Owner | null => {
     for (const ctx of mounts.values()) {
@@ -615,6 +773,11 @@ export function createPanels(options: PanelsOptions = {}): Panels {
 
     setBar(parts.bar ?? null)
     setHandle(parts.resize ?? null)
+    // The first panel may be what makes the host known: the obstacles are measured against it before the panel is placed.
+    if (tracked.size) {
+      observeHost()
+      measureObstacles()
+    }
     ctx.apply()
     ctx.measure()
     ctx.observe()
@@ -682,6 +845,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     },
     setHost(el) {
       hostEl = el
+      observeHost()
+      measureObstacles()
       for (const ctx of mounts.values()) {
         ctx.observe()
         ctx.measure()
@@ -695,13 +860,25 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     revert: () => core.revert(),
     rearrange: () => core.rearrange(),
     relayout() {
+      observeHost()
+      measureObstacles()
       for (const ctx of mounts.values()) ctx.measure()
       core.relayout()
     },
+    setObstacle: (id, rect, o) => core.setObstacle(id, rect, o),
+    get obstacles() { return core.obstacles },
+    trackObstacle,
     on: (type, fn) => core.on(type, fn),
     destroy() {
       if (destroyed) return
+      for (const t of [...tracked.values()]) t.off()
+      offMarks()
       destroyed = true
+      cancelObstacles?.()
+      cancelObstacles = null
+      obstacleObserver?.disconnect()
+      obstacleObserver = null
+      following.clear()
       for (const ctx of [...mounts.values()]) ctx.rootTeardown?.()
       for (const off of offs) off()
       if (ownGestures) g.destroy()

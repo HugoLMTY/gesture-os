@@ -137,6 +137,43 @@ toolbar.addEventListener('toggle', () => panels.relayout())
 panel the user placed is never moved by it (only kept inside the host), and nothing is written to the draft.
 `panels.rearrange()` forgets every chosen position (a draft change, undoable with `revert()`).
 
+## Obstacles
+
+`keepOut` only steers the automatic placement: a panel the user placed may still cover a keep-out zone. An
+**obstacle** is stronger: no panel ever covers it, wherever it was put, and panels stick to it.
+
+```ts
+const stop = panels.trackObstacle('toolbar', toolbarEl)            // follows the element (size, moves, animations)
+panels.setObstacle('legend', { x: 16, y: 400, width: 220, height: 64 }, { gap: 12 })   // a fixed rectangle
+markObstacle(avatarsEl)                                             // every controller, present and future
+```
+
+```vue
+<div class="toolbar" v-panel-obstacle />                    <!-- defaults: 8 px gap, magnet on -->
+<div class="legend" v-panel-obstacle="{ gap: 12, snap: false }" />
+<div class="strip" v-panel-obstacle="open" />                <!-- false = not an obstacle now -->
+```
+
+- **Never covered.** A panel that would cover an obstacle (placed, moved, expanded, grown, or the obstacle appearing
+  under it) is shown at the nearest free place, `gap` px away (default: the config `gap`, 8). That place is only
+  displayed: the chosen place stays in the draft, so the panel goes back when the obstacle leaves. When nothing is
+  free, the place that covers the least wins.
+- **Dragging.** The panel butts against an obstacle and slides along it, always at the free place nearest the
+  pointer, so it goes round or crosses over once that side is nearer. A key press stops it at the obstacle. Both report a refusal with `reason: 'obstacle'`.
+- **Magnet.** At the drop (`moveTo(…, { snap: true })`, the end of a drag), a panel within 16 px of an obstacle sticks
+  to it, `gap` px away, and lines up with its left edge, right edge or centre (top, bottom or middle on the sides)
+  when one is within 16 px. `snap: false` turns the magnet off for that obstacle.
+- **Sizes.** A resize or a grow stops at an obstacle (`reason: 'obstacle'`) and `state.canGrow` says so.
+- **Automatic placement** treats obstacles like keep-out zones, flush at their gap.
+
+`trackObstacle` measures the element in host coordinates (its border box, inside the host's border) and measures it
+again when it or the host changes size, a transition or an animation runs (every frame while it does), its `style`,
+`class` or `hidden` change, and the window resizes. A hidden or detached element (an empty box, `visibility: hidden`,
+`isConnected` false) is no obstacle until it comes back. An element moved by an ancestor without changing size is not noticed: call
+`panels.relayout()`, which measures every tracked obstacle again. `markObstacle(el, options?)` does the same for every
+controller (the Vue composable and directive use it, so they need no `providePanels` above them) and returns the
+function that unmarks it.
+
 ## Sizes
 
 - **Never wider than the host.** A stored width is capped with `max-width: calc(100% - 2 × margin)`, a resize and
@@ -184,7 +221,7 @@ await panels.ready                                // the store answered (or fail
 
 ## Refused requests
 
-A move, resize or grow the engine cuts short (host edge, `maxSize`, minimum size) is reported, so the app can show it
+A move, resize or grow the engine cuts short (host edge, `maxSize`, minimum size, an obstacle) is reported, so the app can show it
 (a bump, a nudge, a greyed button) instead of looking broken. Nothing changes in what is allowed.
 
 ```ts
@@ -198,7 +235,7 @@ panels.on('refused', (r) => {
 | --- | --- |
 | `kind` | `move`, `resize` (an absolute size), `grow` (a relative step: `panel.grow`, the grip's arrow keys) |
 | `edge` | `left`, `top`, `right`, `bottom`: the side that was pushed |
-| `reason` | `edge` (the host's edge, margin included), `max` (`maxSize`), `min` (config, `minWidth`, measured content) |
+| `reason` | `edge` (the host's edge, margin included), `max` (`maxSize`), `min` (config, `minWidth`, measured content), `obstacle` (an obstacle: see *Obstacles*) |
 | `source` | `pointer`, `key`, `api` |
 | `requested` / `granted` | px asked and given along that axis |
 | `fresh` | `true` on the first refusal of a contact (a held drag against an edge reports `false` afterwards); always `true` for keys and calls |
@@ -360,7 +397,10 @@ interface PanelsOptions {
 | `remove(id)` | Forget a panel (definition, draft, measured size) and unmount it. Its saved layout is kept. |
 | `setHost(el)` | The positioned element that bounds the panels. Default: the parent of the first mounted root. |
 | `config` · `dirty` · `canRearrange` · `ready` | Read-only state. |
-| `save()` · `revert()` · `rearrange()` · `relayout()` | See above. |
+| `save()` · `revert()` · `rearrange()` · `relayout()` | See above. `relayout()` also measures the tracked obstacles again. |
+| `setObstacle(id, rect \| null, { gap?, snap? })` | Add, move or remove an obstacle (host coordinates). |
+| `trackObstacle(id, el, { gap?, snap? })` | Follow an element as an obstacle; returns `stop()`. |
+| `obstacles` | `ReadonlyMap<id, { rect, gap, snap }>`, the gap resolved. |
 | `on(type, fn)` | `'change'` `{ ids }`, `'dirty'` boolean, `'saved'`, `'refused'` `PanelRefusal`, `'arranged'`. |
 | `destroy()` | Unmount everything and stop the timers. |
 
@@ -388,6 +428,8 @@ and `setHostBox(box)`, and render `panel.rect` yourself (a canvas UI, a game, a 
 function providePanels(options?: PanelsOptions): Panels
 function usePanels(): { panels: Panels; dirty: Ref<boolean>; canRearrange: Ref<boolean>; list: Ref<PanelSnapshot[]> }
 function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): { panel: Panel; state: ShallowRef<PanelState> }
+function usePanelObstacle(el: Ref<HTMLElement | null>, options?: MaybeRefOrGetter<boolean | PanelObstacleOptions | null>): void
+const vPanelObstacle: Directive<HTMLElement, boolean | PanelObstacleOptions | null | undefined>
 const panelsKey: InjectionKey<Panels>
 ```
 
@@ -399,6 +441,8 @@ const panelsKey: InjectionKey<Panels>
 | `panelCommands`, `activePanel` | Commands. |
 | `contentMinWidth(root, opts?)` | Smallest width with no overflow. |
 | `clampPosition`, `anchoredPosition`, `snapToEdges`, `arrangePanels` | Geometry. |
+| `markObstacle(el, options?)` | An obstacle for every controller; returns `unmark()`. |
+| `avoidZones`, `snapToObstacles`, `obstacleBounds`, `coveredArea` | Obstacle geometry (pure). |
 | `defaultLayout`, `pickLayout`, `sameLayout`, `sanitizeLayout`, `sanitizeLayouts`, `mergeLayouts` | Layouts. |
 | `clampOpacity`, `clampWidth`, `clampHeight` | Bounds. |
 | `isValidPanelId`, `isValidScope`, `PANEL_ID_PATTERN`, `SCOPE_PATTERN`, `MAX_PANELS_PER_SCOPE` (64) | Validation. |

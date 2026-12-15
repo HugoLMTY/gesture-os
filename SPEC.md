@@ -658,15 +658,17 @@ transport types) and keeps nothing. Server: `createRelay` (Node, `gesture-os/rel
   `hello.self`. A peer id cannot be guessed or claimed. A device connecting again (same account and device) while its
   previous stream is still attached replaces it: the old stream gets `event: closed` `{ reason: 'replaced' }` and ends, and
   the new connection has a new id. When the previous stream ended without a leave (see Resume below) the same device
-  takes the screen back instead, with the same id.
+  takes the screen back instead, with the same id; so does a device that presents the current peer id of that screen in
+  `resume`, even when the relay still holds the old stream.
 - Reachability: screens of one account reach each other (`kind: 'own'`); two screens of different accounts only
   through a bridge (`kind: 'bridge'`): opened by the two screens after an acceptance (see Bridges below) or by the server
   (`core.bridge`). It ends when either one leaves.
 
-## `GET <base>/events?device=<id>&name=<name>[&meta=<json>]`
+## `GET <base>/events?device=<id>&name=<name>[&meta=<json>][&resume=<peer id>]`
 Answers `200 text/event-stream` with `Cache-Control: no-store` and `X-Accel-Buffering: no`. `name` is the screen's
 name (default: `Who.name`, else `device`); `meta` is an optional URL-encoded JSON object (at most 2000 characters in
-the URL; it is added over `Who.meta`). Any other query parameter is left to the app (a token, for example).
+the URL; it is added over `Who.meta`). `resume` is the peer id the client was last given: at most 128
+characters of `[A-Za-z0-9_-]`, anything else is ignored as if absent (see Resume). Any other query parameter is left to the app (a token, for example).
 Events (`event: <name>` then `data: <json>`):
 - `hello` `{ self: Peer, peers: Peer[], maxBytes, resumed: boolean, resume: number }`: always first. `self.id` is this
   connection's peer id. `resumed` is true when this stream took over a screen that was waiting (same id, see Resume).
@@ -676,8 +678,10 @@ Events (`event: <name>` then `data: <json>`):
 - `message` an `Envelope`, with `from` and `t` stamped by the relay.
 - `bridge` a bridge event (see Bridges): `{ type: 'request', id, from: { name, meta? } }`, `{ type: 'opened', peer }`,
   `{ type: 'closed', peer, reason: 'closed' | 'left' | 'idle' }`, `{ type: 'declined', id }`, `{ type: 'expired', id }`.
-- `closed` `{ reason }`: the relay ends this stream (`replaced`, `shutdown`, `slow`, `overflow`, `left`). The stream ends right
-  after, and the screen is gone: there is nothing to resume.
+- `closed` `{ reason }`: the relay ends this stream (`replaced`, `resumed`, `shutdown`, `slow`, `overflow`, `left`). The stream ends right
+  after. With any reason but `resumed` the screen is gone: there is nothing to resume. `resumed` is said to the *old* stream when
+  a new one took the same screen over in place (see Resume); a client that already moved on to the new stream ignores it, and one
+  that gets it on its current stream treats it as a lost id (state forgotten, no `resume` offered).
 - Comment lines (`: hb`) every `heartbeatMs` (default 15 s) keep proxies and browsers from closing an idle stream.
 The stream closing without a `closed` event or a `POST /leave` is a drop, not a leave: see Resume. Errors: 401, 405 (`Allow: GET`), 400 (bad device, name or meta),
 429 (`limit`: the account already has `maxDevicesPerAccount` devices, 32 by default).
@@ -717,8 +721,20 @@ screen is **detached** for `resumeMs`:
 - After `resumeMs` without a resume it is dropped exactly as a leave: the others get `peers`, bridges end with `closed`
   `left`, requests `expired`. The deadline is applied by `sweep()`, when the core is used, and (HTTP adapter) by a timer set at
   the drop, so it does not wait for a heartbeat.
-- A device that connects while its previous stream still looks attached (the relay has not noticed the loss yet) replaces it
-  as above: a new id. A write that fails, or the heartbeat, is how a dead stream is noticed.
+- **The screen noticed first.** A device that connects while its previous stream still looks attached (the relay has not
+  noticed the loss: a dead TCP connection is only noticed at a failed write) and presents `resume=<peer id>` equal to that
+  screen's current id (and `resumeMs > 0`) resumes it in place: same id, bridges, requests, code, flags and budgets;
+  `hello.resumed: true`; the others notice nothing. The old stream gets `closed` `{ reason: 'resumed' }` and ends, and is not
+  written to again. Nothing is queued in this case: what the relay wrote to the dead stream is lost (at-most-once), and what
+  arrives after the new connection waits behind its `hello` as in any resume. Without `resume`, or with another value, the
+  attached entry is replaced as above (a duplicated tab with a copied device id has no matching id to present). On a screen
+  that is already detached `resume` is irrelevant: the device id identifies it, whatever the parameter says. With `resumeMs: 0`
+  the parameter is ignored. The client sends it on every connection after its first `hello`, and stops once it forgot the
+  state (end of the grace period, a `hello` that is not a resume, `closed`).
+- **The peer id grants nothing.** It is known to the other screens of the account and to bridged screens of other accounts. It
+  is read only for a connection that is already authenticated for the account and presents the device id of that very entry,
+  and then only chooses between "same screen, keep the id" and "another screen, replace it". Another account, or another
+  device id, presenting it changes nothing: it is a plain new connection or the usual replace of its own device.
 - Limits: what the relay had already written to the dead stream is lost; nothing is kept beyond the queue; the state is in
   memory like the rest (a restart is a leave).
 

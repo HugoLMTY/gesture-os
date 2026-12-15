@@ -14,6 +14,12 @@ export interface RelayWho {
   meta?: Record<string, unknown>
   /** Where the screen connects from (the HTTP adapter sets it from the request, never from the client). Groups the screens that can be listed as "nearby". */
   address?: string
+  /**
+   * The peer id this screen was last given. Only ever read for the entry of this very account and device, and only to
+   * choose between "same screen, resume it" and "another screen, replace it" when that entry is still attached (the
+   * relay has not noticed its stream is dead). It grants nothing by itself: the peer id is known to other screens.
+   */
+  resume?: string
 }
 /** What a screen is told about its bridges. `from` is all the asked side learns about the asker. */
 export type BridgeEvent =
@@ -29,7 +35,7 @@ export interface RelaySink {
   message(env: Envelope): void
   /** Something happened to a bridge of this connection. */
   bridge?(event: BridgeEvent): void
-  /** The relay ended this connection (`replaced`, `shutdown`, `overflow`); not called after a `close()` of the connection itself, nor for a detached one. */
+  /** The relay ended this connection (`replaced`, `resumed`, `shutdown`, `overflow`); not called after a `close()` of the connection itself, nor for a detached one. */
   closed?(reason: string): void
 }
 export type SendFailure = 'closed' | 'invalid' | 'too-big' | 'unreachable' | 'rate'
@@ -56,7 +62,7 @@ export interface BridgeApi {
 export interface Connection {
   /** This connection as its peers see it (`kind` is `own`). The id is opaque and new at each connection, unless this one `resumed`. */
   readonly self: Peer
-  /** True when this connection took over a detached one (same id, same bridges): what was queued for it comes with `ready()`. */
+  /** True when this connection took over a detached one, or an attached one it was named for (`who.resume`): same id, same bridges. What was queued for a detached one comes with `ready()`; nothing is queued for an attached one. */
   readonly resumed: boolean
   readonly account: string
   readonly device: string
@@ -120,7 +126,7 @@ export interface RelayCore {
   readonly maxBytes: number
   /** The grace period of a detached screen (0: none). The HTTP adapter announces it to the clients. */
   readonly resumeMs: number
-  /** Throws when `who` is malformed, or when the account already has `maxDevicesPerAccount` devices (`err.code === 'limit'`). A detached screen of the same account and device is resumed (`resumed`); an attached one is replaced. */
+  /** Throws when `who` is malformed, or when the account already has `maxDevicesPerAccount` devices (`err.code === 'limit'`). A detached screen of the same account and device is resumed (`resumed`); an attached one is replaced, unless `who.resume` is its peer id: the screen noticed the loss first and is resumed in place (the old sink gets `closed('resumed')`; what was written to the dead stream is lost). */
   connect(who: RelayWho, sink: RelaySink): Connection
   /** Opens (default) or closes a bridge between two connections of different accounts (peer ids). False when not applied. */
   bridge(a: string, b: string, open?: boolean): boolean
@@ -547,20 +553,26 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       if (count >= maxDevices) throw Object.assign(new Error('relay: too many devices for this account'), { code: 'limit' })
       const address = typeof who.address === 'string' && who.address !== '' ? who.address : undefined
       const meta = who.meta === undefined ? undefined : (JSON.parse(JSON.stringify(who.meta)) as Record<string, unknown>)
-      if (previous?.detached) {
-        // The same device is back: same id, same bridges, same requests. What it announces now replaces what it announced.
+      // The same device is back. A detached entry resumes whatever it presents (the device id identifies it). An attached one
+      // (the relay has not noticed the loss yet) resumes only for the peer id it was given: a duplicated tab has none to show.
+      if (previous && (previous.detached || (resumeMs > 0 && typeof who.resume === 'string' && who.resume === previous.id))) {
+        // Same id, same bridges, same requests. What it announces now replaces what it announced.
         const e = previous
-        nDetached--
+        const old = e.sink
+        const wasDetached = e.detached
+        if (wasDetached) nDetached--
         e.detached = false
         e.holding = true                           // the layer says when the client knows its list (`ready()`)
         e.gen++
         e.sink = sink
         e.address = address
+        if (!wasDetached) { e.queue = []; e.queueBytes = 0 }       // nothing is replayed: what went to the dead stream is lost
         let changed = false
         if (e.name !== who.name) { e.name = who.name; changed = true }
         if (JSON.stringify(meta ?? null) !== JSON.stringify(e.meta ?? null)) { e.meta = meta; changed = true }
         e.sig = JSON.stringify(listFor(e))
         if (changed) notify()                      // the others hear of it only when something visible changed
+        if (!wasDetached) safe(() => old.closed?.('resumed'))      // after the swap: the old sink is not called again
         return connection(e, true)
       }
       if (previous) drop(previous, 'replaced')

@@ -1558,8 +1558,14 @@ delivered, in order, right after its `hello`. When the same account and device c
 told, its bridges end with `left`) and the next connection is a new screen. The client takes the server's value
 (`hello.resume`). Only a stream that ended without a `POST /leave` is kept: `transport.close()` and a `pagehide` leave at
 once. A message that the server had already written to the dead stream is lost, as before: a protocol that needs
-delivery acknowledges. The relay cannot tell a stale stream from a live one before its own write fails (up to a heartbeat):
-a reconnection that arrives while the old stream still looks attached replaces it and is a new screen.
+delivery acknowledges. The relay cannot tell a stale stream from a live one before its own write fails (up to a heartbeat), and a screen
+usually notices first (a phone wakes up, its `EventSource` errors and reconnects at once). So the client offers the peer id
+it was given as `resume=<peer id>` on every reconnection (never on the first connection, and not once it forgot the state):
+when the relay still holds the old stream as attached and the id is that screen's, it resumes in place (same id and
+bridges, `hello.resumed`) and ends the old response (`closed`, `resumed`). What it had written to the dead stream is lost
+(no queue in this case: at-most-once). The id is not a credential: other screens know it, and it only chooses between "same
+screen" and "another screen, replace it" for a connection that is already authenticated for that account and device. Without
+a matching id (a duplicated tab with a copied device id, for example) an attached stream is replaced and the new screen has a new id.
 
 **Limits.** A message is at most 256 KiB once serialized (`maxBytes`), and 120 messages per second per device
 (`rate`); an account has at most 32 devices (`maxDevicesPerAccount`). Over them the message is refused (413, 429).

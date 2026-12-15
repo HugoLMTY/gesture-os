@@ -16,6 +16,7 @@ const withCleanup = (name: string, fn: () => Promise<void>) => test(name, async 
 function flaky() {
   let held = false
   let inner: TestEventSource | undefined
+  let leak = false                // the next close() leaves the underlying connection open: the server does not see the client leave
   const waiting: (() => void)[] = []
   class Source implements EventSourceLike {
     onerror: ((ev: unknown) => void) | null = null
@@ -32,13 +33,25 @@ function flaky() {
       if (held) waiting.push(go); else go()
     }
     addEventListener(type: string, fn: (ev: { data?: string }) => void): void { this.fns.push([type, fn]); inner?.addEventListener(type, fn) }
-    close(): void { this.done = true; inner?.close() }
+    close(): void { this.done = true; if (!leak) inner?.close() }
   }
   return {
     Source,
     /** The network goes: the stream is cut and nothing connects until `release()`. */
     cut() { held = true; inner?.drop() },
     release() { held = false; for (const go of waiting.splice(0)) go() },
+    /**
+     * The client notices first: its stream errors and it reconnects at once, while the old connection stays open on the
+     * server (a dead TCP connection, not noticed there). Resolves with what the old stream still delivers, and when it ends.
+     */
+    lose() {
+      const old = inner!
+      const seen: string[] = []
+      const ended = new Promise<void>((r) => { old.addEventListener('closed', (ev) => seen.push(JSON.parse(ev.data ?? '{}').reason)); const fire = old.onerror; old.onerror = (e) => { r(); fire?.(e) } })
+      leak = true
+      try { old.onerror?.({}) } finally { leak = false }
+      return { seen, ended }
+    },
   }
 }
 
@@ -192,4 +205,52 @@ withCleanup('resume e2e: after the grace period everything is as it always was (
   assert.notEqual(a.self.id, aId)
   assert.deepEqual(closed.sort(), ['a:left', 'left'])                  // a learned it too, when it saw it was not resumed
   assert.deepEqual(b.bridge.open(), [])
+})
+
+withCleanup('resume e2e: the client notices first (the relay still holds the old stream): same screen, bridge and role kept, nobody sees a leave', async () => {
+  const { join, relay } = await setup()
+  const net = flaky()
+  const owner = join('u1', 'Owner')
+  const guest = join('u1', 'Guest', { EventSource: net.Source })
+  const far = join('u2', 'Far')
+  const po = party(owner)
+  const pg = party(guest, { owner: false, role: 'observer' })
+  await until(() => [owner, guest, far].every((t) => t.status === 'open') && po.participants().length === 2 && pg.participants().length === 2, 'open')
+  assert.equal(po.setRole(guest.self.id, 'comment'), true)
+  await until(() => pg.self.role === 'comment', 'role given')
+  const offer = await guest.bridge.offer()
+  assert.ok(offer.ok)
+  await far.bridge.join(offer.ok ? offer.code : '')
+  await until(() => guest.bridge.requests().length === 1, 'request')
+  await guest.bridge.accept(guest.bridge.requests()[0].id)
+  await until(() => guest.bridge.open().length === 1 && far.bridge.open().length === 1, 'bridged')
+  const guestId = guest.self.id
+  const ownerPeers = owner.peers(), farPeers = far.peers()
+  const events: string[] = []
+  for (const [who, t] of [['g', guest], ['f', far]] as const) for (const ty of ['opened', 'closed', 'expired', 'declined', 'request'] as const) t.bridge.on(ty, (e) => events.push(`${who}:${e.type}`))
+  for (const p of [po, pg]) { p.on('participants', () => events.push('participants')); p.on('role', () => events.push('role')) }
+  const lists: string[] = []
+  owner.onPeers(() => lists.push('owner')); far.onPeers(() => lists.push('far'))
+
+  const old = net.lose()
+  await until(() => guest.status === 'open', 'back on a new stream')
+  await old.ended                                                      // the relay ended the abandoned response itself
+  assert.deepEqual(old.seen, ['resumed'])                              // late on the abandoned stream: ignored by the client
+  assert.equal(guest.self.id, guestId)
+  assert.equal(relay.core.stats().detached, 0)                         // it never was detached: resumed in place
+  assert.equal(relay.core.stats().devices, 3)
+  // The stream is live, in both directions, over the bridge too.
+  const back: number[] = [], got: number[] = []
+  far.on('app:chat', (m) => back.push(m.body as number))
+  guest.on('app:chat', (m) => got.push(m.body as number))
+  guest.send({ channel: 'app:chat', type: 'say', to: far.self.id, body: 1 })
+  far.send({ channel: 'app:chat', type: 'say', to: guestId, body: 2 })
+  await until(() => back.length === 1 && got.length === 1, 'traffic after the resume')
+  assert.deepEqual(events, [])                                         // no leave, no closed, no new role
+  assert.deepEqual(lists, [])
+  assert.equal(owner.peers(), ownerPeers)
+  assert.equal(far.peers(), farPeers)
+  assert.equal(pg.self.role, 'comment')
+  assert.deepEqual(guest.bridge.open().map((p) => p.name), ['Far'])
+  for (const p of [po, pg]) p.destroy()
 })

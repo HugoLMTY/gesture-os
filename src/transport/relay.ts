@@ -81,7 +81,9 @@ const storage = (): { getItem(k: string): string | null; setItem(k: string, v: s
  * incoming requests stay as they are, the first reconnection is made at once, and a `hello` with `resumed` (same id) puts
  * the status back to `open` with nothing else to tell. A `hello` that is not a resume, or the end of the grace period,
  * does what a lost stream always did: peers emptied, bridges `closed` (`left`), requests `expired`. Reconnections then
- * back off. Messages sent while connecting wait (64 at most). `close()` tells the relay first (`POST /leave`, also on `pagehide`).
+ * back off. Every reconnection offers the peer id it was last given (`resume=<id>` on `/events`, until the state is forgotten)
+ * so that the relay can resume a stream it still holds as attached (the screen noticed the loss first); the id is no credential.
+ * Messages sent while connecting wait (64 at most). `close()` tells the relay first (`POST /leave`, also on `pagehide`).
  */
 export function relayTransport(url: string, opts: RelayTransportOptions = {}): RelayTransport {
   const [rawPath, ...qs] = url.split('#')[0].split('?')
@@ -113,6 +115,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
   let graceMs = 0                 // the relay's resume window, as of the last `hello` (0: none)
   let graceActive = false         // the stream is lost and the state is kept, waiting for a resume
   let graceHandle: unknown
+  let lastId: string | undefined  // the peer id the relay last gave, offered back as `resume` until the state is forgotten
   let chain: Promise<void> = Promise.resolve()
   const queue: Envelope[] = []
   let nearbyOn = false
@@ -195,6 +198,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     incoming = []
     base.setPeers([])
     base.setStatus('connecting')
+    lastId = undefined              // that id is not ours to claim any more: a stale one is never sent
     for (const peer of gone) fire({ type: 'closed', peer, reason: 'left' })      // a bridge survives a resume, not a new connection
     for (const r of waiting) fire({ type: 'expired', id: r.id })
   }
@@ -233,7 +237,8 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     if (closed) return
     const mine = generation
     const self = base.transport.self
-    const extra = `device=${encodeURIComponent(device)}&name=${encodeURIComponent(self.name)}${self.meta ? `&meta=${encodeURIComponent(JSON.stringify(self.meta))}` : ''}`
+    const resumeId = lastId !== undefined && graceMs > 0 ? `&resume=${encodeURIComponent(lastId)}` : ''
+    const extra = `device=${encodeURIComponent(device)}&name=${encodeURIComponent(self.name)}${self.meta ? `&meta=${encodeURIComponent(JSON.stringify(self.meta))}` : ''}${resumeId}`
     let es: EventSourceLike
     try { es = new Source(withQuery('/events', extra), { withCredentials: true }) } catch (err) { console.error(err); lost(); return }
     source = es
@@ -249,6 +254,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
       if (graceActive && !resumed) endGrace()          // not the same screen to the relay: what was kept is gone
       else if (graceActive) { clearTimer(graceHandle); graceHandle = undefined; graceActive = false }
       base.setSelfId(d.self.id)
+      lastId = d.self.id
       base.setPeers(Array.isArray(d.peers) ? d.peers : [])
       base.setStatus('open')
       const mineNow = base.transport.self
@@ -278,6 +284,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     es.addEventListener('closed', (ev) => {
       if (!alive()) return
       const d = parse(ev) as { reason?: string } | undefined
+      // `resumed` here would mean another connection took this id over in place: it is not ours any more, so no resume either.
       if (d?.reason !== 'replaced') return lost(false)     // the relay let this screen go (no resume possible); the stream ends next
       // Another screen took this device id. A device id we chose ourselves is not worth a fight: stop. Else take a new one.
       if (!autoDevice) { base.transport.close(); return }

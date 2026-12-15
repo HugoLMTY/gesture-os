@@ -256,3 +256,70 @@ test('relay client: a 409 on a post while open is a soft loss (the relay may sti
   status = 200
   t.close()
 })
+
+const resumeOf = (es: FakeSource) => new URL(es.url, 'http://x').searchParams.get('resume')
+
+test('relay client: `resume` carries the last peer id on a reconnection, never on the first connection', () => {
+  const r = rig()
+  assert.equal(resumeOf(last()), null)                       // first connection
+  assert.ok(!last().url.includes('resume'))
+  hello(last())
+  last().fail()
+  r.advance(0)                                               // the immediate attempt, during the grace period
+  assert.equal(resumeOf(last()), 'S1')
+  last().fail()                                              // a failed attempt: the next one still offers it
+  r.advance(100)
+  assert.equal(resumeOf(last()), 'S1')
+  hello(last(), { resumed: true })
+  last().fail()
+  r.advance(0)
+  assert.equal(resumeOf(last()), 'S1')
+  assert.ok(last().url.includes('token=k') && last().url.includes('device=dev'))
+})
+
+test('relay client: `resume` is dropped once the state was forgotten, and follows the id the relay gave last', () => {
+  const r = rig()
+  hello(last())
+  last().fail()
+  r.advance(0)
+  r.advance(5000)                                            // the grace period ends: forgotten
+  assert.equal(r.t.peers().length, 0)
+  last().fail()                                              // the attempt made during the grace period fails too
+  r.advance(1000)
+  assert.equal(resumeOf(last()), null)
+  // A hello that is not a resume: the old id is forgotten, the new one is offered next time.
+  hello(last())
+  last().fail()
+  r.advance(0)
+  assert.equal(resumeOf(last()), 'S1')
+  hello(last(), { self: { id: 'S2', name: 'Me', kind: 'own' }, resumed: false })
+  last().fail()
+  r.advance(0)
+  assert.equal(resumeOf(last()), 'S2')
+  // The relay announced no grace period: nothing to offer.
+  hello(last(), { resume: 0 })
+  last().fail()
+  r.advance(100 * 2 ** 10)
+  assert.equal(resumeOf(last()), null)
+})
+
+test('relay client: `closed` with reason `resumed` is ignored on the abandoned stream, and ends the state on the current one', () => {
+  const r = open()
+  const old = r.es
+  old.fail()
+  r.advance(0)
+  const next = last()
+  assert.notEqual(next, old)
+  old.emit('closed', { reason: 'resumed' })                  // late, on the stream the client left
+  assert.equal(r.t.status, 'connecting')
+  assert.equal(r.t.peers().length, 2)                        // the state is still kept for the resume
+  assert.deepEqual(r.events, [])
+  hello(next, { resumed: true })
+  assert.equal(r.t.status, 'open')
+  // On the current stream it means another connection holds this id now: forget it, and do not claim it back.
+  next.emit('closed', { reason: 'resumed' })
+  assert.equal(r.t.status, 'connecting')
+  assert.equal(r.t.peers().length, 0)
+  r.advance(100)
+  assert.equal(resumeOf(last()), null)
+})

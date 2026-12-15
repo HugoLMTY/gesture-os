@@ -48,6 +48,7 @@ const BRIDGE_STATUS: Record<BridgeFailure, number> = { closed: 409, unknown: 404
 const WRAPPER_BYTES = 1024
 const MAX_BACKLOG = 8 * 1024 * 1024
 const MAX_QUERY_META = 2000
+const MAX_RESUME = 128
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 function reply(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -147,6 +148,9 @@ export function createRelay(opts: RelayOptions): Relay {
     if (rawMeta && rawMeta.length <= MAX_QUERY_META) {
       try { const m: unknown = JSON.parse(rawMeta); if (isRecord(m)) meta = { ...meta, ...m } } catch { /* ignored: meta is optional */ }
     }
+    // The peer id the screen was last given: a plain bounded string, else ignored (it only ever picks resume over replace).
+    const rawResume = url.searchParams.get('resume')
+    const resume = rawResume !== null && rawResume.length > 0 && rawResume.length <= MAX_RESUME && /^[\w-]+$/.test(rawResume) ? rawResume : undefined
     if (!isValidName(name) || (meta !== undefined && !isValidMeta(meta))) { reply(res, 400, { ok: false, reason: 'invalid' }); return }
 
     let timer: ReturnType<typeof setInterval> | undefined
@@ -161,7 +165,7 @@ export function createRelay(opts: RelayOptions): Relay {
     try {
       let address: string | undefined
       try { address = normalizeAddress(addressOf(req)) } catch (err) { console.error('relay: address threw', err instanceof Error ? err.message : 'error') }
-      conn = core.connect({ account: w.account, device, name, meta, address }, {
+      conn = core.connect({ account: w.account, device, name, meta, address, ...(resume !== undefined ? { resume } : {}) }, {
         peers: (peers: Peer[]) => event('peers', { peers }),
         message: (env: Envelope) => event('message', env),
         bridge: (ev: BridgeEvent) => event('bridge', ev),

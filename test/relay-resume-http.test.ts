@@ -136,3 +136,88 @@ withCleanup('relay http leave: it is authenticated, shaped like the other posts,
   assert.equal(relay.core.stats().devices, 0)
   s.cut()
 })
+
+withCleanup('relay http resume: a second stream with `resume=<id>` takes over one the relay still holds: same id, old response ended', async () => {
+  const { join, origin, relay } = await setup()
+  const b = join('u1', 'B', { device: 'b' })
+  const x = join('u2', 'X')
+  const url = `${origin}/api/gos/events?account=u1&device=a&name=A`
+  const first = await stream(url)
+  await until(() => first.events.length === 1 && b.peers().length === 1 && x.status === 'open', 'hello')
+  const id = first.events[0].data.self.id
+  const o = await post(origin, 'bridge/offer', { device: 'a' }).then((r) => r.json())
+  assert.equal((await x.bridge.join(o.code)).ok, true)
+  await until(() => first.events.some((e) => e.event === 'bridge' && e.data.type === 'request'), 'request')
+  const reqId = first.events.find((e) => e.event === 'bridge' && e.data.type === 'request')!.data.id
+  assert.equal((await post(origin, 'bridge/accept', { device: 'a', id: reqId }).then((r) => r.json())).ok, true)
+  await until(() => x.bridge.open().length === 1, 'bridged')
+  const lists = b.peers()
+  // The old stream is NOT cut: the relay believes it attached.
+  const second = await stream(`${url}&resume=${id}`)
+  await until(() => second.events.length >= 1, 'second hello')
+  assert.equal(second.events[0].data.resumed, true)
+  assert.equal(second.events[0].data.self.id, id)
+  assert.deepEqual(second.events[0].data.peers.map((p: { id: string }) => p.id).sort(), [b.self.id, x.self.id].sort())
+  await until(() => first.events.some((e) => e.event === 'closed'), 'old response told')
+  assert.equal(first.events.at(-1)?.data.reason, 'resumed')
+  assert.equal(relay.core.stats().devices, 3)
+  assert.equal(b.peers(), lists)                                                   // b noticed nothing
+  // A message and the bridge reach the new stream (and only it).
+  const n = first.events.length
+  assert.equal((await post(origin, 'send', { device: 'b', channel: 'x', type: 'n', body: 7 }).then((r) => r.json())).ok, true)
+  assert.equal(x.send({ channel: 'x', type: 'n', to: id, body: 8 }), true)
+  await until(() => second.events.filter((e) => e.event === 'message').length === 2, 'messages on the new stream')
+  assert.deepEqual(second.events.filter((e) => e.event === 'message').map((e) => e.data.body).sort(), [7, 8])
+  assert.equal(first.events.length, n)
+  second.cut()
+  first.cut()
+})
+
+withCleanup('relay http resume: no `resume`, a wrong one, or an overlong or malformed one on an attached stream is a replace', async () => {
+  const { origin, relay } = await setup()
+  const url = `${origin}/api/gos/events?account=u1&device=a&name=A`
+  let current = await stream(url)
+  await until(() => current.events.length === 1, 'hello')
+  const all = [current]
+  for (const bad of ['', 'nope', 'a'.repeat(5000), '%00%ff', '../../x', `${current.events[0].data.self.id}%20x`, 'a&resume=b']) {
+    const prev = current
+    const prevId = prev.events[0].data.self.id
+    current = await stream(`${url}&resume=${bad}`)
+    all.push(current)
+    await until(() => current.events.length === 1 && prev.events.some((e) => e.event === 'closed'), `hello after resume=${bad.slice(0, 20)}`)
+    assert.equal(prev.events.at(-1)?.data.reason, 'replaced')
+    assert.equal(current.events[0].data.resumed, false)
+    assert.notEqual(current.events[0].data.self.id, prevId)
+  }
+  // The right id of a stream that is gone is no longer one either.
+  const stale = all[0].events[0].data.self.id
+  const again = await stream(`${url}&resume=${stale}`)
+  await until(() => again.events.length === 1, 'hello')
+  assert.equal(again.events[0].data.resumed, false)
+  assert.equal(relay.core.stats().devices, 1)
+  for (const s of [...all, again]) s.cut()
+})
+
+withCleanup('relay http resume: the peer id of another account or device changes nothing; resumeMs 0 ignores it', async () => {
+  const { origin, relay } = await setup()
+  const a = await stream(`${origin}/api/gos/events?account=u1&device=a&name=A`)
+  await until(() => a.events.length === 1, 'hello')
+  const id = a.events[0].data.self.id
+  const other = await stream(`${origin}/api/gos/events?account=u2&device=a&name=A&resume=${id}`)
+  const sibling = await stream(`${origin}/api/gos/events?account=u1&device=z&name=Z&resume=${id}`)
+  await until(() => other.events.length === 1 && sibling.events.length === 1, 'hellos')
+  assert.equal(other.events[0].data.resumed, false)
+  assert.equal(sibling.events[0].data.resumed, false)
+  assert.ok(!a.events.some((e) => e.event === 'closed'))
+  assert.equal(relay.core.stats().devices, 3)
+  for (const s of [a, other, sibling]) s.cut()
+  await teardown()
+  const { origin: o2 } = await setup({ resumeMs: 0 })
+  const first = await stream(`${o2}/api/gos/events?account=u1&device=a&name=A`)
+  await until(() => first.events.length === 1, 'hello')
+  const second = await stream(`${o2}/api/gos/events?account=u1&device=a&name=A&resume=${first.events[0].data.self.id}`)
+  await until(() => second.events.length === 1, 'hello 2')
+  assert.equal(second.events[0].data.resumed, false)
+  assert.equal(first.events.at(-1)?.data.reason, 'replaced')
+  first.cut(); second.cut()
+})

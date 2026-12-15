@@ -1,0 +1,413 @@
+<div align="center">
+
+<img src="media/brand/icons/panels.svg" width="72" alt="" />
+
+# Panels
+
+**Floating windows over a map, a canvas or a dashboard: drag, collapse, resize, pin, remember. Headless: your markup, your CSS.**
+
+<code>import { createPanels, localStorageStore } from 'gesture-os/panels'</code>
+
+[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Saving](#persistence) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
+
+</div>
+
+---
+
+<p align="center">
+  <img src="media/panels.png" width="68%" alt="Floating panels over a map" />
+  <img src="media/panels-phone.png" width="22%" alt="The same panels on a phone" />
+</p>
+
+The controller moves and sizes **your** element, keeps it inside the host, places panels that have no chosen position
+so that none covers another, remembers the layout (a draft and a saved version), and exposes its state as `data-gos-*`
+attributes for your CSS. No component and no stylesheet are shipped: render it with plain HTML, Vue, or a skin such as
+Mastok's `MFloat`. A drag on a title bar is a `'panel.move'` handler of a [Gestures](gestures.md) instance, so it has
+the same tolerances as everything else.
+
+> [!TIP]
+> Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/panels/`.
+
+## Quick start
+
+```html
+<div id="stage" style="position: relative; height: 100vh">
+  <section class="panel" id="logs">
+    <header class="bar">Logs <button data-action="close">×</button></header>
+    <div class="body">…</div>
+    <button class="grip" aria-label="Resize"></button>
+  </section>
+</div>
+```
+
+```ts
+import { createPanels, localStorageStore } from 'gesture-os/panels'
+
+const panels = createPanels({ store: localStorageStore('app.panels.v1') })
+panels.setHost(document.querySelector('#stage')!)
+
+const el = document.querySelector<HTMLElement>('#logs')!
+const logs = panels.define({
+  id: 'logs',
+  width: 280,
+  resize: 'xy',
+  defaultPosition: { anchor: 'bottom-left', x: 8, y: 8 },
+})
+const unmount = logs.mount({
+  root: el,
+  bar: el.querySelector('.bar')!,
+  resize: el.querySelector('.grip')!,
+  content: el.querySelector('.body')!,
+})
+
+el.querySelector('[data-action=close]')!.addEventListener('click', () => logs.hide())
+```
+
+```css
+.panel { position: absolute; top: 0; left: 0; }
+.panel:not([data-gos-ready]) { visibility: hidden }      /* no flash before the first measure */
+.panel:not([data-gos-visible]) { display: none }
+.panel[data-gos-animate]:not([data-gos-dragging]):not([data-gos-resizing]) { transition: transform .24s }
+.panel[data-gos-collapsed] .body { display: none }
+```
+
+## Anatomy
+
+| Part | Role |
+| --- | --- |
+| `root` | Gets `transform`, width / height, `z-index`, opacity and the `data-gos-*` attributes. Never `display` or `visibility`. |
+| `bar` | The title bar. **Drag** moves, **double tap** collapses, **Enter** collapses, **arrows** move (`keyStep`, × `keyFastFactor` with Shift). It gets `tabindex="0"` and `aria-keyshortcuts` if it has none. |
+| `resize` | Optional grip. **Drag** resizes, **double tap** resets the size, **arrows** resize (up / down only for `resize: 'xy'`). |
+| `content` | Optional scrolling body, used to measure `minWidth: 'content'`. |
+
+A press on a `button`, `a`, `input`, `select`, `textarea` or `[data-gos-no-drag]` inside the bar never starts a drag.
+`isolate` (default `true`) stops `pointerdown` at the root, so the map or canvas below does not also react. Pass your
+own `gestures` to share one instance with the app; otherwise a private one is used, whose tap tolerance is
+`panels.dragPx` (or `press.tapPx` when `null`).
+
+## Defining a panel
+
+```ts
+const tools = panels.define({
+  id: 'tools',                                          // letters, digits, _ and -, ≤ 64: it is the storage key
+  defaultPosition: { anchor: 'top-right', x: 8, y: 8 }, // offset from a corner of the host
+  arrangeOrder: 0,                                      // smaller = placed first, keeps its preferred place
+  width: 240,
+  fit: { max: 360 },                                    // size to content, capped (or true)
+  resize: 'x',                                          // 'none' | 'x' (default) | 'xy'
+  minWidth: 'content',                                  // a number, 'content', or (root) => number
+  clamp: 'full',                                        // or { grip: 48 }: at least 48 px stay in the host
+  initial: { collapsed: true },                         // layout of a panel never saved
+  meta: { title: 'Tools' },                             // yours: a label, an icon…
+})
+```
+
+Then drive it:
+
+```ts
+tools.moveTo(100, 40); tools.moveBy(10, 0)
+tools.resizeTo(320, 400); tools.grow(40); tools.resetSize(); tools.resetPosition()
+tools.collapse(); tools.pin(); tools.toggle(); tools.hide(); tools.show()
+tools.setOpacity(0.8); tools.bringToFront()
+tools.update({ width: 300 })                            // change the definition live
+tools.on('change', (state) => render(state))            // 'change' | 'move' | 'resize' | 'show' | 'hide'
+
+tools.state   // { x, y, pinned, collapsed, visible, opacity, width, height, dragging, resizing, ready, order, auto, canGrow }
+tools.rect    // { x, y, width, height } as displayed
+```
+
+`collapse()` and `pin()` toggle; pass `true` or `false` to set.
+
+## Automatic placement
+
+A panel with no chosen position (`state.auto`) sits at its `defaultPosition` when that place is free; otherwise it
+takes the nearest free place (against another panel, a corner of the host or the edge of a keep-out zone). When
+nothing fits it cascades by `cascadePx`, so every title bar stays visible and grabbable. On a large host nothing
+moves: every panel fits at its preferred place.
+
+```ts
+const panels = createPanels({
+  keepOut: (host) => [{ x: host.width - 56, y: 0, width: 56, height: host.height }],   // the map's own controls
+})
+
+toolbar.addEventListener('toggle', () => panels.relayout())
+```
+
+`panels.relayout()` re-measures the host and the panels, re-reads `keepOut` and places the automatic panels again. A
+panel the user placed is never moved by it (only kept inside the host), and nothing is written to the draft.
+`panels.rearrange()` forgets every chosen position (a draft change, undoable with `revert()`).
+
+## Sizes
+
+- **Never wider than the host.** A stored width is capped with `max-width: calc(100% - 2 × margin)`, a resize and
+  `minWidth` are capped by the host, and the `min-width: min-content` floor is released as soon as the content's own
+  minimum does not fit. Write headers so their text does not count in `min-content` (`min-width: 0` and an ellipsis).
+- **`minWidth: 'content'`** measures the smallest width at which nothing overflows (`contentMinWidth`: about ten
+  measurements in one frame, nothing painted).
+- **`resize: 'x'`** changes the width only; **`'xy'`** also the height once the pointer has travelled
+  `resizeHeightPx` vertically.
+- **`state.canGrow`** (`{ right, bottom }`) says whether the panel can still get bigger where it is, so a "wider"
+  button can be greyed instead of hidden.
+
+**Stacking.** Bringing a panel to the front renumbers the orders `1..n`; `z-index` is `zBase + order`. The order is
+never saved.
+
+**Leaving.** Unmounting a root that is about to disappear (a leave transition) keeps its inline position, size,
+z-index and attributes, so the transition plays where the panel is: `unmount({ keepStyles: true })`. The Vue
+composable does it for you.
+
+## Persistence
+
+```ts
+const panels = createPanels({
+  store: localStorageStore('app.panels.v1'),
+  scope: `map:${mapId}`,      // what the layout depends on. Default 'default'
+  autosave: true,             // default: saved after each gesture (debounced autosaveMs, 300 ms)
+})
+```
+
+| Store | Use |
+| --- | --- |
+| `localStorageStore(key)` | `{ [scope]: { [id]: layout } }` under one key. `{ layout: 'flat' }` reads and writes `{ [id]: layout }` for older caches. |
+| `layeredStore(cache, remote, { retryMs })` | An instant local cache in front of an authoritative server. Unconfirmed saves are sent again every `retryMs` (10 s) and win over the server's answer at load. |
+| Your own | Implement `PanelStore`: `load(scope)`, `save(scope, changed)` → `'saved' \| 'offline'`, optional `loadCached` and `onSynced`. |
+
+**A "Save / Reset / Rearrange" toolbar.** With `autosave: false` the draft is only written by `panels.save()`:
+
+```ts
+panels.on('dirty', (d) => { saveButton.disabled = !d })
+saveButton.onclick = () => panels.save()          // 'saved' | 'offline' | 'nothing'
+resetButton.onclick = () => panels.revert()       // back to the saved layout
+arrangeButton.onclick = () => panels.rearrange()  // forget the chosen positions
+await panels.ready                                // the store answered (or failed)
+```
+
+## Refused requests
+
+A move, resize or grow the engine cuts short (host edge, `maxSize`, minimum size) is reported, so the app can show it
+(a bump, a nudge, a greyed button) instead of looking broken. Nothing changes in what is allowed.
+
+```ts
+panels.on('refused', (r) => {
+  if (r.fresh) bump(r.id, r.edge)
+  // { id: 'logs', kind: 'grow', edge: 'bottom', reason: 'edge', source: 'key', requested: 40, granted: 0, fresh: true }
+})
+```
+
+| Field | Values |
+| --- | --- |
+| `kind` | `move`, `resize` (an absolute size), `grow` (a relative step: `panel.grow`, the grip's arrow keys) |
+| `edge` | `left`, `top`, `right`, `bottom`: the side that was pushed |
+| `reason` | `edge` (the host's edge, margin included), `max` (`maxSize`), `min` (config, `minWidth`, measured content) |
+| `source` | `pointer`, `key`, `api` |
+| `requested` / `granted` | px asked and given along that axis |
+| `fresh` | `true` on the first refusal of a contact (a held drag against an edge reports `false` afterwards); always `true` for keys and calls |
+
+One event per refused axis: a move into a corner reports `left` and `top`.
+
+## Styling with `data-gos-*`
+
+The controller writes these on the root (present = true) and never sets `display` or `visibility`:
+
+| Attribute | When |
+| --- | --- |
+| `data-gos-ready` | Measured. Hide the panel until then to avoid a flash. |
+| `data-gos-animate` | Two frames after ready: enable your `transition: transform …` (use `animateMs`). |
+| `data-gos-dragging` · `data-gos-resizing` | During a gesture: no transition, a stronger shadow. |
+| `data-gos-collapsed` · `data-gos-pinned` · `data-gos-visible` | The layout. Whether a hidden panel stays in the DOM is up to you. |
+
+**Theme.** GestureOS ships no CSS. The demo, and skins built on it, read shadcn-style variables with a fallback
+(`background: var(--card, #2a3142)`): `--background`, `--foreground`, `--card`, `--card-foreground`, `--border`,
+`--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--ring`, `--sidebar`. The `shadcn` preset of
+[anubis-ui](https://www.npmjs.com/package/anubis-ui) generates exactly these, so panels take the host app's colours.
+Icons: [Lucide](https://lucide.dev) only.
+
+## Vue
+
+```ts
+// a parent component (one per host zone)
+import { providePanels } from 'gesture-os/panels/vue'
+import { localStorageStore } from 'gesture-os/panels'
+
+providePanels({ store: localStorageStore('app.panels.v1'), autosave: false })
+```
+
+```vue
+<!-- LogsPanel.vue, a child -->
+<script setup lang="ts">
+import { ref } from 'vue'
+import { usePanel } from 'gesture-os/panels/vue'
+
+const root = ref<HTMLElement | null>(null)
+const bar = ref<HTMLElement | null>(null)
+const grip = ref<HTMLElement | null>(null)
+const { panel, state } = usePanel({ id: 'logs', width: 280, resize: 'xy' }, { root, bar, resize: grip })
+</script>
+
+<template>
+  <section v-if="state.visible" ref="root" class="panel">
+    <header ref="bar" class="bar">Logs <button @click="panel.hide()">×</button></header>
+    <div class="body"><slot /></div>
+    <button v-if="!state.collapsed && !state.pinned" ref="grip" class="grip" aria-label="Resize" />
+  </section>
+</template>
+```
+
+```ts
+// a toolbar, also a child
+import { usePanels } from 'gesture-os/panels/vue'
+const { panels, dirty, canRearrange, list } = usePanels()   // refs refreshed on every change
+```
+
+> [!IMPORTANT]
+> `providePanels` must be called in an **ancestor**: Vue's `inject` does not see a `provide` of the same component, so
+> a component cannot `providePanels()` and `usePanel()` / `usePanels()` itself.
+
+`v-if` on the root is fine: the panel is mounted again with it. Changing the `bar`, `resize` or `content` refs does
+not remount the root. The panels are destroyed with the providing scope.
+
+## Panel commands
+
+Ready-made [commands](commands.md) for keyboard shortcuts, voice, hands or an AI agent:
+
+```ts
+import { panelCommands } from 'gesture-os/panels'
+panelCommands(panels, os)                     // prefix 'panel' by default
+```
+
+```json
+{ "bindings": { "panel.pin": ["key:Alt+L"], "panel.collapse": ["key:Alt+C"], "panel.close": ["key:Alt+W"] } }
+```
+
+| Command | Effect |
+| --- | --- |
+| `panel.pin` · `panel.collapse` | Toggle, or set with `{ on: true \| false }`. |
+| `panel.close` · `panel.open` · `panel.toggle` | Hide; show and bring to front (`{ id }`); toggle (`{ id }`). |
+| `panel.reset` | Reset position and size. |
+| `panels.save` · `panels.revert` · `panels.rearrange` | The toolbar actions. |
+| `panel.opacity` (value) | Range `[minOpacity, 1]`. A slider: `os.grab('panel.opacity', 'slider')`. |
+
+The target is `args.id` when it names a panel, else the **active panel** (`activePanel(panels)`: the visible one with
+the highest stacking order). No default bindings: the app binds them.
+
+## Config
+
+Under `panels` in the [config file](configuration.md). `resolvePanelsConfig(...layers)` reads `layer.panels` of each
+layer; `checkPanelsConfig(layer)` returns the warnings.
+
+| Key | Default | Meaning |
+| --- | ---: | --- |
+| `margin` | 8 | Gap kept between a panel and the host edge (px). |
+| `snapPx` | 16 | Edge snapping distance at the end of a drag. |
+| `gap` | 8 | Space left between automatically placed panels. |
+| `cascadePx` | 24 | Cascade offset when nothing fits. |
+| `dragPx` | `null` | Drag threshold on the bar; `null` = `press.tapPx`. |
+| `keyStep` | 10 | Keyboard move / resize step (px). |
+| `keyFastFactor` | 4 | Step multiplier with Shift. |
+| `minOpacity` · `opacityStep` | 0.4 · 0.05 | Opacity floor and slider step. |
+| `minWidth` · `minHeight` | 120 · 96 | Floors of a stored size. |
+| `maxSize` | 4000 | Ceiling of a stored size. |
+| `resizeHeightPx` | 6 | Vertical travel before a resize also changes the height (`'xy'` only). |
+| `zBase` | 0 | `z-index` = `zBase + order`. |
+| `animateMs` | 240 | Duration of the position / size transition (use it in your CSS). |
+
+## On the server
+
+The pure helpers are exported so a server can validate what a client sends, with the same rules:
+
+```ts
+import { sanitizeLayouts, mergeLayouts, isValidScope, MAX_PANELS_PER_SCOPE } from 'gesture-os/panels'
+
+app.put('/layouts/:scope', (req, res) => {
+  if (!isValidScope(req.params.scope)) return res.status(400).end()
+  const stored = db.get(req.params.scope) ?? {}
+  const next = mergeLayouts(stored, req.body, { maxPanels: MAX_PANELS_PER_SCOPE })   // panel by panel
+  db.set(req.params.scope, next)
+  res.json({ ok: true })
+})
+```
+
+`sanitizeLayouts` keeps only valid ids and consistent entries; `mergeLayouts` merges panel by panel, so a client that
+only knows some panels does not erase the others.
+
+## API reference
+
+### `createPanels(options?)` → `Panels`
+
+```ts
+function createPanels(options?: PanelsOptions): Panels
+
+interface PanelsOptions {
+  config?: PanelsConfig | (() => PanelsConfig)
+  store?: PanelStore
+  scope?: string                                   // default 'default'
+  autosave?: boolean                               // default true
+  autosaveMs?: number                              // default 300
+  keepOut?: Rect[] | ((host: Box) => Rect[])       // default none
+  press?: PressConfig | (() => PressConfig)        // the private Gestures instance's tolerances
+  gestures?: Gestures                              // share the app's instance instead
+  isolate?: boolean                                // default true
+  window?: Window
+  frame?: (cb: () => void) => () => void           // default requestAnimationFrame
+  setTimeout?, clearTimeout?                       // injectable timers
+}
+```
+
+| `Panels` member | Description |
+| --- | --- |
+| `define(def)` | Define a panel. An id already defined updates its definition and returns the same `Panel`. |
+| `get(id)` · `list()` | Look up panels. |
+| `remove(id)` | Forget a panel (definition, draft, measured size) and unmount it. Its saved layout is kept. |
+| `setHost(el)` | The positioned element that bounds the panels. Default: the parent of the first mounted root. |
+| `config` · `dirty` · `canRearrange` · `ready` | Read-only state. |
+| `save()` · `revert()` · `rearrange()` · `relayout()` | See above. |
+| `on(type, fn)` | `'change'` `{ ids }`, `'dirty'` boolean, `'saved'`, `'refused'` `PanelRefusal`, `'arranged'`. |
+| `destroy()` | Unmount everything and stop the timers. |
+
+### `Panel`
+
+| Member | Description |
+| --- | --- |
+| `id` · `def` · `state` · `rect` | Read-only. |
+| `mount({ root, bar?, resize?, content? })` | Returns `unmount(options?)`, with `unmount.update(parts)` to swap bar / resize / content. |
+| `moveTo(x, y, { snap?, source? })` · `moveBy(dx, dy)` | Move (clamped to the host). |
+| `resizeTo(w, h?)` · `grow(dw, dh?)` · `resetSize()` · `resetPosition()` | Size. |
+| `collapse(v?)` · `pin(v?)` · `show()` · `hide()` · `toggle()` | Layout. |
+| `setOpacity(v)` · `bringToFront()` · `update(patch)` | Look, stacking, definition. |
+| `on(type, fn)` | `'change'`, `'move'`, `'resize'`, `'show'`, `'hide'` with the new state. |
+| `clamp(p)` · `snap(p)` | Where a top-left point would end up. |
+
+### Without the DOM
+
+`createPanelsCore(options)` is the same engine with no DOM: you report sizes with `reportGeometry(id, size, host?)`
+and `setHostBox(box)`, and render `panel.rect` yourself (a canvas UI, a game, a test).
+
+### Vue: `gesture-os/panels/vue`
+
+```ts
+function providePanels(options?: PanelsOptions): Panels
+function usePanels(): { panels: Panels; dirty: Ref<boolean>; canRearrange: Ref<boolean>; list: Ref<PanelSnapshot[]> }
+function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): { panel: Panel; state: ShallowRef<PanelState> }
+const panelsKey: InjectionKey<Panels>
+```
+
+### Helpers
+
+| Export | Purpose |
+| --- | --- |
+| `localStorageStore`, `layeredStore` | Stores. |
+| `panelCommands`, `activePanel` | Commands. |
+| `contentMinWidth(root, opts?)` | Smallest width with no overflow. |
+| `clampPosition`, `anchoredPosition`, `snapToEdges`, `arrangePanels` | Geometry. |
+| `defaultLayout`, `pickLayout`, `sameLayout`, `sanitizeLayout`, `sanitizeLayouts`, `mergeLayouts` | Layouts. |
+| `clampOpacity`, `clampWidth`, `clampHeight` | Bounds. |
+| `isValidPanelId`, `isValidScope`, `PANEL_ID_PATTERN`, `SCOPE_PATTERN`, `MAX_PANELS_PER_SCOPE` (64) | Validation. |
+| `DEFAULT_PANELS`, `resolvePanelsConfig`, `checkPanelsConfig` | Config. |
+
+---
+
+<div align="center">
+
+[← Selection rectangle](marquee.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [Grid →](grid.md)
+
+</div>

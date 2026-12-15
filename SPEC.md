@@ -521,10 +521,13 @@ malformed `body` is ignored, never answered with an error: a newer version must 
   that peer only) when it comes from a peer it had not heard from yet, so everybody ends up knowing everybody; a hello
   from a known peer only updates its kinds and is not answered (no storm). A peer that never said hello is not a target.
   A target is a peer that said hello with at least one kind this screen can send.
-- `offer` `{ id, mode: 'move' | 'copy', state }` to one peer. `id` is unique per transfer. `state` is
+- `offer` `{ id, mode: 'move' | 'copy', state, via? }` to one peer. `id` is unique per transfer. `state` is
   `{ v: 1, kind, content, settings, layout, panels, size }`: `settings`, `layout` and `panels` are the `snapshot()` of the
   parts the source has (null when it has none), `size` is `{ width, height }` or null. `kind` must be registered on the
   target, `accept` must agree (default: peers of kind `own`), and the state version must be 1.
+  `via` is optional: `{ edge: 'left' | 'right' | 'top' | 'bottom', pos }`, the target's own edge the view came through and the
+  0..1 position along it (spatial handoff). The target validates it (anything else is dropped, `pos` is clamped) and hands
+  it to `accept`, `transfer` and `received`; an old peer ignores it.
 - `ack` `{ id }`: the target applied the state (content hydrated, then settings, layout, panels). On receipt a move closes
   the view on the source.
 - `nack` `{ id, reason, message? }`: refused or failed. `reason` is one of `refused`, `unsupported-kind`, `failed`,
@@ -539,8 +542,28 @@ malformed `body` is ignored, never answered with an error: a newer version must 
   twice, so a source may retry. An id the source cancelled before it arrived is dropped.
 - Restores are lenient by nature: `os`, `layout` and `panels` ignore what they do not know, and the protocol adds no
   strictness. A part that the target does not have is skipped.
-- Seams: a `preview` message type (a live preview while dragging) and bridges between accounts (`PeerKind` `'bridge'`, the
-  `accept` hook) are reserved; a screen that does not know them ignores them.
+- Bridges between accounts (`PeerKind` `'bridge'`, the `accept` hook) are accepted links; a screen that does not know a
+  message type ignores it.
+
+## Spatial messages (`createHandoffSpatial`)
+Same channel, same rules (unknown or malformed: ignored). They carry the plan of the person's screens and a live preview
+of a view being dragged to one of them.
+- `device` `{ device }`: the stable id of the screen (the app's, kept across reloads), to every `own` peer when the controller
+  starts and to a peer that appears; answered once, with ours, by a screen that had not told that peer (no storm). It maps a
+  peer id (new at each connection) to a device id. Only read from `own` peers.
+- `arrange` `{ arrangement }`: `{ v: 1, t, screens: { [device]: { x, y, width, height } } }`, millimetres, origin top-left,
+  y down, `t` the time of the last change (ms). Sent to every `own` peer on each local change, and to a peer that appears.
+  The receiver validates it (at most 64 screens, ids of 1..128 characters, finite bounded numbers, positive sizes) and keeps
+  the one with the larger `t`; on a tie the larger canonical text, so every screen converges. A plan is never sent to,
+  nor accepted from, a `bridge` peer. A received plan is not forwarded.
+- `preview` `{ id, edge, pos, progress, mode, kind, image? }` to the target while a view is dragged to it, at most `previewHz`
+  (30) a second, the latest wins. `id` is the id the transfer will have (`offer.id`), `edge` the TARGET's edge the card
+  comes through, `pos` and `progress` 0..1 (clamped by the receiver), `kind` the view's kind, `image` a `data:image/` URL of
+  at most 64 KB, sent once per target and drag (the receiver keeps it for the same `id`; anything else is dropped). Read
+  from `own` and `bridge` peers alike, validated and bounded: a single preview is kept, and it expires 2 s after the last one.
+- `preview-end` `{ id, reason: 'left' | 'cancel' | 'drop' }`: the card left that edge, the drag was cancelled, or released
+  (the `offer` follows when it is sent). Ignored unless `id` and the sender are those of the current preview.
+
 
 # Relay (gesture-os/relay) — wire protocol
 

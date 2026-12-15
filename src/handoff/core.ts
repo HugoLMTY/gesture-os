@@ -4,6 +4,9 @@
 import { CHANNEL_HANDOFF } from '../transport/types.ts'
 import type { Envelope, Peer, PeerKind, Transport } from '../transport/types.ts'
 
+/** Where a view came through on the target (spatial handoff): the target's own edge and the 0..1 position along it. */
+export interface Via { edge: 'left' | 'right' | 'top' | 'bottom'; pos: number }
+
 export type HandoffMode = 'move' | 'copy'
 
 /** `createCommands()`, `createLayout()` / `createLayoutCore()` and `createPanels()` fit as they are. */
@@ -29,13 +32,13 @@ export interface HandoffView {
   kind: string
   serialize(ctx: SerializeContext): unknown | Promise<unknown>
   hydrate(content: unknown, ctx: HydrateContext): void | Promise<void>
-  /** A small image URL, for a later lot (live preview while dragging). Not read by the core yet. */
+  /** A small image URL (a `data:image/...` of at most 64 KB) shown on the target while the view is dragged to it; read by the spatial controller, not by the core. */
   preview?(): string | null | Promise<string | null>
   /** 'move' only, after the target confirmed. */
   close?(ctx: { target: Peer; id: string }): void
 }
 
-export interface IncomingOffer { id: string; mode: HandoffMode; peer: Peer; kind: string; state: HandoffState }
+export interface IncomingOffer { id: string; mode: HandoffMode; peer: Peer; kind: string; state: HandoffState; via?: Via }
 
 export interface Target {
   id: string
@@ -52,11 +55,11 @@ export type TransferResult =
   | { ok: false; id: string | null; reason: FailReason; message?: string }
 
 export type TransferPhase = 'offering' | 'receiving' | 'done' | 'failed' | 'cancelled'
-export interface TransferEvent { id: string; role: 'source' | 'target'; mode: HandoffMode; peer: Peer; kind: string; phase: TransferPhase; reason?: FailReason }
+export interface TransferEvent { id: string; role: 'source' | 'target'; mode: HandoffMode; peer: Peer; kind: string; phase: TransferPhase; reason?: FailReason; via?: Via }
 export interface HandoffEvents {
   targets: Target[]
   transfer: TransferEvent
-  received: { id: string; mode: HandoffMode; peer: Peer; kind: string; state: HandoffState }
+  received: { id: string; mode: HandoffMode; peer: Peer; kind: string; state: HandoffState; via?: Via }
   sent: { id: string; mode: HandoffMode; peer: Peer; kind: string }
 }
 
@@ -80,7 +83,10 @@ export interface HandoffOptions {
 export interface Handoff {
   register(key: object, view: HandoffView): () => void
   targets(): Target[]
-  send(target: string, opts?: { mode?: HandoffMode; view?: object }): Promise<TransferResult>
+  /** `via` and `id` are for the spatial controller: the edge the view comes through, and the transfer id announced by its live preview. */
+  send(target: string, opts?: { mode?: HandoffMode; view?: object; via?: Via; id?: string }): Promise<TransferResult>
+  /** The registered view (the only one when `key` is omitted), or null. */
+  view(key?: object): HandoffView | null
   copy(target: string, opts?: { view?: object }): Promise<TransferResult>
   cancel(id?: string): void
   capture(view?: object, ctx?: Partial<SerializeContext>): Promise<HandoffState>
@@ -92,11 +98,16 @@ export interface Handoff {
 const REMEMBER = 64            // applied offer ids kept to answer a retry
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const NACK_REASONS: readonly FailReason[] = ['refused', 'unsupported-kind', 'failed', 'too-big', 'busy']
+/** A `via` from the network or the caller: edge and position, else dropped (old peers never send one). */
+const readVia = (v: unknown): Via | undefined => {
+  if (!isRecord(v) || !(v.edge === 'left' || v.edge === 'right' || v.edge === 'top' || v.edge === 'bottom') || typeof v.pos !== 'number' || !Number.isFinite(v.pos)) return undefined
+  return { edge: v.edge, pos: Math.min(1, Math.max(0, v.pos)) }
+}
 const errMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 interface Reg { key: object; view: HandoffView }
 interface Outgoing {
-  id: string; reg: Reg; mode: HandoffMode; peer: Peer
+  id: string; reg: Reg; mode: HandoffMode; peer: Peer; via?: Via
   timer: unknown; done: boolean
   finish(r: TransferResult, phase: 'done' | 'failed' | 'cancelled'): void
   promise: Promise<TransferResult>
@@ -161,7 +172,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
   }
 
   /** Everything that can be refused at once is refused here, so a command knows if a transfer started. */
-  const begin = (targetId: string, opts: { mode?: HandoffMode; view?: object } = {}): { promise: Promise<TransferResult> } | { fail: TransferResult } => {
+  const begin = (targetId: string, opts: { mode?: HandoffMode; view?: object; via?: Via; id?: string } = {}): { promise: Promise<TransferResult> } | { fail: TransferResult } => {
     if (destroyed) return { fail: resultFail(null, 'cancelled', 'destroyed') }
     const reg = resolveView(opts.view)
     if (!('view' in reg)) return { fail: reg }
@@ -171,11 +182,13 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (!theirs.includes(reg.view.kind)) return { fail: resultFail(null, 'unsupported-kind', `that screen does not accept "${reg.view.kind}"`) }
     for (const t of out.values()) if (t.reg === reg) return { fail: resultFail(t.id, 'busy', 'this view is already being sent') }
     const mode: HandoffMode = opts.mode === 'copy' ? 'copy' : 'move'
-    const id = `${tr.self.id.slice(0, 8)}-${now().toString(36)}-${(counter++).toString(36)}`
+    const given = typeof opts.id === 'string' && opts.id !== '' && opts.id.length <= 128 && !out.has(opts.id) ? opts.id : undefined
+    const id = given ?? `${tr.self.id.slice(0, 8)}-${now().toString(36)}-${(counter++).toString(36)}`
+    const via = readVia(opts.via)
     let resolve!: (r: TransferResult) => void
     const promise = new Promise<TransferResult>((r) => { resolve = r })
     const t: Outgoing = {
-      id, reg, mode, peer, timer: undefined, done: false, promise,
+      id, reg, mode, peer, via, timer: undefined, done: false, promise,
       finish(r, phase) {
         if (t.done) return
         t.done = true
@@ -199,7 +212,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (t.done) return                                     // cancelled while serializing
     // The timer starts before the send: a synchronous link can deliver the ack inside `send`.
     t.timer = setTimer(() => t.finish(resultFail(t.id, 'timeout', `no answer in ${timeoutMs} ms`), 'failed'), timeoutMs)
-    const ok = tr.send({ channel: CHANNEL_HANDOFF, type: 'offer', to: t.peer.id, body: { id: t.id, mode: t.mode, state } })
+    const ok = tr.send({ channel: CHANNEL_HANDOFF, type: 'offer', to: t.peer.id, body: t.via ? { id: t.id, mode: t.mode, state, via: t.via } : { id: t.id, mode: t.mode, state } })
     if (!ok) {
       if (!peerOf(t.peer.id)) t.finish(resultFail(t.id, 'no-target', 'the screen left'), 'failed')
       else if (tr.status === 'closed') t.finish(resultFail(t.id, 'failed', 'the transport is closed'), 'failed')
@@ -248,6 +261,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
 
   const onOffer = async (from: string, body: Record<string, unknown>) => {
     const { id, mode, state } = body
+    const via = readVia(body.via)
     if (typeof id !== 'string' || id === '' || (mode !== 'move' && mode !== 'copy') || !isRecord(state)) return
     if (applied.has(id)) { reply(from, 'ack', { id }); return }   // a retry: confirmed again, applied once
     if (applying.has(id) || cancelled.has(id)) return
@@ -259,10 +273,10 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (!reg) { nack('unsupported-kind', `"${state.kind}" is not registered here`); return }
     applying.add(id)
     const event = (phase: TransferPhase, reason?: FailReason) =>
-      emit('transfer', reason === undefined ? { id, role: 'target', mode, peer, kind: state.kind, phase } : { id, role: 'target', mode, peer, kind: state.kind, phase, reason })
+      emit('transfer', { id, role: 'target', mode, peer, kind: state.kind, phase, ...(reason === undefined ? {} : { reason }), ...(via ? { via } : {}) })
     try {
       let allowed = false
-      try { allowed = !!(await accept({ id, mode, peer, kind: state.kind, state })) } catch (err) { console.error(err) }
+      try { allowed = !!(await accept(via ? { id, mode, peer, kind: state.kind, state, via } : { id, mode, peer, kind: state.kind, state })) } catch (err) { console.error(err) }
       if (cancelled.has(id) || destroyed) { return }       // the source gave up before anything was applied
       if (!allowed) { nack('refused'); event('failed', 'refused'); return }
       event('receiving')
@@ -272,7 +286,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
       if (applied.size > REMEMBER) applied.delete(applied.keys().next().value as string)
       reply(from, 'ack', { id })
       event('done')
-      emit('received', { id, mode, peer, kind: state.kind, state })
+      emit('received', via ? { id, mode, peer, kind: state.kind, state, via } : { id, mode, peer, kind: state.kind, state })
     } finally { applying.delete(id) }
   }
   const onCancel = (from: string, body: Record<string, unknown>) => {
@@ -338,6 +352,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
       return () => { if (views.get(key) === reg) { views.delete(key); kindsChanged() } }
     },
     targets: () => targetList,
+    view: (key) => { const r = resolveView(key); return 'view' in r ? r.view : null },
     send: (target, opts) => { const r = begin(target, opts); return 'fail' in r ? Promise.resolve(r.fail) : r.promise },
     copy: (target, opts) => api.send(target, { ...opts, mode: 'copy' }),
     cancel(id) {

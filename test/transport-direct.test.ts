@@ -306,6 +306,28 @@ test('direct: when the base goes back to connecting everything is dropped, and i
   void a
 })
 
+test('direct: a base that is connecting with its peers still listed (a resume attempt) keeps the channels, and open again changes nothing', async () => {
+  const hub2 = createMemoryHub({ manual: true })
+  const inner = hub2.join({ name: 'a', id: 'a' }); hub2.join({ name: 'b', id: 'b' })
+  let status: Transport['status'] = 'open'
+  let listed = true
+  const fns = new Set<(s: Transport['status']) => void>()
+  const resuming: Transport = { ...inner, get self() { return inner.self }, get status() { return status }, peers: () => (listed ? inner.peers() : []), onStatus: (f) => { fns.add(f); return () => { fns.delete(f) } },
+    send: (m) => inner.send(m), on: (c, f) => inner.on(c, f), onPeers: (f) => inner.onPeers(f), update: (p) => inner.update(p), close: () => inner.close() }
+  const rtc = createFakeRtc(); const clock = createFakeClock()
+  const d = directTransport(resuming, { RTCPeerConnection: rtc.Ctor, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer })
+  assert.equal(rtc.live.length, 1)
+  const states = () => { for (const f of fns) f(status) }
+  status = 'connecting'; states()
+  assert.equal(rtc.live.length, 1)                       // kept: the same peers may come back as they were
+  status = 'open'; states()
+  assert.equal(rtc.live.length, 1)
+  assert.equal(rtc.instances.length, 1)                  // and no new attempt
+  status = 'connecting'; listed = false; states()        // the resume failed: the peers are emptied
+  assert.equal(rtc.live.length, 0)
+  d.close()
+})
+
 test('direct: glare. An offer from the larger id loses against our own attempt; a new offer replaces an old one', async () => {
   const hub = createMemoryHub({ manual: true })
   const rtc = createFakeRtc(); rtc.mode = 'stall'

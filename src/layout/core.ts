@@ -68,7 +68,11 @@ export interface ZoneView {
 /** Something over the view that is not a layout zone (an app's own sheet, a band): see `setObstacle`. */
 export interface ObstacleOptions {
   /**
-   * The host edge it covers. Default: the edge it sits against: a rectangle that spans the host's width (and not its
+   * The host edge it covers. **Give it whenever the element is not flush against a host edge** (a band floating above a
+   * bottom bar, a card inset from the side, a wrapper whose box is taller than what it draws): the default only sees the
+   * box, and "the nearer edge" is the half of the host its centre is in, so a box that reaches far above what it shows
+   * is taken for a top one and a rail then keeps almost no room. `layout.trackObstacle('band', el, { edge: 'bottom' })`.
+   * Default: the edge it sits against: a rectangle that spans the host's width (and not its
    * height) covers the top or the bottom (the nearer), one that spans its height the left or the right, any other
    * the pair its longer side says (a wider-than-tall one: top or bottom).
    */

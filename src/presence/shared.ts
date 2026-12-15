@@ -116,7 +116,7 @@ export interface Shared {
   snapshot(): SharedSnapshot
   /** Merges a snapshot (it never replaces: what is newer here stays). False when it is not a snapshot. */
   load(snapshot: unknown): boolean
-  /** Forgets the tombstones older than `before` (ms). See the risk in the README: only when every replica is past it. Returns how many. */
+  /** Forgets the tombstones older than `before` (ms). See the risk in docs/presence.md (Shared document): only when every replica is past it. Returns how many. */
   compact(before: number): number
   readonly synced: boolean
   on<K extends keyof SharedEvents>(type: K, fn: (e: SharedEvents[K]) => void): () => void

@@ -251,7 +251,7 @@ export interface LayoutCore {
 
   /** Handles `<item>:<gesture>`; patterns `wire:tap`, `*:tap`, `wire:*`, `*`. One taker; returning false passes. */
   on(pattern: string, handler: LayoutHandler, opts?: LayoutHandlerOptions): () => void
-  /** An item was used. Returns true when something took it. See README for the order. */
+  /** An item was used. Returns true when something took it. See docs/layout.md (Triggers and the order of emit) for the order. */
   emit(item: string, gesture: LayoutGesture, input?: EmitInput): boolean
 
   /** `{ <item>: ['key:<key>'] }` for the items that are shown and enabled now. Read it at each dispatch. */

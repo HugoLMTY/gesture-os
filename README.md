@@ -1044,7 +1044,16 @@ removes it. **It counts exactly like a zone's cover** on the edge it covers, in 
 (unless `insets: false`) `insets()` / `subscribeInsets`, only where it overlaps the zone's span across its axis. `edge` is
 `top`, `right`, `bottom` or `left`; by default the edge it sits against (a rectangle that spans the host's width and not its
 height is a top or bottom one, the reverse a left or right one, any other the pair its longer side says, then the nearer of
-the two). Nothing is told when nothing changed; a non-finite value is ignored; a rect with no size covers nothing.
+the two). **Give `edge` whenever the element is not flush against a host edge** (a band floating above a bottom bar, a card
+inset from the side, a wrapper whose box is taller than what it draws): the default only sees the box, and "the nearer edge"
+is the half of the host its centre is in, so a box that reaches far above what it shows is taken for a top one and a rail
+keeps almost no room. Explicit `edge` always wins:
+
+```ts
+layout.trackObstacle('band', bandEl, { edge: 'bottom' }) // floats 12 px above the bottom bar
+```
+
+Nothing is told when nothing changed; a non-finite value is ignored; a rect with no size covers nothing.
 
 `layout.room(zone)` is what `hideBelow` and `fit` compare with (null while unknown): the room the zone has along its axis.
 

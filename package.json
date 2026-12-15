@@ -32,6 +32,14 @@
       "types": "./dist/panels/vue.d.ts",
       "default": "./dist/panels/vue.js"
     },
+    "./grid": {
+      "types": "./dist/grid/index.d.ts",
+      "default": "./dist/grid/index.js"
+    },
+    "./grid/vue": {
+      "types": "./dist/grid/vue.d.ts",
+      "default": "./dist/grid/vue.js"
+    },
     "./layout": {
       "types": "./dist/layout/index.d.ts",
       "default": "./dist/layout/index.js"

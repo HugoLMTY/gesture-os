@@ -69,6 +69,19 @@ export interface PresenceEvents {
   refused: { from: string; what: 'op' | 'setting' | 'role'; type: string }
 }
 
+/** A message of an extension type, as received: the sender's role is the one this screen sees now (the rule of `op`). */
+export interface ExtensionMessage { from: string; role: Role; body: Record<string, unknown> }
+/** What `Presence.extend` gives back: the way out for one message type, and the injected clocks of the presence. */
+export interface PresenceExtension {
+  /** To one participant, or to everyone. False when nothing was sent (destroyed, too big, unknown `to`). */
+  send(body: Record<string, unknown>, to?: string): boolean
+  /** Stops receiving this type. */
+  off(): void
+  now(): number
+  setTimer(fn: () => void, ms: number): unknown
+  clearTimer(h: unknown): void
+}
+
 export interface Presence {
   readonly self: Participant
   readonly session: string
@@ -86,6 +99,13 @@ export interface Presence {
   /** An operation of the app, to everyone in the session. False when my role does not allow it or nothing was sent. */
   op(type: string, body?: unknown): boolean
   update(patch: { name?: string; color?: string; meta?: Record<string, unknown> }): void
+  /**
+   * Low level, for modules built on a presence (`createShared`): a message type of this channel of your own, named
+   * `x:<something>`. Only what comes from a participant that said hello in this session is delivered, with the sender's
+   * role as seen here; the module enforces what the role may do, as `op` does. `onDestroy` runs when the presence is
+   * destroyed. Throws for a type that is not `x:`-prefixed (a mistake of the caller, never of the network).
+   */
+  extend(type: string, fn: (m: ExtensionMessage) => void, onDestroy?: () => void): PresenceExtension
   on<K extends keyof PresenceEvents>(type: K, fn: (e: PresenceEvents[K]) => void): () => void
   destroy(): void
 }
@@ -139,6 +159,7 @@ export function createPresence(o: PresenceOptions): Presence {
   const assigned = new Map<string, Role>()                 // id -> role an owner gave (insertion order: the oldest goes first)
   const listeners = new Map<keyof PresenceEvents, Set<(e: never) => void>>()
   const unsubs: (() => void)[] = []
+  const extensions = new Map<string, Set<{ fn: (m: ExtensionMessage) => void; onDestroy?: () => void }>>()
   let myName = typeof o.name === 'string' ? o.name.slice(0, PRESENCE_LIMITS.name) : tr.self.name.slice(0, PRESENCE_LIMITS.name)
   let myColor = cssColor(o.color) ? o.color : hashColor(tr.self.id)
   let myMeta: Record<string, unknown> | undefined
@@ -337,7 +358,10 @@ export function createPresence(o: PresenceOptions): Presence {
         break
       }
       case 'setting': onSetting(from, b); break
-      default: break                                        // a newer version's message: ignored
+      default: {                                            // an extension's message, else a newer version's: ignored
+        for (const x of [...(extensions.get(env.type) ?? [])]) { try { x.fn({ from, role: roleOf(from), body: b }) } catch (err) { console.error(err) } }
+        break
+      }
     }
   }
 
@@ -464,6 +488,14 @@ export function createPresence(o: PresenceOptions): Presence {
       refresh()
       announceIfChanged()
     },
+    extend(type, fn, onDestroy) {
+      if (typeof type !== 'string' || !/^x:.+/.test(type) || type.length > PRESENCE_LIMITS.type) throw new RangeError('presence.extend: the type must start with "x:"')
+      let set = extensions.get(type)
+      if (!set) extensions.set(type, (set = new Set()))
+      const x = { fn, onDestroy }
+      if (!destroyed) set.add(x)
+      return { send: (body, to) => send(type, body, to), off: () => { set?.delete(x) }, now, setTimer, clearTimer }
+    },
     on(type, fn) {
       let set = listeners.get(type)
       if (!set) listeners.set(type, (set = new Set()))
@@ -479,6 +511,8 @@ export function createPresence(o: PresenceOptions): Presence {
       settingThrottles.clear()
       for (const u of unsubs) { try { u() } catch (err) { console.error(err) } }
       unsubs.length = 0
+      for (const set of extensions.values()) for (const x of [...set]) { try { x.onDestroy?.() } catch (err) { console.error(err) } }
+      extensions.clear()
       listeners.clear(); remotes.clear(); assigned.clear()
     },
   }

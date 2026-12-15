@@ -3,7 +3,7 @@
 // logs or keeps a body. Wire protocol: SPEC.md, "Relay (gesture-os/relay)".
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Envelope, Peer } from '../transport/types.ts'
-import { createRelayCore, isValidMeta, isValidName } from './core.ts'
+import { cleanUser, createRelayCore, isValidMeta, isValidName } from './core.ts'
 import type { BridgeEvent, BridgeFailure, Connection, RelayCore, SendFailure } from './core.ts'
 
 /** What the app knows about the caller. Only `account` is required: it is what separates the screens of one person from another's. */
@@ -15,6 +15,13 @@ export interface Who {
   name?: string
   /** Meta that is always announced (the client's own meta is added over it). */
   meta?: Record<string, unknown>
+  /**
+   * The display name of the account's holder ("Ann"), as your own server vouches for it. Optional. The relay stamps it as `Peer.user`
+   * on every peer it describes and as `from.user` on a bridge request, so that the person asked to accept a bridge sees who asks. It
+   * comes only from here, never from the query string, a body or `meta`. Control characters are removed and it is trimmed; empty, longer than 80
+   * characters or not a string, it is ignored (no error). Not shown by `nearby()`. Read again at each connection, resumes included.
+   */
+  user?: string
 }
 export interface RelayOptions {
   /** Called for every request. Return the caller, or `null` for a 401. May be async. Never trust anything but your own session. */
@@ -31,7 +38,7 @@ export interface RelayOptions {
    * The network address of the caller, which groups the screens that can see each other as "nearby". Default
    * `req.socket.remoteAddress`. BEHIND A REVERSE PROXY that is the proxy's address, and everyone would be "nearby":
    * pass a function that reads the header your proxy sets and that you trust (and only that one), or return
-   * `undefined` to switch nearby off. IPv4-mapped IPv6 becomes IPv4; an IPv6 address is reduced to its /64.
+   * `undefined` to switch nearby off for that connection (its `hello` then says `nearby: false`, which the client reads with `bridge.canNearby()`). IPv4-mapped IPv6 becomes IPv4; an IPv6 address is reduced to its /64.
    */
   address?: (req: IncomingMessage) => string | undefined
 }
@@ -165,7 +172,7 @@ export function createRelay(opts: RelayOptions): Relay {
     try {
       let address: string | undefined
       try { address = normalizeAddress(addressOf(req)) } catch (err) { console.error('relay: address threw', err instanceof Error ? err.message : 'error') }
-      conn = core.connect({ account: w.account, device, name, meta, address, ...(resume !== undefined ? { resume } : {}) }, {
+      conn = core.connect({ account: w.account, device, name, meta, address, user: cleanUser(w.user), ...(resume !== undefined ? { resume } : {}) }, {
         peers: (peers: Peer[]) => event('peers', { peers }),
         message: (env: Envelope) => event('message', env),
         bridge: (ev: BridgeEvent) => event('bridge', ev),
@@ -206,7 +213,7 @@ export function createRelay(opts: RelayOptions): Relay {
     })
     res.flushHeaders()
     // The client gets its `hello` first; what was queued during the gap follows, in order (`ready()`).
-    event('hello', { self: conn.self, peers: conn.peers(), maxBytes, resumed: conn.resumed, resume: core.resumeMs })
+    event('hello', { self: conn.self, peers: conn.peers(), maxBytes, resumed: conn.resumed, resume: core.resumeMs, nearby: conn.nearbyAvailable })
     conn.ready()
     if (heartbeatMs > 0) {
       timer = setInterval(() => write(': hb\n\n'), heartbeatMs)

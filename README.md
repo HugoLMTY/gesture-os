@@ -1571,7 +1571,8 @@ import { createRelay } from 'gesture-os/relay'
 
 const relay = createRelay({
   // Called for every request. Return who it is, or null for a 401. Only `account` is required.
-  authenticate: async (req) => { const user = await mySession(req); return user ? { account: user.id } : null },
+  // `user` is optional: the display name of the account's holder, vouched by your server (see "Who is asking" under Bridges).
+  authenticate: async (req) => { const user = await mySession(req); return user ? { account: user.id, user: user.displayName } : null },
 })
 const mount = relay.http('/api/gos')                 // bare node:http, or app.use(mount) in Express / Connect
 createServer((req, res) => { if (!mount(req, res)) myOtherRoutes(req, res) }).listen(8080)
@@ -1587,7 +1588,7 @@ link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })
 ```
 
 `link` is a normal `Transport` (same as the in-memory hub): `peers()`, `send`, `on(channel)`, `onStatus`, `update`,
-`close`. It is `connecting` until the server says hello, and again after a lost stream. It then reconnects at once,
+`close`, and `maxBytes` (see *Limits*). It is `connecting` until the server says hello, and again after a lost stream. It then reconnects at once,
 and after that with a growing delay (`retryMs`, up to 15 s); the messages sent meanwhile wait in a queue of 64. While the
 relay's grace period lasts (see "Short drops" below) the peers, the bridges and the incoming requests stay as they were:
 `connecting` can come with peers still listed, and a reconnection that the relay recognises puts the status back to `open`
@@ -1600,7 +1601,7 @@ headers to the POSTs only. Pass `fetch` and `EventSource` to run it outside a br
 
 Server side, `relay.core` gives `stats()` (`accounts`, `devices`, `detached`, `bridges`, `codes`, `requests`) and
 `bridge(peerA, peerB)` to let two screens of different accounts reach each other without asking them (the screens ask
-each other with the bridges below); `relay.close()` ends every stream. `createRelayCore` is the same logic without HTTP, for tests or another adapter. The wire protocol is in
+each other with the bridges below); `relay.close()` ends every stream. `createRelayCore` is the same logic without HTTP, for tests or another adapter. Its `core.connect({ account, device, name, meta, address, user })` takes the vouched `user` (cleaned by the exported `cleanUser`), and `connection.nearbyAvailable` tells whether it has an address. The wire protocol is in
 [SPEC.md](SPEC.md).
 
 **Short drops.** A phone sleeps, Wi-Fi blips, a proxy closes an idle stream: the stream is lost without the screen having
@@ -1625,16 +1626,41 @@ a matching id (a duplicated tab with a copied device id, for example) an attache
 (`rate`); an account has at most 32 devices (`maxDevicesPerAccount`). Over them the message is refused (413, 429).
 A name is at most 200 characters, a meta at most 4096 bytes.
 
+*Message size.* `createRelay({ maxBytes })` raises or lowers the limit, and the client follows it: the relay announces it in
+every `hello` and `link.maxBytes` (an optional member of `Transport`; the memory hub's, the broadcast one's and
+`directTransport`'s have it too) becomes that value, so a message over it makes `send()` return `false` on the client
+instead of failing at the server. `relayTransport(url, { maxBytes })` can only lower it: the limit is the smaller of the
+option and the relay's value (before the first `hello` it is the option, else 256 KiB; a relay that does not announce one
+leaves the option or the default). **What is measured** is the whole envelope as JSON text
+(`JSON.stringify({ v, channel, type, from, to?, body, t })`), not the `body`: the envelope costs about 100 characters plus the
+channel and type names (and a 36-character id more when addressed), and the body's own JSON escapes (quotes, newlines) count.
+The client counts characters (`.length`), the relay counts UTF-8 bytes: for text that is not ASCII a character can cost up to 3.
+So to refuse a content with a clear message before sending, keep a margin:
+`JSON.stringify(body).length + 1024 > link.maxBytes` (and 3 times the characters for non-ASCII text). Two things outside the relay
+can still refuse a bigger message: a body parser mounted before `relay.http()` has its own cap (Express' `json()` defaults to 100 kB; it
+must allow `maxBytes` plus 1 KiB, the wrapper of the POST), and the reverse proxy's. A stream whose unsent output passes 8 MiB is cut, so keep
+`maxBytes` well under that. `directTransport` uses the wrapped transport's limit for what it receives and for what it sends on both routes.
+
 **What the host must allow.** One long-lived response per open screen: no short request timeout, no response
 buffering (the relay sets `Cache-Control: no-store` and `X-Accel-Buffering: no`; with another proxy, turn buffering
 off for the path), and enough open connections. Platforms that kill a request after seconds (some serverless
 functions) cannot host it. A heartbeat comment every 15 s (`heartbeatMs`) keeps idle streams alive.
+
+**Who the account is (`user`).** `authenticate` may also return `user`, the display name of the account's holder ("Ann") as
+your server vouches for it. It is optional and absent by default. The relay stamps it as `Peer.user` on every peer it describes
+(the account's own screens, and bridge peers) and as `from.user` of a bridge request, and **never takes it from a client**
+(query string, `/update`, `meta`): only your server knows who an account is. It is cleaned (control characters removed, trimmed) and
+ignored, without an error, when it is not a string, is empty or is over 80 characters. It is read again at each connection, so a
+screen that resumes after a short drop takes the label of its new `authenticate` call, and the others are told if it changed.
+`nearby()` does not disclose it (a nearby entry stays `{ handle, name }`). On other transports `Peer.user` is absent.
 
 **Security.**
 - Authenticate every request in `authenticate`, on the stream and on the POSTs; the relay trusts it entirely. Check the
   `Origin` header there if the API accepts cookies from other sites: a page elsewhere could open a stream as the user.
 - The relay routes only inside an account, or across a bridge that the two screens agreed to (or that the server opened). A peer id is random per
   connection and cannot be guessed, and `from` is stamped by the server, never taken from the client.
+- `Peer.user` is a label to show people, vouched by the relay for the asked person's eyes: it is not proof of anything in the
+  browser, and a client cannot set it.
 - Bodies are opaque to it: it does not read, log or keep them. Any confidentiality between screens is the app's (the
   traffic is as private as your HTTPS). Names and meta are shown to the other screens of the account.
 - Size, rate and device limits bound what one client can cost.
@@ -1661,7 +1687,7 @@ There are two ways to ask. Nothing travels between the screens before the accept
 const link = relayTransport('/api/gos', { name: 'Wall display' })
 const offer = await link.bridge.offer()                       // { ok: true, code: 'K7M2QX', expires }
 show(offer.code)                                              // as text, or as a QR of bridgeLink(location.href, offer.code)
-link.bridge.on('request', ({ id, from }) => ask(`${from.name} wants to connect`, (yes) => yes ? link.bridge.accept(id) : link.bridge.decline(id)))
+link.bridge.on('request', ({ id, from }) => ask(`${from.user ?? from.name} wants to connect`, (yes) => yes ? link.bridge.accept(id) : link.bridge.decline(id)))
 
 // Screen B (another account)
 import { readBridgeCode } from 'gesture-os/handoff'
@@ -1675,7 +1701,14 @@ A code has 6 characters from an alphabet without `0 O 1 I L`, lives 5 minutes, a
 `offer()` replaces it). It works once: when someone joins with it, it is gone, and if that person is declined the screen
 offers a new one. Case, spaces and dashes do not matter. A wrong or expired code only ever answers `unknown`, and a screen
 may try 5 times a minute (`attempts`): the asker learns nothing about a code's owner before the acceptance, and the owner
-sees only the asker's name and meta.
+sees only the asker's name and meta, and the `user` the relay vouches for (below).
+
+**Who is asking.** `from.name` is what the asking screen says about itself ("Chrome on Mac"), which anybody can type. When your
+`authenticate` returns a `user`, the request also carries `from.user`, the name of the asker's account as your server knows it, and
+the peers of an open bridge carry `peer.user`. The person who accepts can then be shown "Ann is asking" or "Project of Ann", and the
+screen name as a detail. Show it as what it is: a label your server stamped, never something the client chose. It is absent when
+your server gave none, so keep the fallback to `from.name`. It appears only in the request and in the bridge's peers, never in `nearby()`:
+a stranger on the same network learns nothing more than a screen name.
 
 **Nearby.** A screen that turned on "visible nearby" can be listed by the screens that reach the relay through the same
 public address. The asker picks one; that screen sees who is asking and accepts or declines.
@@ -1683,7 +1716,17 @@ public address. The asker picks one; that screen sees who is asking and accepts 
 ```js
 tv.bridge.setNearby(true)                                     // off by default; follows the screen across reconnections
 const near = await phone.bridge.nearby()                      // [{ handle, name }]: other accounts, flag on, same address
-const r = await phone.bridge.ask(near[0].handle)              // the TV is told: request { id, from: { name } }
+const r = await phone.bridge.ask(near[0].handle)              // the TV is told: request { id, from: { name, user? } }
+```
+
+Nearby may be unavailable for a connection (see below: the relay has no usable address for it). The relay's `hello` says so and the client
+exposes it: `bridge.canNearby()` is `true` until a `hello` says otherwise (a relay that does not say, an older one, behaves as before) and the bridge
+event `nearby` (`{ type: 'nearby', available }`) fires when it changes, so a UI hides a switch that would do nothing.
+`setNearby(true)` while it is unavailable is harmless (the flag is sent, and nothing ever lists the screen).
+
+```js
+phone.bridge.on('nearby', ({ available }) => nearbySwitch.hidden = !available)
+nearbySwitch.hidden = !phone.bridge.canNearby()
 ```
 
 What "nearby" can and cannot prove: the relay groups screens by the address their requests come from. That is usually
@@ -1694,7 +1737,7 @@ once and for a few minutes. `nearby()` is rate limited too, and a screen with no
 
 **Behind a reverse proxy** the address of every request is the proxy's, and everyone would be "nearby". Pass a function that
 reads the header your proxy sets and that you trust (only that one; a client can send any other), or `() => undefined` to
-switch nearby off:
+switch nearby off for that connection (its `hello` then says `nearby: false`, which is also what an address that cannot be read gives):
 
 ```js
 createRelay({ authenticate, address: (req) => req.headers['x-real-ip'] })   // default: req.socket.remoteAddress
@@ -1712,8 +1755,15 @@ each device its own full address.
 | `nearby()` / `ask(handle)` | `[{ handle, name }]` / as `join` |
 | `accept(id)` / `decline(id)` / `close(peerId)` | `true` when done |
 | `setNearby(on)` | nothing; the flag is sent and sent again after a reconnection |
-| `requests()` / `open()` | the requests waiting for my answer `{ id, from, t }` / the bridge peers |
-| `on(type, fn)` | `request`, `opened`, `closed` (`reason`: `closed`, `left`, `idle`), `declined`, `expired`; returns unsubscribe |
+| `canNearby()` | `false` when the relay said "nearby" does not work for this connection (`true` until then) |
+| `requests()` / `open()` | the requests waiting for my answer `{ id, from: { name, meta?, user? }, t }` / the bridge peers |
+| `on(type, fn)` | `request`, `opened`, `closed` (`reason`: `closed`, `left`, `idle`), `declined`, `expired`, `nearby`; returns unsubscribe |
+
+**Events and the peers list.** Inside a listener of `opened`, the peer **is** in `bridge.open()` and `transport.peers()`; inside a
+listener of `closed` it is **not**, and an `onPeers` listener has been called before, once, for that change (the relay's own `peers`
+event that follows changes nothing, so it does not call it again). That holds for a bridge closed by either side, a screen that
+left, an idle timeout, and the loss of the state after a lost stream (`left`). After `bridge.close(peerId)` resolves `true`, `open()` no
+longer has the peer. The client does this itself, whatever the order of the events the relay sent.
 
 **Closing.** Either side closes with `bridge.close(peerId)`; both are told (`closed`, reason `closed`). A bridge also ends
 when a screen disconnects (the other side gets reason `left`) and after 10 minutes without an envelope through it

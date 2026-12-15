@@ -2,7 +2,7 @@
 // no timers (the clock is injectable; the grace period of a lost stream is a deadline applied by `sweep()` and on use). An HTTP adapter (`./http.ts`) and the tests drive it through `connect()`.
 // The relay never reads a body and keeps nothing: an envelope lives only while it is being delivered, except for the short,
 // bounded queue of a screen whose stream dropped and may come back (`detach()`, `resumeMs`).
-import { DEFAULT_MAX_BYTES, newPeerId } from '../transport/types.ts'
+import { DEFAULT_MAX_BYTES, MAX_USER, newPeerId } from '../transport/types.ts'
 import type { Envelope, Peer } from '../transport/types.ts'
 import { BRIDGE_CODE_ALPHABET, BRIDGE_CODE_LENGTH, normalizeBridgeCode } from '../transport/bridge.ts'
 
@@ -15,6 +15,12 @@ export interface RelayWho {
   /** Where the screen connects from (the HTTP adapter sets it from the request, never from the client). Groups the screens that can be listed as "nearby". */
   address?: string
   /**
+   * Who the account is, as the app's server vouches for it (a display name, for the people asked to accept a bridge). Set by the
+   * adapter from the app's own authentication, never from the client. Cleaned by `cleanUser` (control characters removed, trimmed,
+   * 80 characters at most): anything else is ignored, not an error. A resumed connection takes the one it brings now.
+   */
+  user?: string
+  /**
    * The peer id this screen was last given. Only ever read for the entry of this very account and device, and only to
    * choose between "same screen, resume it" and "another screen, replace it" when that entry is still attached (the
    * relay has not noticed its stream is dead). It grants nothing by itself: the peer id is known to other screens.
@@ -23,7 +29,7 @@ export interface RelayWho {
 }
 /** What a screen is told about its bridges. `from` is all the asked side learns about the asker. */
 export type BridgeEvent =
-  | { type: 'request'; id: string; from: { name: string; meta?: Record<string, unknown> } }
+  | { type: 'request'; id: string; from: { name: string; meta?: Record<string, unknown>; user?: string } }
   | { type: 'opened'; peer: Peer }
   | { type: 'closed'; peer: Peer; reason: 'closed' | 'left' | 'idle' }
   | { type: 'declined'; id: string }
@@ -66,6 +72,8 @@ export interface Connection {
   readonly resumed: boolean
   readonly account: string
   readonly device: string
+  /** False when this connection has no address: "nearby" cannot place it (`nearby()` lists nothing, `setNearby` has no effect). The HTTP adapter announces it in `hello`. */
+  readonly nearbyAvailable: boolean
   /** The peers reachable now (the list `sink.peers` was last given, or would be given). */
   peers(): Peer[]
   /** `from` and `t` are stamped here, whatever `msg` carries. */
@@ -143,6 +151,12 @@ export const MAX_NAME = 200
 export const MAX_META_BYTES = 4096
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+/** The display name of an account as the relay will stamp it: control characters removed, trimmed, 1 to 80 characters. Anything else (not a string, empty, too long) is `undefined`. */
+export function cleanUser(v: unknown): string | undefined {
+  if (typeof v !== 'string' || v.length > 4 * MAX_USER) return undefined
+  const s = v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').trim()
+  return s !== '' && s.length <= MAX_USER ? s : undefined
+}
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v !== '' && v.length <= max
 
 /** True for a name that can be announced. */
@@ -162,6 +176,7 @@ interface Entry {
   sink: RelaySink
   open: boolean
   address?: string
+  user?: string
   nearby: boolean
   /** The live code (normalised), if any. */
   code?: string
@@ -235,7 +250,12 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   const pair = (a: string, b: string) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`)
   const reach = (a: Entry, b: Entry): 'own' | 'bridge' | null =>
     a === b ? null : a.account === b.account ? 'own' : links.has(pair(a.id, b.id)) ? 'bridge' : null
-  const asPeer = (e: Entry, kind: 'own' | 'bridge'): Peer => (e.meta === undefined ? { id: e.id, name: e.name, kind } : { id: e.id, name: e.name, kind, meta: e.meta })
+  const asPeer = (e: Entry, kind: 'own' | 'bridge'): Peer => {
+    const p: Peer = { id: e.id, name: e.name, kind }
+    if (e.meta !== undefined) p.meta = e.meta
+    if (e.user !== undefined) p.user = e.user
+    return p
+  }
 
   const listFor = (e: Entry): Peer[] => {
     const list: Peer[] = []
@@ -335,7 +355,12 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     if (queueing(e)) enqueue(e, { kind: 'bridge', ev }, sizeOf(JSON.stringify(ev)))
     else safe(() => e.sink.bridge?.(ev))
   }
-  const asked = (e: Entry): { name: string; meta?: Record<string, unknown> } => (e.meta === undefined ? { name: e.name } : { name: e.name, meta: e.meta })
+  const asked = (e: Entry): { name: string; meta?: Record<string, unknown>; user?: string } => {
+    const from: { name: string; meta?: Record<string, unknown>; user?: string } = { name: e.name }
+    if (e.meta !== undefined) from.meta = e.meta
+    if (e.user !== undefined) from.user = e.user
+    return from
+  }
   const linkOf = (a: string, b: string) => links.get(pair(a, b))
   const countLinks = (id: string) => { let n = 0; for (const l of links.values()) if (l.a === id || l.b === id) n++; return n }
   const within = (map: Map<string, { start: number; count: number }>, e: Entry, lim: { max: number; perMs: number }, t: number): boolean => {
@@ -350,9 +375,10 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     if (how === 'declined') emit(byId.get(r.asker), { type: 'declined', id: r.id })
     else { emit(byId.get(r.asker), { type: 'expired', id: r.id }); emit(byId.get(r.asked), { type: 'expired', id: r.id }) }
   }
-  /** Removes a bridge and tells the sides (except `except`, which is gone). Does not notify the peer lists. */
+  /** Removes a bridge, tells the peer lists, then the sides (except `except`, which is gone): a screen gets its new list before the `closed` event, as with `opened`. */
   const endLink = (l: Link, reason: 'closed' | 'left' | 'idle', except?: Entry) => {
     links.delete(pair(l.a, l.b))
+    notify()
     const a = except?.id === l.a ? except : byId.get(l.a), b = except?.id === l.b ? except : byId.get(l.b)
     if (a && b) {
       if (a !== except) emit(a, { type: 'closed', peer: asPeer(b, 'bridge'), reason })
@@ -496,6 +522,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       get self() { return asPeer(e, 'own') },
       account: e.account,
       device: e.device,
+      get nearbyAvailable() { return e.address !== undefined },
       resumed,
       peers: () => (live() ? listFor(e) : []),
       send: (msg) => (live() ? send(e, msg) : { ok: false, reason: 'closed' }),
@@ -552,6 +579,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       for (const e of byId.values()) if (e.account === who.account && e !== previous) count++     // a detached screen counts: it may come back
       if (count >= maxDevices) throw Object.assign(new Error('relay: too many devices for this account'), { code: 'limit' })
       const address = typeof who.address === 'string' && who.address !== '' ? who.address : undefined
+      const user = cleanUser(who.user)
       const meta = who.meta === undefined ? undefined : (JSON.parse(JSON.stringify(who.meta)) as Record<string, unknown>)
       // The same device is back. A detached entry resumes whatever it presents (the device id identifies it). An attached one
       // (the relay has not noticed the loss yet) resumes only for the peer id it was given: a duplicated tab has none to show.
@@ -570,6 +598,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
         let changed = false
         if (e.name !== who.name) { e.name = who.name; changed = true }
         if (JSON.stringify(meta ?? null) !== JSON.stringify(e.meta ?? null)) { e.meta = meta; changed = true }
+        if (user !== e.user) { e.user = user; changed = true }      // the session may have changed: the new call's label, not the old one
         e.sig = JSON.stringify(listFor(e))
         if (changed) notify()                      // the others hear of it only when something visible changed
         if (!wasDetached) safe(() => old.closed?.('resumed'))      // after the swap: the old sink is not called again
@@ -583,6 +612,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
         gen: 0, detached: false, until: 0, holding: false, queue: [], queueBytes: 0,
       }
       if (address !== undefined) e.address = address
+      if (user !== undefined) e.user = user
       if (meta !== undefined) e.meta = meta
       byId.set(e.id, e)
       byKey.set(key, e)

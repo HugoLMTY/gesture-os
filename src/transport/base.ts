@@ -1,6 +1,6 @@
 // What every transport shares: listeners, the peers list, the status, stamping and checking of envelopes.
 // A transport gives `post` (how an envelope leaves) and calls `receive`, `setPeers` and `setStatus` as things happen.
-import { DEFAULT_MAX_BYTES, isEnvelope, isPeer } from './types.ts'
+import { DEFAULT_MAX_BYTES, isEnvelope, isPeer, isUserLabel } from './types.ts'
 import type { Envelope, Outgoing, Peer, Transport, TransportStatus } from './types.ts'
 
 export interface TransportBaseOptions {
@@ -23,16 +23,19 @@ export interface TransportBase {
   /** The reachable peers changed (this screen and malformed entries are left out). */
   setPeers(peers: readonly unknown[]): void
   setStatus(status: TransportStatus): void
+  /** The link's own limit changed (a relay announces it): the new `maxBytes` of `send()`. Anything but an integer above 0 puts back the limit given at construction (`maxBytes`, else the default). */
+  setMaxBytes(n: unknown): void
   /** The link gave this screen another id (a relay does at each connection). `self` becomes a new object. */
   setSelfId(id: string): void
 }
 
 const samePeer = (a: Peer, b: Peer): boolean =>
-  a.id === b.id && a.name === b.name && a.kind === b.kind && JSON.stringify(a.meta ?? null) === JSON.stringify(b.meta ?? null)
+  a.id === b.id && a.name === b.name && a.kind === b.kind && a.user === b.user && JSON.stringify(a.meta ?? null) === JSON.stringify(b.meta ?? null)
 
 export function createTransportBase(o: TransportBaseOptions): TransportBase {
   const now = o.now ?? (() => Date.now())
-  const maxBytes = o.maxBytes ?? DEFAULT_MAX_BYTES
+  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0
+  let maxBytes = valid(o.maxBytes) ? o.maxBytes : DEFAULT_MAX_BYTES
   let self: Peer = { ...o.self }
   let status: TransportStatus = o.status ?? 'open'
   let peers: readonly Peer[] = []
@@ -46,6 +49,7 @@ export function createTransportBase(o: TransportBaseOptions): TransportBase {
     get self() { return self },
     get status() { return status },
     peers: () => peers,
+    get maxBytes() { return maxBytes },
     send(msg: Outgoing): boolean {
       if (status === 'closed' || !msg || typeof msg.channel !== 'string' || msg.channel === '' || typeof msg.type !== 'string' || msg.type === '') return false
       if (msg.to !== undefined && (typeof msg.to !== 'string' || msg.to === '' || msg.to === self.id)) return false
@@ -95,13 +99,17 @@ export function createTransportBase(o: TransportBaseOptions): TransportBase {
       for (const p of list) {
         if (!isPeer(p) || p.id === self.id || seen.has(p.id)) continue
         seen.add(p.id)
-        next.push(p.meta === undefined ? { id: p.id, name: p.name, kind: p.kind } : { id: p.id, name: p.name, kind: p.kind, meta: p.meta })
+        const entry: Peer = { id: p.id, name: p.name, kind: p.kind }
+        if (p.meta !== undefined) entry.meta = p.meta
+        if (isUserLabel(p.user)) entry.user = p.user
+        next.push(entry)
       }
       next.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       if (next.length === peers.length && next.every((p, i) => samePeer(p, peers[i]))) return
       peers = next
       for (const fn of [...peerFns]) safe(() => fn(peers))
     },
+    setMaxBytes(n) { maxBytes = valid(n) ? n : (valid(o.maxBytes) ? o.maxBytes : DEFAULT_MAX_BYTES) },
     setSelfId(id) {
       if (typeof id === 'string' && id !== '' && id !== self.id) self = { ...self, id }
     },

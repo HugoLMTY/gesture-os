@@ -695,7 +695,12 @@ transport types) and keeps nothing. Server: `createRelay` (Node, `gesture-os/rel
 (`gesture-os/transport`). Everything below is under a base path chosen by the app (`<base>`, for example `/api/gos`).
 
 ## Identity
-- `authenticate(req)` returns `Who = { account, device?, name?, meta? }` or `null` (401), for **every** request.
+- `authenticate(req)` returns `Who = { account, device?, name?, meta?, user? }` or `null` (401), for **every** request.
+  `user` is the display name of the account's holder, as the app's server vouches for it: control characters are removed, it is
+  trimmed, and a value that is not a string, is empty or longer than 80 characters is ignored (never an error). The relay stamps
+  it as `Peer.user` on every `Peer` it describes (`hello.self`, `hello.peers`, `peers`, bridge events) and as `from.user` of a
+  bridge `request`; it is never read from the query string, a body or `meta`, and `nearby` does not disclose it. A resumed
+  connection takes the `user` of the `authenticate` call that resumed it (the others get `peers` if it changed).
 - The client chooses a `device` id (`[1, 128]` characters). It is scoped by the account: two accounts may use the same
   id without clashing. `authenticate` may return `device` to force it (the client's one is then ignored).
 - The **peer id** is different: the relay draws an opaque random id at each new connection and tells it to the client in
@@ -714,13 +719,18 @@ name (default: `Who.name`, else `device`); `meta` is an optional URL-encoded JSO
 the URL; it is added over `Who.meta`). `resume` is the peer id the client was last given: at most 128
 characters of `[A-Za-z0-9_-]`, anything else is ignored as if absent (see Resume). Any other query parameter is left to the app (a token, for example).
 Events (`event: <name>` then `data: <json>`):
-- `hello` `{ self: Peer, peers: Peer[], maxBytes, resumed: boolean, resume: number }`: always first. `self.id` is this
-  connection's peer id. `resumed` is true when this stream took over a screen that was waiting (same id, see Resume).
+- `hello` `{ self: Peer, peers: Peer[], maxBytes, resumed: boolean, resume: number, nearby: boolean }`: always first. `self.id` is this
+  connection's peer id. `maxBytes` is the relay's limit for one envelope (see `send`): the client adopts it when it is an integer
+  above 0 (capped by its own `maxBytes` option) and, when it is absent or invalid, falls back to its option or 256 KiB. `nearby` is
+  true only when the relay has a usable (normalised) address for this connection, so that "nearby" works for it; false when `address(req)`
+  gave `undefined`, threw, or returned something that cannot be normalised. A client that finds the field absent (an older relay)
+  treats it as true. `resumed` is true when this stream took over a screen that was waiting (same id, see Resume).
   `resume` is the relay's grace period in ms (`resumeMs`, 0: none): the client uses this value, not its own.
 - `peers` `{ peers: Peer[] }`: the reachable peers changed (a screen came, left, was renamed, a bridge opened or
-  closed). Never lists the receiver. The full list each time.
+  closed). Never lists the receiver. The full list each time. When a bridge opens or ends, the `peers` event of a screen is sent **before**
+  its `bridge` event; a client does not rely on it (see Client behaviour).
 - `message` an `Envelope`, with `from` and `t` stamped by the relay.
-- `bridge` a bridge event (see Bridges): `{ type: 'request', id, from: { name, meta? } }`, `{ type: 'opened', peer }`,
+- `bridge` a bridge event (see Bridges): `{ type: 'request', id, from: { name, meta?, user? } }`, `{ type: 'opened', peer }`,
   `{ type: 'closed', peer, reason: 'closed' | 'left' | 'idle' }`, `{ type: 'declined', id }`, `{ type: 'expired', id }`.
 - `closed` `{ reason }`: the relay ends this stream (`replaced`, `resumed`, `shutdown`, `slow`, `overflow`, `left`). The stream ends right
   after. With any reason but `resumed` the screen is gone: there is nothing to resume. `resumed` is said to the *old* stream when
@@ -794,7 +804,7 @@ POSTs (JSON content type, `device`, an open stream, 401, 409 `no-stream`, 405). 
 - `offer` `{}` -> 200 `{ ok: true, code, expires }`. A code is 6 characters of `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, one live
   per connection (a new one replaces it), 5 minutes, single use; `expires` is the relay's clock (ms).
 - `join` `{ code }` -> 200 `{ ok: true, id }` and the connection that offered it gets `bridge` `request` `{ id, from }` (the
-  asker's name and meta, nothing else). The code is compared without case, spaces or dashes. 404 `unknown` for a code that is
+  asker's name and meta, and the `user` the relay vouches for when there is one; nothing else). The code is compared without case, spaces or dashes. 404 `unknown` for a code that is
   wrong, expired, used or whose owner left (nothing more is said); 409 `own` (same account), `already`, `busy` (that screen
   has too many requests waiting); 429 `rate` (5 `join` / `ask` a minute per device) or `limit` (too many requests or
   bridges). A refused request (`own`, `already`, `busy`, `limit`) does not use the code up.
@@ -841,6 +851,16 @@ come with peers listed), the first new stream at once, the next ones with the ba
 - A 409 `no-stream` while `open` is treated as a pause too (the relay may still hold the screen).
 Without `resume` the client behaves as before: peers emptied at the error, a new connection, a new id.
 
+Limit and flag. At each `hello` the client sets its `maxBytes` (exposed as `Transport.maxBytes`; `send()` refuses an envelope whose
+JSON text is longer than it, in `.length` units, before anything is posted) to the `hello`'s, capped by its option, and its nearby availability
+(`bridge.canNearby()`, true when `hello.nearby` is not `false`); a change of the latter is the bridge event `{ type: 'nearby', available }`.
+
+Bridge events and the peers list. A bridge event changes the client's peers list **before** it is announced: on `opened` the peer
+(`kind: 'bridge'`) is put into the list, on `closed` it is taken out, so inside the listener `bridge.open()` and `peers()` agree with the
+event, and `onPeers` is called once for that change (the relay's `peers` event, whichever side of the `bridge` event it arrives, then
+changes nothing). The same holds when the state is forgotten (`closed` `left` after the peers are emptied) and for `bridge.close(peerId)`
+once its POST answered `true`. `request` `from` and the peers keep a `user` only when it is a string of 1 to 80 characters.
+
 # Direct path (gesture-os/transport, `directTransport`) — signalling
 
 A wrapper over any `Transport` (normally the relay's) that opens one WebRTC data channel per peer. The wrapper adds no
@@ -861,7 +881,7 @@ from a peer with a larger id is ignored while we have an attempt with it (we are
 id replaces any attempt of ours with it. An attempt not open after `connectTimeoutMs` is closed (the offerer tries
 again after `retryMs`).
 
-On the data channel each message is the JSON text of an `Envelope` (at most `maxDirectBytes` sent, 256 KiB accepted).
+On the data channel each message is the JSON text of an `Envelope` (at most `maxDirectBytes` sent, the wrapped transport's `maxBytes` accepted and sent, 256 KiB when it has none).
 The receiver rebuilds it: `from` is the peer the channel belongs to (the payload's is ignored), `t` the payload's when it
 is a finite number else the local clock, `to` this screen when the payload was addressed and absent for a broadcast;
 anything that is not a valid `Envelope`, or is on the `signal` channel, is dropped.

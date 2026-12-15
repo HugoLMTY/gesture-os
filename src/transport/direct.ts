@@ -104,7 +104,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  *
  * Receiving direct: the envelope is rebuilt here. `from` is the peer the channel belongs to, never the payload's; `t` is
  * the payload's if it is a finite number, else the local clock; `to` is this screen when the payload was addressed, and
- * absent when it was a broadcast (so a handler cannot tell the route). Malformed or too big (over 256 KiB) is dropped.
+ * absent when it was a broadcast (so a handler cannot tell the route). Malformed or too big (over `maxBytes`, which is `base`'s: 256 KiB when it has none) is dropped.
  */
 export function directTransport(base: Transport, opts: DirectTransportOptions = {}): DirectTransport {
   const Ctor = opts.RTCPeerConnection ?? (globalThis as { RTCPeerConnection?: RTCPeerConnectionCtor }).RTCPeerConnection
@@ -128,6 +128,8 @@ export function directTransport(base: Transport, opts: DirectTransportOptions = 
   let counter = 0
   let lastSelf = base.self.id
 
+  // One limit for both routes: the wrapped transport's (a relay's follows the server), so that a message is accepted or refused the same whatever path it takes.
+  const limit = (): number => (typeof base.maxBytes === 'number' && base.maxBytes > 0 ? base.maxBytes : DEFAULT_MAX_BYTES)
   const safe = (fn: () => void) => { try { fn() } catch (err) { console.error(err) } }
   const channelAllowed = (channel: string): boolean => {
     if (allow === undefined) return true
@@ -172,7 +174,7 @@ export function directTransport(base: Transport, opts: DirectTransportOptions = 
   }
 
   const receiveDirect = (link: Link, data: unknown) => {
-    if (link.dead || closed || typeof data !== 'string' || data.length > DEFAULT_MAX_BYTES) return
+    if (link.dead || closed || typeof data !== 'string' || data.length > limit()) return
     let p: unknown
     try { p = JSON.parse(data) } catch { return }
     if (!isRecord(p) || p.channel === CHANNEL_SIGNAL) return
@@ -331,6 +333,7 @@ export function directTransport(base: Transport, opts: DirectTransportOptions = 
     get self() { return base.self },
     get status() { return base.status },
     peers: () => base.peers(),
+    get maxBytes() { return limit() },
     send(msg: Outgoing): boolean {
       if (closed || base.status === 'closed' || !isRecord(msg) || msg.channel === CHANNEL_SIGNAL) return false
       if (direct.size === 0 || typeof msg.channel !== 'string' || msg.channel === '' || typeof msg.type !== 'string' || msg.type === '') return base.send(msg)
@@ -339,6 +342,7 @@ export function directTransport(base: Transport, opts: DirectTransportOptions = 
       let text: string
       try { text = JSON.stringify(env) } catch { return base.send(msg) }
       if (typeof text !== 'string') return base.send(msg)
+      if (text.length > limit()) return false              // too big for `base`: refused here too, not sent direct past the limit the relay would apply
       if (msg.to !== undefined) return (typeof msg.to === 'string' && sendDirect(msg.to, text, msg.channel)) || base.send(msg)
       // Broadcast: split by route (see the header).
       const open = base.peers().filter((p) => direct.has(p.id))

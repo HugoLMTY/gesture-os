@@ -2,7 +2,7 @@
 // POSTs go up. Authentication rides on what the browser sends by itself: cookies, or a token the app puts in `url`
 // (EventSource cannot set headers). No Node API here: this file runs in browsers.
 import { createTransportBase } from './base.ts'
-import { newPeerId } from './types.ts'
+import { isPeer, isUserLabel, newPeerId } from './types.ts'
 import type { Envelope, Peer, Transport } from './types.ts'
 
 export interface EventSourceLike {
@@ -29,15 +29,28 @@ export interface RelayTransportOptions {
   clearTimer?: (handle: unknown) => void
   /** Tell the relay this screen is leaving when the page is hidden for good (`pagehide`), so that the others do not wait for the grace period. Default true; only where `addEventListener` exists on `globalThis`. */
   leaveOnPageHide?: boolean
+  /**
+   * A cap on the size of one message (see `Transport.send` for what is measured). The limit is the relay's own, announced in
+   * its `hello` (`createRelay({ maxBytes })`, default 256 KiB), and this option can only lower it: the effective limit is the
+   * smaller of the two. Before the first `hello` it is this value, else the default. An invalid value (not an integer above 0) is ignored.
+   */
+  maxBytes?: number
 }
 
 /** Why a bridge call failed. `unknown`: a wrong or expired code or handle, or nothing to answer; `rate`: too many attempts; `closed`: not connected; `own`: that code is of your own account; `already`: already bridged; `busy`: that screen has too many requests; `limit`: too many requests or bridges here; `offline`: the call did not reach the relay. */
 export type BridgeReason = 'unknown' | 'rate' | 'closed' | 'own' | 'already' | 'busy' | 'limit' | 'offline' | 'invalid'
 export type BridgeAsk = { ok: true; id: string } | { ok: false; reason: BridgeReason }
 /** A request waiting for this screen's answer. `from` is all that is known of the asker. `t` is when it arrived (the transport's clock). */
-export interface BridgeIncoming { id: string; from: { name: string; meta?: Record<string, unknown> }; t: number }
+export interface BridgeIncoming {
+  id: string
+  /** `user`: the display name of the asker's account, as the app's server vouches for it through the relay's `authorize` (absent when it gave none). `name` and `meta` are what the asking screen says about itself. */
+  from: { name: string; meta?: Record<string, unknown>; user?: string }
+  t: number
+}
 export type BridgeClientEvent =
   | ({ type: 'request' } & BridgeIncoming)
+  /** Whether "nearby" works for this connection changed (see `canNearby()`). */
+  | { type: 'nearby'; available: boolean }
   | { type: 'opened'; peer: Peer }
   | { type: 'closed'; peer: Peer; reason: 'closed' | 'left' | 'idle' }
   | { type: 'declined'; id: string }
@@ -55,8 +68,10 @@ export interface RelayBridge {
   decline(id: string): Promise<boolean>
   /** Ends the bridge with this peer (an id of `open()`). */
   close(peerId: string): Promise<boolean>
-  /** Lets other screens on the same address list this one. Off by default; kept across reconnections. */
+  /** Lets other screens on the same address list this one. Off by default; kept across reconnections. Harmless when `canNearby()` is false (the relay cannot place this screen: it is listed by nobody and lists nobody). */
   setNearby(on: boolean): void
+  /** False when the relay said, in its last `hello`, that "nearby" does not work for this connection (it has no usable address for it): hide the switch. True until a `hello` says otherwise, so a relay that does not say behaves as before. The `nearby` event tells when it changes. */
+  canNearby(): boolean
   /** Waiting for this screen's answer. */
   requests(): BridgeIncoming[]
   /** The peers reached through a bridge now (kind `bridge`). */
@@ -98,6 +113,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
   }
   let device: string = opts.device ?? ((): string => { try { return storage()?.getItem(storeKey) || fresh() } catch { return newPeerId() } })()
   const retryMs = opts.retryMs ?? 1000
+  const capBytes = typeof opts.maxBytes === 'number' && Number.isInteger(opts.maxBytes) && opts.maxBytes > 0 ? opts.maxBytes : undefined
   const setTimer = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
   const clearTimer = opts.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const MaybeSource = opts.EventSource ?? (globalThis as { EventSource?: EventSourceCtor }).EventSource
@@ -119,6 +135,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
   let chain: Promise<void> = Promise.resolve()
   const queue: Envelope[] = []
   let nearbyOn = false
+  let nearbyAvailable = true      // until a `hello` says otherwise
   let incoming: BridgeIncoming[] = []
   const listeners = new Map<string, Set<(ev: never) => void>>()
   const fire = (ev: BridgeClientEvent) => { for (const fn of [...(listeners.get(ev.type) ?? [])]) { try { (fn as (e: BridgeClientEvent) => void)(ev) } catch (err) { console.error(err) } } }
@@ -149,6 +166,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     self: { id: newPeerId(), name: opts.name ?? 'device', kind: 'own', ...(opts.meta ? { meta: opts.meta } : {}) },
     status: 'connecting',
     now: opts.now,
+    maxBytes: capBytes,
     post(env) {
       if (base.transport.status === 'open') return sendNow(env)
       if (queue.length >= QUEUE_MAX) return false
@@ -190,6 +208,26 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
   const hideOn = opts.leaveOnPageHide !== false && typeof hideTarget.addEventListener === 'function'
   const stopHideListener = () => { if (hideOn) hideTarget.removeEventListener?.('pagehide', onHide) }
   if (hideOn) hideTarget.addEventListener?.('pagehide', onHide)
+
+  const setNearbyAvailable = (available: boolean) => {
+    if (available === nearbyAvailable) return
+    nearbyAvailable = available
+    fire({ type: 'nearby', available })
+  }
+  /** Takes a bridge peer out of (or puts it into) the peers list, so that `open()` and `peers()` are right when its event fires, whatever the order the relay sent them in. An `onPeers` listener is called only if the list really changed. */
+  const dropBridgePeer = (id: string) => {
+    const list = base.transport.peers()
+    if (list.some((p) => p.id === id && p.kind === 'bridge')) base.setPeers(list.filter((p) => !(p.id === id && p.kind === 'bridge')))
+  }
+  /** A peer as a bridge event describes it, checked like the list entries: a malformed `user` is dropped, not the peer. */
+  const cleanPeer = (v: unknown): Peer | undefined => {
+    if (!isPeer(v)) return undefined
+    const p: Peer = { id: v.id, name: v.name, kind: 'bridge' }
+    if (v.meta !== undefined) p.meta = v.meta
+    if (isUserLabel(v.user)) p.user = v.user
+    return p
+  }
+  const addBridgePeer = (peer: Peer) => base.setPeers([...base.transport.peers().filter((p) => p.id !== peer.id), peer])
 
   /** What a lost stream always did: the peers are gone, the status is `connecting`, the bridges and the requests end. */
   const forgetState = () => {
@@ -246,13 +284,16 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     const parse = (ev: { data?: string }): unknown => { try { return JSON.parse(ev.data ?? '') } catch { return undefined } }
     es.addEventListener('hello', (ev) => {
       if (!alive()) return
-      const d = parse(ev) as { self?: Peer; peers?: unknown[]; resumed?: boolean; resume?: number } | undefined
+      const d = parse(ev) as { self?: Peer; peers?: unknown[]; resumed?: boolean; resume?: number; maxBytes?: unknown; nearby?: unknown } | undefined
       if (!d || !d.self || typeof d.self.id !== 'string') return
       attempt = 0
       graceMs = typeof d.resume === 'number' && d.resume > 0 && Number.isFinite(d.resume) ? d.resume : 0      // the server's value, not ours
       const resumed = d.resumed === true && d.self.id === base.transport.self.id
       if (graceActive && !resumed) endGrace()          // not the same screen to the relay: what was kept is gone
       else if (graceActive) { clearTimer(graceHandle); graceHandle = undefined; graceActive = false }
+      // The relay's limit, capped by ours; a hello without a valid one (an older relay) leaves the option, else the default.
+      base.setMaxBytes(typeof d.maxBytes === 'number' && Number.isInteger(d.maxBytes) && d.maxBytes > 0 ? Math.min(d.maxBytes, capBytes ?? d.maxBytes) : undefined)
+      setNearbyAvailable(d.nearby !== false)       // only an explicit false switches it off: an older relay that says nothing is nearby as it was
       base.setSelfId(d.self.id)
       lastId = d.self.id
       base.setPeers(Array.isArray(d.peers) ? d.peers : [])
@@ -270,14 +311,24 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
       if (!d || typeof d.type !== 'string') return
       if (d.type === 'request' && typeof d.id === 'string' && d.from && typeof d.from.name === 'string') {
         if (incoming.some((r) => r.id === d.id)) return
-        const r: BridgeIncoming = { id: d.id, from: d.from, t: (opts.now ?? Date.now)() }
+        const from: BridgeIncoming['from'] = { name: d.from.name }
+        if (d.from.meta !== undefined) from.meta = d.from.meta
+        if (isUserLabel(d.from.user)) from.user = d.from.user
+        const r: BridgeIncoming = { id: d.id, from, t: (opts.now ?? Date.now)() }
         incoming.push(r)
         fire({ type: 'request', ...r })
       } else if ((d.type === 'declined' || d.type === 'expired') && typeof d.id === 'string') {
         incoming = incoming.filter((r) => r.id !== d.id)
         fire({ type: d.type, id: d.id })
-      } else if (d.type === 'opened' && d.peer && typeof d.peer.id === 'string') fire({ type: 'opened', peer: d.peer })
-      else if (d.type === 'closed' && d.peer && typeof d.peer.id === 'string' && (d.reason === 'closed' || d.reason === 'left' || d.reason === 'idle')) fire({ type: 'closed', peer: d.peer, reason: d.reason })
+      } else if (d.type === 'opened' && cleanPeer(d.peer)) {
+        const peer = cleanPeer(d.peer) as Peer
+        addBridgePeer(peer)                                    // in `open()` and `peers()` before anybody is told
+        fire({ type: 'opened', peer })
+      } else if (d.type === 'closed' && cleanPeer(d.peer) && (d.reason === 'closed' || d.reason === 'left' || d.reason === 'idle')) {
+        const peer = cleanPeer(d.peer) as Peer
+        dropBridgePeer(peer.id)                                // gone from `open()` and `peers()` before anybody is told
+        fire({ type: 'closed', peer, reason: d.reason })
+      }
     })
     es.addEventListener('peers', (ev) => { if (!alive()) return; const d = parse(ev) as { peers?: unknown[] } | undefined; if (d && Array.isArray(d.peers)) base.setPeers(d.peers) })
     es.addEventListener('message', (ev) => { if (alive()) base.receive(parse(ev)) })
@@ -335,11 +386,16 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     ask: (handle) => asked('ask', { handle }),
     accept: (id) => answered('accept', id),
     decline: (id) => answered('decline', id),
-    async close(peerId) { return (await call('close', { peer: peerId })).ok },
+    async close(peerId) {
+      const r = await call('close', { peer: peerId })
+      if (r.ok) dropBridgePeer(peerId)              // the answer may come before the relay's events: it is gone from `open()` once this resolves
+      return r.ok
+    },
     setNearby(on) {
       nearbyOn = !!on
       if (base.transport.status === 'open') postJson('/update', { device, nearby: nearbyOn })
     },
+    canNearby: () => nearbyAvailable,
     requests: () => incoming.map((r) => ({ ...r })),
     open: () => base.transport.peers().filter((p) => p.kind === 'bridge'),
     on(type, fn) {

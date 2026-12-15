@@ -1268,7 +1268,7 @@ and `handoff.apply(state)` do the same without a transport (save a view, restore
   and can treat a document that came from a bridge as a copy. `targets()` lists bridge screens with `kind: 'bridge'`, so the
   UI can mark them. The move or copy goes both ways: the guest can send back.
 - **Commands.** With `os` (or `commands`) `handoff.send` (`{ to?, mode? }`), `handoff.copy` and `handoff.cancel` are
-  registered, so a key, a gesture or a hand pose can start a transfer; with a single target `to` is optional.
+  registered (the spatial controller adds `handoff.throw`, see below), so a key, a gesture or a hand pose can start a transfer; with a single target `to` is optional.
 - **Events.** `handoff.on('targets' | 'transfer' | 'received' | 'sent', fn)`: `transfer` reports every state change on both
   sides (`offering`, `receiving`, `done`, `failed`, `cancelled`), `received` fires on the target after the view is applied,
   `sent` on the source after the ack.
@@ -1338,6 +1338,82 @@ layout.on('card:drag', (e) => {                           // an item { "type": "
 - **What is approximate.** The sizes (`approxSizeMm` assumes 96 CSS px per inch; a phone's real density differs) and the
   placement (by eye), so a neighbour is "about there"; a gap of a few centimetres is tolerated on purpose. The mapped
   position is proportional to the edge span, not to the physical distance. `pos` is a hint to draw with, never an address.
+
+### Pairing by dragging across
+
+Placing devices by hand is the fallback. The plan can also fill itself: a drag that leaves one screen through an edge and
+comes in at another one a moment later says that the two are neighbours across those edges. No hardware, it works
+everywhere, and it is precise enough for a plan that is approximate anyway. It only ever *proposes*: the person decides.
+
+```ts
+const spatial = createHandoffSpatial({ handoff, transport, device, size, store,
+  sizeMm: () => ({ width: 70, height: 150 }),             // optional: the real size in mm (default approxSizeMm(size()))
+  // autoAccept: true,                                    // optional: no question, the proposal is applied at once
+})
+watchEdgeEntries(host, spatial)                           // the other half: a pointer coming in through an edge
+
+spatial.on('pairing', (e) => {
+  if (e.phase === 'proposed') showQuestion(e, () => spatial.acceptPairing(e.id), () => spatial.declinePairing(e.id))
+  else closeQuestion(e)                                   // 'accepted' | 'declined' | 'expired' (after pairTtl, 15 s)
+})
+```
+
+- **Source.** A drag released (or thrown) through an edge that has no placed neighbour at that position sends an `exit`
+  notice to the other screens of the account (`own` peers only; never a bridge) and emits `{ phase: 'exit', id, edge, pos }`
+  so a renderer can say "bring it to the other screen". Nothing is transferred: there was no target. An exit through an
+  edge that has a neighbour, online or not, is the normal transfer.
+- **Target.** `watchEdgeEntries(el, spatial, { edgeZone, inward })` (DOM, passive listeners, never `preventDefault`) reports
+  `spatial.entered({ edge, pos })` for a pointer, mouse, finger or pen, whose first position on `el` is within `edgeZone`
+  (72 px) of an edge and that then moves `inward` (6 px) in. Without the helper, call `entered` yourself. It is ignored
+  (returns `false`) unless another screen's drag left within `pairWindow` (2500 ms). The window is measured on the
+  receiving screen's own clock, from the time the notice *arrived*, so screens whose clocks differ still pair. Several
+  screens may report an entry for one exit: the first one the source gets wins.
+- **The proposal.** The source computes it and both screens get the same `{ phase: 'proposed', id, from, to, edge, entryEdge,
+  rects, moves }`: `from` is the screen the drag left and `to` the one it entered, each `{ device, peer, name }`; `edge` is the
+  source's edge, `entryEdge` the edge of the other one (not `opposite(edge)` when that screen is turned: it is placed across
+  `edge` all the same, rotation is not modelled, and a renderer may warn); `rects` the two screens as they would be placed
+  (mm); `moves` the device that was already placed and would move (both were placed), else `null`. Neither placed: the source
+  goes to the origin and the other next to it. One placed: the other goes next to it. Both: the entering one moves. In all
+  cases the exit position and the entry position face each other. `acceptPairing(id)` on either screen applies it through
+  the normal plan change (saved, synced, last change wins) and tells the other (`accepted`); `declinePairing(id)` says
+  `declined`; nobody answering in `pairTtl` is `expired`. `spatial.pairing` is the proposal waiting, or `null`.
+- **The geometry alone.** `pairPlacement(arrangement, { from: { device, edge, pos, mm }, to: { device, edge, pos, mm } })`
+  returns `{ rects, moves }`, pure.
+- **Limits.** Everything received is validated and bounded (one pending exit per peer, sizes, numbers); a malformed or
+  stale message is dropped; the source accepts one entry per exit.
+
+**Windows of one computer.** Two windows of the same computer can read where they are (`screenX`, `outerWidth`...). Give
+the controller a `desktop` key that is the same for the windows of one computer (an id the app keeps in `localStorage`,
+which the windows of one browser profile share): it travels in the `device` message. Then
+`trackWindowPlacement(spatial, { intervalMs: 1000 })` places *this* window on the plan from its position and follows it
+(no event reports a window move, so it polls at a low rate) as soon as an online screen announced the same key; it stops
+on `spatial.destroy()` or when you call the function it returns. Other devices are never moved by it.
+`windowPlacement(win?, { ppi?, content? })` is the reading alone (the rectangle in mm, or `null`; it never throws).
+It lives in its own file (`spatial-window.ts`), takes `win` as an argument and feature-detects what it reads. The
+Window Management API (`getScreenDetails()`) could refine it with the true size and position of each monitor; it is not used.
+
+**The hand throws.** With `os` (or `commands`, as for `createHandoff`) the controller registers `handoff.throw`
+`{ edge: 'left' | 'right' | 'top' | 'bottom', pos?: 0.5, mode?: 'move' | 'copy', view? }` and `handoff.throwCopy`: they send the
+view to the *online* neighbour across that edge at that position, with the same `via`, `aim` and `drop` as a released
+drag (a renderer animates them like a thrown card), and return `false` when there is none, so a binding falls through.
+`spatial.throwTo(edge, opts)` is the same without a command. A binding line has no arguments of its own: the command
+gets the trigger's. So there are two ways to say the edge without code. `handoff.throwLeft`, `handoff.throwRight`,
+`handoff.throwTop`, `handoff.throwBottom` (and `handoff.throwCopyLeft`...) fix it, and `handoff.throw` reads `direction`
+(`'left'` or `'right'`) when there is no `edge`, which is what the wall recognizer's `hand:flick` carries in its `detail`:
+
+```json
+{ "bindings": {
+    "handoff.throw": ["hand:flick"],
+    "handoff.throwRight": ["key:Mod+Alt+ArrowRight"],
+    "handoff.throwLeft": ["key:Mod+Alt+ArrowLeft"]
+} }
+```
+
+`hands.use('wall')` and `bindHands(hands, os)` are all that is needed on the hand side. A flick to the *right* of the
+picture (as the recognizer reports it: check it on your camera, a mirrored one swaps the sides) sends the view to the
+right neighbour. There is no separate swipe trigger: `hand:flick` is the one that exists today, and it needs the `wall`
+recognizer. Another hand trigger (`hand:fist`, a held pose) fits a fixed edge the same way:
+`"handoff.throwRight": ["hand:thumbupHold"]`.
 
 ## Use it with an AI coding agent
 

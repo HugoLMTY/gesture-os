@@ -564,6 +564,32 @@ of a view being dragged to one of them.
 - `preview-end` `{ id, reason: 'left' | 'cancel' | 'drop' }`: the card left that edge, the drag was cancelled, or released
   (the `offer` follows when it is sent). Ignored unless `id` and the sender are those of the current preview.
 
+- `device` also carries an optional `desktop` (a string of 1..128 characters): the same for the windows of one computer.
+  Read from `own` peers only; a peer without it, or an old peer, has none.
+
+### Pairing messages
+A drag that leaves one screen through an edge with no neighbour and comes in at another one shortly after proposes a
+placement. Only `own` peers take part (every one of these messages from any other peer is ignored); every field is
+validated, anything else is dropped.
+- `exit` `{ id, edge, pos, t, size, mm? }`: sent by the source to every `own` peer when a drag is released or thrown through
+  `edge` (the source's) at `pos` (0..1 along it), where this screen has no placed neighbour. `size` is `{ width, height }` in
+  CSS px (positive, at most 20000), `mm` the same in millimetres (positive, at most 10000; derived from `size` when missing or
+  invalid), `t` the sender's clock (informative: never compared, clocks differ). The receiver keeps at most one per peer (the
+  latest), stamped with its own receive time.
+- `entry` `{ id, edge, pos, size, mm? }`: sent to the source by a screen where a pointer came in through `edge` (its own) at
+  `pos` within the window (default 2500 ms, on the receiver's own clock) after that peer's `exit`; `id` is the exit's. The
+  source accepts the first valid one per exit, within the window plus one second, and from a peer whose device id it knows.
+- `pair` `{ id, from, to, edge, entryEdge, rects, moves }` from the source to the entering screen only: `from` and `to` are
+  `{ device, peer, name }` (`from.peer` is the sender, `to.peer` the receiver), `edge` the source's edge, `entryEdge` the other
+  one's, `rects` exactly the two screens' `{ x, y, width, height }` (mm, as in `arrange`) and `moves` the device that was already
+  placed and moves, or null. Both screens show it (`pairing` phase `proposed`) and either may answer; unanswered it expires after
+  `pairTtl` (15 s) on each side.
+- `pair-answer` `{ id, answer: 'accepted' | 'declined' }` to the other screen of the proposal. The screen that accepts applies
+  `rects` to the plan first (an `arrange` goes out before the answer); the other does not apply it again.
+- Placement: the exit position and the entry position face each other across the source's edge; neither placed: the source at
+  the origin; one placed: the other next to it; both: the entering one moves. The entry edge is not required to be the opposite
+  of the exit edge (a turned screen): the placement is across the exit edge and `entryEdge` says what happened.
+
 
 # Relay (gesture-os/relay) — wire protocol
 

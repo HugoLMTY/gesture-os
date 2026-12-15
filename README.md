@@ -1015,7 +1015,7 @@ the same name, registered before or after, wins silently, and the built-in comes
 
 **The drag stream.** `layout.emit(item, 'drag', { phase, at, dx, dy, mods, id, cancelled })` is `start`, then `move`s, then
 `end` (`cancelled: true` when it was cut short: Escape, a pointer cancel, a second finger, the element leaving). `at` is the
-pointer (client px), `dx` / `dy` the travel since the start (0 at it). The stages above run for `start` only: the guards
+pointer (client px), `dx` / `dy` the travel since the press went down (the DOM layer starts the stream on the move that leaves the tap tolerance, so `start` already carries some). The stages above run for `start` only: the guards
 (an item that is hidden or disabled when it starts emits nothing), then the handlers, then `commands.trigger('<item>:drag',
 { phase: 'start' })`. Whoever takes `start` **owns the stream**: `move` and `end` go to that handler, or to that command's
 `move` and `end` (a `ContinuousCommand`), and to nobody else, even if the item is disabled meanwhile, so that a stream that

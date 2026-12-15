@@ -661,7 +661,10 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
         devices.set(from.id, d)
         const k = env.body.desktop
         if (typeof k === 'string' && k !== '' && k.length <= 128) desktops.set(from.id, k); else desktops.delete(from.id)
-        if (first && !announced.has(from.id)) { announced.add(from.id); send('device', from.id, deviceBody()) }
+        // `ask`: a controller that has just started and may have missed what we sent when its transport joined
+        const ask = env.body.ask === true
+        if (ask || (first && !announced.has(from.id))) { announced.add(from.id); send('device', from.id, deviceBody()) }
+        if (ask && arr.t > 0) { synced.add(from.id); send('arrange', from.id, { arrangement: arr }) }
         screensChanged()
         break
       }
@@ -699,9 +702,11 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     screensChanged()
   }))
 
-  // announce ourselves to the peers already there, then load the stored plan
-  for (const p of own()) { announced.add(p.id); send('device', p.id, deviceBody()) }
+  // announce ourselves to the peers already there, and ask them to do it again: they announced themselves and
+  // sent their plan when this screen's transport joined, perhaps before this controller was there to hear it
+  for (const p of own()) { announced.add(p.id); send('device', p.id, { ...deviceBody(), ask: true }) }
   lastScreens = JSON.stringify(screens())
+  // then load the stored plan
   if (o.store) {
     const apply = (v: Arrangement | null) => {
       const a = readArrangement(v)

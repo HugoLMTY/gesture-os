@@ -78,7 +78,7 @@ test('another desktop, or none: never placed; other devices are never moved', as
   const none = join('N')
   trackWindowPlacement(none, { win: WIN, setTimer: t.setTimer, clearTimer: t.clearTimer })
   t.fire()
-  assert.deepEqual(none.arrangement().screens, {})                            // no desktop key at all
+  assert.deepEqual(Object.keys(none.arrangement().screens), ['dev-A'])        // no desktop key at all: the shared plan it was given, never itself
 })
 
 test('stops on destroy; an unreadable window leaves the plan alone', async () => {

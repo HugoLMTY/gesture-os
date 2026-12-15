@@ -567,6 +567,10 @@ of a view being dragged to one of them.
 
 - `device` also carries an optional `desktop` (a string of 1..128 characters): the same for the windows of one computer.
   Read from `own` peers only; a peer without it, or an old peer, has none.
+- `device` also carries an optional `ask: true`, on the ones a controller sends when it starts and on no other: the
+  peers already there told it who they are, and sent their plan, when its transport joined, perhaps before the controller
+  existed. An `own` peer that reads `ask: true` answers with its `device` (without `ask`: no storm) even if it had told
+  that peer before, and with an `arrange` when it has a plan. An old peer ignores the field.
 
 ### Pairing messages
 A drag that leaves one screen through an edge with no neighbour and comes in at another one shortly after proposes a

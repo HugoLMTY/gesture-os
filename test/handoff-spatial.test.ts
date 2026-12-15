@@ -92,6 +92,28 @@ test('the device map follows the peers', async () => {
   assert.ok(seen.includes(3) && seen.at(-1) === 2)
 })
 
+test('a controller created after its transport joined still learns the screens and the plan', async () => {
+  const r = rig()
+  const A = r.join('A')
+  await r.settle()
+  r.clk.advance(10)
+  A.sp.place(R(0, 0), 'dev-A'); A.sp.place(R(300, 0), 'dev-B')
+  // B's transport joins first: A announces itself and sends its plan, and nothing on B listens yet
+  const tr = r.hub.join({ id: 'peer-B', name: 'Screen B' })
+  await r.settle()
+  const asked: unknown[] = []
+  A.tr.on('handoff', (e) => { if (e.type === 'device') asked.push(e.body) })
+  const h = createHandoff({ transport: tr, now: r.clk.now, setTimer: r.clk.setTimer, clearTimer: r.clk.clearTimer })
+  const sp = createHandoffSpatial({ handoff: h, transport: tr, device: 'dev-B', size: () => SIZE, now: r.clk.now, setTimer: r.clk.setTimer, clearTimer: r.clk.clearTimer })
+  assert.deepEqual(sp.screens().map((s) => s.device), ['dev-B'])
+  await r.settle()
+  assert.deepEqual(asked, [{ device: 'dev-B', ask: true }])   // asked once, and A's answer does not ask back
+  assert.deepEqual(sp.screens().map((s) => [s.device, s.peer]), [['dev-B', null], ['dev-A', 'peer-A']])
+  assert.deepEqual(A.sp.screens().map((s) => [s.device, s.peer]), [['dev-A', null], ['dev-B', 'peer-B']])
+  assert.deepEqual(sp.arrangement(), A.sp.arrangement())
+  assert.deepEqual(sp.neighbours().map((n) => [n.device, n.edge, n.peer]), [['dev-A', 'left', 'peer-A']])
+})
+
 test('the plan converges both ways and reaches a late joiner; last change wins', async () => {
   const r = rig()
   const A = r.join('A'), B = r.join('B')

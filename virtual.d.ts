@@ -10,13 +10,22 @@ declare module 'virtual:gesture-os-config' {
       doublePx?: number
       multiTapMs?: number
       multiTapPx?: number
+      holdPx?: number | null
+      holdTouchPx?: number | null
+      holdDragPx?: number | null
     }
-    /** Reserved for the panels layer (src/panels/); passed through untouched. */
-    panels?: unknown
     marquee?: {
       crossing?: 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
       minPx?: number
     }
+    /** Which triggers call which command: `resolveBindings(config.bindings, …)`. */
+    bindings?: import('gesture-os').BindingsLayer
+    /** Read by the panels layer: `resolvePanelsConfig(config.panels, …)`. */
+    panels?: unknown
+    /** Read by the grid layer: `resolveGridConfig(config.grid, …)`. */
+    grid?: unknown
+    /** Read by the hands layer: `resolveHandsConfig(config.hands, …)`. */
+    hands?: unknown
   }
   export default config
 }

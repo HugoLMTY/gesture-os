@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS grid demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: #e8ecf4;
+      background: radial-gradient(80% 60% at 20% 10%, #24304a 0%, transparent 70%), radial-gradient(70% 60% at 90% 90%, #2b2540 0%, transparent 70%), #12161f }
+    body { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: 48px 1fr; overflow: hidden }
+    #toolbar { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 0 12px; background: rgb(255 255 255 / .04);
+      border-bottom: 1px solid rgb(255 255 255 / .08) }
+    #toolbar strong { margin-right: 8px }
+    #toolbar button { display: inline-flex; gap: 6px; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px;
+      background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer }
+    #toolbar button:hover { background: rgb(255 255 255 / .14) }
+    #toolbar button[aria-pressed="true"] { background: #3d6be5; color: #fff }
+    #status { margin-left: auto; color: #8d99b8; font-variant-numeric: tabular-nums }
+    #tray { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-right: 1px solid rgb(255 255 255 / .08); overflow: auto }
+    #tray h2 { margin: 4px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8d99b8 }
+    #tray p { margin: 0; color: #8d99b8; font-size: 12px }
+    .tray-item { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 12px; cursor: grab;
+      background: rgb(255 255 255 / .06); touch-action: none; user-select: none }
+    .tray-item:hover { background: rgb(255 255 255 / .1) }
+    .tray-item .swatch { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: #fff }
+    .tray-item small { margin-left: auto; color: #8d99b8 }
+    #stage { position: relative; display: grid; place-items: center; padding: 24px; overflow: hidden }
+    #host { --ratio: 3 / 4; position: relative; width: min(100%, calc((100vh - 96px) * var(--ratio))); aspect-ratio: var(--ratio) }
+    #cells { position: absolute; inset: 0; pointer-events: none }
+    .cell { position: absolute; border-radius: 10px; background: rgb(255 255 255 / .03); outline: 1px dashed rgb(255 255 255 / .07); outline-offset: -1px }
+    #slot { position: absolute; border-radius: 16px; border: 2px dashed rgb(255 255 255 / .45); background: rgb(255 255 255 / .05);
+      opacity: 0; transition: opacity .15s, transform .18s cubic-bezier(.2,.8,.2,1), width .18s cubic-bezier(.2,.8,.2,1), height .18s cubic-bezier(.2,.8,.2,1); pointer-events: none }
+    #slot.on { opacity: 1 }
+    #slot.bad { border-color: #f07167 }
+    .tile { position: absolute; top: 0; left: 0; box-sizing: border-box; border-radius: 16px; overflow: hidden; touch-action: pan-y;
+      color: #fff; background: var(--tint); box-shadow: 0 10px 28px rgb(0 0 0 / .35), inset 0 0 0 1px rgb(255 255 255 / .12); user-select: none;
+      transition: transform .28s cubic-bezier(.2,.8,.2,1), width .28s cubic-bezier(.2,.8,.2,1), height .28s cubic-bezier(.2,.8,.2,1), box-shadow .2s, opacity .2s }
+    .tile[data-gos-dragging], .tile[data-gos-resizing] { transition: box-shadow .2s; z-index: 10; box-shadow: 0 22px 48px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(255 255 255 / .3) }
+    .tile[data-gos-lifted]:not([data-gos-dragging]) { box-shadow: 0 16px 36px rgb(0 0 0 / .5), inset 0 0 0 2px rgb(255 255 255 / .4) }
+    .tile.refused { animation: nudge .32s }
+    @keyframes nudge { 0%, 100% { translate: 0 } 30% { translate: var(--nx) var(--ny) } 60% { translate: calc(var(--nx) * -.4) calc(var(--ny) * -.4) } }
+    .tile .head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 0 }
+    .tile .head .icon { width: 20px; height: 20px; flex: none }
+    .tile .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .tile .size { margin-left: auto; font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums }
+    .tile .body { padding: 8px 12px; font-size: 13px; opacity: .85 }
+    .tile .big { font-size: clamp(22px, 4vw, 44px); font-weight: 700; letter-spacing: -.02em }
+    .tools { position: absolute; top: 6px; left: 50%; translate: -50% 0; display: flex; gap: 2px; padding: 2px; border-radius: 999px;
+      background: rgb(0 0 0 / .35); opacity: 0; transition: opacity .15s }
+    .tile:hover .tools, .tile[data-gos-lifted] .tools, .tile.selected .tools { opacity: 1 }
+    @media (hover: none) { .tools { opacity: 1 } }
+    .tools > * { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: #fff; cursor: grab; touch-action: none }
+    .tools button { cursor: pointer }
+    .tools > *:hover { background: rgb(255 255 255 / .15) }
+    .tools .icon { width: 16px; height: 16px }
+    .corner { position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; cursor: nwse-resize; touch-action: none }
+    .corner::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 12px; height: 12px; border-right: 3px solid rgb(255 255 255 / .8);
+      border-bottom: 3px solid rgb(255 255 255 / .8); border-radius: 0 0 10px 0 }
+    .ghost { position: absolute; z-index: 20; border-radius: 16px; background: var(--tint); box-shadow: 0 22px 48px rgb(0 0 0 / .55); opacity: .92;
+      pointer-events: none; display: grid; place-items: center; color: #fff }
+    .ghost.out { opacity: .45 }
+    .ghost .icon { width: 28px; height: 28px }
+    @media (prefers-reduced-motion: reduce) { .tile, #slot { transition: none } .tile.refused { animation: none } }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <strong>Grid</strong>
+    <button id="orient" aria-pressed="false"></button>
+    <button id="reset"></button>
+    <span id="status">Drag a tile by its body or its grip, resize it by the corner, drop a widget from the tray.</span>
+  </div>
+  <aside id="tray"><h2>Widgets</h2><div id="tray-items"></div><p id="tray-empty" hidden>Every widget is on the grid.</p></aside>
+  <main id="stage"><div id="host"><div id="cells"></div><div id="slot"></div></div></main>
+  <!-- Run `npm run build`, then serve the repository root (e.g. `npx serve .`) and open /examples/grid/ -->
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

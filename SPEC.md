@@ -654,3 +654,28 @@ POSTs (JSON content type, `device`, an open stream, 401, 409 `no-stream`, 405). 
 (reset at `hello`). Each connection has a new peer id. Messages sent while connecting wait in a queue of 64 and are
 flushed in order at `hello`; POSTs are sent one after the other. A `closed` event with `replaced`: a device id the app
 chose is not retaken and the transport closes; a generated one is replaced by a new one. `close()` ends the stream.
+
+# Direct path (gesture-os/transport, `directTransport`) — signalling
+
+A wrapper over any `Transport` (normally the relay's) that opens one WebRTC data channel per peer. The wrapper adds no
+route to the relay: the introduction is ordinary envelopes of the reserved channel `signal`, addressed with `to`, so
+the relay sees only opaque bodies. `signal` is never delivered to `on()` (not even `'*'`) and `send` refuses it.
+
+Every body carries `sid`, the id of one attempt (`<offerer id>.<n>`); a message of an unknown or abandoned `sid` is ignored.
+
+- `offer` `{ sid, sdp: { type: 'offer', sdp } }`: from the peer with the **smaller id**, who creates the data channel
+  (label `gos`, ordered, reliable).
+- `answer` `{ sid, sdp: { type: 'answer', sdp } }`: the reply, same `sid`.
+- `candidate` `{ sid, candidate: { candidate, sdpMid, sdpMLineIndex, usernameFragment } }`: one ICE candidate, either way.
+  A sender holds its candidates until its offer or answer has gone out; a receiver holds them until it has set the remote
+  description.
+
+Rules. Signals are accepted only from a current peer of an allowed kind (`kinds`, default `own`). Glare: an `offer`
+from a peer with a larger id is ignored while we have an attempt with it (we are the offerer); an `offer` from a smaller
+id replaces any attempt of ours with it. An attempt not open after `connectTimeoutMs` is closed (the offerer tries
+again after `retryMs`).
+
+On the data channel each message is the JSON text of an `Envelope` (at most `maxDirectBytes` sent, 256 KiB accepted).
+The receiver rebuilds it: `from` is the peer the channel belongs to (the payload's is ignored), `t` the payload's when it
+is a finite number else the local clock, `to` this screen when the payload was addressed and absent for a broadcast;
+anything that is not a valid `Envelope`, or is on the `signal` channel, is dropped.

@@ -1496,6 +1496,45 @@ HTTP adapter calls it on its heartbeat, and the core also applies them when it i
 Using a bridge is up to the app: keep the two people informed (a visible mark, a way to disconnect), and decide what the
 guest may receive in `serialize`. The relay never reads a body.
 
+### Direct path
+
+Through the relay every message makes a trip to the server and back: fine for a transfer (one message), slow for what
+follows a gesture (a live preview at 30 messages a second, cursors). `directTransport` wraps the relay's transport and,
+for each other screen, tries to open a WebRTC data channel to it. The relay carries the introduction (offer, answer and
+ICE candidates, in the reserved channel `signal`); once the channel is open, the messages between those two screens go
+straight across. When it cannot open (another network, a firewall, no WebRTC), everything stays on the relay: nothing
+changes for the layers above.
+
+```js
+import { directTransport, relayTransport } from 'gesture-os/transport'
+const link = directTransport(relayTransport('/api/gos', { name: 'Living-room tablet' }))   // a Transport, as before
+link.onRoute((peerId, route) => console.log(peerId, route))   // 'direct' | 'relay'
+link.route(peerId)                                            // now
+link.routes()                                                 // { [peerId]: 'direct' | 'relay' }
+```
+
+- **What goes direct.** An addressed message goes direct when that peer's channel is open, the channel is allowed
+  (`channels`: a list, or a function; default every channel) and the message is at most `maxDirectBytes` (default
+  60 KiB); otherwise through the relay. A broadcast is one relay message while no peer has a direct path; as soon as one
+  has, it goes direct to those and, addressed, through the relay to the others. Each screen gets it exactly once.
+  `on(channel)` hears each message once, whatever the route; the `signal` channel is never delivered, and `send` refuses it.
+- **Who is tried.** `kinds` (default `['own']`): a screen reached through a bridge is not tried unless you add `'bridge'`.
+  The screen with the smaller id offers, so two screens never both do.
+- **`iceServers`.** Default `[]`: only the addresses of the screen itself ("host candidates"), so the path opens
+  between screens on the same network. Add `{ urls: 'stun:...' }` to let two screens behind ordinary home routers find
+  each other. There is no TURN server (nothing relays media or data for you): the relay is the fallback.
+- **Failure.** An attempt that fails or is not open after `connectTimeoutMs` (default 8 s) stays on the relay and is
+  tried again after `retryMs` (default 30 s). A closed channel or a peer that leaves falls back at once; after the
+  relay reconnects (the ids change) it starts again. `close()` closes every channel and the relay.
+- **Order.** Each route keeps its order, but when a route changes, two messages sent one after the other can arrive in
+  the other order (the first still on the relay, the second already direct). The protocols above acknowledge and
+  tolerate it; an app channel that cannot should number its messages.
+- **In tests and outside a browser,** pass `RTCPeerConnection` in the options; without any, it is `base` unchanged.
+
+Try it: `npm run build`, then `node scripts/check-direct.mjs` (headless Chromium, needs Playwright installed on the
+machine: it opens two pages of `examples/direct/` on the example relay and checks that both show `direct`), or
+`node examples/relay/server.mjs` and open `http://127.0.0.1:8787/direct/?account=ann` in two tabs.
+
 ## Roadmap
 
 - Two-finger view gestures (pan, zoom, rotate) as a separate module.

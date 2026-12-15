@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS direct path</title>
+  <style>
+    body { margin: 16px; font: 14px system-ui, sans-serif; background: #1d2330; color: #e8ecf4 }
+    table { border-collapse: collapse; margin-top: 12px }
+    td, th { padding: 4px 14px 4px 0; text-align: left }
+    .direct { color: #6fe3a1 } .relay { color: #f0b86e }
+  </style>
+</head>
+<body>
+  <!-- Run `npm run build`, then `node examples/relay/server.mjs` and open http://127.0.0.1:8787/direct/?account=ann in two tabs.
+       Each peer shows its route (direct = a WebRTC data channel, relay = the server) and a round trip time. -->
+  <strong id="me">connecting...</strong>
+  <table><thead><tr><th>peer</th><th>route</th><th>ping</th></tr></thead><tbody id="rows"></tbody></table>
+  <script type="module">
+    import { directTransport, relayTransport } from '/dist/transport/index.js'
+    const account = new URLSearchParams(location.search).get('account') ?? 'demo'
+    const link = directTransport(relayTransport(`/api/gos?account=${encodeURIComponent(account)}`, { name: `tab ${Math.random().toString(36).slice(2, 6)}` }))
+    const ping = {}                                   // peer id -> last round trip (ms)
+    const received = []                               // what crossed, for whoever drives the page
+    const draw = () => {
+      document.getElementById('me').textContent = `${link.self.name} (${link.status})`
+      document.getElementById('rows').innerHTML = link.peers().map((p) => {
+        const route = link.route(p.id)
+        return `<tr><td>${p.name}</td><td class="${route}">${route}</td><td>${ping[p.id] === undefined ? '-' : ping[p.id].toFixed(1) + ' ms'}</td></tr>`
+      }).join('')
+    }
+    const sent = new Map()
+    link.on('app:ping', (m) => {
+      if (m.type === 'ping') link.send({ channel: 'app:ping', type: 'pong', to: m.from, body: m.body })
+      else if (m.type === 'pong' && sent.has(m.body)) { ping[m.from] = performance.now() - sent.get(m.body); sent.delete(m.body); draw() }
+      else if (m.type === 'hello') received.push(m.body)
+    })
+    let n = 0
+    setInterval(() => {
+      for (const p of link.peers()) { const id = `${++n}`; sent.set(id, performance.now()); link.send({ channel: 'app:ping', type: 'ping', to: p.id, body: id }) }
+    }, 1000)
+    link.onPeers(draw); link.onStatus(draw); link.onRoute(draw)
+    // `window.gos` is what scripts/check-direct.mjs reads and drives.
+    window.gos = { link, ping, received, hello: (text) => link.send({ channel: 'app:ping', type: 'hello', body: text }) }
+    draw()
+  </script>
+</body>
+</html>

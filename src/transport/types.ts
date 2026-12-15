@@ -15,7 +15,7 @@ export interface Peer {
   /** What the screen says about itself (size, app version...). JSON only; never trusted for access control. */
   meta?: Record<string, unknown>
   /**
-   * Who the account of this screen is, as the app's server vouches for it (the relay's `authorize` returns it): a display
+   * Who the account of this screen is, as the app's server vouches for it (the relay's `authenticate` returns it): a display
    * name such as "Ann", for a bridge request or a label. Stamped by the relay, never taken from what a screen sends, and
    * absent on every other transport and whenever the server gave none. A hint to show people, not an identity to trust
    * in the browser.

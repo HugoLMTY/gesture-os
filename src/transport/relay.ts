@@ -43,7 +43,7 @@ export type BridgeAsk = { ok: true; id: string } | { ok: false; reason: BridgeRe
 /** A request waiting for this screen's answer. `from` is all that is known of the asker. `t` is when it arrived (the transport's clock). */
 export interface BridgeIncoming {
   id: string
-  /** `user`: the display name of the asker's account, as the app's server vouches for it through the relay's `authorize` (absent when it gave none). `name` and `meta` are what the asking screen says about itself. */
+  /** `user`: the display name of the asker's account, as the app's server vouches for it through the relay's `authenticate` (absent when it gave none). `name` and `meta` are what the asking screen says about itself. */
   from: { name: string; meta?: Record<string, unknown>; user?: string }
   t: number
 }

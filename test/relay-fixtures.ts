@@ -5,9 +5,11 @@ import type { IncomingMessage, Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createRelay } from '../src/relay/http.ts'
 import { createRelayCore } from '../src/relay/core.ts'
+import type { BridgeOptions } from '../src/relay/core.ts'
 import type { Relay } from '../src/relay/http.ts'
 import { relayTransport } from '../src/transport/relay.ts'
 import type { EventSourceLike } from '../src/transport/relay.ts'
+import type { RelayTransport } from '../src/transport/relay.ts'
 import type { Transport } from '../src/transport/types.ts'
 
 // A minimal EventSource on top of fetch streaming (Node 22 has none without a flag). No reconnection of its own:
@@ -64,17 +66,20 @@ export const Who = (req: IncomingMessage) => {
 }
 
 export const open: { server: Server; relay: Relay; transports: Transport[] }[] = []
-export async function setup(opts: { maxBytes?: number; rate?: { messages: number; perMs: number }; heartbeatMs?: number } = {}) {
-  const core = opts.rate ? createRelayCore({ rate: opts.rate, maxBytes: opts.maxBytes }) : undefined
-  const relay = createRelay({ authenticate: Who, core, maxBytes: opts.maxBytes, heartbeatMs: opts.heartbeatMs })
+// The address of a test screen is its `addr` query parameter (join(..., { addr: 'home' })): a test chooses who is "nearby".
+export const AddressOf = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://x').searchParams.get('addr') ?? undefined
+export async function setup(opts: { maxBytes?: number; rate?: { messages: number; perMs: number }; heartbeatMs?: number; bridge?: BridgeOptions; now?: () => number; defaultAddress?: boolean; address?: (req: IncomingMessage) => string | undefined } = {}) {
+  const core = opts.rate || opts.bridge || opts.now ? createRelayCore({ rate: opts.rate, maxBytes: opts.maxBytes, bridge: opts.bridge, now: opts.now }) : undefined
+  const relay = createRelay({ authenticate: Who, core, maxBytes: opts.maxBytes, heartbeatMs: opts.heartbeatMs, address: opts.address ?? (opts.defaultAddress ? undefined : AddressOf) })
   const mount = relay.http('/api/gos')
   const server = createServer((req, res) => { if (!mount(req, res)) { res.statusCode = 404; res.end('other') } })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const ctx = { server, relay, transports: [] as Transport[] }
   open.push(ctx)
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const join = (account: string, name: string, extra: Record<string, unknown> = {}): Transport => {
-    const t = relayTransport(`${origin}/api/gos?account=${account}`, { name, EventSource: TestEventSource, retryMs: 10, ...extra })
+  const join = (account: string, name: string, extra: Record<string, unknown> = {}): RelayTransport => {
+    const { addr, ...rest } = extra
+    const t = relayTransport(`${origin}/api/gos?account=${account}${typeof addr === 'string' ? `&addr=${addr}` : ''}`, { name, EventSource: TestEventSource, retryMs: 10, ...rest })
     ctx.transports.push(t)
     return t
   }

@@ -281,20 +281,21 @@ test('a handoff that starts late learns the peers that were already there', () =
   assert.deepEqual(B.targets().map((x) => x.id), ['a'])
 })
 
-test('a bridge peer is refused by default, and the accept hook decides', async () => {
+test('a bridge peer is accepted by default, and the accept hook can ask first', async () => {
   const hub = createMemoryHub()
   const t1 = hub.join({ id: 'a', name: 'a', account: 'one' }); const t2 = hub.join({ id: 'b', name: 'b', account: 'two' })
   hub.bridge('a', 'b')
   const A = createHandoff({ transport: t1 }); A.register({}, fakeView('doc', 1).view)
-  const seen: string[] = []
   const B = createHandoff({ transport: t2 })
   const bk = {}; const bv = fakeView('doc', null); B.register(bk, bv.view)
   assert.equal(A.targets()[0].kind, 'bridge')
-  assert.equal(await A.send('b').then((r) => !r.ok && r.reason), 'refused')
-  B.destroy()
-  const B2 = createHandoff({ transport: t2, accept: (o) => { seen.push(`${o.peer.kind}:${o.kind}:${o.mode}`); return true } })
-  B2.register(bk, bv.view)
   assert.equal((await A.send('b', { mode: 'copy' })).ok, true)
+  assert.equal(bv.content.value, 1)
+  B.destroy()
+  const seen: string[] = []
+  const B2 = createHandoff({ transport: t2, accept: (o) => { seen.push(`${o.peer.kind}:${o.kind}:${o.mode}`); return o.mode !== 'copy' } })
+  B2.register(bk, bv.view)
+  assert.equal(await A.send('b', { mode: 'copy' }).then((r) => !r.ok && r.reason), 'refused')
   assert.deepEqual(seen, ['bridge:doc:copy'])
 })
 

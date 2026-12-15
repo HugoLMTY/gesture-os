@@ -132,3 +132,50 @@ withCleanup('handoff over the relay: another account is never a target, and a ta
   assert.equal(!gone.ok && gone.reason, 'no-target')
   assert.deepEqual(mine.state.doc!.title, 'Mine')
 })
+
+withCleanup('handoff over a bridge: two accounts, a code, a view copied by value both ways, and nothing after the bridge closes', async () => {
+  const { join } = await setup()
+  const owner = join('u1', 'Owner Mac')
+  const guest = join('u2', 'Guest Phone')
+  const log: string[] = []
+  const side = (transport: typeof owner, doc: { title: string } | null) => {
+    const state = { doc }
+    const handoff = createHandoff({ transport })
+    handoff.register({}, {
+      kind: 'doc',
+      // Through a bridge the other screen does not share the account: send the content, not a reference to it.
+      serialize: (ctx) => { log.push(`serialize:${ctx.target.kind}`); return state.doc && { title: state.doc.title, by: 'value' } },
+      hydrate: (c, ctx) => { log.push(`hydrate:${ctx.source.kind}`); state.doc = c as { title: string } },
+    })
+    return { state, handoff }
+  }
+  const a = side(owner, { title: 'Bench' })
+  const b = side(guest, null)
+  await until(() => owner.status === 'open' && guest.status === 'open', 'open')
+  assert.deepEqual(a.handoff.targets(), [])                            // before the bridge: nobody
+
+  const offer = await owner.bridge.offer()
+  assert.ok(offer.ok)
+  await guest.bridge.join(offer.ok ? offer.code : '')
+  await until(() => owner.bridge.requests().length === 1, 'request')
+  assert.equal((await a.handoff.send('anyone')).ok, false)             // nothing travels before the acceptance
+  assert.equal(b.state.doc, null)
+  await owner.bridge.accept(owner.bridge.requests()[0].id)
+  await until(() => a.handoff.targets().length === 1 && b.handoff.targets().length === 1, 'targets')
+  assert.deepEqual(a.handoff.targets().map((t) => [t.name, t.kind, t.kinds]), [['Guest Phone', 'bridge', ['doc']]])
+
+  const r = await a.handoff.copy(a.handoff.targets()[0].id)
+  assert.equal(r.ok && r.mode, 'copy')
+  assert.deepEqual(b.state.doc, { title: 'Bench', by: 'value' })
+  assert.deepEqual(a.state.doc, { title: 'Bench' })
+  b.state.doc = { title: 'Bench, edited by the guest' }
+  const back = await b.handoff.copy(b.handoff.targets()[0].id)
+  assert.equal(back.ok, true)
+  assert.equal(a.state.doc?.title, 'Bench, edited by the guest')
+  assert.deepEqual(log, ['serialize:bridge', 'hydrate:bridge', 'serialize:bridge', 'hydrate:bridge'])
+
+  assert.equal(await guest.bridge.close(owner.self.id), true)
+  await until(() => a.handoff.targets().length === 0 && b.handoff.targets().length === 0, 'no targets')
+  assert.equal((await a.handoff.send(guest.self.id)).ok, false)
+  assert.equal((await b.handoff.send(owner.self.id)).ok, false)
+})

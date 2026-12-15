@@ -542,8 +542,8 @@ malformed `body` is ignored, never answered with an error: a newer version must 
   twice, so a source may retry. An id the source cancelled before it arrived is dropped.
 - Restores are lenient by nature: `os`, `layout` and `panels` ignore what they do not know, and the protocol adds no
   strictness. A part that the target does not have is skipped.
-- Bridges between accounts (`PeerKind` `'bridge'`, the `accept` hook) are accepted links; a screen that does not know a
-  message type ignores it.
+- A `bridge` peer (`PeerKind` `'bridge'`, see Relay) is accepted by the default `accept` hook. A screen that does not know
+  a message type ignores it.
 
 ## Spatial messages (`createHandoffSpatial`)
 Same channel, same rules (unknown or malformed: ignored). They carry the plan of the person's screens and a live preview
@@ -580,7 +580,8 @@ transport types) and keeps nothing. Server: `createRelay` (Node, `gesture-os/rel
   `hello.self`. A peer id cannot be guessed or claimed. A device connecting again (same account and device) replaces
   its previous connection: the old stream gets `event: closed` `{ reason: 'replaced' }` and ends.
 - Reachability: screens of one account reach each other (`kind: 'own'`); two screens of different accounts only
-  through a bridge opened on the server (`core.bridge`, `kind: 'bridge'`), which ends when either one leaves.
+  through a bridge (`kind: 'bridge'`): opened by the two screens after an acceptance (see Bridges below) or by the server
+  (`core.bridge`). It ends when either one leaves.
 
 ## `GET <base>/events?device=<id>&name=<name>[&meta=<json>]`
 Answers `200 text/event-stream` with `Cache-Control: no-store` and `X-Accel-Buffering: no`. `name` is the screen's
@@ -591,6 +592,8 @@ Events (`event: <name>` then `data: <json>`):
 - `peers` `{ peers: Peer[] }`: the reachable peers changed (a screen came, left, was renamed, a bridge opened or
   closed). Never lists the receiver. The full list each time.
 - `message` an `Envelope`, with `from` and `t` stamped by the relay.
+- `bridge` a bridge event (see Bridges): `{ type: 'request', id, from: { name, meta? } }`, `{ type: 'opened', peer }`,
+  `{ type: 'closed', peer, reason: 'closed' | 'left' | 'idle' }`, `{ type: 'declined', id }`, `{ type: 'expired', id }`.
 - `closed` `{ reason }`: the relay ends this stream (`replaced`, `shutdown`, `slow`). The stream ends right after.
 - Comment lines (`: hb`) every `heartbeatMs` (default 15 s) keep proxies and browsers from closing an idle stream.
 The stream closing means the device left. Errors: 401, 405 (`Allow: GET`), 400 (bad device, name or meta),
@@ -608,7 +611,35 @@ to every reachable peer. The device must have an open stream for the authenticat
 
 ## `POST <base>/update`
 `Content-Type: application/json`, body `{ device, name?, meta? }`. `name` is a string of at most 200 characters, `meta` a
-JSON object of at most 4096 bytes. The peers are told. `200 { ok: true }`, 400 `invalid`, 409 `no-stream`.
+JSON object of at most 4096 bytes. The peers are told. `nearby` (boolean) turns on or off "visible nearby" (below), it
+is off at each new connection. `200 { ok: true }`, 400 `invalid`, 409 `no-stream`.
+
+## Bridges: `POST <base>/bridge/<op>`
+A bridge links two screens of different accounts for a while, after the asked side accepts. Same rules as the other
+POSTs (JSON content type, `device`, an open stream, 401, 409 `no-stream`, 405). Answers are `{ ok: true, ... }` or
+`{ ok: false, reason }`; the events arrive on the stream as `event: bridge`.
+- `offer` `{}` -> 200 `{ ok: true, code, expires }`. A code is 6 characters of `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, one live
+  per connection (a new one replaces it), 5 minutes, single use; `expires` is the relay's clock (ms).
+- `join` `{ code }` -> 200 `{ ok: true, id }` and the connection that offered it gets `bridge` `request` `{ id, from }` (the
+  asker's name and meta, nothing else). The code is compared without case, spaces or dashes. 404 `unknown` for a code that is
+  wrong, expired, used or whose owner left (nothing more is said); 409 `own` (same account), `already`, `busy` (that screen
+  has too many requests waiting); 429 `rate` (5 `join` / `ask` a minute per device) or `limit` (too many requests or
+  bridges). A refused request (`own`, `already`, `busy`, `limit`) does not use the code up.
+- `nearby` `{}` -> 200 `{ ok: true, list: [{ handle, name }] }`: the connections of other accounts with `nearby` on and the
+  same address (the app's `address(req)`, default the socket's; IPv4-mapped IPv6 is IPv4, IPv6 is cut to its /64).
+  Nothing without an address. `handle` is opaque, belongs to the asker, lives 5 minutes, is single use, and is never the peer
+  id. 429 `rate` (20 a minute).
+- `ask` `{ handle }` -> as `join` (404 `unknown` for a handle that is unknown, spent, expired, someone else's, or whose
+  screen turned `nearby` off).
+- `accept` `{ id }`, `decline` `{ id }`: only the asked side. 200 `{ ok: true }`, 404 `unknown`. Accept opens the bridge: both
+  get `peers` (each lists the other with `kind: 'bridge'`, and nobody else of the other account) and `bridge` `opened`
+  `{ peer }`. Decline gives the asker `declined` `{ id }`, no reason.
+- `close` `{ peer }` (a peer id): either side. 200, or 404 `unknown` when there is no such bridge. Both get `closed`
+  reason `closed`.
+- A request nobody answered in 60 s ends with `expired` `{ id }` on both sides (also when the asker leaves: the asked side
+  gets `expired`; the asked side leaves: the asker does). A bridge with no envelope between its two screens for 10 minutes
+  (either direction) ends with `closed` reason `idle` on both; a disconnect of either gives the other `closed` reason
+  `left`. Expiries are applied when the core is used and on the relay's heartbeat. A bridge never survives a new connection.
 
 ## Limits and errors common to the POSTs
 - The body size limit (`maxBytes` plus 1 KiB) is enforced while reading: `413 { ok: false, reason: 'too-big' }`, and the

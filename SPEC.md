@@ -565,6 +565,58 @@ of a view being dragged to one of them.
   (the `offer` follows when it is sent). Ignored unless `id` and the sender are those of the current preview.
 
 
+# Presence (gesture-os/presence) — protocol
+
+Several screens look at the same view: who is there, in what role, where their pointer is, whom they follow, the shared
+settings, and the operations of the app. The messages travel on the channel `presence` of a `Transport`
+(`gesture-os/transport`): envelopes `{ v: 1, channel, type, from, to?, body, t }`, JSON only; the sender is stamped by the
+transport. A message of an unknown `type`, with a malformed `body`, or from a peer that did not say a valid hello is ignored,
+never answered with an error.
+
+## Session
+Only screens of one `session` (a string, default `default`) see each other. A `hello` carries the session; the receiver
+records the sender only when it matches and reads nothing else from a peer it has no hello of (other messages do not repeat
+the session). A hello of another session removes the sender, in case it changed. A peer that leaves the transport leaves the
+participants.
+
+## Messages
+- `hello` `{ session, name, color, role, owner, following, view?, roles?, meta?, re? }`. `role` and `owner` are *claims*: see
+  Roles. `following` is a peer id or null. `view` is the sender's last view (for newcomers). `roles` (owners only) is
+  `{ <peer id>: role }`, the assignments the sender knows. Sent to everybody when presence starts and when the transport
+  reopens, to a peer that becomes reachable, and to everybody when `name`, `color`, `role`, `owner`, `following` or `meta`
+  change. A hello from a peer that was not known is answered once with a hello to that peer only. A hello sent as an
+  answer or on a peer's appearance carries `re: true` and is not answered, so there is no storm: a new peer costs a few
+  messages and a known peer's change costs none.
+- `bye` `{}`: the sender leaves (`destroy()`); the receiver forgets it at once.
+- `cursor` `{ c: { x, y, down?, space? } | null }`: finite numbers; null when the pointer leaves. Sent at most `cursorHz`
+  times a second, latest wins, null at once.
+- `view` `{ state }`: the app's own JSON. Same throttling (`viewHz`). A receiver keeps the latest of each peer, and reports
+  it (`view` event) only for the peer it follows.
+- `role` `{ id, role }`: an owner gives `id` a role (`full`, `comment`, `observer`).
+- `setting` `{ name, value }`: a shared setting changed on the sender; `value` is a number, boolean or string. At most
+  `settingsHz` per name, latest wins, the last value is always sent. The receiver applies it through `os.restore()` in the
+  part that matches the kind of the setting (`values`, `toggles`, `choices`); an unknown name, a wrong type or a name
+  not shared here is ignored. A restore is never sent back.
+- `op` `{ type, body }`: an operation of the app. `type` is a string of at most 100 characters.
+
+## Roles
+One rule, computed the same way by every screen:
+- P is an **owner** in my eyes when P claims `owner` and I trust P (`trust(peer)`; default: `peer.kind === 'own'`), or P is
+  me and my `owner` option is true.
+- The **effective role** of P is the last role an owner assigned to P (`role` message, or the `roles` of an owner's hello),
+  else P's claimed role when P is an owner, else `guestRole` (default `observer`). My own role follows the same rule.
+- A `role` message from a non-owner is dropped (`refused`, `what: 'role'`). Assignments are forgotten when the peer leaves. With
+  several owners the last assignment received wins on each screen.
+- What a role may do, checked by the sender (the call returns false) and by every receiver (the message is dropped and
+  `refused` is emitted): `full` everything; `comment` cursor, view, follow, and ops whose type starts with `comment:`, no
+  settings; `observer` cursor, view, follow only. Changing a setting while not `full` stays on the screen and is not sent.
+
+## Limits
+A name is cut at 200 characters, a color is at most 64 characters of `[#\w(),.%/ -]` (else a color derived from the peer id),
+a session or id is at most 200, a `meta` at most 4096 bytes (JSON), a view or an op body at most 64 KiB (JSON), a setting
+string at most 1000, `roles` at most 256 entries, and at most 256 participants are kept. A cursor coordinate is a finite
+number below 1e9 in absolute value. What exceeds a limit is ignored (the name is cut).
+
 # Relay (gesture-os/relay) — wire protocol
 
 The relay links the screens (tabs, windows, devices) of one account across networks. It is a piece an app adds to its

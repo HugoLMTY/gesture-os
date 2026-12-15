@@ -75,6 +75,12 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 
 5. To drag the view towards a screen edge, place the devices once (`createHandoffSpatial({ handoff, transport, device, size, store })`, `spatial.place(rect, device)`; `approxSizeMm` for the size) and feed `spatial.start/move/end/cancel` from the `<item>:drag` stream of a layout item with `drag: true` (host coordinates). Draw from `spatial.aim`, `on('incoming')` or `trackHandoffSpatial(el, spatial)` (`data-gos-handoff*`, `--gos-handoff-*`); the library draws nothing. Never write a second preview protocol.
 
+## Presence (`gesture-os/presence`)
+
+1. Several people on one view (avatars, remote cursors, follow, shared settings, ops) is `createPresence({ transport, session, os })`; never hand-write a second multiplayer protocol on the transport. The app's own operations go through `presence.op(type, body)` and arrive as the `op` event; a view to follow is `presence.view(state)` and the `view` event.
+2. Roles are decided by owners (`presence.setRole`) and checked by sender and receiver: do not re-implement permission checks on the wire, check `op()` returning `false` and listen to `refused`. Guests over a bridge need `owner: false` and a `trust` that names the host. `comment` may only send ops whose type starts with `comment:`.
+3. Test and demo with `createSimulation({ hub, participants })` on a `createMemoryHub()`, not with a hand-made second client. Drawing the cursors is the app's (or a component library's); the core only gives `participants()` and the `cursor` event.
+
 ## Relay (`gesture-os/relay`, client `relayTransport`)
 
 1. Screens of one account on different networks talk through the relay, mounted by the app in its own Node server: `createRelay({ authenticate })` and `relay.http('/api/gos')`. Never write a second channel (WebSocket, polling) beside it; protocols (handoff, presence, `app:<name>`) go through a `Transport`.

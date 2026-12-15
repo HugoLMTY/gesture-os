@@ -1,2 +1,4 @@
-// gesture-os/presence: several people on one view. Filled in by the presence lot.
-export {}
+// gesture-os/presence: several people on one view (who is there, roles, pointers, follow, shared settings, ops).
+export * from '../transport/index.ts'
+export * from './core.ts'
+export * from './simulate.ts'

@@ -599,6 +599,17 @@ settings, and the operations of the app. The messages travel on the channel `pre
 transport. A message of an unknown `type`, with a malformed `body`, or from a peer that did not say a valid hello is ignored,
 never answered with an error.
 
+## Audience
+Presence is not sent to everybody the transport reaches: `PresenceOptions.audience(peer)` (default `peer.kind === 'own'`) decides
+who is let in. It is asked of each peer when the transport's peers change and on `refresh()`, and cached (a throw is false). Every
+message of the channel, `hello` included, and every `x:` message of a module built on it, is sent only to the members, always with
+`to` (a single member, or the members as an array of at most 64 ids, in several messages beyond that): there is no broadcast on
+the channel. With `to`, a send to a peer that is not a member is not made. An incoming message from a peer that is not a member is
+dropped before anything else (no participant, no extension delivery, no `refused`). A member that stops being one while a
+participant is forgotten at once (as for `bye`, following it ends) and is sent a `bye` addressed to it alone; one that becomes one
+is sent a `hello` (with `re` unless it was already on the link, so that it answers). `trust` is a different question: whose claims
+of role and ownership are believed, among the members.
+
 ## Session
 Only screens of one `session` (a string, default `default`) see each other. A `hello` carries the session; the receiver
 records the sender only when it matches and reads nothing else from a peer it has no hello of (other messages do not repeat
@@ -608,13 +619,14 @@ participants.
 ## Messages
 - `hello` `{ session, name, color, role, owner, following, view?, roles?, meta?, re? }`. `role` and `owner` are *claims*: see
   Roles. `following` is a peer id or null. `view` is the sender's last view (for newcomers). `roles` (owners only) is
-  `{ <peer id>: role }`, the assignments the sender knows. Sent to everybody when presence starts and when the transport
-  reopens, to a peer that becomes reachable, and to everybody when `name`, `color`, `role`, `owner`, `following` or `meta`
+  `{ <peer id>: role }`, the assignments the sender knows. Sent to the audience when presence starts and when the transport
+  reopens, to a peer that becomes reachable (or that enters the audience), and to everybody when `name`, `color`, `role`, `owner`, `following` or `meta`
   change. A hello from a peer that was not known is answered once with a hello to that peer only. A hello sent as an
   answer or on a peer's appearance carries `re: true` and is not answered, so there is no storm: a new peer costs a few
   messages and a known peer's change costs none.
 - `bye` `{}`: the sender leaves (`destroy()`); the receiver forgets it at once.
-- `cursor` `{ c: { x, y, down?, space? } | null }`: finite numbers; null when the pointer leaves. Sent at most `cursorHz`
+- `cursor` `{ c: { x, y, z?, down?, space? } | null }`: finite numbers (`z`, a third coordinate for a position in space, is dropped
+  when it is not one, the cursor is kept); null when the pointer leaves. Sent at most `cursorHz`
   times a second, latest wins, null at once.
 - `view` `{ state }`: the app's own JSON. Same throttling (`viewHz`). A receiver keeps the latest of each peer, and reports
   it (`view` event) only for the peer it follows.
@@ -640,7 +652,7 @@ One rule, computed the same way by every screen:
 ## Limits
 A name is cut at 200 characters, a color is at most 64 characters of `[#\w(),.%/ -]` (else a color derived from the peer id),
 a session or id is at most 200, a `meta` at most 4096 bytes (JSON), a view or an op body at most 64 KiB (JSON), a setting
-string at most 1000, `roles` at most 256 entries, and at most 256 participants are kept. A cursor coordinate is a finite
+string at most 1000, `roles` at most 256 entries, and at most 256 participants are kept. A cursor coordinate (`x`, `y`, `z`) is a finite
 number below 1e9 in absolute value. What exceeds a limit is ignored (the name is cut).
 
 ## Shared document (`createShared`)
@@ -650,11 +662,11 @@ sees it). Every body carries `d`, the document name (at most 200 characters; a m
 the kind. An entry is `[key, t, c, r, value?]`: `t` the clock in ms (finite, 0..1e15), `c` the counter (integer, 0..1e9), `r`
 the replica id (at most 100 characters), and the value, which is absent for a tombstone (a value of `null` is a value).
 
-- `w` `{ e: [entry] }`: live writes, to everybody; at most 200 entries (a batch is one message when it fits).
+- `w` `{ e: [entry] }`: live writes, to the presence's audience (never a broadcast); at most 200 entries (a batch is one message when it fits).
 - `h` `{ g: [count, hashA, hashB], s, re?, a? }`: hello and repair. `g` is the digest: the number of entries (tombstones
   included) and two 32-bit sums, over the entries, of FNV-1a hashes of `key NUL t NUL c NUL r` (so it does not depend on
   order; values are not hashed, a clock names a write). `s` is the status: 1 synced, 0 asking for state, 2 gave up asking.
-  Sent to a participant that appears (unless it is already known to hold the document), and to everybody once synced and,
+  Sent to a participant that appears (unless it is already known to hold the document), and to the audience once synced and,
   at most every `repairMs` and twice per burst (the second one three times later, then up to six more, each twice as far
   apart and at most a minute, while a participant still seems to differ), after the sender's own writes or after
   it applied state. A first `h` from an unknown participant is answered with an `h` carrying `re: true` (an answer is
@@ -686,6 +698,20 @@ earlier writes stay.
 **Limits.** A key is 1..512 characters and not `__proto__`, `constructor` or `prototype`; a value at most 32 KiB of JSON;
 10 000 entries per document (tombstones included); 200 entries per message; 256 participants remembered as holding the
 document. Anything invalid or over a limit is ignored, on send (the call returns false) and on receive.
+
+# Transport addressing (gesture-os/transport)
+
+`Outgoing.to` is absent (every reachable peer), a peer id, or an array of peer ids (`readonly string[]`, at most
+`MAX_RECIPIENTS` = 64). An array means exactly those peers: the sender drops duplicates and its own id; every id must be a
+non-empty string; an array that is empty once cleaned or too long is refused (`send` returns false) and is **never** a broadcast;
+one id is the string form. It is ONE message for the size limit (the envelope is measured as sent, with the whole list in
+`to`) and for the relay's rate limits. The transport hands each recipient an envelope whose `to` is that recipient's own id,
+never the list, so a received `Envelope.to` is `string | undefined` and `isEnvelope` stays strict. Ids that are unknown or not
+reachable from the sender are skipped without a word; if none is reachable the answer is that of an unknown single `to`.
+- Memory hub: delivers a copy with `to` set to each reachable listed screen; false when none is reachable.
+- Same-origin channel (`broadcastTransport`): the wire message `{ gos: 1, k: 'env', env }` carries `env.to` as an array; a tab
+  keeps it only when it lists it, and hands it over with `to` set to itself.
+- Relay: see `POST <base>/send`. Direct: see the Direct path section below.
 
 # Relay (gesture-os/relay) — wire protocol
 
@@ -743,7 +769,12 @@ The stream closing without a `closed` event or a `POST /leave` is a drop, not a 
 ## `POST <base>/send`
 `Content-Type: application/json`, body `{ device, channel, type, to?, body }`; `body` may be any JSON, absent is `null`.
 `from` and `t` are never read from the client. With `to` (a peer id) the message goes to that peer if reachable; without,
-to every reachable peer. The device must have an open stream for the authenticated account.
+to every reachable peer. `to` may also be an array of 1 to 64 peer ids (each a string of 1 to 200 characters; duplicates and the
+sender's own id are ignored): the message goes to each listed peer that is reachable from the sender, exactly as a single `to`
+is checked, silently skipping the others, and each receives it with `to` set to its own id (a detached screen's resume queue
+keeps its own copy). It is one message for `maxBytes` (measured with the whole list) and for the rate: `delivered` counts the
+recipients. An empty array, one with more than 64 entries or an entry that is not a valid id is `invalid`, an array of which no
+id is reachable is `unreachable`; neither is ever a broadcast. The device must have an open stream for the authenticated account.
 - `200 { ok: true, delivered }` (`delivered` may be 0).
 - `{ ok: false, reason }`: `invalid` 400 (channel or type empty or over 100 characters, bad `to`, not JSON),
   `too-big` 413 (the envelope is over `maxBytes`, 256 KiB by default), `unreachable` 404 (`to` is unknown or not
@@ -885,3 +916,8 @@ On the data channel each message is the JSON text of an `Envelope` (at most `max
 The receiver rebuilds it: `from` is the peer the channel belongs to (the payload's is ignored), `t` the payload's when it
 is a finite number else the local clock, `to` this screen when the payload was addressed and absent for a broadcast;
 anything that is not a valid `Envelope`, or is on the `signal` channel, is dropped.
+
+A message to several peers (`to` an array) is split like a broadcast: sent direct (with `to` set to that peer) to each listed
+peer whose channel is open and allowed, and the rest in ONE message through the wrapped transport, addressed to the remaining ids
+(a single id when only one is left). The size limit is the base's, measured on the envelope with the whole list; an unusable list
+is refused here as the base would.

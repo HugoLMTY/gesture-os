@@ -1278,6 +1278,18 @@ windows of one browser, over BroadcastChannel; a tab that closes or crashes leav
 for screens on other devices, is a separate entry, `gesture-os/relay`, documented in its own section. The wire protocol is
 in [SPEC.md](SPEC.md), and a runnable page is in `examples/handoff/` (open it in two tabs).
 
+**Sending to several chosen peers.** `send({ channel, type, to, body })` takes `to` as one peer id, absent (every reachable peer),
+or an array of ids (`to?: string | readonly string[]`): exactly those peers, **as one message** (one envelope for the size limit,
+one for the relay's rate limits, not one per recipient). In an array duplicates and this screen's own id are dropped, every id
+must be a non-empty string, and there are at most `MAX_RECIPIENTS` (64). An array that is empty once cleaned, or too long, makes
+`send()` return `false` and sends nothing: it never falls back to a broadcast. A one-element array is the string form. Ids that
+are unknown or not reachable are skipped; when none is reachable `send()` answers as for an unknown single `to`. Each recipient
+receives an envelope whose `to` is **its own id**: the other recipients are not disclosed to it, and `Envelope.to` stays
+`string | undefined` for handlers. All the transports do it (the memory hub, `broadcastTransport`, `relayTransport` and the relay,
+`directTransport`, which sends direct to the listed peers that have an open channel and the rest in one message through its base).
+`cleanRecipients(to, selfId)` and `WireEnvelope` are exported for whoever writes a transport (`createTransportBase`'s `post`
+now gets a `WireEnvelope`, whose `to` may be an array of two or more ids).
+
 ### Placing devices and dragging to an edge
 
 Chips are the base. On top of them the person can place their devices on a plan once (a few millimetres off is fine), and
@@ -1447,7 +1459,9 @@ cursor (`participant.cursor` is updated in place and the `cursor` event says so)
 times a second (20), the latest position wins, and `cursor(null)` goes at once; `view` is throttled the same way (`viewHz`,
 15) and the last view is given to newcomers. `follow(id)` shows `following` to everybody; the `view` event only fires for the
 person you follow (once at the start of following, with their last view), and following ends when they leave. The
-position's `x` and `y` are in your own unit (usually 0..1 of the view), `space` says what they are relative to. Drawing the
+position's `x` and `y` are in your own unit (usually 0..1 of the view), `space` says what they are relative to; a view onto a
+3D model may add `z`, a third coordinate (finite number, else dropped without dropping the cursor), so that every screen points at
+the same point of the model and projects it with its own camera. Drawing the
 cursors, avatars and follow badges is the job of a component library, not of this core.
 
 **Roles.** One rule, computed the same way on every screen. A participant is an *owner* in my eyes when it claims `owner` and
@@ -1464,16 +1478,35 @@ a newcomer learns them. The sender checks its own role (the call returns `false`
 | `observer` | yes | no | no |
 
 Tabs and devices of one account need nothing: everybody is owner and `full`. For a host and a guest, join through a bridge,
-with the host as owner and the guest told whom to believe:
+with the host as owner, the guest told whom to believe, and **each side naming the other in `audience`** (see below):
 
 ```ts
-const host = createPresence({ transport: hostLink, name: 'Host' })    // owner, full
+const host = createPresence({
+  transport: hostLink, name: 'Host',                                  // owner, full
+  audience: (peer) => peer.kind === 'own' || invited.has(peer.id),    // host side: own screens plus the invited bridge peer ids
+})
 const guest = createPresence({
   transport: guestLink, name: 'Guest', owner: false,
   trust: (peer) => peer.kind === 'own' || peer.id === hostId,        // the guest believes the host's claims
+  audience: (peer) => peer.kind === 'own' || peer.id === hostId,     // guest side: the host's peer id
 })                                                                    // observer on both screens until...
 host.setRole(guest.self.id, 'comment')                                // ...the host says otherwise; both screens agree
 ```
+
+**Who is in a session.** `audience(peer)` says who is let in at all; `trust(peer)` says whose claims of role and ownership are
+believed: two different questions. By default the audience is `peer.kind === 'own'` (this account's screens), so a screen of
+another account linked by a bridge, even with the same `session` id, is not part of it: presence messages (hello included),
+and those of everything built on it (`presence.extend`, `createShared`), are sent **only** to the peers of the audience, each
+time addressed (one message listing them, never a broadcast), and whatever comes from any other peer is ignored as if it had not
+arrived (it never becomes a participant, raises no `refused`). A bridge is a link accepted by hand so that chosen things can be
+sent, not an invitation to every session: to let a bridged screen in, **both sides** name each other. The predicate is asked
+when the transport's peers change and on `presence.refresh()`, and the answer is kept: never per message (a throw counts as
+`false`). When the answer changes for a reason the transport does not report (the app invited somebody), call `presence.refresh()`:
+the peers that entered get this screen's hello and current view as a newcomer would (and answer with theirs), the peers that left
+are told this screen is gone from the session (as `destroy()` tells), forgotten here (out of `participants()` at once, cursor and
+view dropped, no longer followed) and sent nothing afterwards, shared document included. `presence.audience()` lists the ids in
+it now. With an empty audience nothing is sent (`op()` and `extend().send()` return `false`); an audience of more than 64 peers is
+sent in several messages.
 
 **Shared settings.** With `os` (a `createCommands()`), a change made here to a value, toggle or choice is sent as
 `setting`, at most `settingsHz` times a second (20) per name, with the latest value winning and the last one always sent;
@@ -1484,7 +1517,8 @@ may change settings.
 **Simulation.** `createSimulation({ hub, participants })` (same entry) plays scripted participants on a memory hub, for a demo
 or a test without a second device. Each one joins with its own `createPresence` and plays steps at times in ms:
 `{ at, cursor }`, `{ at, view }`, `{ at, op: [type, body] }`, `{ at, setting: [name, value] }`, `{ at, follow }`, `{ at, leave: true }`;
-`loop: true` plays the script again. The clocks are injectable (`now`, `setTimer`, `clearTimer`).
+`loop: true` plays the script again. A scripted participant of another account is let in by `audience` like any other (its own
+`audience` option, default its account's screens). The clocks are injectable (`now`, `setTimer`, `clearTimer`).
 
 ```ts
 const hub = createMemoryHub()
@@ -1532,6 +1566,9 @@ The rules, in plain words:
 - **Repair.** The relay is at most once: replicas also exchange a small digest (count and an order-independent hash of
   key and clock) when someone joins and, a bounded number of times, after their own writes; replicas whose digests differ
   send each other what they hold. Two connected replicas end up equal even if a message was lost. Nothing is sent while idle.
+- **The audience is the presence's.** Every message of the document (writes, digests, state) is sent only to the presence's
+  audience and read only from it: a bridged screen that was not let in never receives a write and cannot ask for the state or
+  inject one; a screen let in later with `presence.refresh()` is brought up to date, one taken out receives nothing more.
 - **Roles are the presence's.** By default `full` may write every key, `comment` only keys that start with `comment:`, `observer`
   none; every receiver checks the sender's role as it sees it, and the sender checks its own (`set` returns false). A refused
   write is dropped and raises `refused`. `canWrite(role, key)` replaces the default rule. State offered during a sync or a
@@ -1623,7 +1660,7 @@ screen" and "another screen, replace it" for a connection that is already authen
 a matching id (a duplicated tab with a copied device id, for example) an attached stream is replaced and the new screen has a new id.
 
 **Limits.** A message is at most 256 KiB once serialized (`maxBytes`), and 120 messages per second per device
-(`rate`); an account has at most 32 devices (`maxDevicesPerAccount`). Over them the message is refused (413, 429).
+(`rate`; a message to several peers counts once); an account has at most 32 devices (`maxDevicesPerAccount`). Over them the message is refused (413, 429).
 A name is at most 200 characters, a meta at most 4096 bytes.
 
 *Message size.* `createRelay({ maxBytes })` raises or lowers the limit, and the client follows it: the relay announces it in
@@ -1633,7 +1670,7 @@ instead of failing at the server. `relayTransport(url, { maxBytes })` can only l
 option and the relay's value (before the first `hello` it is the option, else 256 KiB; a relay that does not announce one
 leaves the option or the default). **What is measured** is the whole envelope as JSON text
 (`JSON.stringify({ v, channel, type, from, to?, body, t })`), not the `body`: the envelope costs about 100 characters plus the
-channel and type names (and a 36-character id more when addressed), and the body's own JSON escapes (quotes, newlines) count.
+channel and type names (and a 36-character id more per addressed peer: all of them when `to` is an array, up to 64), and the body's own JSON escapes (quotes, newlines) count.
 The client counts characters (`.length`), the relay counts UTF-8 bytes: for text that is not ASCII a character can cost up to 3.
 So to refuse a content with a clear message before sending, keep a margin:
 `JSON.stringify(body).length + 1024 > link.maxBytes` (and 3 times the characters for non-ASCII text). Two things outside the relay
@@ -1677,6 +1714,9 @@ screen appears among the other's targets (`kind: 'bridge'`) and either can send 
 (see *Handoff*). It links those two screens and nothing else: neither sees the other account's other devices, and
 envelopes reach only peers that reach each other. It is a mark you draw (`bridge.open()` and the `opened` / `closed`
 events tell when), because the person should always see that a stranger's screen is connected.
+
+A bridge does not put the other screen into a presence session: presence (and the shared document) talks only to its `audience`,
+by default the account's own screens, so both sides must name each other there (see *Who is in a session*).
 
 There are two ways to ask. Nothing travels between the screens before the acceptance.
 

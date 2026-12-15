@@ -4,9 +4,10 @@
 // input (`start` / `move` / `end`), the progress comes out as `aim` (source) and `incoming` (target).
 import { CHANNEL_HANDOFF } from '../transport/types.ts'
 import type { Envelope, Peer, Transport } from '../transport/types.ts'
-import { neighbours as neighboursOf, opposite, place as placeIn, readArrangement, unplace as unplaceIn, emptyArrangement } from './arrangement.ts'
+import { approxSizeMm, neighbours as neighboursOf, opposite, place as placeIn, readArrangement, unplace as unplaceIn, emptyArrangement } from './arrangement.ts'
 import type { Arrangement, Edge, Neighbour, PlacedScreen } from './arrangement.ts'
 import type { Handoff, HandoffMode, HandoffView, TransferResult } from './core.ts'
+import { pairPlacement, validMm } from './pairing.ts'
 
 export interface Aim {
   at: { x: number; y: number }
@@ -32,7 +33,31 @@ export interface Incoming {
   /** A `data:image/` URL of at most 64 KB, or null. */
   image: string | null
 }
-export interface ScreenInfo { device: string; peer: string | null; name: string; placed: PlacedScreen | null; self: boolean }
+export interface ScreenInfo {
+  device: string; peer: string | null; name: string; placed: PlacedScreen | null; self: boolean
+  /** The `desktop` key the screen announced (screens of one computer share it), or null. */
+  desktop: string | null
+}
+/** One side of a pairing: the screen's device id, its peer id (this screen's own, for me) and its name. */
+export interface PairParty { device: string; peer: string; name: string }
+/** What a pairing gesture would change. `from` is the screen the drag left, `to` the one it entered. */
+export interface PairingProposal {
+  id: string
+  from: PairParty
+  to: PairParty
+  /** The source's edge it left through. */
+  edge: Edge
+  /** The edge of `to` it came in through; not `opposite(edge)` when that screen is turned. */
+  entryEdge: Edge
+  /** Both screens as they would be placed (mm). */
+  rects: Record<string, PlacedScreen>
+  /** The device that was already placed and would move, or null. */
+  moves: string | null
+}
+export type PairingEvent =
+  | { phase: 'exit'; id: string; edge: Edge; pos: number }
+  | (PairingProposal & { phase: 'proposed' | 'accepted' | 'declined' | 'expired' })
+type CommandHost = { command(name: string, handler: (e: any) => boolean | void, opts?: object): () => void }
 export type SpatialNeighbour = Neighbour & { peer: string | null; name: string }
 export interface DropEvent { result: TransferResult | null; aim: Aim | null; velocity: { x: number; y: number } }
 export interface ArrangementStore {
@@ -54,6 +79,19 @@ export interface SpatialOptions {
   flingSpeed?: number
   /** Default 30. */
   previewHz?: number
+  /** This screen's size in mm, sent with a pairing. Default `approxSizeMm(size())`. */
+  sizeMm?: () => { width: number; height: number }
+  /** Same value for the windows of one computer (an id the app keeps, shared by one browser profile): see `trackWindowPlacement`. */
+  desktop?: string
+  /** A proposal is applied at once instead of asked. Default false. */
+  autoAccept?: boolean
+  /** ms after another screen's drag left through an edge during which an entry is its other half. Default 2500. */
+  pairWindow?: number
+  /** ms a proposal waits for an answer. Default 15000. */
+  pairTtl?: number
+  /** Where `handoff.throw` and `handoff.throwCopy` register; default `os` when it has `command` (as the handoff's own commands). */
+  commands?: CommandHost
+  os?: object
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (h: unknown) => void
@@ -65,6 +103,8 @@ export interface SpatialEvents {
   aim: Aim | null
   incoming: Incoming | null
   drop: DropEvent
+  pairing: PairingEvent
+  destroy: null
 }
 
 export interface HandoffSpatial {
@@ -79,6 +119,17 @@ export interface HandoffSpatial {
   end(at?: { x: number; y: number }): Promise<TransferResult | null>
   cancel(): void
   readonly aim: Aim | null
+  /** The `desktop` option, or null. */
+  readonly desktop: string | null
+  /** The proposal waiting for an answer, or null. */
+  readonly pairing: PairingProposal | null
+  /** The pointer came in through `edge` of this screen at `pos` (0..1): the other half of a pairing gesture. False when no screen's drag left recently (nothing is sent). */
+  entered(e: { edge: Edge; pos: number }): boolean
+  /** Applies the proposal (through the plan, so it is saved and synced) and tells the other screen. False when `id` is not the current one. */
+  acceptPairing(id: string): boolean
+  declinePairing(id: string): boolean
+  /** Sends the view to the online neighbour across `edge` as a drag release would. False when there is none (or a drag is on). */
+  throwTo(edge: Edge, opts?: { pos?: number; mode?: HandoffMode; view?: object }): boolean
   on<K extends keyof SpatialEvents>(type: K, fn: (e: SpatialEvents[K]) => void): () => void
   destroy(): void
 }
@@ -97,6 +148,10 @@ const newer = (a: Arrangement, b: Arrangement): boolean => {
   if (a.t !== b.t) return a.t > b.t
   if (isEmpty(a) !== isEmpty(b)) return isEmpty(b)
   return canonical(a) > canonical(b)
+}
+const validSize = (v: unknown): v is { width: number; height: number } => {
+  const s = v as { width?: unknown; height?: unknown } | null
+  return typeof s === 'object' && s !== null && typeof s.width === 'number' && typeof s.height === 'number' && s.width > 0 && s.height > 0 && s.width <= 20000 && s.height <= 20000
 }
 const toward = (e: Edge, v: { x: number; y: number }) => (e === 'right' ? v.x : e === 'left' ? -v.x : e === 'bottom' ? v.y : -v.y)
 
@@ -121,6 +176,14 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
   const devices = new Map<string, string>()               // online peer id -> its device id (own peers only)
   const announced = new Set<string>()                     // peers that got our device id
   const synced = new Set<string>()                        // own peers that got our plan
+  const desktops = new Map<string, string>()              // own peer id -> the desktop key it announced
+  const pairWindow = o.pairWindow !== undefined && o.pairWindow > 0 ? o.pairWindow : 2500
+  const pairTtl = o.pairTtl !== undefined && o.pairTtl > 0 ? o.pairTtl : 15000
+  const desktop = typeof o.desktop === 'string' && o.desktop !== '' && o.desktop.length <= 128 ? o.desktop : null
+  interface Exit { id: string; edge: Edge; pos: number; size: { width: number; height: number }; mm: { width: number; height: number } | null; at: number; claimed: boolean }
+  const exits = new Map<string, Exit>()                   // exits other screens told us, by peer (the latest of each); `at` = OUR clock
+  const myExits = new Map<string, Exit>()                 // exits we sent, by id, until an entry claims one or the window passes
+  let proposal: { value: PairingProposal; peer: string; timer: unknown } | null = null
   let arr: Arrangement = emptyArrangement()
   let drag: Drag | null = null
   let inc: { value: Incoming; timer: unknown } | null = null
@@ -134,19 +197,20 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
   const peerOf = (id: string): Peer | undefined => tr.peers().find((p) => p.id === id)
   const own = () => tr.peers().filter((p) => p.kind === 'own')
   const send = (type: string, to: string, body: unknown) => { tr.send({ channel: CHANNEL_HANDOFF, type, to, body }) }
+  const deviceBody = () => (desktop === null ? { device } : { device, desktop })
   const peerOfDevice = (d: string): Peer | undefined => tr.peers().find((p) => devices.get(p.id) === d)
 
   // ---- screens ----
   const screens = (): ScreenInfo[] => {
-    const out: ScreenInfo[] = [{ device, peer: null, name: tr.self.name, placed: arr.screens[device] ?? null, self: true }]
+    const out: ScreenInfo[] = [{ device, peer: null, name: tr.self.name, placed: arr.screens[device] ?? null, self: true, desktop }]
     const seen = new Set([device])
     for (const p of tr.peers()) {
       const d = devices.get(p.id)
       if (d === undefined || seen.has(d)) continue
       seen.add(d)
-      out.push({ device: d, peer: p.id, name: p.name, placed: arr.screens[d] ?? null, self: false })
+      out.push({ device: d, peer: p.id, name: p.name, placed: arr.screens[d] ?? null, self: false, desktop: desktops.get(p.id) ?? null })
     }
-    for (const d of Object.keys(arr.screens)) if (!seen.has(d)) out.push({ device: d, peer: null, name: d, placed: arr.screens[d], self: false })
+    for (const d of Object.keys(arr.screens)) if (!seen.has(d)) out.push({ device: d, peer: null, name: d, placed: arr.screens[d], self: false, desktop: null })
     return out
   }
   const neighbours = (): SpatialNeighbour[] => neighboursOf(arr, device).map((n) => {
@@ -179,6 +243,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
   }
 
   // ---- aiming ----
+  const newId = () => `${tr.self.id.slice(0, 8)}-${now().toString(36)}-d${(counter++).toString(36)}`
   const hostSize = () => {
     try { const s = o.size(); if (s && s.width > 0 && s.height > 0) return s } catch (err) { console.error(err) }
     return null
@@ -253,6 +318,9 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     screens,
     neighbours,
     get aim() { return drag ? drag.aim : null },
+    get desktop() { return desktop },
+    get pairing() { return proposal ? proposal.value : null },
+    entered, acceptPairing, declinePairing, throwTo,
 
     start(at, opts = {}) {
       if (destroyed || drag) return false
@@ -260,7 +328,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       if (!view || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return false
       const mode: HandoffMode = opts.mode === 'copy' ? 'copy' : 'move'
       const d: Drag = {
-        id: `${tr.self.id.slice(0, 8)}-${now().toString(36)}-d${(counter++).toString(36)}`, key: opts.view, kind: view.kind, mode,
+        id: newId(), key: opts.view, kind: view.kind, mode,
         last: { x: at.x, y: at.y }, lastT: now(), v: { x: 0, y: 0 }, n: null,
         aim: { at: { x: at.x, y: at.y }, edge: null, pos: 0, progress: 0, target: null, mode, velocity: { x: 0, y: 0 } },
         image: null, imageSent: new Set(), previewPeer: null, lastSend: -Infinity, pending: null, timer: undefined,
@@ -298,6 +366,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       if (!pick) pick = thrown(d)
       drag = null
       endPreview(d, 'drop')
+      if (!pick) { const x = exitOf(d); if (x && !neighboursOf(arr, device).some((m) => m.edge === x.edge && x.pos >= m.from && x.pos <= m.to)) sendExit(x.edge, x.pos) }   // a placed neighbour, even offline, is not a stranger
       let result: TransferResult | null = null
       if (pick && pick.aim.edge && pick.aim.target) {
         aim = pick.aim
@@ -324,7 +393,10 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     destroy() {
       if (destroyed) return
       api.cancel()
+      emit('destroy', null)
       destroyed = true
+      if (proposal) { clearTimer(proposal.timer); proposal = null }
+      exits.clear(); myExits.clear(); desktops.clear()
       if (inc) { clearTimer(inc.timer); inc = null }
       for (const u of unsubs) { try { u() } catch (err) { console.error(err) } }
       unsubs.length = 0
@@ -332,8 +404,18 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     },
   }
 
-  /** A throw from outside the edge zone: the velocity points to an edge with an online neighbour where the line would land. */
-  function thrown(d: Drag): { aim: Aim; n: Neighbour } | null {
+  /** Where a drag leaves the view: the edge it rests close to (past half the zone), else where a throw's line lands. */
+  function exitOf(d: Drag): { edge: Edge; pos: number } | null {
+    const s = hostSize()
+    if (!s) return null
+    const at = d.last
+    const dist: Record<Edge, number> = { left: at.x, right: s.width - at.x, top: at.y, bottom: s.height - at.y }
+    const near = (Object.keys(dist) as Edge[]).filter((e) => dist[e] <= edgeZone / 2).sort((p, q) => dist[p] - dist[q])[0]
+    if (near) return { edge: near, pos: clamp01(near === 'left' || near === 'right' ? at.y / s.height : at.x / s.width) }
+    return throwLine(d)
+  }
+  /** The line of a throw from outside the edge zone: the edge it points to and where it would land (0..1), or null when too slow or it misses. */
+  function throwLine(d: Drag): { edge: Edge; pos: number } | null {
     const s = hostSize()
     if (!s) return null
     const { x: vx, y: vy } = d.v
@@ -345,11 +427,54 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     const dist = Math.max(0, edge === 'left' ? at.x : edge === 'right' ? s.width - at.x : edge === 'top' ? at.y : s.height - at.y)
     const t = dist / speed
     const along = horizontal ? (at.y + vy * t) / s.height : (at.x + vx * t) / s.width
-    if (along < 0 || along > 1) return null
+    return along < 0 || along > 1 ? null : { edge, pos: along }
+  }
+  function thrown(d: Drag): { aim: Aim; n: Neighbour } | null {
+    const line = throwLine(d)
+    if (!line) return null
+    const { edge, pos: along } = line
     const n = neighbours().find((m) => m.peer !== null && m.edge === edge && along >= m.from && along <= m.to)
     if (!n) return null
-    const aim: Aim = { at: { ...at }, edge, pos: along, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode: d.mode, velocity: { ...d.v } }
+    const aim: Aim = { at: { ...d.last }, edge, pos: along, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode: d.mode, velocity: { ...d.v } }
     return { aim, n }
+  }
+
+  // ---- throwing without a drag (a command, a hand) ----
+  function throwTo(edge: Edge, opts: { pos?: number; mode?: HandoffMode; view?: object } = {}): boolean {
+    if (destroyed || drag || !isEdge(edge)) return false
+    const key = typeof opts.view === 'object' && opts.view !== null ? opts.view : undefined
+    if (!handoff.view(key)) return false
+    const pos = typeof opts.pos === 'number' && Number.isFinite(opts.pos) ? clamp01(opts.pos) : 0.5
+    const mode: HandoffMode = opts.mode === 'copy' ? 'copy' : 'move'
+    const n = neighbours().find((m) => m.peer !== null && m.edge === edge && pos >= m.from && pos <= m.to)
+    if (!n) return false
+    const s = hostSize()
+    const at = s ? { x: edge === 'left' ? 0 : edge === 'right' ? s.width : pos * s.width, y: edge === 'top' ? 0 : edge === 'bottom' ? s.height : pos * s.height } : { x: 0, y: 0 }
+    const aim: Aim = { at, edge, pos, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode, velocity: { x: 0, y: 0 } }
+    const via = { edge: opposite(edge), pos: n.map(pos) }
+    emit('aim', aim)
+    void handoff.send(aim.target!.peer, key === undefined ? { mode, via, id: newId() } : { mode, view: key, via, id: newId() }).then((result) => {
+      if (destroyed) return
+      emit('aim', null)
+      emit('drop', { result, aim, velocity: { x: 0, y: 0 } })
+    })
+    return true
+  }
+  const cmds: CommandHost | undefined = o.commands ?? (o.os && typeof (o.os as { command?: unknown }).command === 'function' ? (o.os as CommandHost) : undefined)
+  if (cmds) {
+    const run = (e: { args?: Record<string, unknown> }, forced: HandoffMode | undefined, fixed?: Edge): boolean => {
+      const a = e?.args ?? {}
+      // `direction` is what a hand flick reports ('left' | 'right'), so a bare trigger binding needs no arguments
+      const edge = fixed ?? (isEdge(a.edge) ? a.edge : isEdge(a.direction) ? a.direction : null)
+      if (!edge) return false
+      return throwTo(edge, { pos: typeof a.pos === 'number' ? a.pos : undefined, mode: forced ?? (a.mode === 'copy' ? 'copy' : 'move'), view: a.view as object | undefined })
+    }
+    unsubs.push(cmds.command('handoff.throw', (e) => run(e, undefined)))
+    unsubs.push(cmds.command('handoff.throwCopy', (e) => run(e, 'copy')))
+    for (const [edge, name] of [['left', 'Left'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']] as const) {
+      unsubs.push(cmds.command(`handoff.throw${name}`, (e) => run(e, undefined, edge)))
+      unsubs.push(cmds.command(`handoff.throwCopy${name}`, (e) => run(e, 'copy', edge)))
+    }
   }
 
   // ---- the target side of a preview ----
@@ -375,6 +500,127 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     if (inc && typeof body.id === 'string' && inc.value.id === body.id && inc.value.from.peer === from.id) setIncoming(null)
   }
 
+  // ---- pairing: a drag that left one screen and came in at another ----
+  const sizeNow = (): { size: { width: number; height: number }; mm: { width: number; height: number } } | null => {
+    const s = hostSize()
+    if (!s) return null
+    let mm: { width: number; height: number } | undefined
+    try { const m = o.sizeMm ? o.sizeMm() : undefined; if (validMm(m)) mm = { width: m.width, height: m.height } } catch (err) { console.error(err) }
+    return { size: { width: s.width, height: s.height }, mm: mm ?? approxSizeMm(s.width, s.height) }
+  }
+  const readPos = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? clamp01(v) : null)
+  const readId = (v: unknown) => (typeof v === 'string' && v !== '' && v.length <= 128 ? v : null)
+  /** The sizes of a message: CSS px (needed) and mm (optional, else derived). */
+  const readSizes = (body: Record<string, unknown>) => {
+    if (!validSize(body.size)) return null
+    const size = { width: body.size.width, height: body.size.height }
+    return { size, mm: validMm(body.mm) ? { width: body.mm.width, height: body.mm.height } : approxSizeMm(size.width, size.height) }
+  }
+  const pruneExits = () => {
+    const t = now()
+    for (const [k, e] of exits) if (t - e.at > pairWindow) exits.delete(k)
+    for (const [k, e] of myExits) if (t - e.at > pairWindow + 1000) myExits.delete(k)
+  }
+
+  /** Source: the drag was released or thrown through an edge that has no neighbour here. */
+  function sendExit(edge: Edge, pos: number) {
+    const peers = own()
+    const sz = sizeNow()
+    if (!peers.length || !sz) return
+    pruneExits()
+    const e: Exit = { id: newId(), edge, pos, size: sz.size, mm: sz.mm, at: now(), claimed: false }
+    myExits.set(e.id, e)
+    while (myExits.size > 4) myExits.delete(myExits.keys().next().value as string)
+    for (const p of peers) send('exit', p.id, { id: e.id, edge, pos, t: e.at, size: sz.size, mm: sz.mm })
+    emit('pairing', { phase: 'exit', id: e.id, edge, pos })
+  }
+  const onExit = (from: Peer, body: Record<string, unknown>) => {
+    const id = readId(body.id), pos = readPos(body.pos), sz = readSizes(body)
+    if (from.kind !== 'own' || !id || pos === null || !isEdge(body.edge) || !sz) return
+    exits.delete(from.id)
+    if (exits.size >= 32) exits.delete(exits.keys().next().value as string)
+    exits.set(from.id, { id, edge: body.edge, pos, size: sz.size, mm: sz.mm, at: now(), claimed: false })   // our clock: theirs may differ
+  }
+  /** Target: a pointer came in; the most recent unclaimed exit within the window is the other half. */
+  function entered(e: { edge: Edge; pos: number }): boolean {
+    if (destroyed || !e || !isEdge(e.edge) || drag) return false
+    const pos = readPos(e.pos), sz = sizeNow()
+    if (pos === null || !sz) return false
+    pruneExits()
+    let best: [string, Exit] | null = null
+    for (const [peer, x] of exits) if (!x.claimed && peerOf(peer)?.kind === 'own' && (!best || x.at > best[1].at)) best = [peer, x]
+    if (!best) return false
+    best[1].claimed = true
+    send('entry', best[0], { id: best[1].id, edge: e.edge, pos, size: sz.size, mm: sz.mm })
+    return true
+  }
+  const partyOf = (peer: Peer, dev: string): PairParty => ({ device: dev, peer: peer.id, name: peer.name })
+  const selfParty = (): PairParty => ({ device, peer: tr.self.id, name: tr.self.name })
+  /** Source: the other half arrived; compute the proposal and show it on both screens. */
+  const onEntry = (from: Peer, body: Record<string, unknown>) => {
+    const id = readId(body.id), pos = readPos(body.pos), sz = readSizes(body)
+    const x = id ? myExits.get(id) : undefined
+    const other = devices.get(from.id)
+    if (from.kind !== 'own' || !x || x.claimed || pos === null || !isEdge(body.edge) || !sz || other === undefined || other === device) return
+    if (now() - x.at > pairWindow + 1000) { myExits.delete(x.id); return }
+    const mine = sizeNow()
+    const placed = pairPlacement(arr, {
+      from: { device, edge: x.edge, pos: x.pos, mm: x.mm ?? (mine ? mine.mm : approxSizeMm(x.size.width, x.size.height)) },
+      to: { device: other, edge: body.edge, pos, mm: sz.mm },
+    })
+    if (!placed.rects[device] || !placed.rects[other]) return
+    x.claimed = true
+    const value: PairingProposal = { id: x.id, from: selfParty(), to: partyOf(from, other), edge: x.edge, entryEdge: body.edge, rects: placed.rects, moves: placed.moves }
+    send('pair', from.id, { id: value.id, from: value.from, to: value.to, edge: value.edge, entryEdge: value.entryEdge, rects: value.rects, moves: value.moves })
+    propose(value, from.id)
+  }
+  const onPair = (from: Peer, body: Record<string, unknown>) => {
+    const id = readId(body.id)
+    const f = isRecord(body.from) ? body.from : null, t = isRecord(body.to) ? body.to : null
+    if (from.kind !== 'own' || !id || !f || !t || !isEdge(body.edge) || !isEdge(body.entryEdge)) return
+    const fd = readId(f.device), td = readId(t.device)
+    if (!fd || !td || fd === td || fd === '__proto__' || td === '__proto__' || f.peer !== from.id || t.peer !== tr.self.id || td !== device) return
+    if (devices.has(from.id) && devices.get(from.id) !== fd) return
+    const plan = readArrangement({ v: 1, t: 0, screens: body.rects })
+    if (!plan || Object.keys(plan.screens).length !== 2 || !plan.screens[fd] || !plan.screens[td]) return
+    const moves = body.moves === null || body.moves === undefined ? null : body.moves
+    if (moves !== null && moves !== fd && moves !== td) return
+    propose({ id, from: partyOf(from, fd), to: selfParty(), edge: body.edge, entryEdge: body.entryEdge, rects: plan.screens, moves }, from.id)
+  }
+  const propose = (value: PairingProposal, peer: string) => {
+    if (proposal) endProposal('expired')                   // a newer one replaces it
+    proposal = { value, peer, timer: setTimer(() => { proposal = null; emit('pairing', { ...value, phase: 'expired' }) }, pairTtl) }
+    emit('pairing', { ...value, phase: 'proposed' })
+    if (o.autoAccept) acceptPairing(value.id)
+  }
+  const endProposal = (phase: 'accepted' | 'declined' | 'expired') => {
+    const p = proposal
+    if (!p) return
+    proposal = null
+    clearTimer(p.timer)
+    emit('pairing', { ...p.value, phase })
+  }
+  function acceptPairing(id: string): boolean {
+    const p = proposal
+    if (destroyed || !p || p.value.id !== id) return false
+    let next = arr
+    for (const [d, r] of Object.entries(p.value.rects)) next = placeIn(next, d, r, now())
+    setArrangement(next)                                   // saved and sent before the answer
+    send('pair-answer', p.peer, { id, answer: 'accepted' })
+    endProposal('accepted')
+    return true
+  }
+  function declinePairing(id: string): boolean {
+    const p = proposal
+    if (destroyed || !p || p.value.id !== id) return false
+    send('pair-answer', p.peer, { id, answer: 'declined' })
+    endProposal('declined')
+    return true
+  }
+  const onPairAnswer = (from: Peer, body: Record<string, unknown>) => {
+    if (proposal && proposal.peer === from.id && proposal.value.id === body.id && (body.answer === 'accepted' || body.answer === 'declined')) endProposal(body.answer)
+  }
+
   // ---- the channel ----
   unsubs.push(tr.on(CHANNEL_HANDOFF, (env: Envelope) => {
     if (destroyed || !isRecord(env.body)) return
@@ -386,7 +632,9 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
         if (from.kind !== 'own' || typeof d !== 'string' || d === '' || d.length > 128 || d === '__proto__') return
         const first = !devices.has(from.id)
         devices.set(from.id, d)
-        if (first && !announced.has(from.id)) { announced.add(from.id); send('device', from.id, { device }) }
+        const k = env.body.desktop
+        if (typeof k === 'string' && k !== '' && k.length <= 128) desktops.set(from.id, k); else desktops.delete(from.id)
+        if (first && !announced.has(from.id)) { announced.add(from.id); send('device', from.id, deviceBody()) }
         screensChanged()
         break
       }
@@ -398,6 +646,10 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       }
       case 'preview': onPreview(from, env.body); break
       case 'preview-end': onPreviewEnd(from, env.body); break
+      case 'exit': onExit(from, env.body); break
+      case 'entry': onEntry(from, env.body); break
+      case 'pair': onPair(from, env.body); break
+      case 'pair-answer': onPairAnswer(from, env.body); break
       default: break                                        // another version's message, or the core's: ignored
     }
   }))
@@ -407,9 +659,12 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     for (const k of [...devices.keys()]) if (!ids.has(k)) devices.delete(k)
     for (const k of [...announced]) if (!ids.has(k)) announced.delete(k)
     for (const k of [...synced]) if (!ids.has(k)) synced.delete(k)
+    for (const k of [...desktops.keys()]) if (!ids.has(k)) desktops.delete(k)
+    for (const k of [...exits.keys()]) if (!ids.has(k)) exits.delete(k)
+    if (proposal && !ids.has(proposal.peer)) endProposal('expired')
     for (const p of peers) {
       if (p.kind !== 'own') continue
-      if (!announced.has(p.id)) { announced.add(p.id); send('device', p.id, { device }) }
+      if (!announced.has(p.id)) { announced.add(p.id); send('device', p.id, deviceBody()) }
       if (!synced.has(p.id) && arr.t > 0) { synced.add(p.id); send('arrange', p.id, { arrangement: arr }) }
     }
     if (inc && !ids.has(inc.value.from.peer)) setIncoming(null)
@@ -418,7 +673,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
   }))
 
   // announce ourselves to the peers already there, then load the stored plan
-  for (const p of own()) { announced.add(p.id); send('device', p.id, { device }) }
+  for (const p of own()) { announced.add(p.id); send('device', p.id, deviceBody()) }
   lastScreens = JSON.stringify(screens())
   if (o.store) {
     const apply = (v: Arrangement | null) => {

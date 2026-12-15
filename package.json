@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
@@ -52,6 +52,22 @@
       "types": "./dist/hands/index.d.ts",
       "default": "./dist/hands/index.js"
     },
+    "./transport": {
+      "types": "./dist/transport/index.d.ts",
+      "default": "./dist/transport/index.js"
+    },
+    "./handoff": {
+      "types": "./dist/handoff/index.d.ts",
+      "default": "./dist/handoff/index.js"
+    },
+    "./presence": {
+      "types": "./dist/presence/index.d.ts",
+      "default": "./dist/presence/index.js"
+    },
+    "./relay": {
+      "types": "./dist/relay/index.d.ts",
+      "default": "./dist/relay/index.js"
+    },
     "./virtual": {
       "types": "./virtual.d.ts"
     }
@@ -76,8 +92,8 @@
     "vue": "^3.5.47"
   },
   "peerDependencies": {
-    "vue": "^3.5.0",
-    "@mediapipe/tasks-vision": "^1.4.0"
+    "@mediapipe/tasks-vision": "^1.4.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "vue": {

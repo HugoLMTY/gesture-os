@@ -1,6 +1,7 @@
 // Commands, bindings dispatch and values. No DOM; clock and frame ticker are injectable.
 // The app registers a function under a command name, the bindings say which triggers call it. A value is a
-// continuous setting whose stream GestureOS owns: every writer goes through it, every reader watches it.
+// continuous setting whose stream GestureOS owns: every writer goes through it, every reader watches it. A toggle
+// (on/off) and a choice (one of a list) are the discrete settings: same events, same watchers, same snapshot.
 import { evalWhen, normalizeKey, normalizeTrigger, parseTrigger, RESERVED_ORIGINS } from './bindings.ts'
 import type { Bindings, BindingSpec, ParsedTrigger } from './bindings.ts'
 import type { Gestures } from './gestures.ts'
@@ -52,6 +53,30 @@ export interface ValueDef {
   when?: string | string[]
 }
 
+export type SettingValue = number | boolean | string
+export interface ToggleDef {
+  get(): boolean
+  set(v: boolean, e: ValueEvent): void
+  commit?(from: boolean, to: boolean, e: ValueEvent): void   // once per change (one undo entry)
+  label?: string
+  priority?: number
+  when?: string | string[]
+}
+export interface ChoiceDef {
+  options: readonly string[] | (() => readonly string[])   // a function is read at each use (a live list)
+  get(): string
+  set(v: string, e: ValueEvent): void
+  commit?(from: string, to: string, e: ValueEvent): void
+  label?: string
+  priority?: number
+  when?: string | string[]
+}
+export interface CommandsSnapshot {
+  values: Record<string, number>
+  toggles: Record<string, boolean>
+  choices: Record<string, string>
+}
+
 export interface TriggerInput {
   source?: CommandSource          // default from the origin
   phase?: 'start' | 'move' | 'end'   // absent = discrete
@@ -81,17 +106,23 @@ export interface ValueGrab { to(v: number): void; end(): void; cancel(): void; r
 export interface Commands {
   command(name: string, handler: CommandHandler | ContinuousCommand, opts?: CommandOptions): () => void
   value(name: string, def: ValueDef): () => void
+  toggle(name: string, def: ToggleDef): () => void
+  choice(name: string, def: ChoiceDef): () => void
   run(name: string, args?: Record<string, unknown> & { source?: CommandSource; actor?: string; at?: { x: number; y: number } }): boolean
   trigger(trigger: string, input?: TriggerInput): boolean
   key(input: { key: string; code?: string; mods: Mods; repeat?: boolean; native?: unknown }): boolean
   grab(name: string, source: CommandSource, opts?: { actor?: string }): ValueGrab | null
-  watch(name: string, fn: (v: number, e: ValueEvent) => void): () => void
+  /** A setting of any kind (`T` is the type the app expects); `'*'` hears every change of every setting, after the setting's own watchers. */
+  watch<T extends SettingValue = number>(name: string, fn: (v: T, e: ValueEvent) => void): () => void
+  /** Called when a toggle, a choice or a value is registered or removed (not when it changes): a view that lists them reads again. */
+  onSettings(fn: () => void): () => void
   notify(name: string, source?: CommandSource): void
-  get(name: string): number | undefined
+  get<T extends SettingValue = number>(name: string): T | undefined
   holder(name: string): string | null
-  describe(): { name: string; kind: 'command' | 'value'; label?: string; triggers: string[] }[]
-  snapshot(): { values: Record<string, number> }
-  restore(s: { values?: Record<string, number> }): void
+  describe(): { name: string; kind: 'command' | 'value' | 'toggle' | 'choice'; label?: string; triggers: string[]; options?: string[] }[]
+  snapshot(): CommandsSnapshot
+  /** Each part is optional; unknown names, wrong types, held values and choices outside their options are ignored. Calls `set` (and tells the watchers), never `commit`. */
+  restore(s: { values?: Record<string, number>; toggles?: Record<string, boolean>; choices?: Record<string, string> }): void
   destroy(): void
 }
 
@@ -99,14 +130,17 @@ export interface Commands {
 
 interface CmdReg { kind: 'command'; name: string; seq: number; handler: CommandHandler | ContinuousCommand; opts: CommandOptions }
 interface ValReg { kind: 'value'; name: string; seq: number; def: ValueDef }
-type Reg = CmdReg | ValReg
+interface TogReg { kind: 'toggle'; name: string; seq: number; def: ToggleDef }
+interface ChoReg { kind: 'choice'; name: string; seq: number; def: ChoiceDef }
+type SettingReg = ValReg | TogReg | ChoReg
+type Reg = CmdReg | SettingReg
 interface Cand { reg: Reg; spec: BindingSpec | null; listed: number; prio: number; order: number }
 interface TInfo { text: string; p: ParsedTrigger; mods: Mods; repeat: boolean }
 
 /** State of one value change by a continuous stream or a grab. */
 interface Change { v0: number; target: number; current: number; lastSet: number; pending: (() => void) | null; lastAt: number }
 interface Stream {
-  key: string; reg: Reg; trigger: string; source: CommandSource; actor?: string
+  key: string; reg: CmdReg | ValReg; trigger: string; source: CommandSource; actor?: string
   data: Record<string, unknown>; args: Record<string, unknown>
   map: string; gain: number; smooth: number; m0: number; ch: Change | null
 }
@@ -149,8 +183,9 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
   const streams = new Map<string, Stream>()
   const held = new Map<string, string>()          // value name -> holder
   const grabs = new Set<{ name: string; drop: () => void }>()
-  const watchers = new Map<string, Set<(v: number, e: ValueEvent) => void>>()
-  const told = new Map<string, number>()          // last value told to the watchers
+  const watchers = new Map<string, Set<(v: never, e: ValueEvent) => void>>()   // '*' = every setting
+  const registryWatchers = new Set<() => void>()
+  const told = new Map<string, SettingValue>()          // last value told to the watchers
   const parsed = new Map<string, ParsedTrigger | null>()
   const unsubs: (() => void)[] = []
   let seq = 0
@@ -195,23 +230,37 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     if (actor !== undefined) e.actor = actor
     return e
   }
-  const tell = (name: string, v: number, e: ValueEvent) => {
+  const tell = (name: string, v: SettingValue, e: ValueEvent) => {
     told.set(name, v)
-    for (const fn of [...(watchers.get(name) ?? [])]) safe(() => fn(v, e), undefined)
+    for (const key of [name, '*']) {
+      for (const fn of [...(watchers.get(key) ?? [])]) safe(() => (fn as (v: SettingValue, e: ValueEvent) => void)(v, e), undefined)
+    }
   }
   /** Calls def.set; the watchers are told only when it did not throw. */
-  const write = (reg: ValReg, v: number, e: ValueEvent): boolean => {
-    try { reg.def.set(v, e) } catch (err) { console.error(err); return false }
+  const write = (reg: SettingReg, v: SettingValue, e: ValueEvent): boolean => {
+    try { (reg.def.set as (v: SettingValue, e: ValueEvent) => void)(v, e) } catch (err) { console.error(err); return false }
     tell(reg.name, v, e)
     return true
   }
-  const commit = (reg: ValReg, from: number, to: number, e: ValueEvent) => {
+  const commit = (reg: SettingReg, from: SettingValue, to: SettingValue, e: ValueEvent) => {
     if (from === to) return
-    safe(() => reg.def.commit?.(from, to, e), undefined)
+    safe(() => (reg.def.commit as ((a: SettingValue, b: SettingValue, e: ValueEvent) => void) | undefined)?.(from, to, e), undefined)
   }
-  const readValue = (reg: ValReg): number | undefined => {
-    try { const v = reg.def.get(); return finite(v) ? v : undefined } catch (err) { console.error(err); return undefined }
+  /** The setting as its kind wants it (a number, a boolean, a string); undefined when get throws or answers another type. */
+  const readSetting = (reg: SettingReg): SettingValue | undefined => {
+    try {
+      const v = reg.def.get()
+      return reg.kind === 'value' ? (finite(v) ? v : undefined) : typeof v === (reg.kind === 'toggle' ? 'boolean' : 'string') ? v : undefined
+    } catch (err) { console.error(err); return undefined }
   }
+  const readValue = (reg: ValReg): number | undefined => readSetting(reg) as number | undefined
+  const optionsOf = (reg: ChoReg): string[] => {
+    try {
+      const o = typeof reg.def.options === 'function' ? reg.def.options() : reg.def.options
+      return Array.isArray(o) ? o.filter((x): x is string => typeof x === 'string') : []
+    } catch (err) { console.error(err); return [] }
+  }
+  const registryChanged = () => { for (const fn of [...registryWatchers]) safe(fn, undefined) }
 
   // ---- frames of a continuous value stream ----
 
@@ -346,7 +395,8 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       const trigger = c.spec?.trigger ?? T.text
       const e = cmdEvent(c.reg.name, trigger, source, T.mods, input, data, gesture)
       if (T.p.origin === 'key' && T.repeat) {
-        const wants = c.reg.kind === 'command' ? c.spec?.repeat === true : (c.spec?.repeat ?? c.spec?.step !== undefined)
+        // a held key never flips a toggle again unless the binding says `repeat`
+        const wants = c.reg.kind === 'command' || c.reg.kind === 'toggle' ? c.spec?.repeat === true : (c.spec?.repeat ?? c.spec?.step !== undefined)
         if (!wants) continue
       }
       if (c.reg.kind === 'value' && held.has(c.reg.name)) continue
@@ -360,6 +410,8 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       }
       const ve = vev(c.reg.name, source, trigger, undefined, input.actor)
       const spec = c.spec
+      if (c.reg.kind === 'toggle') { if (applyToggle(c.reg, {}, ve)) return true; continue }
+      if (c.reg.kind === 'choice') { if (applyChoice(c.reg, spec?.step !== undefined ? { by: spec.step } : {}, ve)) return true; continue }
       if (applyValue(c.reg, spec?.step !== undefined ? { by: spec.step } : {}, ve)) return true
     }
     return false
@@ -380,7 +432,41 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     return true
   }
 
+  /** Discrete change of a toggle: to, else flip. Already there: no write, true. */
+  const applyToggle = (reg: TogReg, ch: { to?: boolean }, e: ValueEvent): boolean => {
+    const from = readSetting(reg)
+    if (typeof from !== 'boolean') return false
+    const to = ch.to ?? !from
+    if (to === from) return true
+    if (!write(reg, to, e)) return false
+    commit(reg, from, to, e)
+    return true
+  }
+  /** Discrete change of a choice: to (must be an option), else `by` steps (default 1), wrapping. */
+  const applyChoice = (reg: ChoReg, ch: { to?: string; by?: number }, e: ValueEvent): boolean => {
+    const from = readSetting(reg)
+    if (typeof from !== 'string') return false
+    const opts = optionsOf(reg)
+    let to: string
+    if (ch.to !== undefined) {
+      if (!opts.includes(ch.to)) return false
+      to = ch.to
+    } else {
+      const by = finite(ch.by) ? Math.trunc(ch.by) : 1
+      if (opts.length === 0) return false
+      // not in the list: forward starts before the first option, backward after the last
+      const i = opts.indexOf(from)
+      const at = i >= 0 ? i : by < 0 ? 0 : -1
+      to = opts[(((at + by) % opts.length) + opts.length) % opts.length]
+    }
+    if (to === from) return true
+    if (!write(reg, to, e)) return false
+    commit(reg, from, to, e)
+    return true
+  }
+
   const startStream = (c: Cand, T: TInfo, input: TriggerInput, e: CommandEvent, gesture?: GestureEvent): boolean => {
+    if (c.reg.kind === 'toggle' || c.reg.kind === 'choice') return false   // not continuous: the next candidate is tried
     const key = streamKey(T, input.id)
     const old = streams.get(key)
     if (old) endStream(old, { ...input, phase: 'end', cancelled: true }, gesture)
@@ -477,15 +563,17 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       drop(reg.name)
     }
     regs.set(reg.name, reg)
-    if (reg.kind === 'value' && !told.has(reg.name)) {
-      const v = readValue(reg)
+    if (reg.kind !== 'command' && !told.has(reg.name)) {
+      const v = readSetting(reg)
       if (v !== undefined) told.set(reg.name, v)
     }
+    if (reg.kind !== 'command' || old?.kind === 'toggle' || old?.kind === 'choice' || old?.kind === 'value') registryChanged()
     return () => {
       if (regs.get(reg.name) !== reg) return
       drop(reg.name)
       const fallback = fallbacks.get(reg.name)
       if (fallback && !destroyed) regs.set(reg.name, fallback)
+      if (reg.kind !== 'command') registryChanged()
     }
   }
   /** Unregister: its running streams and grabs end without writing anything. */
@@ -521,8 +609,12 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       return safe(() => fn(e), false) !== false
     }
     if (reg.def.when !== undefined && !evalWhen(reg.def.when, stateNow())) return false
-    if (held.has(name)) return false
     const ve = vev(name, src, 'run', undefined, actor)
+    if (reg.kind === 'toggle') return applyToggle(reg, typeof rest.to === 'boolean' ? { to: rest.to } : {}, ve)
+    if (reg.kind === 'choice') {
+      return applyChoice(reg, typeof rest.to === 'string' ? { to: rest.to } : finite(rest.by) ? { by: rest.by } : {}, ve)
+    }
+    if (held.has(name)) return false
     return applyValue(reg, finite(rest.to) ? { to: rest.to } : finite(rest.by) ? { by: rest.by } : {}, ve)
   }
 
@@ -623,22 +715,29 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     trigger: (text, input = {}) => dispatch(text, input),
     key: keyInput,
     grab,
-    watch(name, fn) {
+    toggle(name, def) { return register({ kind: 'toggle', name, seq: seq++, def }) },
+    choice(name, def) { return register({ kind: 'choice', name, seq: seq++, def }) },
+    watch<T extends SettingValue = number>(name: string, fn: (v: T, e: ValueEvent) => void) {
       let set = watchers.get(name)
       if (!set) watchers.set(name, (set = new Set()))
-      set.add(fn)
-      return () => { set.delete(fn) }
+      const f = fn as (v: never, e: ValueEvent) => void
+      set.add(f)
+      return () => { set.delete(f) }
+    },
+    onSettings(fn) {
+      registryWatchers.add(fn)
+      return () => { registryWatchers.delete(fn) }
     },
     notify(name, source = 'app') {
       const reg = regs.get(name)
-      if (destroyed || !reg || reg.kind !== 'value') return
-      const v = readValue(reg)
+      if (destroyed || !reg || reg.kind === 'command') return
+      const v = readSetting(reg)
       if (v === undefined || told.get(name) === v) return
       tell(name, v, vev(name, source, source))
     },
-    get(name) {
+    get<T extends SettingValue = number>(name: string) {
       const reg = regs.get(name)
-      return reg && reg.kind === 'value' ? readValue(reg) : undefined
+      return (reg && reg.kind !== 'command' ? readSetting(reg) : undefined) as T | undefined
     },
     holder: (name) => held.get(name) ?? null,
     describe() {
@@ -648,21 +747,43 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
         .map((r) => {
           const label = r.kind === 'command' ? r.opts.label : r.def.label
           const triggers = (Array.isArray(b[r.name]) ? b[r.name] : []).map((s) => s.trigger)
-          return label === undefined ? { name: r.name, kind: r.kind, triggers } : { name: r.name, kind: r.kind, label, triggers }
+          const d: { name: string; kind: Reg['kind']; label?: string; triggers: string[]; options?: string[] } = { name: r.name, kind: r.kind, triggers }
+          if (label !== undefined) d.label = label
+          if (r.kind === 'choice') d.options = optionsOf(r)
+          return d
         })
     },
     snapshot() {
-      const values: Record<string, number> = {}
-      for (const r of regs.values()) if (r.kind === 'value') { const v = readValue(r); if (v !== undefined) values[r.name] = v }
-      return { values }
+      const out: CommandsSnapshot = { values: {}, toggles: {}, choices: {} }
+      for (const r of regs.values()) {
+        if (r.kind === 'command') continue
+        const v = readSetting(r)
+        if (v === undefined) continue
+        if (r.kind === 'value') out.values[r.name] = v as number
+        else if (r.kind === 'toggle') out.toggles[r.name] = v as boolean
+        else out.choices[r.name] = v as string
+      }
+      return out
     },
     restore(s) {
-      if (destroyed || !s || typeof s.values !== 'object' || s.values === null) return
-      for (const name of Object.keys(s.values)) {
+      if (destroyed || !s || typeof s !== 'object') return
+      const part = (p: unknown): Record<string, unknown> => (typeof p === 'object' && p !== null ? p as Record<string, unknown> : {})
+      const values = part(s.values), toggles = part(s.toggles), choices = part(s.choices)
+      const ve = (name: string) => vev(name, 'restore', 'restore')
+      for (const name of Object.keys(values)) {
         const reg = regs.get(name)
-        const v = s.values[name]
+        const v = values[name]
         if (!reg || reg.kind !== 'value' || held.has(name) || !finite(v)) continue
-        write(reg, clampTo(reg.def, v), vev(name, 'restore', 'restore'))
+        write(reg, clampTo(reg.def, v), ve(name))
+      }
+      for (const name of Object.keys(toggles)) {
+        const reg = regs.get(name)
+        if (reg && reg.kind === 'toggle' && typeof toggles[name] === 'boolean') write(reg, toggles[name], ve(name))
+      }
+      for (const name of Object.keys(choices)) {
+        const reg = regs.get(name)
+        const v = choices[name]
+        if (reg && reg.kind === 'choice' && typeof v === 'string' && optionsOf(reg).includes(v)) write(reg, v, ve(name))
       }
     },
     destroy() {
@@ -670,7 +791,7 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
       for (const u of unsubs) u()
       unsubs.length = 0
       for (const s of streams.values()) if (s.ch) dropFrame(s.ch)
-      streams.clear(); held.clear(); grabs.clear(); regs.clear(); fallbacks.clear(); watchers.clear(); told.clear()
+      streams.clear(); held.clear(); grabs.clear(); regs.clear(); fallbacks.clear(); watchers.clear(); registryWatchers.clear(); told.clear()
       destroyed = true
     },
   }

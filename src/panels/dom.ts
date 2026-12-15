@@ -72,6 +72,10 @@ export interface Panels {
   readonly canRearrange: boolean
   readonly ready: Promise<void>
   save: PanelsCore['save']
+  /** The whole arrangement (draft), positions also as shares of the host. See PanelsCore. */
+  snapshot: PanelsCore['snapshot']
+  /** Applies a snapshot, even before the host is measured (shares wait for it). See PanelsCore. */
+  restore: PanelsCore['restore']
   revert(): void
   rearrange(): void
   /**
@@ -857,6 +861,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     get canRearrange() { return core.canRearrange },
     get ready() { return core.ready },
     save: () => core.save(),
+    snapshot: () => core.snapshot(),
+    restore: (snapshot) => core.restore(snapshot),
     revert: () => core.revert(),
     rearrange: () => core.rearrange(),
     relayout() {

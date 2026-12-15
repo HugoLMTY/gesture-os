@@ -8,7 +8,7 @@
 
 <code>import { createPanels, localStorageStore } from 'gesture-os/panels'</code>
 
-[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Saving](#persistence) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
+[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Saving](#persistence) · [Snapshot](#snapshot) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
 
 </div>
 
@@ -219,6 +219,35 @@ arrangeButton.onclick = () => panels.rearrange()  // forget the chosen positions
 await panels.ready                                // the store answered (or failed)
 ```
 
+## Snapshot
+
+`panels.snapshot()` captures the whole arrangement as plain JSON and `panels.restore(snapshot)` applies it, here or on
+another screen (also on the object returned by `createPanels`, so `usePanels()` in Vue has it too).
+
+- A snapshot is `{ v: 1, host, panels }`. `host` is the size of the host zone (or `null`). Each panel has its layout
+  (`x`, `y`, `pinned`, `collapsed`, `visible`, `opacity`, `width`, `height`; the draft as displayed now, so clamped),
+  its stacking `order`, and `fx` / `fy`: the position as a share (0..1) of the travel the panel has in its host,
+  0 = flush left / top, 1 = flush right / bottom. They are `null` for an automatically placed panel, or when the host or
+  the panel's size is not known.
+- `restore` is lenient: an unknown version or garbage does nothing and never throws, and every field is validated like
+  a stored layout (config bounds). When both shares are present the position is recomputed from them in the current
+  host, then clamped like any move, so a panel flush right stays flush right on a smaller or larger screen. Without
+  shares the absolute `x` / `y` are clamped. `null` stays automatic. Sizes stay within the bounds and the host.
+- It is a change like any other: draft, `change` / `move` / `resize` / `show` / `hide` events, `dirty`, autosave when
+  enabled. It never emits `refused`. The stacking order of the listed panels follows `order`; the others keep theirs.
+- A panel in the snapshot that is not defined yet gets its entry when it is defined (until the next `restore`); a
+  defined panel the snapshot does not list is left alone. If the host or a panel's size is not measured yet, the
+  panel's position waits for them (its other fields apply at once) and is placed from the shares as soon as they are known.
+
+```ts
+const snap = JSON.stringify(panels.snapshot())   // send it with the view
+// ... on the other screen, whatever the size of its host:
+panels.restore(JSON.parse(snap))
+```
+
+The same snapshot can travel to another screen with [Handoff](handoff.md): give `createHandoff({ panels })` and the
+windows are sent with the view.
+
 ## Refused requests
 
 A move, resize or grow the engine cuts short (host edge, `maxSize`, minimum size, an obstacle) is reported, so the app can show it
@@ -398,6 +427,7 @@ interface PanelsOptions {
 | `setHost(el)` | The positioned element that bounds the panels. Default: the parent of the first mounted root. |
 | `config` · `dirty` · `canRearrange` · `ready` | Read-only state. |
 | `save()` · `revert()` · `rearrange()` · `relayout()` | See above. `relayout()` also measures the tracked obstacles again. |
+| `snapshot()` · `restore(snapshot)` | The whole arrangement as plain JSON (`PanelsSnapshot`), and back. See [Snapshot](#snapshot). |
 | `setObstacle(id, rect \| null, { gap?, snap? })` | Add, move or remove an obstacle (host coordinates). |
 | `trackObstacle(id, el, { gap?, snap? })` | Follow an element as an obstacle; returns `stop()`. |
 | `obstacles` | `ReadonlyMap<id, { rect, gap, snap }>`, the gap resolved. |

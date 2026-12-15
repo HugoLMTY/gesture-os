@@ -22,7 +22,7 @@ export interface HandEvent {
   /** Where the hand is, 0..1 (mirrored: x grows to the user's right), when it means something. */
   x?: number
   y?: number
-  /** What the gesture carries (distances, ratios, a direction…); see the README table. */
+  /** What the gesture carries (distances, ratios, a direction…); see the table in docs/hands.md (Recognizers and events). */
   detail: Record<string, number | string | boolean | object | null>
   /** The same object for every event of one continuous gesture. */
   data: Record<string, unknown>

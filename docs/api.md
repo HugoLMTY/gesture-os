@@ -4,9 +4,9 @@
 
 # API reference
 
-**Every export of gesture-os 0.5.4, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.6.0, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
 </div>
 
@@ -85,10 +85,13 @@ Types: `Marquee`, `Box`.
 | `checkBindings(layer)` | function → `string[]` | Warnings about a bindings layer. |
 | `parseTrigger(text)` · `normalizeTrigger(text)` · `normalizeKey(key)` | function | Read and spell triggers canonically (`key:Mod+Shift+Z`). |
 | `evalWhen(when, state)` | function | Evaluates a `when` condition (`name`, `!name`, `name:value`, lists). |
+| `commands.toggle(name, def)` · `commands.choice(name, def)` | method | An on/off setting and a one-of-a-list setting, owned like a value. See [Toggles and choices](commands.md#toggles-and-choices). |
+| `commands.onSettings(fn)` | method | Told when a value, toggle or choice is registered or removed. |
+| `commands.snapshot()` · `commands.restore(s)` | method | `CommandsSnapshot` (`{ values, toggles, choices }`) as plain JSON, and back (any part, leniently, no commit). |
 | `DEFAULT_BINDINGS` · `RESERVED_ORIGINS` | const | The default bindings; the ten origins the core owns (`mouse`, `touch`…`touch5`, `key`, `hand`, `offhand`, `hands`). |
 
 Types: `Commands`, `CommandsOptions`, `CommandHandler`, `CommandOptions`, `CommandEvent`, `CommandSource`,
-`ContinuousCommand`, `TriggerInput`, `ValueDef`, `ValueEvent`, `ValueGrab`, `Bindings`, `BindingsLayer`, `BindingEntry`,
+`ContinuousCommand`, `TriggerInput`, `ValueDef`, `ToggleDef`, `ChoiceDef`, `SettingValue`, `CommandsSnapshot`, `ValueEvent`, `ValueGrab`, `Bindings`, `BindingsLayer`, `BindingEntry`,
 `BindingSpec`, `ParsedTrigger`, `AttachKeysOptions`.
 
 ## `gesture-os/vite`
@@ -114,6 +117,7 @@ Floating windows: drag, collapse, resize, pin, snap, opacity, saved layouts. [Gu
 | `createPanelsCore(options?)` | function → `PanelsCore` | The state machine alone (no DOM): placement, drafts, saving. |
 | `localStorageStore(key, …)` · `layeredStore(cache, remote, options?)` | function → `PanelStore` | Stores: one localStorage key; a local cache in front of a server. |
 | `panelCommands(panels, commands, { prefix })` | function → unregister | `panel.pin`, `panel.collapse`, `panels.save`… and the `panel.opacity` value. |
+| `panels.snapshot()` · `panels.restore(snapshot)` | method | The whole arrangement as plain JSON (`PanelsSnapshot`: layouts, stacking order, positions as shares of the host's travel), and back. [Snapshot](panels.md#snapshot) |
 | `activePanel(panels)` | function | The visible panel on top. |
 | `resolvePanelsConfig(...layers)` · `checkPanelsConfig(layer)` · `DEFAULT_PANELS` | config | Reads `layer.panels`. |
 | `mergeLayouts(existing, incoming, options?)` · `sanitizeLayouts(raw, bounds?)` · `sanitizeLayout(raw, bounds?)` | function | Server side: merge panel by panel, validate strictly. |
@@ -125,7 +129,7 @@ Floating windows: drag, collapse, resize, pin, snap, opacity, saved layouts. [Gu
 | `clampWidth` · `clampHeight` · `clampOpacity` · `defaultLayout` · `pickLayout` · `sameLayout` | function | Layout values. |
 | `contentMinWidth(root, options?)` | function | The narrowest width at which nothing overflows. |
 
-Types: `Panels`, `Panel`, `PanelsOptions`, `PanelMount`, `PanelMountParts`, `UnmountOptions`, `PanelsCore`, `PanelCore`,
+Types: `Panels`, `Panel`, `PanelsOptions`, `PanelsSnapshot`, `PanelMount`, `PanelMountParts`, `UnmountOptions`, `PanelsCore`, `PanelCore`,
 `PanelsCoreOptions`, `PanelDef`, `PanelState`, `PanelStatus`, `PanelLayout`, `StoredLayouts`, `LayoutBounds`,
 `PanelStore`, `StoreResult`, `SaveOutcome`, `LocalStorageStoreOptions`, `LayeredStoreOptions`, `PanelRefusal`,
 `PanelRefusalKind`, `PanelRefusalReason`, `PanelRefusalSource`, `PanelEdge`, `PanelCanGrow`, `StepOptions`,
@@ -186,6 +190,7 @@ Docks, rails, strips, launchers, sheets, described in JSON. [Guide](layout.md)
 | `createLayout(host, spec, options?)` | function → `Layout` | The core plus DOM measures, the narrow flag and item gestures. |
 | `createLayoutCore(spec, options?)` | function → `LayoutCore` | No DOM: what to show, emit order, navigation, room, insets. |
 | `checkLayout(json, { bindings })` · `parseLayout(json)` · `LayoutError` | spec | Check without throwing; normalize or throw every error. |
+| `layout.emit(item, 'drag', input)` | method | The continuous `drag` gesture of an item with `drag: true` (`phase`, `dx`, `dy`, `cancelled`, `id`). [The drag stream](layout.md#the-drag-stream) |
 | `layoutKeepOut(() => layout)` | function | `keepOut` for `createPanels`, whatever is created first. |
 | `layoutCommands(layout, commands)` | function → unregister | The six `layout:*` navigation commands. |
 | `LAYOUT_BINDINGS` · `LAYOUT_NAV_BINDINGS` · `LAYOUT_KEY_BINDINGS` | const | Default navigation bindings (hands, keys, both). |
@@ -210,6 +215,8 @@ Types: `Layout`, `LayoutOptions`, `HostSize`, `LayoutCore`, `LayoutCoreOptions`,
 | `layoutKey` | The injection key. |
 
 [Guide](layout.md#vue)
+
+The item fields `setting`, `choice` + `option` (a `toggle` item that follows a commands toggle or choice) and `drag` are in the [item table](layout.md#items).
 
 ## `gesture-os/hands`
 
@@ -254,6 +261,81 @@ Types: `Hands`, `HandsOptions`, `RecognizerName`, `ViewUse`, `WallUse`, `FinderU
 `MediaPipeDetectorOptions`, `TasksVision`, `BindHandsOptions`, `HandRange`, `PhoneHand`, `PhoneHands`, `Roles`,
 `RolesOptions`, `PoseRead`, `ViewReaderOptions`, `ViewHandMeta`, `ViewActor`, `Pt`, `GestureMode`, `GestureCmd`,
 `HandView`, `GestureStatus`, `AimPose`, `HoldKind`, `WallGesture`, `HandDrag`, `GestureState`, `GestureContext`.
+
+## `gesture-os/transport`
+
+The link between screens that every protocol of the library talks through. No DOM at import time, no network of its own. [Guide](relay.md#transports)
+
+| Export | Kind | |
+|---|---|---|
+| `createMemoryHub(options?)` | function → `MemoryHub` | In-process link for tests and simulation, with accounts and bridges (`join`, `bridge`, `flush`). |
+| `broadcastTransport({ name, … })` | function → `Transport` | The tabs and windows of one browser, over BroadcastChannel (hello, heartbeat, bye). |
+| `relayTransport(url, options?)` | function → `RelayTransport` | The client of a [relay](relay.md#the-relay): one event stream down, POST up, reconnection, resume, `bridge`. |
+| `directTransport(base, options?)` | function → `DirectTransport` | A WebRTC data channel to each peer, introduced through `base`; `route`, `routes`, `onRoute`. [Direct path](relay.md#direct-path) |
+| `createTransportBase(options?)` | function → `TransportBase` | What a transport of your own is built on. |
+| `cleanRecipients(to, selfId?)` · `MAX_RECIPIENTS` | function · const | The clean list behind an array `to` (at most 64), or `null`. [Sending to several](relay.md#sending-to-several-chosen-peers) |
+| `isEnvelope(v)` · `isPeer(v)` · `isUserLabel` · `newPeerId()` | function | Re-read what comes from a network; ids. |
+| `normalizeBridgeCode(text)` · `BRIDGE_CODE_ALPHABET` · `BRIDGE_CODE_LENGTH` | function · const | Bridge codes. |
+| `CHANNEL_HANDOFF` · `CHANNEL_PRESENCE` · `CHANNEL_SIGNAL` · `APP_CHANNEL_PREFIX` · `DEFAULT_MAX_BYTES` · `MAX_USER` | const | Channel names, the default size limit (256 KiB), the longest `user`. |
+
+Types: `Transport`, `TransportStatus`, `Peer`, `PeerKind`, `Envelope`, `Outgoing`, `WireEnvelope`, `TransportBase`,
+`TransportBaseOptions`, `MemoryHub`, `MemoryHubOptions`, `MemoryJoin`, `BroadcastTransportOptions`, `BroadcastChannelLike`,
+`BroadcastChannelCtor`, `RelayTransport`, `RelayTransportOptions`, `RelayBridge`, `BridgeAsk`, `BridgeIncoming`,
+`BridgeClientEvent`, `BridgeReason`, `EventSourceLike`, `EventSourceCtor`, `DirectTransport`, `DirectTransportOptions`,
+`Route`, `RTCDataChannelLike`, `RTCPeerConnectionLike`, `RTCPeerConnectionCtor`.
+
+## `gesture-os/handoff`
+
+Move or copy a view to another screen; place devices and drag it across an edge. Re-exports everything of `gesture-os/transport`. [Guide](handoff.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createHandoff(options)` | function → `Handoff` | `register`, `targets`, `send`, `copy`, `cancel`, `capture`, `apply`, `view`, `on`. Also the commands `handoff.send`, `handoff.copy`, `handoff.cancel`. |
+| `createHandoffSpatial(options)` | function → `HandoffSpatial` | The shared plan, aiming, live preview, release or throw, pairing. [Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
+| `trackHandoffSpatial(el, spatial)` | function → cleanup | Writes `data-gos-handoff*` and `--gos-handoff-*` for a renderer. |
+| `watchEdgeEntries(el, spatial, options?)` | function → cleanup | Reports a pointer coming in through an edge: the other half of a pairing. |
+| `pairPlacement(arrangement, { from, to })` | function | The pure geometry of a pairing: `{ rects, moves }`. [Pairing](handoff.md#pairing-by-dragging-across) |
+| `windowPlacement(win?, options?)` · `trackWindowPlacement(spatial, options?)` | function | Where this window is on the desktop, and following it. [Windows of one computer](handoff.md#windows-of-one-computer) |
+| `place` · `unplace` · `neighbours` · `neighbourAt` · `snap` · `approxSizeMm` · `readArrangement` · `isArrangement` · `emptyArrangement` · `opposite` | function | The pure plan (millimetres), usable on a server. |
+| `bridgeLink(baseUrl, code)` · `readBridgeCode(urlOrText)` | function | The link a QR code carries, and the tolerant reader of a typed or scanned code. |
+| `MAX_SCREENS` · `MAX_SCREEN_MM` · `validMm` · `MAX_PREVIEW_IMAGE` | const · function | Limits. |
+
+Types: `Handoff`, `HandoffOptions`, `HandoffView`, `HandoffState`, `HandoffMode`, `HandoffEvents`, `Part`, `Via`,
+`SerializeContext`, `HydrateContext`, `IncomingOffer`, `Target`, `TransferResult`, `TransferEvent`, `TransferPhase`,
+`FailReason`, `Arrangement`, `PlacedScreen`, `Neighbour`, `NeighbourOptions`, `Edge`, `HandoffSpatial`, `SpatialOptions`,
+`SpatialEvents`, `SpatialNeighbour`, `ArrangementStore`, `Aim`, `Incoming`, `DropEvent`, `ScreenInfo`, `PairingProposal`,
+`PairingEvent`, `PairParty`, `PairSide`, `PairPlacement`, `TrackedElement`, `EdgeWatchTarget`, `EdgeWatchOptions`,
+`WindowLike`, `WindowPlacementOptions`, `TrackWindowOptions`.
+
+## `gesture-os/presence`
+
+Several people on one view: participants, roles, cursors, follow, shared settings and a shared document. Re-exports everything of `gesture-os/transport`. [Guide](presence.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createPresence(options)` | function → `Presence` | `participants`, `cursor`, `view`, `follow`, `op`, `setRole`, `update`, `refresh`, `audience`, `extend`, `on`. |
+| `createShared(options)` | function → `Shared` | A replicated key/value document of JSON values (last writer wins per key, state transfer, repair). [Shared document](presence.md#shared-document) |
+| `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
+| `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
+| `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
+
+Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
+`PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,
+`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`.
+
+## `gesture-os/relay`
+
+The server side (Node), never imported by the browser entries. [Guide](relay.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createRelay({ authenticate, … })` | function → `Relay` | The HTTP relay: `relay.http(basePath)` is a middleware (server-sent events down, POST up); `relay.core`, `relay.close()`. |
+| `createRelayCore(options?)` | function → `RelayCore` | The same logic without HTTP: accounts, devices, bridges, limits, resume (`connect`, `bridge`, `sweep`, `stats`). |
+| `normalizeAddress(raw)` | function | The address nearby grouping uses (IPv4-mapped IPv6 to IPv4, IPv6 to its /64). |
+| `cleanUser(v)` · `isValidName(v)` · `isValidMeta(v)` · `MAX_NAME` · `MAX_META_BYTES` | function · const | What the relay accepts and stamps. |
+
+Types: `Relay`, `RelayOptions`, `Who`, `RelayCore`, `RelayCoreOptions`, `RelayWho`, `RelaySink`, `Connection`,
+`BridgeApi`, `BridgeEvent`, `BridgeFailure`, `BridgeOptions`, `BridgeRequest`, `SendFailure`, `SendResult`.
 
 ---
 

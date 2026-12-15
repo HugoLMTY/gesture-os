@@ -353,6 +353,6 @@ The repository's tests are the best reference for edge cases: `press.test.ts` (e
 
 <div align="center">
 
-[← Layout](layout.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [API reference →](api.md)
+[← Relay](relay.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [API reference →](api.md)
 
 </div>

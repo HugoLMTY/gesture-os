@@ -112,6 +112,25 @@ export interface PanelsEvents {
 }
 export type PanelsEventType = keyof PanelsEvents
 
+export interface PanelSnapshotEntry extends PanelLayout {
+  /** Stacking order, 1 = bottom. */
+  order: number
+  /**
+   * Position as a share (0..1) of the travel the panel has in its host: 0 = flush left / top, 1 = flush right / bottom.
+   * null when x / y are null (automatic), or when the host or the panel's size is not known.
+   */
+  fx: number | null
+  fy: number | null
+}
+
+/** The whole arrangement, plain JSON: what `panels.snapshot()` returns and `panels.restore()` takes. */
+export interface PanelsSnapshot {
+  v: 1
+  /** Size of the host zone the snapshot was taken in (null = unknown). */
+  host: { width: number; height: number } | null
+  panels: Record<string, PanelSnapshotEntry>
+}
+
 /** The DOM-independent part of a panel. The DOM controller adds `mount` on top. */
 export interface PanelCore {
   readonly id: string
@@ -194,6 +213,18 @@ export interface PanelsCore {
   readonly canRearrange: boolean
   /** Resolves once the store answered (or failed). */
   readonly ready: Promise<void>
+  /**
+   * The draft of every defined panel as displayed now (positions clamped), with the stacking order and the position
+   * as a share of the host travel. Plain JSON; it does not touch the saved layout.
+   */
+  snapshot(): PanelsSnapshot
+  /**
+   * Applies a snapshot like a change made by a person (draft, events, autosave, never `refused`). Lenient: an unknown
+   * version or garbage does nothing. A panel not defined yet gets its entry when it is defined (until the next
+   * restore or destroy); a defined panel the snapshot does not list is left alone. Shares become positions in the
+   * current host once the host and the panel's size are known (the panel keeps its place until then).
+   */
+  restore(snapshot: unknown): void
   /** Asks the store again (e.g. after a failed first load). */
   reload(): Promise<void>
   save(): Promise<SaveOutcome>
@@ -224,6 +255,14 @@ interface Entry {
   lastLayout: PanelLayout
 }
 
+/** A snapshot entry waiting to be applied (panel not defined yet, or position waiting for the host and the size). */
+interface Staged {
+  layout: Partial<PanelLayout>
+  fx: number | null
+  fy: number | null
+  fieldsDone: boolean
+}
+
 const isThenable = (v: unknown): v is PromiseLike<unknown> =>
   typeof v === 'object' && v !== null && typeof (v as { then?: unknown }).then === 'function'
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -248,6 +287,9 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   const sizes = new Map<string, Box>()
   /** Obstacles as given (gap null = the config's, read when used). */
   const obstacles = new Map<string, { rect: Rect; gap: number | null; snap: boolean }>()
+  /** Entries of the last restore not applied yet, and the stacking order it asked for (kept for late definitions). */
+  const staged = new Map<string, Staged>()
+  const restoredOrder = new Map<string, number>()
   let host: Box | null = null
   let autoCache: Map<string, Point> | null = null
   let lastDirty = false
@@ -475,7 +517,87 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   /** Any mutation: invalidate the automatic placement, then notify. */
   const touch = () => {
     autoCache = null
+    if (staged.size) applyStaged()
     sync()
+  }
+
+  // Snapshot
+
+  /** Places panels in the slots the listed panels occupy, in the order of the snapshot; the others do not move. */
+  const applyOrders = () => {
+    const all = [...entries.values()].sort((a, b) => a.order - b.order)
+    const listed = all.filter((e) => restoredOrder.has(e.def.id))
+    if (listed.length < 2) return
+    const wanted = [...listed].sort((a, b) => restoredOrder.get(a.def.id)! - restoredOrder.get(b.def.id)! || a.order - b.order)
+    const slots = listed.map((e) => e.order)
+    wanted.forEach((e, i) => { e.order = slots[i]! })
+  }
+
+  /** Applies what can be applied now; true when the entry is fully done. Writes the draft directly: no refusal. */
+  const applyOne = (e: Entry, s: Staged): boolean => {
+    const c = getConfig()
+    const lay = s.layout
+    const patch: Partial<PanelLayout> = {}
+    if (!s.fieldsDone) {
+      for (const k of ['pinned', 'collapsed', 'visible', 'opacity'] as const) {
+        if (lay[k] !== undefined) (patch as Record<string, unknown>)[k] = lay[k]
+      }
+      // Sizes stay within the bounds (sanitized) and the host, like resizeTo.
+      if (lay.width !== undefined) {
+        patch.width = lay.width === null || !hostKnown() ? lay.width : Math.min(lay.width, Math.max(1, Math.round(host!.width - c.margin * 2)))
+      }
+      if (lay.height !== undefined) {
+        patch.height = lay.height === null || !hostKnown() ? lay.height : Math.max(c.minHeight, Math.min(lay.height, Math.round(host!.height - c.margin * 2)))
+      }
+      s.fieldsDone = true
+    }
+    let done = true
+    if (lay.x === null || lay.x === undefined) {
+      if (lay.x === null) { patch.x = null; patch.y = null }
+    } else if (s.fx === null && s.fy === null) {
+      const p = clampFor(e, { x: lay.x, y: lay.y! }, sizeWith(e, patch))
+      patch.x = Math.round(p.x)
+      patch.y = Math.round(p.y)
+    } else if (!hostKnown()) {
+      done = false
+    } else {
+      const size = sizeWith(e, patch)
+      const lo = clampFor(e, { x: -1e9, y: -1e9 }, size)
+      const hi = clampFor(e, { x: 1e9, y: 1e9 }, size)
+      const axis = (share: number | null, abs: number, len: number, a: number, b: number): number | null => {
+        if (share === null) return abs
+        if (len <= 0) return null // size not measured yet: wait
+        return a + share * Math.max(0, b - a)
+      }
+      const x = axis(s.fx, lay.x, size.width, lo.x, hi.x)
+      const y = axis(s.fy, lay.y!, size.height, lo.y, hi.y)
+      if (x === null || y === null) done = false
+      else {
+        const p = clampFor(e, { x, y }, size)
+        patch.x = Math.round(p.x)
+        patch.y = Math.round(p.y)
+      }
+    }
+    // The panel may not stick out of the host at its final place.
+    const px = patch.x ?? e.layout.x
+    if (done && hostKnown() && patch.width != null && px !== null) {
+      patch.width = Math.max(Math.min(c.minWidth, patch.width), Math.min(patch.width, Math.round(host!.width - px - c.margin)))
+    }
+    Object.assign(e.layout, patch)
+    return done
+  }
+
+  /** Size the panel will have once `patch` is applied (the measure may lag behind a size just chosen). */
+  const sizeWith = (e: Entry, patch: Partial<PanelLayout>): Box => {
+    const cur = sizeOf(e)
+    return { width: patch.width ?? cur.width, height: patch.height ?? cur.height }
+  }
+
+  const applyStaged = () => {
+    for (const [id, s] of [...staged]) {
+      const e = entries.get(id)
+      if (e && applyOne(e, s)) staged.delete(id)
+    }
   }
 
   // Persistence
@@ -781,6 +903,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       e.lastLayout = pickLayout(e.layout)
       e.api = makeApi(e)
       entries.set(def.id, e)
+      if (restoredOrder.has(def.id)) applyOrders()
       touch()
       return e.api
     },
@@ -789,6 +912,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     remove(id) {
       if (!entries.delete(id)) return
       sizes.delete(id)
+      staged.delete(id)
       compactOrders()
       touch()
     },
@@ -857,6 +981,50 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       touch()
     },
     relayout() {
+      touch()
+    },
+    snapshot() {
+      const known = hostKnown()
+      const out: Record<string, PanelSnapshotEntry> = {}
+      for (const [id, e] of entries) {
+        const r = rectOf(e)
+        const auto = isAuto(e)
+        let fx: number | null = null
+        let fy: number | null = null
+        if (!auto && known) {
+          const size = sizeOf(e)
+          const lo = clampFor(e, { x: -1e9, y: -1e9 })
+          const hi = clampFor(e, { x: 1e9, y: 1e9 })
+          const share = (v: number, a: number, b: number, len: number) =>
+            len > 0 && b > a ? Math.min(1, Math.max(0, (v - a) / (b - a))) : null
+          fx = share(r.x, lo.x, hi.x, size.width)
+          fy = share(r.y, lo.y, hi.y, size.height)
+        }
+        out[id] = { ...pickLayout(e.layout), x: auto ? null : Math.round(r.x), y: auto ? null : Math.round(r.y), order: e.order, fx, fy }
+      }
+      return { v: 1, host: known ? { width: host!.width, height: host!.height } : null, panels: out }
+    },
+    restore(raw) {
+      if (destroyed || !isRecord(raw) || raw.v !== 1 || !isRecord(raw.panels)) return
+      const cfg = getConfig()
+      const next = new Map<string, Staged>()
+      const orders = new Map<string, number>()
+      const share = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null)
+      for (const [id, entry] of Object.entries(raw.panels)) {
+        if (!id || !isRecord(entry)) continue
+        const layout = sanitizeLayout(entry, cfg)
+        const order = typeof entry.order === 'number' && Number.isFinite(entry.order) ? entry.order : null
+        if (!Object.keys(layout).length && order === null) continue
+        const positioned = layout.x !== undefined && layout.x !== null
+        next.set(id, { layout, fx: positioned ? share(entry.fx) : null, fy: positioned ? share(entry.fy) : null, fieldsDone: false })
+        if (order !== null) orders.set(id, order)
+      }
+      staged.clear()
+      restoredOrder.clear()
+      for (const [id, s] of next) staged.set(id, s)
+      for (const [id, o] of orders) restoredOrder.set(id, o)
+      applyOrders()
+      compactOrders()
       touch()
     },
     rearrange() {

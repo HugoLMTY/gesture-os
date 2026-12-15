@@ -30,6 +30,9 @@ export const SHARED_LIMITS = {
   /** Participants remembered as holding the document. */
   members: 256,
 } as const
+/** After a burst of activity: how many more digests are sent while a participant still seems to differ, and the longest wait between two. */
+const EXTRA_LOOKS = 6
+const EXTRA_LOOK_MAX = 60_000
 
 const TYPE = 'x:shared'
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype'])
@@ -178,6 +181,7 @@ export function createShared(o: SharedOptions): Shared {
   let totalTries = 0
   let askTimer: unknown, gatherTimer: unknown, joinTimer: unknown, repairTimer: unknown
   let rounds = 0
+  let extra = 0                    // looks beyond the two of a burst, made only while somebody still seems to differ
   let depth = 0
   let outbox: Wire[] = []
   let pending: SharedChange[] = []
@@ -295,13 +299,20 @@ export function createShared(o: SharedOptions): Shared {
   const arm = () => {
     if (destroyed) return
     rounds = 2
+    extra = 0
     if (repairTimer === undefined) repairTimer = setTimer(fireRepair, repairMs)
   }
   const fireRepair = () => {
     repairTimer = undefined
     if (destroyed) return
     sendDigest(undefined, { re: true })
-    if (--rounds > 0) repairTimer = setTimer(fireRepair, repairMs * 3)    // a second look, later: the first answer may have been lost too
+    if (--rounds > 0) { repairTimer = setTimer(fireRepair, repairMs * 3); return }    // a second look, later: the first answer may have been lost too
+    // Both looks may have been lost as well (a bad network for a while). As long as someone here still seems to differ,
+    // keep looking, less and less often, a bounded number of times: then silence until the next activity or arrival.
+    if (extra < EXTRA_LOOKS && others().length > 0 && unlikeMembers()) {
+      extra++
+      repairTimer = setTimer(fireRepair, Math.min(repairMs * 3 * 2 ** extra, EXTRA_LOOK_MAX))
+    }
   }
   const flushOut = () => {
     const list = outbox; outbox = []

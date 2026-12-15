@@ -655,7 +655,8 @@ the replica id (at most 100 characters), and the value, which is absent for a to
   included) and two 32-bit sums, over the entries, of FNV-1a hashes of `key NUL t NUL c NUL r` (so it does not depend on
   order; values are not hashed, a clock names a write). `s` is the status: 1 synced, 0 asking for state, 2 gave up asking.
   Sent to a participant that appears (unless it is already known to hold the document), and to everybody once synced and,
-  at most every `repairMs` and twice per burst (the second one three times later), after the sender's own writes or after
+  at most every `repairMs` and twice per burst (the second one three times later, then up to six more, each twice as far
+  apart and at most a minute, while a participant still seems to differ), after the sender's own writes or after
   it applied state. A first `h` from an unknown participant is answered with an `h` carrying `re: true` (an answer is
   not answered). An `h` whose digest differs from mine, when I am synced and the sender is not `s: 0`: I push my state
   (`p`) and, unless `a: true`, answer with an `h` carrying `a: true` so that it pushes its own. An `h` with an equal

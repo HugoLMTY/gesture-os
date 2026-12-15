@@ -417,6 +417,25 @@ test('repair: a dropped delete, and a replica that lacks a key the others hold',
   assert.equal(a.s.has('k'), false); assert.equal(a.s.get('only-b'), 1)
 })
 
+test('repair: a loss that lasts longer than the two looks of a burst still heals, then the replicas fall silent', () => {
+  let dropping = false
+  const { r, docs: [a, b, c] } = room(['a', 'b', 'c'], { drop: (env, to) => dropping && env.type === 'x:shared' && (to === 'c' || env.from === 'c') })
+  a.s.set('k', 1); r.flush()
+  dropping = true                                                // c hears nothing and nobody hears c, for a while
+  a.s.set('k', 2); b.s.set('j', 'b'); c.s.set('only-c', true)
+  r.flush()
+  settle(r, 10_000)                                              // both looks of the burst (2 s, then 6 s later) are lost too
+  assert.notEqual(canon(c.s), canon(a.s))
+  dropping = false
+  settle(r, 60_000)                                              // the later looks find the difference
+  assert.equal(canon(c.s), canon(a.s)); assert.equal(canon(b.s), canon(a.s))
+  assert.equal(a.s.get('only-c'), true); assert.equal(c.s.get('k'), 2); assert.equal(c.s.get('j'), 'b')
+  settle(r, 600_000)
+  const quiet = wire(r).length
+  settle(r, 600_000)
+  assert.equal(wire(r).length, quiet)                            // bounded: nothing is sent for ever
+})
+
 test('repair: the digest rate is bounded while there is activity', () => {
   const { r, docs: [a] } = room(['a', 'b'])
   const start = wire(r, 'h').length

@@ -341,7 +341,7 @@ command bound only to `tap` loses no quick second tap. A `holdDrag` never falls 
 ```ts
 os.run('menu', { at: { x: 10, y: 20 }, source: 'mcp' })   // true when taken
 os.trigger('hand:fist', { source: 'hand', at })           // feed any other source
-os.describe()   // [{ name, kind: 'command' | 'value', label, triggers }], for a help table
+os.describe()   // [{ name, kind: 'command' | 'value' | 'toggle' | 'choice', label, triggers, options? }], for a help table
 ```
 
 Keys: a command fires on auto-repeat only with `"repeat": true`; a value step fires on repeat unless `"repeat": false`.
@@ -384,6 +384,30 @@ os.notify('explode')                                              // after a cha
 - A slider: `const g = os.grab('explode', 'slider'); g.to(0.4); g.end()` (or `g.cancel()`).
 - `os.run('explode', { to: 0.5 })`, `{ by: 0.1 }` or neither (toggle); `os.get`, `os.snapshot()` and `os.restore(s)`
   (clamped, watchers told, no commit) move the whole view as plain JSON.
+
+#### Toggles and choices
+
+An on/off switch or a one-of-a-list setting is owned the same way: same name rules, `when`, `ValueEvent`, watchers and
+`notify` as a value, and it is part of `snapshot()`.
+
+```ts
+os.toggle('grid', { get: () => view.grid, set: (v) => { view.grid = v }, commit: (from, to) => history.push({ grid: [from, to] }) })
+os.choice('units', { options: ['mm', 'cm', 'in'], get: () => view.units, set: (v) => { view.units = v } })   // options may be a function
+os.run('grid')                    // flips; { to: true | false } sets (already there: no write, true)
+os.run('units', { to: 'cm' })     // false when 'cm' is not an option
+os.run('units')                   // next option, wrapping; { by: -1 } moves n steps, wrapping
+os.watch<boolean>('grid', (on, e) => button.pressed = on)   // watch / get take the setting's type
+os.watch('*', (v, e) => save(e.value, v))                    // any change of any setting, after its own watchers
+```
+
+- A discrete trigger bound to the name flips a toggle or moves a choice by the binding's `step` (default 1). A held key
+  does not repeat a toggle unless the binding says `"repeat": true`; a choice repeats with a `step`, like a value.
+  A toggle or a choice is not continuous: a `start` phase is not taken, so a drag binding never grabs it.
+- One `commit(from, to)` per change; none when nothing changed. A `set` that throws is logged, tells no watcher and commits nothing.
+- `os.snapshot()` is `{ values, toggles, choices }`. `os.restore(s)` takes any part; unknown names, wrong types, held
+  values and a choice value outside its options are ignored. It calls `set` and tells the watchers (source `'restore'`)
+  and never `commit`, like values.
+- `os.onSettings(fn)` is called when a setting is registered or removed, for a view that lists them (the layout uses it).
 
 ### Selection rectangle
 
@@ -918,6 +942,8 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `key` | a shortcut in `key:` syntax with `Mod` (`Mod+Z`); stored canonical |
 | `strip` | tools: the strip zone shown while the tool is active (a strip is visible only then) |
 | `panel`, `value` | the panel id or value name (default: the item id) |
+| `setting` | `toggle` items: the name of a commands toggle (default: the item id). When one is registered under it, the item is active while it is on (an explicit `active` still wins) and a tap nobody took flips it, with no app state. With none registered the item reads `state[id]` as before; registering or removing one later is followed |
+| `choice`, `option` | `toggle` items, together, exclusive with `setting`: active while the commands choice equals `option`; an untaken tap sets it. Mutually exclusive items share one `choice` |
 | `show` | `evalWhen` condition on the app state: false removes the item |
 | `when` | false greys it out (drawn, `enabled: false`, emits nothing) |
 | `active`, `modified` | conditions for the active state and the "changed" dot |
@@ -954,7 +980,7 @@ An item used by anything calls `layout.emit(item, gesture, input)`: gestures `ta
 4. `commands.trigger('<item>:<gesture>')`: the bindings (so `"wire:tap"` can be rebound, and a command named like the item
    is the fallback for the origin);
 5. for a `tap` still not taken, the command named like the item;
-6. the built-in: a tool sets or clears the zone's active tool, a panel item toggles its panel.
+6. the built-in: a tool sets or clears the zone's active tool, a panel item toggles its panel, a toggle item that follows a commands toggle flips it (a `choice` item sets its option).
 
 `emit` returns true when something took it. The built-ins are commands registered with `fallback: true`: an app command of
 the same name, registered before or after, wins silently, and the built-in comes back when that command is removed.

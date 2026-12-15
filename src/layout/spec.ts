@@ -90,6 +90,9 @@ export interface ItemSpec {
   strip?: string                 // tools: the strip zone shown while active
   panel?: string                 // panel items: the panel id (default: the item id)
   value?: string                 // value items: the value name (default: the item id)
+  setting?: string               // toggle items: the commands toggle they follow (default: the item id)
+  choice?: string                // toggle items: the commands choice they set ...
+  option?: string                // ... to this option; active while the choice equals it
   show?: Condition
   when?: Condition
   active?: Condition
@@ -207,7 +210,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
 
 const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
-  'value', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'expands',
+  'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'expands',
   'hideBelow', 'keep']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
@@ -357,6 +360,16 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     else if (k === 'panel' && t !== 'panel') sink.warnings.push(`${path}.panel: ignored (this item is a ${t}, not a panel)`)
     else if (k === 'value' && t !== 'value') sink.warnings.push(`${path}.value: ignored (this item is a ${t}, not a value)`)
     else item[k] = raw[k] as string
+  }
+  for (const k of ['setting', 'choice', 'option'] as const) {
+    if (raw[k] === undefined) continue
+    if (!isString(raw[k]) || (raw[k] as string).trim() === '') sink.errors.push(`${path}.${k}: must be a non-empty string`)
+    else if (t !== 'toggle') sink.warnings.push(`${path}.${k}: ignored (this item is a ${t}, not a toggle)`)
+    else item[k] = raw[k] as string
+  }
+  if (t === 'toggle') {
+    if ((raw.choice === undefined) !== (raw.option === undefined)) sink.errors.push(`${path}: choice and option go together`)
+    else if (raw.choice !== undefined && raw.setting !== undefined) sink.errors.push(`${path}: setting and choice are exclusive (a toggle follows one or the other)`)
   }
   for (const k of ['show', 'when', 'active', 'modified'] as const) {
     if (raw[k] === undefined) continue

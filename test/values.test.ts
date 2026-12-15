@@ -316,7 +316,7 @@ test('snapshot and restore: plain JSON, clamped, watchers told, no commit, held 
   const other = { v: 5 }
   r.os.value('zoom', { range: [1, 10], get: () => other.v, set: (v) => { other.v = v } })
   r.os.command('cmd', () => {})
-  assert.deepEqual(r.os.snapshot(), { values: { explode: 0, zoom: 5 } })
+  assert.deepEqual(r.os.snapshot(), { values: { explode: 0, zoom: 5 }, toggles: {}, choices: {} })
   assert.deepEqual(JSON.parse(JSON.stringify(r.os.snapshot())), r.os.snapshot())
   const log: ValueEvent[] = []
   r.os.watch('zoom', (_v, e) => log.push(e))

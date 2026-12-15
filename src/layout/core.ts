@@ -436,10 +436,23 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   // ---- the view ----
 
+  /** What a toggle item follows in the commands: its toggle (`setting`, default the id) or the choice option; undefined = nothing, the app state. */
+  const settingOn = (id: string, def: ItemSpec): boolean | undefined => {
+    if (def.choice !== undefined) {
+      const v = safe(() => commands.get<string>(def.choice as string), undefined)
+      return typeof v === 'string' ? v === def.option : undefined
+    }
+    const v = safe(() => commands.get<boolean>(def.setting ?? id), undefined)
+    return typeof v === 'boolean' ? v : undefined
+  }
+
   const activeOf = (id: string, zone: string, def: ItemSpec, st: Record<string, unknown>): boolean => {
     if (def.active !== undefined) return evalWhen(def.active, st)
     if (def.type === 'tool') return tools[zone] === id
-    if (def.type === 'toggle') return !!st[id]
+    if (def.type === 'toggle') {
+      const on = settingOn(id, def)
+      return on === undefined ? !!st[id] : on
+    }
     if (def.type === 'panel') return safe(() => panels?.get(def.panel ?? id)?.state.visible === true, false)
     return false
   }
@@ -817,6 +830,13 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       safe(() => { p.toggle(); if (p.state.visible) p.bringToFront?.() }, undefined)
       notify()
       return true
+    }
+    if (def.type === 'toggle' && settingOn(id, def) !== undefined) {
+      // an untaken tap: the setting itself changes, and its watchers refresh the view
+      const src = { source: 'layout' }
+      return def.choice !== undefined
+        ? commands.run(def.choice, { ...src, to: def.option })
+        : commands.run(def.setting ?? id, src)
     }
     return false
   }
@@ -1306,6 +1326,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     },
   }
 
+  // a setting changed from anywhere, or one was registered or removed: the items that follow settings are read again
+  unregister.push(commands.watch('*', () => notify()))
+  unregister.push(commands.onSettings(() => notify()))
   if (ownCommands) unregister.push(layoutCommands(api, commands))
   if (opts.panels) api.attachPanels(opts.panels)
   publishedKey = viewOf().key

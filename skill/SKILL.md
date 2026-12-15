@@ -42,8 +42,10 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. Returning `false` from a command means "not taken, ask the next one". Use `when` (`"!tool:wire"`, `"mode:edit"`) or `priority` to separate overlaps, not hand-written `if`s on the event. Two names on one trigger with no `when` is a `checkBindings` warning.
 4. A drag command is `{ start, move, end }`: return `false` from `start` to refuse; handle `e.cancelled` on `end`. Keys go through `attachKeys(window, os)`, never a `keydown` listener.
 5. A continuous setting (explode, opacity, zoom, volume) is a value: `os.value(name, { range, get, set, commit, snap, smooth })`. Every writer goes through GestureOS: gesture or hand through bindings (`map`, `gain`, `smooth`), keys through `step`, a slider through `os.grab(name, 'slider')`, MCP through `os.run(name, { to })`. Never write the setting from two places. Put the undo entry in `commit`, not in `set`; an end with `e.cancelled` never commits.
-6. A skin that shows a value subscribes with `os.watch(name, fn)`; after a change the app made itself call `os.notify(name)`. `os.snapshot()` and `os.restore()` are the plain-JSON state of every value.
-7. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
+6. A skin that shows a value subscribes with `os.watch(name, fn)`; after a change the app made itself call `os.notify(name)`. `os.snapshot()` and `os.restore()` are the plain-JSON state of every setting (`{ values, toggles, choices }`).
+7. An on/off switch is `os.toggle(name, { get, set, commit })`, a one-of-a-list setting `os.choice(name, { options, get, set, commit })`: a discrete trigger or `os.run(name)` flips / goes to the next option, `os.run(name, { to })` sets, `{ by }` steps a choice. Same watchers (`os.watch('*', fn)` hears all), `notify` and `when` as values.
+8. A layout `toggle` item follows a registered toggle of its name (or its `setting` field) and a tap flips it, so keep that state out of the app; `choice` + `option` do the same for mutually exclusive items.
+9. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
 
 ## Layout (`gesture-os/layout`)
 

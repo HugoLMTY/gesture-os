@@ -1494,6 +1494,60 @@ const sim = createSimulation({ hub, participants: [{ name: 'Grace', steps: [
 sim.start()
 ```
 
+### Shared document
+
+For several people editing the same thing live, `createShared` (same entry) gives a replicated key/value document on top of
+a presence: you describe your data as keyed JSON values and get live two-way editing, a late joiner's catch-up and repair of
+lost messages, without inventing ordering, merging or syncing yourself.
+
+```ts
+import { createPresence, createShared } from 'gesture-os/presence'
+
+const presence = createPresence({ transport, session: 'board-42' })
+const shared = createShared({ presence, name: 'board:42' })    // screens that pass the same name share the document
+
+shared.on('change', ({ changes, local }) => { for (const c of changes) render(c.key, c.value) })   // value undefined: deleted
+shared.set('note/a1/text', 'hello')                            // any JSON value; false when refused here (role, limits, bad key)
+shared.set('note/a1/pos', { x: 10, y: 20 })
+shared.batch(() => { shared.delete('note/a1/pos'); shared.set('note/a2/text', 'two') })   // one message, one event
+shared.keys('note/a1/')                                        // sorted live keys under a prefix; also get, has, entries, size
+shared.seed(savedNotes, savedAt)                               // load a document you stored at `savedAt` (ms): see below
+localStorage.board = JSON.stringify(shared.snapshot())         // and shared.load(JSON.parse(localStorage.board)) to keep it between sessions
+```
+
+The rules, in plain words:
+
+- **One key, one value, last writer wins.** Writes are ordered by a hybrid logical clock (the writer's wall clock, then a
+  counter, then its replica id as the last tie-break; it never goes backwards and jumps past any clock it sees). Replicas
+  that have seen the same writes hold exactly the same entries, whatever the order or duplication of delivery. A deletion is
+  a *tombstone* with a clock, so a late write older than the deletion does not bring the key back. Tombstones are kept;
+  `compact(before)` forgets those older than `before`, and is safe only when every replica is past that time (a screen that
+  was away and still holds the value would bring it back).
+- **A write from the future is refused.** A received clock more than `maxDriftMs` (5 minutes) ahead of this screen's clock is
+  dropped (`refused`, reason `drift`): one such write would otherwise make the key lose every later write until that time.
+- **Joining.** A newcomer asks one participant for the state (a synced one, with the power to write, is preferred; another is
+  tried after a timeout or when the source leaves), receives it in chunks that respect `chunkBytes`, and `synced` turns true
+  (and the `synced` event fires; again after a reconnection that was not a resume). Writes arriving meanwhile are merged, not
+  lost. Alone, `synced` is true from the start.
+- **Repair.** The relay is at most once: replicas also exchange a small digest (count and an order-independent hash of
+  key and clock) when someone joins and, a bounded number of times, after their own writes; replicas whose digests differ
+  send each other what they hold. Two connected replicas end up equal even if a message was lost. Nothing is sent while idle.
+- **Roles are the presence's.** By default `full` may write every key, `comment` only keys that start with `comment:`, `observer`
+  none; every receiver checks the sender's role as it sees it, and the sender checks its own (`set` returns false). A refused
+  write is dropped and raises `refused`. `canWrite(role, key)` replaces the default rule. State offered during a sync or a
+  repair is accepted per key from a sender who may write that key, and a participant only offers keys its own role may write:
+  an observer reads everything but never serves state, so a newcomer needs someone who can write to catch up.
+- **Seeding.** `seed(entries, t)` merges a saved document as writes made at time `t`: two replicas that seed the same saved copy
+  agree, and an older copy never undoes a live edit or a newer seed. Seeding what is already there changes nothing and sends no
+  state. `load(snapshot)` merges a `snapshot()` (clocks included) and never replaces what is newer here.
+- **Limits** (`SHARED_LIMITS`): a key is 1..512 characters (not `__proto__`, `constructor`, `prototype`), a value at most 32 KiB of
+  JSON, 10 000 keys (tombstones included), 200 entries per message, a name 200 characters. What is invalid or too big is dropped
+  without throwing, on send and on receive. Values are plain JSON: treat what `get` returns as immutable.
+
+What it is not: there is **no text merging inside a value** (two people typing in the same string: the last write wins, so
+give each independently edited thing its own key), **no history** and **no undo**, and it is not a database (everything is
+in memory on every screen). Use it for boards, forms, settings, lists; for a text document use an editor-grade CRDT.
+
 Not in this lot: declaring which roles a command allows (an op is judged by its type prefix only), comments and pins on the
 view, recording and replaying a session, and the rendering of cursors and avatars. The wire protocol is in [SPEC.md](SPEC.md).
 

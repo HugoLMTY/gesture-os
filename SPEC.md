@@ -643,6 +643,49 @@ a session or id is at most 200, a `meta` at most 4096 bytes (JSON), a view or an
 string at most 1000, `roles` at most 256 entries, and at most 256 participants are kept. A cursor coordinate is a finite
 number below 1e9 in absolute value. What exceeds a limit is ignored (the name is cut).
 
+## Shared document (`createShared`)
+A replicated map of keys to JSON values, last writer wins per key. It rides on the presence as one message type, `x:shared`
+(the presence delivers an `x:` type only from a participant that said a valid hello, with the sender's role as the receiver
+sees it). Every body carries `d`, the document name (at most 200 characters; a message for another name is ignored), and `m`,
+the kind. An entry is `[key, t, c, r, value?]`: `t` the clock in ms (finite, 0..1e15), `c` the counter (integer, 0..1e9), `r`
+the replica id (at most 100 characters), and the value, which is absent for a tombstone (a value of `null` is a value).
+
+- `w` `{ e: [entry] }`: live writes, to everybody; at most 200 entries (a batch is one message when it fits).
+- `h` `{ g: [count, hashA, hashB], s, re?, a? }`: hello and repair. `g` is the digest: the number of entries (tombstones
+  included) and two 32-bit sums, over the entries, of FNV-1a hashes of `key NUL t NUL c NUL r` (so it does not depend on
+  order; values are not hashed, a clock names a write). `s` is the status: 1 synced, 0 asking for state, 2 gave up asking.
+  Sent to a participant that appears (unless it is already known to hold the document), and to everybody once synced and,
+  at most every `repairMs` and twice per burst (the second one three times later), after the sender's own writes or after
+  it applied state. A first `h` from an unknown participant is answered with an `h` carrying `re: true` (an answer is
+  not answered). An `h` whose digest differs from mine, when I am synced and the sender is not `s: 0`: I push my state
+  (`p`) and, unless `a: true`, answer with an `h` carrying `a: true` so that it pushes its own. An `h` with an equal
+  digest from a synced sender makes an unsynced receiver synced.
+- `q` `{ id }`: to one participant: send me your state. At most one request is open; after `syncTimeoutMs` (or when the
+  source leaves) the next candidate is asked (at most 4 requests, then the repair goes on alone).
+- `t` `{ id, i, n, e }`: the answer to `q`: chunk `i` of `n` (chunks respect `chunkBytes`, default 48 KiB, and 200 entries);
+  the requester is synced when all `n` chunks of the open request arrived from the one asked.
+- `p` `{ e }`: state pushed after a digest that differed, in chunks, never empty.
+A participant serves state to another at most every 250 ms.
+
+**Merge rule.** Clocks compare by `t`, then `c`, then `r` (string order); an entry replaces the one held when its clock is
+greater (equal clocks with different content: the greater JSON text, a tombstone being the smallest, so even a reused
+replica id converges). This is commutative, associative and idempotent: replicas that have seen the same entries are equal
+in any order, with any duplication. The local clock is `max(wall, last)` with a counter: it never goes backwards and every
+accepted remote clock raises it. A received entry whose `t` exceeds the receiver's clock by more than `maxDriftMs`
+(default 5 minutes) is dropped, so a write stamped far ahead cannot make a key lose every later write; it is not used to
+move the clock. A `seed(entries, t)` entry has the clock `(t, 0, '')`, the same on every replica that seeds the same copy.
+
+**Roles.** The receiver checks, for each entry of `w`, `t` and `p`, that the sender's role (as the presence computes it) may
+write the key (default: `full` every key, `comment` keys starting with `comment:`, `observer` none; or `canWrite(role, key)`);
+the others are dropped and one `refused` event per message names the first key and the count. Nothing in an entry says who
+wrote it: a receiver can verify only what the sender is allowed to say now, so a participant offers (in `t` and `p`) only the
+keys its own role may write, and a receiver takes state only from a sender allowed to write each key. A demoted participant's
+earlier writes stay.
+
+**Limits.** A key is 1..512 characters and not `__proto__`, `constructor` or `prototype`; a value at most 32 KiB of JSON;
+10 000 entries per document (tombstones included); 200 entries per message; 256 participants remembered as holding the
+document. Anything invalid or over a limit is ignored, on send (the call returns false) and on receive.
+
 # Relay (gesture-os/relay) — wire protocol
 
 The relay links the screens (tabs, windows, devices) of one account across networks. It is a piece an app adds to its

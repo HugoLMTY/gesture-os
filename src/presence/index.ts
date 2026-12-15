@@ -2,3 +2,4 @@
 export * from '../transport/index.ts'
 export * from './core.ts'
 export * from './simulate.ts'
+export * from './shared.ts'

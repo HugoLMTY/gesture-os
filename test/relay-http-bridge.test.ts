@@ -162,8 +162,8 @@ withCleanup('bridge over http: a disconnect ends it on the other side, and a rec
   assert.deepEqual(await b.bridge.offer(), { ok: false, reason: 'closed' })
 })
 
-withCleanup('bridge over http: a network cut ends the bridge on both sides (left), nearby is remembered', async () => {
-  const { join } = await setup(LISTINGS)
+withCleanup('bridge over http: a network cut ends the bridge on both sides (left), nearby is remembered (no grace period)', async () => {
+  const { join } = await setup({ ...LISTINGS, resumeMs: 0 })
   const a = join('u1', 'A', { addr: 'h' })
   const b = join('u2', 'B', { addr: 'h' })
   await ready(a, b)

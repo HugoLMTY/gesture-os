@@ -68,9 +68,9 @@ export const Who = (req: IncomingMessage) => {
 export const open: { server: Server; relay: Relay; transports: Transport[] }[] = []
 // The address of a test screen is its `addr` query parameter (join(..., { addr: 'home' })): a test chooses who is "nearby".
 export const AddressOf = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://x').searchParams.get('addr') ?? undefined
-export async function setup(opts: { maxBytes?: number; rate?: { messages: number; perMs: number }; heartbeatMs?: number; bridge?: BridgeOptions; now?: () => number; defaultAddress?: boolean; address?: (req: IncomingMessage) => string | undefined } = {}) {
-  const core = opts.rate || opts.bridge || opts.now ? createRelayCore({ rate: opts.rate, maxBytes: opts.maxBytes, bridge: opts.bridge, now: opts.now }) : undefined
-  const relay = createRelay({ authenticate: Who, core, maxBytes: opts.maxBytes, heartbeatMs: opts.heartbeatMs, address: opts.address ?? (opts.defaultAddress ? undefined : AddressOf) })
+export async function setup(opts: { maxBytes?: number; rate?: { messages: number; perMs: number }; heartbeatMs?: number; bridge?: BridgeOptions; now?: () => number; resumeMs?: number; resumeQueue?: { messages?: number; bytes?: number }; defaultAddress?: boolean; address?: (req: IncomingMessage) => string | undefined } = {}) {
+  const core = opts.rate || opts.bridge || opts.now || opts.resumeQueue ? createRelayCore({ rate: opts.rate, maxBytes: opts.maxBytes, bridge: opts.bridge, now: opts.now, resumeMs: opts.resumeMs, resumeQueue: opts.resumeQueue }) : undefined
+  const relay = createRelay({ authenticate: Who, core, maxBytes: opts.maxBytes, resumeMs: opts.resumeMs, heartbeatMs: opts.heartbeatMs, address: opts.address ?? (opts.defaultAddress ? undefined : AddressOf) })
   const mount = relay.http('/api/gos')
   const server = createServer((req, res) => { if (!mount(req, res)) { res.statusCode = 404; res.end('other') } })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))

@@ -45,8 +45,8 @@ withCleanup('relay http: two accounts do not see each other', async () => {
   assert.deepEqual(b.peers(), [])
 })
 
-withCleanup('relay http: the stream drops, the transport reconnects, and peers come back', async () => {
-  const { join } = await setup()
+withCleanup('relay http: the stream drops, the transport reconnects, and peers come back (no grace period: a new id)', async () => {
+  const { join } = await setup({ resumeMs: 0 })
   const a = join('u1', 'A')
   const b = join('u1', 'B')
   await until(() => a.peers().length === 1, 'peers')

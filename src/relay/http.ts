@@ -25,6 +25,8 @@ export interface RelayOptions {
   heartbeatMs?: number
   /** Largest message (JSON bytes). Default 256 KiB. Used only when the relay creates its core (otherwise the core's). */
   maxBytes?: number
+  /** How long a screen whose stream was cut can come back and resume (same id, bridges, queued messages). Default 10000; 0 switches it off. Used only when the relay creates its core (otherwise the core's). */
+  resumeMs?: number
   /**
    * The network address of the caller, which groups the screens that can see each other as "nearby". Default
    * `req.socket.remoteAddress`. BEHIND A REVERSE PROXY that is the proxy's address, and everyone would be "nearby":
@@ -110,13 +112,16 @@ export function normalizeAddress(raw: string | undefined | null): string | undef
 export function createRelay(opts: RelayOptions): Relay {
   if (!opts || typeof opts.authenticate !== 'function') throw new TypeError('createRelay: `authenticate` is required')
   const ownCore = !opts.core
-  const core = opts.core ?? createRelayCore({ maxBytes: opts.maxBytes })
+  const core = opts.core ?? createRelayCore({ maxBytes: opts.maxBytes, resumeMs: opts.resumeMs })
   const heartbeatMs = opts.heartbeatMs ?? 15000
   const maxBytes = core.maxBytes
   const maxBody = maxBytes + WRAPPER_BYTES
   const addressOf = opts.address ?? ((req: IncomingMessage) => req.socket.remoteAddress)
   let sweeper: ReturnType<typeof setInterval> | undefined
   const streams = new Map<string, { conn: Connection; end(reason: string): void }>()
+  // Streams that were cut and wait for their comeback: `POST /leave` must still reach them. Forgotten after the grace period.
+  const detached = new Map<string, { conn: Connection; timer: ReturnType<typeof setTimeout> }>()
+  const forgetDetached = (key: string) => { const d = detached.get(key); if (d) { clearTimeout(d.timer); detached.delete(key) } }
   const keyOf = (account: string, device: string) => `${account}\u0000${device}`
 
   async function who(req: IncomingMessage, res: ServerResponse): Promise<Who | null> {
@@ -160,7 +165,7 @@ export function createRelay(opts: RelayOptions): Relay {
         peers: (peers: Peer[]) => event('peers', { peers }),
         message: (env: Envelope) => event('message', env),
         bridge: (ev: BridgeEvent) => event('bridge', ev),
-        closed: (reason: string) => { event('closed', { reason }); end(reason, false) },
+        closed: (reason: string) => { event('closed', { reason }); end(reason, 'keep') },
       })
     } catch (err) {
       const limit = (err as { code?: string }).code === 'limit'
@@ -168,15 +173,24 @@ export function createRelay(opts: RelayOptions): Relay {
       return
     }
     const key = keyOf(w.account, device)
+    forgetDetached(key)                         // resumed, replaced or new: the earlier handle is of no use
     const entry = { conn, end: (reason: string) => { event('closed', { reason }); end(reason) } }
     streams.set(key, entry)
-    function end(_reason: string, closeConn = true): void {
+    // `close`: the stream is over for good. `detach`: it was cut from outside, the screen may come back. `keep`: the core ended it.
+    function end(_reason: string, how: 'close' | 'detach' | 'keep' = 'close'): void {
       if (ended) return
       ended = true
       if (timer) clearInterval(timer)
       if (streams.get(key) === entry) streams.delete(key)
       if (streams.size === 0 && sweeper) { clearInterval(sweeper); sweeper = undefined }
-      if (closeConn) conn.close()
+      if (how === 'detach' && core.resumeMs > 0) {
+        conn.detach()
+        // The core has no timer: one sweep at the deadline drops it for real (the others are told then).
+        forgetDetached(key)
+        const t = setTimeout(() => { if (detached.get(key)?.conn === conn) detached.delete(key); core.sweep() }, core.resumeMs + 25)
+        t.unref()
+        detached.set(key, { conn, timer: t })
+      } else if (how !== 'keep') conn.close()
       res.end()
     }
     req.socket.setTimeout(0)
@@ -187,17 +201,19 @@ export function createRelay(opts: RelayOptions): Relay {
       'X-Accel-Buffering': 'no',
     })
     res.flushHeaders()
-    event('hello', { self: conn.self, peers: conn.peers(), maxBytes })
+    // The client gets its `hello` first; what was queued during the gap follows, in order (`ready()`).
+    event('hello', { self: conn.self, peers: conn.peers(), maxBytes, resumed: conn.resumed, resume: core.resumeMs })
+    conn.ready()
     if (heartbeatMs > 0) {
       timer = setInterval(() => write(': hb\n\n'), heartbeatMs)
       timer.unref()
       // One sweep for the relay, on the same beat: expired codes, requests and idle bridges end and their screens are told.
       if (!sweeper) { sweeper = setInterval(() => core.sweep(), heartbeatMs); sweeper.unref() }
     }
-    res.once('close', () => end('gone'))
+    res.once('close', () => end('gone', 'detach'))
   }
 
-  async function post(req: IncomingMessage, res: ServerResponse, kind: 'send' | 'update' | `bridge/${string}`): Promise<void> {
+  async function post(req: IncomingMessage, res: ServerResponse, kind: 'send' | 'update' | 'leave' | `bridge/${string}`): Promise<void> {
     if (req.method !== 'POST') { reply(res, 405, { ok: false, reason: 'method' }, { Allow: 'POST' }); return }
     const w = await who(req, res)
     if (!w) return
@@ -212,6 +228,18 @@ export function createRelay(opts: RelayOptions): Relay {
     if (!isRecord(body)) { reply(res, 400, { ok: false, reason: 'invalid' }); return }
     const device = w.device ?? body.device
     if (typeof device !== 'string' || device === '') { reply(res, 400, { ok: false, reason: 'invalid' }); return }
+    if (kind === 'leave') {
+      // The deliberate leave: at once, whatever the grace period. Idempotent: leaving what is not there is done.
+      // `id` (the peer id the client was given) keeps a late leave of an earlier page from ending the screen that replaced it.
+      const key = keyOf(w.account, device)
+      const id = typeof body.id === 'string' ? body.id : undefined
+      const d = detached.get(key)
+      if (d && (id === undefined || d.conn.self.id === id)) { forgetDetached(key); d.conn.close() }
+      const s = streams.get(key)
+      if (s && (id === undefined || s.conn.self.id === id)) s.end('left')
+      reply(res, 200, { ok: true })
+      return
+    }
     const stream = streams.get(keyOf(w.account, device))
     if (!stream) { reply(res, 409, { ok: false, reason: 'no-stream' }); return }
     if (kind === 'send') {
@@ -252,7 +280,7 @@ export function createRelay(opts: RelayOptions): Relay {
         const path = url.pathname
         if (path !== base && !path.startsWith(base + '/')) { next?.(); return false }
         const route = path.slice(base.length)
-        const run = route === '/events' ? events(req, res, url) : route === '/send' ? post(req, res, 'send') : route === '/update' ? post(req, res, 'update')
+        const run = route === '/events' ? events(req, res, url) : route === '/send' ? post(req, res, 'send') : route === '/update' ? post(req, res, 'update') : route === '/leave' ? post(req, res, 'leave')
           : /^\/bridge\/(offer|join|nearby|ask|accept|decline|close)$/.test(route) ? post(req, res, route.slice(1) as `bridge/${string}`) : null
         if (!run) { reply(res, 404, { ok: false, reason: 'not-found' }); return true }
         run.catch((err) => {
@@ -265,6 +293,7 @@ export function createRelay(opts: RelayOptions): Relay {
     close() {
       for (const s of [...streams.values()]) s.end('shutdown')
       streams.clear()
+      for (const [k, d] of [...detached]) { forgetDetached(k); d.conn.close() }
       if (sweeper) { clearInterval(sweeper); sweeper = undefined }
       if (ownCore) core.close()
     },

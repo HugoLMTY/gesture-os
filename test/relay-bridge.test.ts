@@ -398,6 +398,6 @@ test('bridge: close of the core ends everything quietly', () => {
   const before = a.r.bridge.length
   core.close()
   assert.equal(a.r.bridge.length, before)
-  assert.deepEqual(core.stats(), { accounts: 0, devices: 0, bridges: 0, codes: 0, requests: 0 })
+  assert.deepEqual(core.stats(), { accounts: 0, devices: 0, detached: 0, bridges: 0, codes: 0, requests: 0 })
   void b
 })

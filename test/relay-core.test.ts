@@ -93,7 +93,7 @@ test('relay core: the same device connecting again replaces the old connection',
   assert.notEqual(first.conn.self.id, second.conn.self.id)
   assert.deepEqual(first.conn.send({ channel: 'x', type: 'y' }), { ok: false, reason: 'closed' })
   assert.deepEqual(first.conn.peers(), [])
-  assert.deepEqual(core.stats(), { accounts: 1, devices: 2, bridges: 0, codes: 0, requests: 0 })
+  assert.deepEqual(core.stats(), { accounts: 1, devices: 2, detached: 0, bridges: 0, codes: 0, requests: 0 })
   assert.deepEqual(other.conn.peers().map((p) => p.id), [second.conn.self.id])
   first.conn.close()                                          // the dead one cannot take the live one down
   assert.equal(core.stats().devices, 2)
@@ -106,7 +106,7 @@ test('relay core: device ids are scoped by account', () => {
   assert.deepEqual(a.r.closed, [])
   assert.deepEqual(a.conn.peers(), [])
   assert.deepEqual(b.conn.peers(), [])
-  assert.deepEqual(core.stats(), { accounts: 2, devices: 2, bridges: 0, codes: 0, requests: 0 })
+  assert.deepEqual(core.stats(), { accounts: 2, devices: 2, detached: 0, bridges: 0, codes: 0, requests: 0 })
 })
 
 test('relay core: peers are told of renames and meta changes, once, and of departures', () => {
@@ -154,7 +154,7 @@ test('relay core: a bridge links two accounts, dies with either side, and can be
   a.conn.close()
   assert.deepEqual(core.bridges(), [])
   assert.deepEqual(x.conn.peers(), [])
-  assert.deepEqual(core.stats(), { accounts: 2, devices: 2, bridges: 0, codes: 0, requests: 0 })
+  assert.deepEqual(core.stats(), { accounts: 2, devices: 2, detached: 0, bridges: 0, codes: 0, requests: 0 })
 })
 
 test('relay core: the number of devices per account is capped, a replacement is not counted', () => {
@@ -164,7 +164,7 @@ test('relay core: the number of devices per account is capped, a replacement is 
   assert.throws(() => join(core, 'u1', 'c'), (e: Error & { code?: string }) => e.code === 'limit')
   join(core, 'u1', 'b')                                       // replaces
   join(core, 'u2', 'c')                                       // another account
-  assert.deepEqual(core.stats(), { accounts: 2, devices: 3, bridges: 0, codes: 0, requests: 0 })
+  assert.deepEqual(core.stats(), { accounts: 2, devices: 3, detached: 0, bridges: 0, codes: 0, requests: 0 })
 })
 
 test('relay core: a malformed connection is refused', () => {
@@ -196,6 +196,6 @@ test('relay core: close ends every connection and refuses new ones', () => {
   const b = join(core, 'u1', 'b')
   core.close()
   assert.deepEqual([a.r.closed, b.r.closed], [['shutdown'], ['shutdown']])
-  assert.deepEqual(core.stats(), { accounts: 0, devices: 0, bridges: 0, codes: 0, requests: 0 })
+  assert.deepEqual(core.stats(), { accounts: 0, devices: 0, detached: 0, bridges: 0, codes: 0, requests: 0 })
   assert.throws(() => join(core, 'u1', 'c'))
 })

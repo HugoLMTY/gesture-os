@@ -302,13 +302,15 @@ export function directTransport(base: Transport, opts: DirectTransportOptions = 
   function reconcile() {
     if (closed) return
     const open = base.status === 'open'
+    // `connecting` with peers still listed is a resume attempt: the channels of unchanged peers stay up (new ones wait for `open`).
+    const keep = open || (base.status === 'connecting' && base.peers().length > 0)
     if (base.self.id !== lastSelf) { lastSelf = base.self.id; for (const l of [...links.values()]) teardown(l); for (const id of [...retries.keys()]) cancelRetry(id) }
     const wanted = new Set<string>()
-    if (open) for (const p of base.peers()) if (eligible(p)) wanted.add(p.id)
+    if (keep) for (const p of base.peers()) if (eligible(p)) wanted.add(p.id)
     for (const l of [...links.values()]) if (!wanted.has(l.peerId)) teardown(l)
     for (const id of [...retries.keys()]) if (!wanted.has(id)) cancelRetry(id)
     for (const id of [...direct]) if (!wanted.has(id)) setRoute(id, false)
-    if (!Ctor) return
+    if (!Ctor || !open) return
     for (const id of wanted) if (initiates(id) && !links.has(id) && !retries.has(id)) void start(id)
   }
 

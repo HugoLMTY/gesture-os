@@ -388,7 +388,19 @@ export function createPresence(o: PresenceOptions): Presence {
     refresh()                                               // a trust or kind may have changed with the peer list
     if (gone.length) announceIfChanged()
   }))
-  unsubs.push(tr.onStatus((s) => { if (s === 'open') { announce(); refresh() } }))   // a new connection may give a new id
+  // A new connection may give a new id: say hello again, from it. A resumed one keeps its id and its peers (`connecting`
+  // with the peers still listed), and so the others' view of this screen: a second hello would be harmless but pointless.
+  let announcedAs = selfId()
+  let paused = false
+  unsubs.push(tr.onStatus((s) => {
+    if (s === 'connecting') paused = tr.peers().length > 0
+    else if (s === 'open') {
+      const same = paused && selfId() === announcedAs
+      paused = false
+      if (!same) { announcedAs = selfId(); announce() }
+      refresh()
+    }
+  }))
 
   lastRole = myRole()
   refresh()

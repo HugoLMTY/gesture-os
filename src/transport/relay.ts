@@ -27,6 +27,8 @@ export interface RelayTransportOptions {
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
+  /** Tell the relay this screen is leaving when the page is hidden for good (`pagehide`), so that the others do not wait for the grace period. Default true; only where `addEventListener` exists on `globalThis`. */
+  leaveOnPageHide?: boolean
 }
 
 /** Why a bridge call failed. `unknown`: a wrong or expired code or handle, or nothing to answer; `rate`: too many attempts; `closed`: not connected; `own`: that code is of your own account; `already`: already bridged; `busy`: that screen has too many requests; `limit`: too many requests or bridges here; `offline`: the call did not reach the relay. */
@@ -61,7 +63,7 @@ export interface RelayBridge {
   open(): Peer[]
   on<T extends BridgeClientEvent['type']>(type: T, fn: (ev: Extract<BridgeClientEvent, { type: T }>) => void): () => void
 }
-/** A transport plus the bridges to screens of other accounts. A bridge lives on one connection: a reconnection ends it (`closed`, reason `left`, here and on the other side). */
+/** A transport plus the bridges to screens of other accounts. A bridge lives as long as the screen: it survives a lost stream that comes back within the relay's grace period (`resume`), and a reconnection that is not a resume ends it (`closed`, reason `left`, here and on the other side). */
 export interface RelayTransport extends Transport { readonly bridge: RelayBridge }
 
 const QUEUE_MAX = 64
@@ -74,8 +76,12 @@ const storage = (): { getItem(k: string): string | null; setItem(k: string, v: s
 
 /**
  * Joins the relay mounted at `url` (for example `/api/gos`). `url` may carry a query string (a token): it is sent
- * on the stream and on every POST. Status is `connecting` until the server's `hello`, and again after a stream error,
- * with the peers emptied and a reconnection with backoff. Messages sent while connecting wait (64 at most).
+ * on the stream and on every POST. Status is `connecting` until the server's `hello`, and again after a stream error.
+ * When the relay's `hello` announced a grace period (`resume`), the lost stream is a pause: the peers, the bridges and the
+ * incoming requests stay as they are, the first reconnection is made at once, and a `hello` with `resumed` (same id) puts
+ * the status back to `open` with nothing else to tell. A `hello` that is not a resume, or the end of the grace period,
+ * does what a lost stream always did: peers emptied, bridges `closed` (`left`), requests `expired`. Reconnections then
+ * back off. Messages sent while connecting wait (64 at most). `close()` tells the relay first (`POST /leave`, also on `pagehide`).
  */
 export function relayTransport(url: string, opts: RelayTransportOptions = {}): RelayTransport {
   const [rawPath, ...qs] = url.split('#')[0].split('?')
@@ -104,6 +110,9 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
   let attempt = 0
   let retryHandle: unknown
   let closed = false
+  let graceMs = 0                 // the relay's resume window, as of the last `hello` (0: none)
+  let graceActive = false         // the stream is lost and the state is kept, waiting for a resume
+  let graceHandle: unknown
   let chain: Promise<void> = Promise.resolve()
   const queue: Envelope[] = []
   let nearbyOn = false
@@ -125,7 +134,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
       if (closed) return
       try {
         const res = await doFetch(withQuery(suffix), { method: 'POST', headers: headers(), body: json, credentials: 'include' })
-        if (res.status === 409 && !closed) restart()      // the server does not know this stream (it restarted): rejoin
+        if (res.status === 409 && !closed && base.transport.status === 'open') restart()      // the server does not know this stream (it restarted): rejoin
       } catch { /* offline: a lost message; the stream error brings the reconnection */ }
     })
     return true
@@ -147,6 +156,11 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
       if (base.transport.status === 'open') postJson('/update', { device, name: self.name, ...(self.meta ? { meta: self.meta } : {}) })
     },
     leave() {
+      sendLeave()
+      stopHideListener()
+      if (graceHandle !== undefined) clearTimer(graceHandle)
+      graceHandle = undefined
+      graceActive = false
       generation++
       if (retryHandle !== undefined) clearTimer(retryHandle)
       retryHandle = undefined
@@ -162,12 +176,20 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     if (retryHandle !== undefined) clearTimer(retryHandle)
     retryHandle = setTimer(() => { retryHandle = undefined; connect() }, ms)
   }
-  /** The stream is lost: peers gone, `connecting`, try again later. */
-  const lost = () => {
-    if (closed) return
-    generation++
-    source?.close()
-    source = null
+  /** Best effort: tells the relay this screen is leaving for good, so that its grace period is not waited for. */
+  const sendLeave = () => {
+    try {
+      void Promise.resolve(fetcher(withQuery('/leave'), { method: 'POST', headers: headers(), body: JSON.stringify({ device, id: base.transport.self.id }), credentials: 'include', keepalive: true })).catch(() => { /* offline: the grace period ends it */ })
+    } catch { /* idem */ }
+  }
+  const hideTarget = (globalThis as { addEventListener?: (t: string, fn: () => void) => void; removeEventListener?: (t: string, fn: () => void) => void })
+  const onHide = () => { if (!closed) sendLeave() }
+  const hideOn = opts.leaveOnPageHide !== false && typeof hideTarget.addEventListener === 'function'
+  const stopHideListener = () => { if (hideOn) hideTarget.removeEventListener?.('pagehide', onHide) }
+  if (hideOn) hideTarget.addEventListener?.('pagehide', onHide)
+
+  /** What a lost stream always did: the peers are gone, the status is `connecting`, the bridges and the requests end. */
+  const forgetState = () => {
     const gone = base.transport.peers().filter((p) => p.kind === 'bridge')
     const waiting = incoming
     incoming = []
@@ -175,10 +197,37 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     base.setStatus('connecting')
     for (const peer of gone) fire({ type: 'closed', peer, reason: 'left' })      // a bridge does not survive a new connection
     for (const r of waiting) fire({ type: 'expired', id: r.id })
+  }
+  const endGrace = () => {
+    if (graceHandle !== undefined) clearTimer(graceHandle)
+    graceHandle = undefined
+    if (!graceActive) return
+    graceActive = false
+    forgetState()
+  }
+  /**
+   * The stream is lost: `connecting`, try again. `soft`: the relay may still hold this screen, so the state is kept for
+   * its grace period and the first attempt is made at once. Not soft (the relay ended the stream itself, or the id
+   * changes): the state goes now, and the attempts back off.
+   */
+  const lost = (soft = true) => {
+    if (closed) return
+    generation++
+    source?.close()
+    source = null
+    if (graceActive && !soft) endGrace()
+    if (!graceActive && soft && graceMs > 0 && base.transport.status === 'open') {
+      graceActive = true
+      graceHandle = setTimer(() => { graceHandle = undefined; endGrace() }, graceMs)
+      base.setStatus('connecting')
+      schedule(0)                      // the first attempt is at once; the next ones back off
+      return
+    }
+    if (!graceActive) forgetState()
     schedule(Math.min(retryMs * 2 ** attempt, RETRY_MAX))
     attempt++
   }
-  const restart = () => { lost(); attempt = 0; schedule(0) }
+  const restart = (soft = true) => { lost(soft); attempt = 0; if (!graceActive) schedule(0) }
 
   function connect(): void {
     if (closed) return
@@ -192,9 +241,13 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     const parse = (ev: { data?: string }): unknown => { try { return JSON.parse(ev.data ?? '') } catch { return undefined } }
     es.addEventListener('hello', (ev) => {
       if (!alive()) return
-      const d = parse(ev) as { self?: Peer; peers?: unknown[] } | undefined
+      const d = parse(ev) as { self?: Peer; peers?: unknown[]; resumed?: boolean; resume?: number } | undefined
       if (!d || !d.self || typeof d.self.id !== 'string') return
       attempt = 0
+      graceMs = typeof d.resume === 'number' && d.resume > 0 && Number.isFinite(d.resume) ? d.resume : 0      // the server's value, not ours
+      const resumed = d.resumed === true && d.self.id === base.transport.self.id
+      if (graceActive && !resumed) endGrace()          // not the same screen to the relay: what was kept is gone
+      else if (graceActive) { clearTimer(graceHandle); graceHandle = undefined; graceActive = false }
       base.setSelfId(d.self.id)
       base.setPeers(Array.isArray(d.peers) ? d.peers : [])
       base.setStatus('open')
@@ -202,7 +255,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
       if (d.self.name !== mineNow.name || JSON.stringify(d.self.meta ?? null) !== JSON.stringify(mineNow.meta ?? null)) {
         postJson('/update', { device, name: mineNow.name, ...(mineNow.meta ? { meta: mineNow.meta } : {}) })
       }
-      if (nearbyOn) postJson('/update', { device, nearby: true })
+      if (nearbyOn && !resumed) postJson('/update', { device, nearby: true })      // a resumed screen kept its flag
       for (const env of queue.splice(0)) sendNow(env)
     })
     es.addEventListener('bridge', (ev) => {
@@ -225,11 +278,11 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): R
     es.addEventListener('closed', (ev) => {
       if (!alive()) return
       const d = parse(ev) as { reason?: string } | undefined
-      if (d?.reason !== 'replaced') return lost()          // the stream ends next: same path as an error
+      if (d?.reason !== 'replaced') return lost(false)     // the relay let this screen go (no resume possible); the stream ends next
       // Another screen took this device id. A device id we chose ourselves is not worth a fight: stop. Else take a new one.
       if (!autoDevice) { base.transport.close(); return }
       device = fresh()
-      restart()
+      restart(false)
     })
     es.onerror = () => { if (alive()) lost() }
   }

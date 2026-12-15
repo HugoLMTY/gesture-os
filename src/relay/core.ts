@@ -1,5 +1,5 @@
 // The relay without its transport: who is connected, who reaches whom, and the routing of envelopes. Pure: no Node API,
-// no timers (the clock is injectable). An HTTP adapter (`./http.ts`) and the tests drive it through `connect()`.
+// no timers (the clock is injectable; the grace period of a lost stream is a deadline applied by `sweep()` and on use). An HTTP adapter (`./http.ts`) and the tests drive it through `connect()`.
 // The relay never reads a body and keeps nothing: an envelope lives only while it is being delivered.
 import { DEFAULT_MAX_BYTES, newPeerId } from '../transport/types.ts'
 import type { Envelope, Peer } from '../transport/types.ts'
@@ -28,7 +28,7 @@ export interface RelaySink {
   message(env: Envelope): void
   /** Something happened to a bridge of this connection. */
   bridge?(event: BridgeEvent): void
-  /** The relay ended this connection (`replaced`, `shutdown`); not called after a `close()` of the connection itself. */
+  /** The relay ended this connection (`replaced`, `shutdown`, `overflow`); not called after a `close()` of the connection itself, nor for a detached one. */
   closed?(reason: string): void
 }
 export type SendFailure = 'closed' | 'invalid' | 'too-big' | 'unreachable' | 'rate'
@@ -53,8 +53,10 @@ export interface BridgeApi {
   close(peerId: string): boolean
 }
 export interface Connection {
-  /** This connection as its peers see it (`kind` is `own`). The id is opaque and new at each connection. */
+  /** This connection as its peers see it (`kind` is `own`). The id is opaque and new at each connection, unless this one `resumed`. */
   readonly self: Peer
+  /** True when this connection took over a detached one (same id, same bridges): what was queued for it comes with `ready()`. */
+  readonly resumed: boolean
   readonly account: string
   readonly device: string
   /** The peers reachable now (the list `sink.peers` was last given, or would be given). */
@@ -63,6 +65,19 @@ export interface Connection {
   send(msg: unknown): SendResult
   update(patch: { name?: string; meta?: Record<string, unknown>; nearby?: boolean }): void
   readonly bridge: BridgeApi
+  /**
+   * Resumed connections only (a no-op otherwise): hands over what was queued while the stream was down, in order, then
+   * the peer list again if it changed since `peers()`. Call it once the client has been given its first list (`hello`):
+   * until then nothing is delivered, so the client never sees an item before it knows who it is.
+   */
+  ready(): void
+  /**
+   * The stream ended and the client did not say it was leaving: the screen stays known for `resumeMs` (same id, same
+   * bridges, still listed by the others, nothing reaches the sink and what would have is queued). A `connect()` of the
+   * same account and device in that time resumes it; otherwise it goes as with `close()`. With `resumeMs: 0` it is `close()`.
+   */
+  detach(): void
+  /** The deliberate leave: immediate, whatever the grace period. */
   close(): void
 }
 export interface BridgeOptions {
@@ -94,18 +109,24 @@ export interface RelayCoreOptions {
   /** Per device: more than `messages` in `perMs` and the message is refused. */
   rate?: { messages: number; perMs: number }
   bridge?: BridgeOptions
+  /** How long a screen whose stream ended (`detach()`) can come back with the same id, bridges and queue. 0 turns resuming off. Default 10 s. */
+  resumeMs?: number
+  /** What is kept for a detached screen: more than this and it is dropped for real (it missed something, it cannot resume consistently). Default 256 items and 4 times `maxBytes`. */
+  resumeQueue?: { messages?: number; bytes?: number }
 }
 export interface RelayCore {
   /** The largest message (JSON bytes) it routes. */
   readonly maxBytes: number
-  /** Throws when `who` is malformed, or when the account already has `maxDevicesPerAccount` devices (`err.code === 'limit'`). */
+  /** The grace period of a detached screen (0: none). The HTTP adapter announces it to the clients. */
+  readonly resumeMs: number
+  /** Throws when `who` is malformed, or when the account already has `maxDevicesPerAccount` devices (`err.code === 'limit'`). A detached screen of the same account and device is resumed (`resumed`); an attached one is replaced. */
   connect(who: RelayWho, sink: RelaySink): Connection
   /** Opens (default) or closes a bridge between two connections of different accounts (peer ids). False when not applied. */
   bridge(a: string, b: string, open?: boolean): boolean
   bridges(): { a: string; b: string }[]
-  /** Applies every expiry (codes, requests, handles, idle bridges). The core has no timer: call it now and then (the HTTP adapter does, on its heartbeat). Also applied lazily on use. */
+  /** Applies every expiry (codes, requests, handles, idle bridges, detached screens past their grace period). The core has no timer: call it now and then (the HTTP adapter does, on its heartbeat). Also applied lazily on use. */
   sweep(at?: number): void
-  stats(): { accounts: number; devices: number; bridges: number; codes: number; requests: number }
+  stats(): { accounts: number; devices: number; detached: number; bridges: number; codes: number; requests: number }
   /** Ends every connection (`closed('shutdown')`). */
   close(): void
 }
@@ -139,7 +160,18 @@ interface Entry {
   code?: string
   /** What `sink.peers` last got (JSON): a change of it is what triggers a call. */
   sig: string
+  /** Bumped at each resume: a connection object of an earlier one is inert. */
+  gen: number
+  /** The stream is gone and the screen waits for its comeback until `until`. */
+  detached: boolean
+  until: number
+  /** Resumed, `ready()` not called yet: still queueing, so that nothing comes before the client's first list. */
+  holding: boolean
+  queue: Queued[]
+  queueBytes: number
 }
+type Item = { kind: 'message'; json: string } | { kind: 'bridge'; ev: BridgeEvent }
+type Queued = Item & { size: number }
 
 const safe = (fn: () => void) => { try { fn() } catch (err) { console.error(err) } }
 
@@ -163,6 +195,10 @@ function newCode(): string {
 export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   const now = opts.now ?? (() => Date.now())
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES
+  const resumeMs = opts.resumeMs ?? 10_000
+  if (typeof resumeMs !== 'number' || !Number.isFinite(resumeMs) || resumeMs < 0) throw new TypeError('relay: resumeMs must be a number of milliseconds, 0 or more')
+  const queueMax = opts.resumeQueue?.messages ?? 256
+  const queueBytes = opts.resumeQueue?.bytes ?? 4 * maxBytes
   const maxDevices = opts.maxDevicesPerAccount ?? 32
   const rate = opts.rate ?? { messages: 120, perMs: 1000 }
   const bo = opts.bridge ?? {}
@@ -187,6 +223,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   // Kept by device (not by connection) so that reconnecting does not reset the budget.
   const windows = new Map<string, { start: number; count: number }>()
   let closed = false
+  let nDetached = 0
   const keyOf = (account: string, device: string) => `${account}\u0000${device}`
   const pair = (a: string, b: string) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`)
   const reach = (a: Entry, b: Entry): 'own' | 'bridge' | null =>
@@ -203,7 +240,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   }
   const notify = () => {
     for (const e of [...byId.values()]) {
-      if (!e.open) continue
+      if (!e.open || e.detached || e.holding) continue      // a detached screen reads its list again when it resumes
       const list = listFor(e)
       const sig = JSON.stringify(list)
       if (sig === e.sig) continue
@@ -214,10 +251,34 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   const drop = (e: Entry, reason?: string) => {
     if (!e.open) return
     e.open = false
+    const wasDetached = e.detached
+    if (wasDetached) nDetached--
+    e.detached = false; e.holding = false; e.queue = []; e.queueBytes = 0
     byId.delete(e.id)
     if (byKey.get(keyOf(e.account, e.device)) === e) byKey.delete(keyOf(e.account, e.device))
     forget(e)
-    if (reason !== undefined) safe(() => e.sink.closed?.(reason))
+    if (reason !== undefined && !wasDetached) safe(() => e.sink.closed?.(reason))     // a detached sink is not called any more
+  }
+  const queueing = (e: Entry) => e.detached || e.holding
+  /** Keeps an item for a screen that cannot take it now. Past the limits the screen is dropped for real and false is returned. */
+  const enqueue = (e: Entry, item: Item, size: number): boolean => {
+    if (e.queue.length >= queueMax || e.queueBytes + size > queueBytes) {
+      drop(e, 'overflow')
+      notify()
+      return false
+    }
+    e.queue.push({ ...item, size } as Queued)
+    e.queueBytes += size
+    return true
+  }
+  const sizeOf = (s: string): number => new TextEncoder().encode(s).length
+  /** Drops the detached screens whose grace period is over: what `close()` does, as of their deadline. */
+  const reap = (t: number): boolean => {
+    if (nDetached === 0) return false
+    let any = false
+    for (const e of [...byId.values()]) if (e.detached && t >= e.until) { drop(e); any = true }
+    if (any) notify()
+    return any
   }
   const withinBudget = (e: Entry): boolean => {
     const key = keyOf(e.account, e.device)
@@ -234,7 +295,8 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   }
 
   const send = (e: Entry, msg: unknown): SendResult => {
-    if (!e.open) return { ok: false, reason: 'closed' }
+    if (!e.open || e.detached) return { ok: false, reason: 'closed' }
+    reap(now())
     if (links.size > 0 && expireIdle(now())) notify()
     if (!withinBudget(e)) return { ok: false, reason: 'rate' }
     if (!isRecord(msg) || !text(msg.channel, 100) || !text(msg.type, 100)) return { ok: false, reason: 'invalid' }
@@ -254,13 +316,18 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     for (const t of targets) {
       const l = e.account === t.account ? undefined : linkOf(e.id, t.id)
       if (l) l.last = env.t              // traffic keeps a bridge alive
-      safe(() => t.sink.message(JSON.parse(json) as Envelope))
+      if (queueing(t)) enqueue(t, { kind: 'message', json }, sizeOf(json))
+      else safe(() => t.sink.message(JSON.parse(json) as Envelope))
     }
     return { ok: true, delivered: targets.length }
   }
 
   // ---- bridges ----
-  const emit = (e: Entry | undefined, ev: BridgeEvent) => { if (e && e.open && !closed) safe(() => e.sink.bridge?.(ev)) }
+  const emit = (e: Entry | undefined, ev: BridgeEvent) => {
+    if (!e || !e.open || closed) return
+    if (queueing(e)) enqueue(e, { kind: 'bridge', ev }, sizeOf(JSON.stringify(ev)))
+    else safe(() => e.sink.bridge?.(ev))
+  }
   const asked = (e: Entry): { name: string; meta?: Record<string, unknown> } => (e.meta === undefined ? { name: e.name } : { name: e.name, meta: e.meta })
   const linkOf = (a: string, b: string) => links.get(pair(a, b))
   const countLinks = (id: string) => { let n = 0; for (const l of links.values()) if (l.a === id || l.b === id) n++; return n }
@@ -291,6 +358,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     return any
   }
   const expire = (t: number) => {
+    reap(t)
     for (const [code, c] of [...codes]) if (c.expires <= t) { codes.delete(code); const o = byId.get(c.owner); if (o?.code === code) o.code = undefined }
     for (const [h, v] of [...handles]) if (v.expires <= t) handles.delete(h)
     for (const r of [...requests.values()]) if (r.expires <= t) endRequest(r, 'expired')
@@ -315,9 +383,9 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     emit(target, { type: 'request', id: r.id, from: asked(asker) })
     return { ok: true, id: r.id }
   }
-  const bridgeApi = (e: Entry): BridgeApi => ({
+  const bridgeApi = (e: Entry, live: () => boolean): BridgeApi => ({
     offer() {
-      if (!e.open) return { ok: false, reason: 'closed' }
+      if (!live()) return { ok: false, reason: 'closed' }
       const t = now()
       expire(t)
       if (e.code) codes.delete(e.code)
@@ -329,7 +397,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       return { ok: true, code, expires }
     },
     join(raw) {
-      if (!e.open) return { ok: false, reason: 'closed' }
+      if (!live()) return { ok: false, reason: 'closed' }
       const t = now()
       expire(t)
       if (!within(attemptWindows, e, attempts, t)) return { ok: false, reason: 'rate' }
@@ -343,7 +411,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       return r
     },
     nearby() {
-      if (!e.open) return { ok: false, reason: 'closed' }
+      if (!live()) return { ok: false, reason: 'closed' }
       const t = now()
       expire(t)
       if (!within(listingWindows, e, listings, t)) return { ok: false, reason: 'rate' }
@@ -360,7 +428,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       return { ok: true, list }
     },
     ask(handle) {
-      if (!e.open) return { ok: false, reason: 'closed' }
+      if (!live()) return { ok: false, reason: 'closed' }
       const t = now()
       expire(t)
       if (!within(attemptWindows, e, attempts, t)) return { ok: false, reason: 'rate' }
@@ -372,7 +440,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       return r
     },
     accept(id) {
-      if (!e.open) return false
+      if (!live()) return false
       expire(now())
       const r = requests.get(id)
       if (!r || r.asked !== e.id) return false
@@ -389,7 +457,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       return true
     },
     decline(id) {
-      if (!e.open) return false
+      if (!live()) return false
       expire(now())
       const r = requests.get(id)
       if (!r || r.asked !== e.id) return false
@@ -397,7 +465,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       return true
     },
     close(peerId) {
-      if (!e.open || typeof peerId !== 'string') return false
+      if (!live() || typeof peerId !== 'string') return false
       const l = linkOf(e.id, peerId)
       if (!l) return false
       endLink(l, 'closed')
@@ -406,55 +474,109 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     },
   })
 
+  /** The handle of one connection to an entry. A later resume makes an earlier handle inert (`gen`). */
+  const connection = (e: Entry, resumed: boolean): Connection => {
+    const gen = e.gen
+    const mine = () => e.open && e.gen === gen
+    const live = () => mine() && !e.detached
+    const close = () => {
+      if (!mine()) return
+      drop(e)
+      notify()
+    }
+    return {
+      bridge: bridgeApi(e, live),
+      get self() { return asPeer(e, 'own') },
+      account: e.account,
+      device: e.device,
+      resumed,
+      peers: () => (live() ? listFor(e) : []),
+      send: (msg) => (live() ? send(e, msg) : { ok: false, reason: 'closed' }),
+      update(patch) {
+        if (!live() || !isRecord(patch)) return
+        let changed = false
+        if (isValidName(patch.name) && patch.name !== e.name) { e.name = patch.name; changed = true }
+        if (isValidMeta(patch.meta) && JSON.stringify(patch.meta) !== JSON.stringify(e.meta ?? null)) {
+          e.meta = JSON.parse(JSON.stringify(patch.meta)) as Record<string, unknown>
+          changed = true
+        }
+        if (typeof patch.nearby === 'boolean') e.nearby = patch.nearby
+        if (changed) notify()
+      },
+      ready() {
+        if (!live() || !e.holding) return
+        // Still holding while the queue is handed over: what a sink sends in reaction waits behind it, so the order holds.
+        while (e.queue.length > 0 && live()) {
+          const item = e.queue.shift() as Queued
+          e.queueBytes -= item.size
+          if (item.kind === 'message') safe(() => e.sink.message(JSON.parse(item.json) as Envelope))
+          else safe(() => e.sink.bridge?.(item.ev))
+        }
+        if (!live()) return
+        e.holding = false
+        const list = listFor(e)
+        const sig = JSON.stringify(list)
+        if (sig !== e.sig) { e.sig = sig; safe(() => e.sink.peers(list)) }      // the list moved since `peers()` was read
+      },
+      detach() {
+        if (!mine() || e.detached) return
+        if (resumeMs <= 0) { close(); return }
+        e.detached = true
+        e.until = now() + resumeMs
+        nDetached++
+      },
+      close,
+    }
+  }
+
   return {
     maxBytes,
+    resumeMs,
     connect(who, sink) {
       if (closed) throw new Error('relay: closed')
       if (!isRecord(who) || !text(who.account, 200) || !text(who.device, 200) || typeof who.name !== 'string' || who.name.length > MAX_NAME
         || (who.meta !== undefined && !isValidMeta(who.meta)) || !sink || typeof sink.peers !== 'function' || typeof sink.message !== 'function') {
         throw new TypeError('relay: invalid connection (account, device, name, meta)')
       }
+      reap(now())                                  // a screen past its grace period is gone: it is not resumed, nor counted
       const key = keyOf(who.account, who.device)
       const previous = byKey.get(key)
       let count = 0
-      for (const e of byId.values()) if (e.account === who.account && e !== previous) count++
+      for (const e of byId.values()) if (e.account === who.account && e !== previous) count++     // a detached screen counts: it may come back
       if (count >= maxDevices) throw Object.assign(new Error('relay: too many devices for this account'), { code: 'limit' })
+      const address = typeof who.address === 'string' && who.address !== '' ? who.address : undefined
+      const meta = who.meta === undefined ? undefined : (JSON.parse(JSON.stringify(who.meta)) as Record<string, unknown>)
+      if (previous?.detached) {
+        // The same device is back: same id, same bridges, same requests. What it announces now replaces what it announced.
+        const e = previous
+        nDetached--
+        e.detached = false
+        e.holding = true                           // the layer says when the client knows its list (`ready()`)
+        e.gen++
+        e.sink = sink
+        e.address = address
+        let changed = false
+        if (e.name !== who.name) { e.name = who.name; changed = true }
+        if (JSON.stringify(meta ?? null) !== JSON.stringify(e.meta ?? null)) { e.meta = meta; changed = true }
+        e.sig = JSON.stringify(listFor(e))
+        if (changed) notify()                      // the others hear of it only when something visible changed
+        return connection(e, true)
+      }
       if (previous) drop(previous, 'replaced')
       const t = now()
       for (const [k, w] of windows) if (t - w.start >= rate.perMs || t < w.start) windows.delete(k)
-      const e: Entry = { id: newPeerId(), account: who.account, device: who.device, name: who.name, sink, open: true, nearby: false, sig: '[]' }
-      if (typeof who.address === 'string' && who.address !== '') e.address = who.address
-      if (who.meta !== undefined) e.meta = JSON.parse(JSON.stringify(who.meta)) as Record<string, unknown>
+      const e: Entry = {
+        id: newPeerId(), account: who.account, device: who.device, name: who.name, sink, open: true, nearby: false, sig: '[]',
+        gen: 0, detached: false, until: 0, holding: false, queue: [], queueBytes: 0,
+      }
+      if (address !== undefined) e.address = address
+      if (meta !== undefined) e.meta = meta
       byId.set(e.id, e)
       byKey.set(key, e)
       // The new connection learns its peers from `peers()` (the first list is not pushed); the others are told now.
       e.sig = JSON.stringify(listFor(e))
       notify()
-      const conn: Connection = {
-        bridge: bridgeApi(e),
-        get self() { return asPeer(e, 'own') },
-        account: e.account,
-        device: e.device,
-        peers: () => (e.open ? listFor(e) : []),
-        send: (msg) => send(e, msg),
-        update(patch) {
-          if (!e.open || !isRecord(patch)) return
-          let changed = false
-          if (isValidName(patch.name) && patch.name !== e.name) { e.name = patch.name; changed = true }
-          if (isValidMeta(patch.meta) && JSON.stringify(patch.meta) !== JSON.stringify(e.meta ?? null)) {
-            e.meta = JSON.parse(JSON.stringify(patch.meta)) as Record<string, unknown>
-            changed = true
-          }
-          if (typeof patch.nearby === 'boolean') e.nearby = patch.nearby
-          if (changed) notify()
-        },
-        close() {
-          if (!e.open) return
-          drop(e)
-          notify()
-        },
-      }
-      return conn
+      return connection(e, false)
     },
     bridge(a, b, open = true) {
       const x = byId.get(a)
@@ -475,7 +597,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     },
     sweep(at) { expire(at ?? now()) },
     stats() {
-      return { accounts: new Set([...byId.values()].map((e) => e.account)).size, devices: byId.size, bridges: links.size, codes: codes.size, requests: requests.size }
+      return { accounts: new Set([...byId.values()].map((e) => e.account)).size, devices: byId.size, detached: nDetached, bridges: links.size, codes: codes.size, requests: requests.size }
     },
     close() {
       closed = true

@@ -67,7 +67,7 @@ export interface HandoffOptions {
   panels?: Part
   /** Where `handoff.send`, `handoff.copy` and `handoff.cancel` register. Default: `os` when it has `command`. */
   commands?: { command(name: string, handler: (e: any) => boolean | void, opts?: object): () => void }
-  /** Default: accept from peers of kind 'own', refuse 'bridge'. */
+  /** Default: accept from peers of kind 'own' and 'bridge' (a bridge exists only after both people agreed). Pass your own to ask first. */
   accept?: (offer: IncomingOffer) => boolean | Promise<boolean>
   size?: () => { width: number; height: number }
   /** How long the source waits for the ack. Default 8000. */
@@ -108,7 +108,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
   const now = o.now ?? (() => Date.now())
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
-  const accept = o.accept ?? ((offer) => offer.peer.kind === 'own')
+  const accept = o.accept ?? ((offer) => offer.peer.kind === 'own' || offer.peer.kind === 'bridge')
   const views = new Map<object, Reg>()
   const out = new Map<string, Outgoing>()                 // by transfer id
   const known = new Map<string, string[]>()               // peer id -> kinds it said in its hello

@@ -4,7 +4,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Envelope, Peer } from '../transport/types.ts'
 import { createRelayCore, isValidMeta, isValidName } from './core.ts'
-import type { Connection, RelayCore, SendFailure } from './core.ts'
+import type { BridgeEvent, BridgeFailure, Connection, RelayCore, SendFailure } from './core.ts'
 
 /** What the app knows about the caller. Only `account` is required: it is what separates the screens of one person from another's. */
 export interface Who {
@@ -25,6 +25,13 @@ export interface RelayOptions {
   heartbeatMs?: number
   /** Largest message (JSON bytes). Default 256 KiB. Used only when the relay creates its core (otherwise the core's). */
   maxBytes?: number
+  /**
+   * The network address of the caller, which groups the screens that can see each other as "nearby". Default
+   * `req.socket.remoteAddress`. BEHIND A REVERSE PROXY that is the proxy's address, and everyone would be "nearby":
+   * pass a function that reads the header your proxy sets and that you trust (and only that one), or return
+   * `undefined` to switch nearby off. IPv4-mapped IPv6 becomes IPv4; an IPv6 address is reduced to its /64.
+   */
+  address?: (req: IncomingMessage) => string | undefined
 }
 export interface Relay {
   readonly core: RelayCore
@@ -35,6 +42,7 @@ export interface Relay {
 }
 
 const STATUS: Record<SendFailure, number> = { closed: 409, invalid: 400, 'too-big': 413, unreachable: 404, rate: 429 }
+const BRIDGE_STATUS: Record<BridgeFailure, number> = { closed: 409, unknown: 404, rate: 429, own: 409, already: 409, busy: 409, limit: 429 }
 const WRAPPER_BYTES = 1024
 const MAX_BACKLOG = 8 * 1024 * 1024
 const MAX_QUERY_META = 2000
@@ -80,6 +88,25 @@ function readJson(req: IncomingMessage, limit: number): Promise<{ value: unknown
   })
 }
 
+/** Groups addresses the way a network is shared: IPv4-mapped IPv6 is IPv4, other IPv6 is cut to its /64 (a home gives each device its own /128), a zone id is dropped. Undefined for anything else. */
+export function normalizeAddress(raw: string | undefined | null): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  let a = raw.trim().toLowerCase().replace(/%.*$/, '')
+  if (a === '') return undefined
+  const mapped = /^(?:::ffff:|0:0:0:0:0:ffff:)(\d+\.\d+\.\d+\.\d+)$/.exec(a)
+  if (mapped) a = mapped[1]
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(a)) return a
+  if (!a.includes(':')) return a
+  const [head, tail, extra] = a.split('::')
+  if (extra !== undefined) return undefined
+  const h = head === '' ? [] : head.split(':')
+  const t = tail === undefined || tail === '' ? [] : tail.split(':')
+  if (tail === undefined ? h.length !== 8 : h.length + t.length > 7) return undefined
+  const groups = tail === undefined ? h : [...h, ...Array<string>(8 - h.length - t.length).fill('0'), ...t]
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return undefined
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64'
+}
+
 export function createRelay(opts: RelayOptions): Relay {
   if (!opts || typeof opts.authenticate !== 'function') throw new TypeError('createRelay: `authenticate` is required')
   const ownCore = !opts.core
@@ -87,6 +114,8 @@ export function createRelay(opts: RelayOptions): Relay {
   const heartbeatMs = opts.heartbeatMs ?? 15000
   const maxBytes = core.maxBytes
   const maxBody = maxBytes + WRAPPER_BYTES
+  const addressOf = opts.address ?? ((req: IncomingMessage) => req.socket.remoteAddress)
+  let sweeper: ReturnType<typeof setInterval> | undefined
   const streams = new Map<string, { conn: Connection; end(reason: string): void }>()
   const keyOf = (account: string, device: string) => `${account}\u0000${device}`
 
@@ -125,9 +154,12 @@ export function createRelay(opts: RelayOptions): Relay {
     const event = (name: string, data: unknown) => write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
     let conn: Connection
     try {
-      conn = core.connect({ account: w.account, device, name, meta }, {
+      let address: string | undefined
+      try { address = normalizeAddress(addressOf(req)) } catch (err) { console.error('relay: address threw', err instanceof Error ? err.message : 'error') }
+      conn = core.connect({ account: w.account, device, name, meta, address }, {
         peers: (peers: Peer[]) => event('peers', { peers }),
         message: (env: Envelope) => event('message', env),
+        bridge: (ev: BridgeEvent) => event('bridge', ev),
         closed: (reason: string) => { event('closed', { reason }); end(reason, false) },
       })
     } catch (err) {
@@ -143,6 +175,7 @@ export function createRelay(opts: RelayOptions): Relay {
       ended = true
       if (timer) clearInterval(timer)
       if (streams.get(key) === entry) streams.delete(key)
+      if (streams.size === 0 && sweeper) { clearInterval(sweeper); sweeper = undefined }
       if (closeConn) conn.close()
       res.end()
     }
@@ -158,11 +191,13 @@ export function createRelay(opts: RelayOptions): Relay {
     if (heartbeatMs > 0) {
       timer = setInterval(() => write(': hb\n\n'), heartbeatMs)
       timer.unref()
+      // One sweep for the relay, on the same beat: expired codes, requests and idle bridges end and their screens are told.
+      if (!sweeper) { sweeper = setInterval(() => core.sweep(), heartbeatMs); sweeper.unref() }
     }
     res.once('close', () => end('gone'))
   }
 
-  async function post(req: IncomingMessage, res: ServerResponse, kind: 'send' | 'update'): Promise<void> {
+  async function post(req: IncomingMessage, res: ServerResponse, kind: 'send' | 'update' | `bridge/${string}`): Promise<void> {
     if (req.method !== 'POST') { reply(res, 405, { ok: false, reason: 'method' }, { Allow: 'POST' }); return }
     const w = await who(req, res)
     if (!w) return
@@ -184,9 +219,27 @@ export function createRelay(opts: RelayOptions): Relay {
       reply(res, r.ok ? 200 : STATUS[r.reason], r)
       return
     }
-    if ((body.name !== undefined && !isValidName(body.name)) || (body.meta !== undefined && !isValidMeta(body.meta))) { reply(res, 400, { ok: false, reason: 'invalid' }); return }
-    stream.conn.update({ name: body.name as string | undefined, meta: body.meta as Record<string, unknown> | undefined })
+    if (kind.startsWith('bridge/')) { bridgeCall(res, stream.conn, kind.slice(7), body); return }
+    if ((body.name !== undefined && !isValidName(body.name)) || (body.meta !== undefined && !isValidMeta(body.meta)) || (body.nearby !== undefined && typeof body.nearby !== 'boolean')) { reply(res, 400, { ok: false, reason: 'invalid' }); return }
+    stream.conn.update({ name: body.name as string | undefined, meta: body.meta as Record<string, unknown> | undefined, nearby: body.nearby as boolean | undefined })
     reply(res, 200, { ok: true })
+  }
+
+  function bridgeCall(res: ServerResponse, conn: Connection, op: string, body: Record<string, unknown>): void {
+    const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' && v.length <= 200 ? v : undefined)
+    const answer = (r: { ok: true } | { ok: false; reason: BridgeFailure }) => reply(res, r.ok ? 200 : BRIDGE_STATUS[r.reason], r)
+    const flag = (done: boolean) => (done ? reply(res, 200, { ok: true }) : reply(res, 404, { ok: false, reason: 'unknown' }))
+    const need = (v: unknown): string | undefined => { const s = str(v); if (s === undefined) reply(res, 400, { ok: false, reason: 'invalid' }); return s }
+    switch (op) {
+      case 'offer': return answer(conn.bridge.offer())
+      case 'nearby': return answer(conn.bridge.nearby())
+      case 'join': { const v = need(body.code); if (v !== undefined) answer(conn.bridge.join(v)); return }
+      case 'ask': { const v = need(body.handle); if (v !== undefined) answer(conn.bridge.ask(v)); return }
+      case 'accept': { const v = need(body.id); if (v !== undefined) flag(conn.bridge.accept(v)); return }
+      case 'decline': { const v = need(body.id); if (v !== undefined) flag(conn.bridge.decline(v)); return }
+      case 'close': { const v = need(body.peer); if (v !== undefined) flag(conn.bridge.close(v)); return }
+      default: reply(res, 404, { ok: false, reason: 'not-found' })
+    }
   }
 
   return {
@@ -199,7 +252,8 @@ export function createRelay(opts: RelayOptions): Relay {
         const path = url.pathname
         if (path !== base && !path.startsWith(base + '/')) { next?.(); return false }
         const route = path.slice(base.length)
-        const run = route === '/events' ? events(req, res, url) : route === '/send' ? post(req, res, 'send') : route === '/update' ? post(req, res, 'update') : null
+        const run = route === '/events' ? events(req, res, url) : route === '/send' ? post(req, res, 'send') : route === '/update' ? post(req, res, 'update')
+          : /^\/bridge\/(offer|join|nearby|ask|accept|decline|close)$/.test(route) ? post(req, res, route.slice(1) as `bridge/${string}`) : null
         if (!run) { reply(res, 404, { ok: false, reason: 'not-found' }); return true }
         run.catch((err) => {
           console.error('relay: request failed', err instanceof Error ? err.message : 'error')
@@ -211,6 +265,7 @@ export function createRelay(opts: RelayOptions): Relay {
     close() {
       for (const s of [...streams.values()]) s.end('shutdown')
       streams.clear()
+      if (sweeper) { clearInterval(sweeper); sweeper = undefined }
       if (ownCore) core.close()
     },
   }

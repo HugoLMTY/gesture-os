@@ -1258,7 +1258,15 @@ and `handoff.apply(state)` do the same without a transport (save a view, restore
   `too-big`, `busy`, `no-target`, `no-view`). A view is sent once at a time. `cancel()` stops a transfer the target has not
   applied yet; one it applied stays there (the source then keeps its own view too).
 - **Who may send.** `accept(offer)` decides on the target; the default accepts the screens of your own account or browser
-  (peers of kind `'own'`) and refuses `'bridge'`.
+  (peers of kind `'own'`) and of an open bridge (kind `'bridge'`, see *Bridges* in the Relay section). A bridge exists only
+  after the person on the receiving side agreed to it, and while it is open its screens accept transfers without another
+  question. Before this default, `'bridge'` peers were refused; pass `accept` to ask each time (or to keep refusing).
+- **Through a bridge.** The other screen does not share your account: it cannot open a link into your storage and may not
+  be allowed to see everything you can. `serialize(ctx)` gets `ctx.target` (a `Peer` with `kind`): when `ctx.target.kind` is
+  `'bridge'`, send the content by value, not a reference (an id, a URL that needs your session), and send a restricted
+  version if the document has parts that are yours alone. On the other side `hydrate(content, ctx)` sees `ctx.source.kind`
+  and can treat a document that came from a bridge as a copy. `targets()` lists bridge screens with `kind: 'bridge'`, so the
+  UI can mark them. The move or copy goes both ways: the guest can send back.
 - **Commands.** With `os` (or `commands`) `handoff.send` (`{ to?, mode? }`), `handoff.copy` and `handoff.cancel` are
   registered, so a key, a gesture or a hand pose can start a transfer; with a single target `to` is optional.
 - **Events.** `handoff.on('targets' | 'transfer' | 'received' | 'sent', fn)`: `transfer` reports every state change on both
@@ -1312,9 +1320,9 @@ reconnects with a growing delay (`retryMs`, up to 15 s) and the messages sent me
 (`relayTransport('/api/gos?token=...')`; the query string is sent on the stream and on every POST). `headers` adds
 headers to the POSTs only. Pass `fetch` and `EventSource` to run it outside a browser or in a test.
 
-Server side, `relay.core` gives `stats()` (`accounts`, `devices`, `bridges`) and `bridge(peerA, peerB)` to let two
-screens of different accounts reach each other (the handshake that asks both people is not built yet); `relay.close()`
-ends every stream. `createRelayCore` is the same logic without HTTP, for tests or another adapter. The wire protocol is in
+Server side, `relay.core` gives `stats()` (`accounts`, `devices`, `bridges`, `codes`, `requests`) and
+`bridge(peerA, peerB)` to let two screens of different accounts reach each other without asking them (the screens ask
+each other with the bridges below); `relay.close()` ends every stream. `createRelayCore` is the same logic without HTTP, for tests or another adapter. The wire protocol is in
 [SPEC.md](SPEC.md).
 
 **Limits.** A message is at most 256 KiB once serialized (`maxBytes`), and 120 messages per second per device
@@ -1329,7 +1337,7 @@ functions) cannot host it. A heartbeat comment every 15 s (`heartbeatMs`) keeps 
 **Security.**
 - Authenticate every request in `authenticate`, on the stream and on the POSTs; the relay trusts it entirely. Check the
   `Origin` header there if the API accepts cookies from other sites: a page elsewhere could open a stream as the user.
-- The relay routes only inside an account, or across a bridge accepted on the server. A peer id is random per
+- The relay routes only inside an account, or across a bridge that the two screens agreed to (or that the server opened). A peer id is random per
   connection and cannot be guessed, and `from` is stamped by the server, never taken from the client.
 - Bodies are opaque to it: it does not read, log or keep them. Any confidentiality between screens is the app's (the
   traffic is as private as your HTTPS). Names and meta are shown to the other screens of the account.
@@ -1338,6 +1346,94 @@ functions) cannot host it. A heartbeat comment every 15 s (`heartbeatMs`) keeps 
   need a shared store, which is not built yet. Clients reconnect by themselves after a restart.
 
 Try it: `npm run build`, then `node examples/relay/server.mjs` (a fake authentication, for the example only).
+
+### Bridges
+
+A bridge is a temporary link between **two screens that do not share an account**: a guest's phone and your wall
+display, two colleagues' laptops. It opens only after the person on the receiving side accepts. While it is open, each
+screen appears among the other's targets (`kind: 'bridge'`) and either can send to the other, so a handoff goes both ways
+(see *Handoff*). It links those two screens and nothing else: neither sees the other account's other devices, and
+envelopes reach only peers that reach each other. It is a mark you draw (`bridge.open()` and the `opened` / `closed`
+events tell when), because the person should always see that a stranger's screen is connected.
+
+There are two ways to ask. Nothing travels between the screens before the acceptance.
+
+**By code (or QR).** The screen that wants to be reached asks for a short code and shows it; the other types or scans it.
+
+```js
+// Screen A (the one that wants to be reached)
+const link = relayTransport('/api/gos', { name: 'Wall display' })
+const offer = await link.bridge.offer()                       // { ok: true, code: 'K7M2QX', expires }
+show(offer.code)                                              // as text, or as a QR of bridgeLink(location.href, offer.code)
+link.bridge.on('request', ({ id, from }) => ask(`${from.name} wants to connect`, (yes) => yes ? link.bridge.accept(id) : link.bridge.decline(id)))
+
+// Screen B (another account)
+import { readBridgeCode } from 'gesture-os/handoff'
+const code = readBridgeCode(typed)                            // tolerant: 'k7m 2qx', a pasted link, a scanned QR
+const r = code && await other.bridge.join(code)               // { ok: true, id } or { ok: false, reason }
+other.bridge.on('opened', ({ peer }) => showBridgeMark(peer.name))
+other.bridge.on('declined', () => say('They said no'))
+```
+
+A code has 6 characters from an alphabet without `0 O 1 I L`, lives 5 minutes, and a screen has one at a time (a new
+`offer()` replaces it). It works once: when someone joins with it, it is gone, and if that person is declined the screen
+offers a new one. Case, spaces and dashes do not matter. A wrong or expired code only ever answers `unknown`, and a screen
+may try 5 times a minute (`attempts`): the asker learns nothing about a code's owner before the acceptance, and the owner
+sees only the asker's name and meta.
+
+**Nearby.** A screen that turned on "visible nearby" can be listed by the screens that reach the relay through the same
+public address. The asker picks one; that screen sees who is asking and accepts or declines.
+
+```js
+tv.bridge.setNearby(true)                                     // off by default; follows the screen across reconnections
+const near = await phone.bridge.nearby()                      // [{ handle, name }]: other accounts, flag on, same address
+const r = await phone.bridge.ask(near[0].handle)              // the TV is told: request { id, from: { name } }
+```
+
+What "nearby" can and cannot prove: the relay groups screens by the address their requests come from. That is usually
+one home network, but also a whole office, a campus, a mobile carrier's shared address or a VPN, and it can be wrong the
+other way (a phone on mobile data and a TV on Wi-Fi). So it is only a hint to **propose** a bridge, never a reason to open
+one: the acceptance is what opens it, and the list shows names only. A `handle` is opaque, belongs to the asker, works
+once and for a few minutes. `nearby()` is rate limited too, and a screen with no known address is listed nowhere.
+
+**Behind a reverse proxy** the address of every request is the proxy's, and everyone would be "nearby". Pass a function that
+reads the header your proxy sets and that you trust (only that one; a client can send any other), or `() => undefined` to
+switch nearby off:
+
+```js
+createRelay({ authenticate, address: (req) => req.headers['x-real-ip'] })   // default: req.socket.remoteAddress
+```
+
+IPv4-mapped IPv6 (`::ffff:1.2.3.4`) becomes IPv4, and other IPv6 addresses are reduced to their /64, because a home gives
+each device its own full address.
+
+**The client** (`relayTransport(...).bridge`):
+
+| call | gives |
+|---|---|
+| `offer()` | `{ ok: true, code, expires }` or `{ ok: false, reason }` |
+| `join(code)` | `{ ok: true, id }` or `{ ok: false, reason }` (`unknown`, `rate`, `own`, `already`, `busy`, `limit`, `closed`, `offline`, `invalid`) |
+| `nearby()` / `ask(handle)` | `[{ handle, name }]` / as `join` |
+| `accept(id)` / `decline(id)` / `close(peerId)` | `true` when done |
+| `setNearby(on)` | nothing; the flag is sent and sent again after a reconnection |
+| `requests()` / `open()` | the requests waiting for my answer `{ id, from, t }` / the bridge peers |
+| `on(type, fn)` | `request`, `opened`, `closed` (`reason`: `closed`, `left`, `idle`), `declined`, `expired`; returns unsubscribe |
+
+**Closing.** Either side closes with `bridge.close(peerId)`; both are told (`closed`, reason `closed`). A bridge also ends
+when a screen disconnects (the other side gets reason `left`) and after 10 minutes without an envelope through it
+(`idleMs`; any message between the two, either way, counts; reason `idle`). A bridge lives on one connection: after a
+reconnection the relay gives the screen a new connection, so the bridge does not come back (both sides get `closed` with
+reason `left`) and has to be asked again. A request nobody answers expires after 60 s (`expired`, on both sides).
+
+**Limits** (`createRelayCore({ bridge: { ... } })`, `createRelay({ core })`): `codeMs` 5 min, `requestMs` 60 s, `handleMs`
+5 min, `idleMs` 10 min, `attempts` 5 per minute (join and ask), `listings` 20 per minute, `maxRequests` 8 waiting for one
+screen, `maxOutgoing` 4 waiting from one screen, `maxBridges` 8 open per screen, `maxNearby` 20 names per list. The
+attempt budget is kept per device across reconnections. The core has no timer: `core.sweep()` applies the expiries (the
+HTTP adapter calls it on its heartbeat, and the core also applies them when it is used). A bridge opened with
+`core.bridge()` on the server does not idle out.
+
+Using a bridge is up to the app: keep the two people informed (a visible mark, a way to disconnect), and decide what the
+guest may receive in `serialize`. The relay never reads a body.
 
 ## Roadmap
 

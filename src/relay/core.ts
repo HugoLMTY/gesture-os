@@ -3,6 +3,7 @@
 // The relay never reads a body and keeps nothing: an envelope lives only while it is being delivered.
 import { DEFAULT_MAX_BYTES, newPeerId } from '../transport/types.ts'
 import type { Envelope, Peer } from '../transport/types.ts'
+import { BRIDGE_CODE_ALPHABET, BRIDGE_CODE_LENGTH, normalizeBridgeCode } from '../transport/bridge.ts'
 
 export interface RelayWho {
   account: string
@@ -10,16 +11,47 @@ export interface RelayWho {
   device: string
   name: string
   meta?: Record<string, unknown>
+  /** Where the screen connects from (the HTTP adapter sets it from the request, never from the client). Groups the screens that can be listed as "nearby". */
+  address?: string
 }
+/** What a screen is told about its bridges. `from` is all the asked side learns about the asker. */
+export type BridgeEvent =
+  | { type: 'request'; id: string; from: { name: string; meta?: Record<string, unknown> } }
+  | { type: 'opened'; peer: Peer }
+  | { type: 'closed'; peer: Peer; reason: 'closed' | 'left' | 'idle' }
+  | { type: 'declined'; id: string }
+  /** A request ended without an answer (time ran out, or the other screen left). */
+  | { type: 'expired'; id: string }
 export interface RelaySink {
   /** The reachable peers changed (or one of them was renamed). Never lists the connection itself. */
   peers(list: Peer[]): void
   message(env: Envelope): void
+  /** Something happened to a bridge of this connection. */
+  bridge?(event: BridgeEvent): void
   /** The relay ended this connection (`replaced`, `shutdown`); not called after a `close()` of the connection itself. */
   closed?(reason: string): void
 }
 export type SendFailure = 'closed' | 'invalid' | 'too-big' | 'unreachable' | 'rate'
 export type SendResult = { ok: true; delivered: number } | { ok: false; reason: SendFailure }
+export type BridgeFailure = 'closed' | 'unknown' | 'rate' | 'own' | 'already' | 'busy' | 'limit'
+export type BridgeRequest = { ok: true; id: string } | { ok: false; reason: BridgeFailure }
+/** Bridges between two screens that do not share an account. Nothing travels between them before `accept`. */
+export interface BridgeApi {
+  /** A new short code for this connection (it replaces the previous one). Single use: it dies when someone joins with it. */
+  offer(): { ok: true; code: string; expires: number } | { ok: false; reason: 'closed' }
+  /** Asks the connection that offered `code` (any case, spaces and dashes ignored). A wrong or expired code is only ever `unknown`. The offerer is told `request`. */
+  join(code: string): BridgeRequest
+  /** The screens of other accounts that turned `nearby` on and connect from the same address. A hint to propose a bridge, never a proof. `handle` is opaque, single use and short lived. */
+  nearby(): { ok: true; list: { handle: string; name: string }[] } | { ok: false; reason: 'closed' | 'rate' }
+  /** Asks the screen behind a handle given by `nearby()`. */
+  ask(handle: string): BridgeRequest
+  /** The asked side opens the bridge (both are told `opened`). False when the request is unknown, expired or not for this connection. */
+  accept(id: string): boolean
+  /** The asked side declines; the asker is told `declined`, with no reason. */
+  decline(id: string): boolean
+  /** Either side ends the bridge with this peer (both are told `closed`). False when there is none. */
+  close(peerId: string): boolean
+}
 export interface Connection {
   /** This connection as its peers see it (`kind` is `own`). The id is opaque and new at each connection. */
   readonly self: Peer
@@ -29,8 +61,31 @@ export interface Connection {
   peers(): Peer[]
   /** `from` and `t` are stamped here, whatever `msg` carries. */
   send(msg: unknown): SendResult
-  update(patch: { name?: string; meta?: Record<string, unknown> }): void
+  update(patch: { name?: string; meta?: Record<string, unknown>; nearby?: boolean }): void
+  readonly bridge: BridgeApi
   close(): void
+}
+export interface BridgeOptions {
+  /** Life of a code. Default 5 minutes. */
+  codeMs?: number
+  /** Life of a request nobody answered. Default 60 s. */
+  requestMs?: number
+  /** Life of a `nearby` handle. Default 5 minutes. */
+  handleMs?: number
+  /** A bridge with no envelope through it for this long closes. Default 10 minutes. Not applied to bridges opened with `core.bridge()`. */
+  idleMs?: number
+  /** `join` and `ask` per device (kept across reconnections). Default 5 per minute. */
+  attempts?: { max: number; perMs: number }
+  /** `nearby()` per device. Default 20 per minute. */
+  listings?: { max: number; perMs: number }
+  /** Requests waiting for one connection's answer. Default 8. */
+  maxRequests?: number
+  /** Requests one connection may have waiting. Default 4. */
+  maxOutgoing?: number
+  /** Open bridges per connection. Default 8. */
+  maxBridges?: number
+  /** Names given by one `nearby()`. Default 20. */
+  maxNearby?: number
 }
 export interface RelayCoreOptions {
   now?: () => number
@@ -38,6 +93,7 @@ export interface RelayCoreOptions {
   maxDevicesPerAccount?: number
   /** Per device: more than `messages` in `perMs` and the message is refused. */
   rate?: { messages: number; perMs: number }
+  bridge?: BridgeOptions
 }
 export interface RelayCore {
   /** The largest message (JSON bytes) it routes. */
@@ -47,7 +103,9 @@ export interface RelayCore {
   /** Opens (default) or closes a bridge between two connections of different accounts (peer ids). False when not applied. */
   bridge(a: string, b: string, open?: boolean): boolean
   bridges(): { a: string; b: string }[]
-  stats(): { accounts: number; devices: number; bridges: number }
+  /** Applies every expiry (codes, requests, handles, idle bridges). The core has no timer: call it now and then (the HTTP adapter does, on its heartbeat). Also applied lazily on use. */
+  sweep(at?: number): void
+  stats(): { accounts: number; devices: number; bridges: number; codes: number; requests: number }
   /** Ends every connection (`closed('shutdown')`). */
   close(): void
 }
@@ -75,27 +133,64 @@ interface Entry {
   meta?: Record<string, unknown>
   sink: RelaySink
   open: boolean
+  address?: string
+  nearby: boolean
+  /** The live code (normalised), if any. */
+  code?: string
   /** What `sink.peers` last got (JSON): a change of it is what triggers a call. */
   sig: string
 }
 
 const safe = (fn: () => void) => { try { fn() } catch (err) { console.error(err) } }
 
+interface Request { id: string; asker: string; asked: string; expires: number }
+interface Link { a: string; b: string; last: number; /** False for `core.bridge()`: the app opened it, the app closes it. */ idle: boolean }
+
+function newCode(): string {
+  const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto
+  if (!c || typeof c.getRandomValues !== 'function') throw new Error('relay: no crypto.getRandomValues for bridge codes')
+  const n = BRIDGE_CODE_ALPHABET.length
+  const limit = 256 - (256 % n)               // no modulo bias
+  const buf = new Uint8Array(16)
+  let out = ''
+  while (out.length < BRIDGE_CODE_LENGTH) {
+    c.getRandomValues(buf)
+    for (const b of buf) if (b < limit && out.length < BRIDGE_CODE_LENGTH) out += BRIDGE_CODE_ALPHABET[b % n]
+  }
+  return out
+}
+
 export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
   const now = opts.now ?? (() => Date.now())
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES
   const maxDevices = opts.maxDevicesPerAccount ?? 32
   const rate = opts.rate ?? { messages: 120, perMs: 1000 }
+  const bo = opts.bridge ?? {}
+  const codeMs = bo.codeMs ?? 5 * 60_000
+  const requestMs = bo.requestMs ?? 60_000
+  const handleMs = bo.handleMs ?? 5 * 60_000
+  const idleMs = bo.idleMs ?? 10 * 60_000
+  const attempts = bo.attempts ?? { max: 5, perMs: 60_000 }
+  const listings = bo.listings ?? { max: 20, perMs: 60_000 }
+  const maxRequests = bo.maxRequests ?? 8
+  const maxOutgoing = bo.maxOutgoing ?? 4
+  const maxBridges = bo.maxBridges ?? 8
+  const maxNearby = bo.maxNearby ?? 20
   const byId = new Map<string, Entry>()
   const byKey = new Map<string, Entry>()
-  const bridgeSet = new Set<string>()
+  const links = new Map<string, Link>()
+  const codes = new Map<string, { owner: string; expires: number }>()
+  const requests = new Map<string, Request>()
+  const handles = new Map<string, { asker: string; target: string; expires: number }>()
+  const attemptWindows = new Map<string, { start: number; count: number }>()
+  const listingWindows = new Map<string, { start: number; count: number }>()
   // Kept by device (not by connection) so that reconnecting does not reset the budget.
   const windows = new Map<string, { start: number; count: number }>()
   let closed = false
   const keyOf = (account: string, device: string) => `${account}\u0000${device}`
   const pair = (a: string, b: string) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`)
   const reach = (a: Entry, b: Entry): 'own' | 'bridge' | null =>
-    a === b ? null : a.account === b.account ? 'own' : bridgeSet.has(pair(a.id, b.id)) ? 'bridge' : null
+    a === b ? null : a.account === b.account ? 'own' : links.has(pair(a.id, b.id)) ? 'bridge' : null
   const asPeer = (e: Entry, kind: 'own' | 'bridge'): Peer => (e.meta === undefined ? { id: e.id, name: e.name, kind } : { id: e.id, name: e.name, kind, meta: e.meta })
 
   const listFor = (e: Entry): Peer[] => {
@@ -121,7 +216,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
     e.open = false
     byId.delete(e.id)
     if (byKey.get(keyOf(e.account, e.device)) === e) byKey.delete(keyOf(e.account, e.device))
-    for (const key of [...bridgeSet]) if (key.split('\u0000').includes(e.id)) bridgeSet.delete(key)
+    forget(e)
     if (reason !== undefined) safe(() => e.sink.closed?.(reason))
   }
   const withinBudget = (e: Entry): boolean => {
@@ -140,6 +235,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
 
   const send = (e: Entry, msg: unknown): SendResult => {
     if (!e.open) return { ok: false, reason: 'closed' }
+    if (links.size > 0 && expireIdle(now())) notify()
     if (!withinBudget(e)) return { ok: false, reason: 'rate' }
     if (!isRecord(msg) || !text(msg.channel, 100) || !text(msg.type, 100)) return { ok: false, reason: 'invalid' }
     if (msg.to !== undefined && !text(msg.to, 200)) return { ok: false, reason: 'invalid' }
@@ -155,9 +251,160 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       if (!t || !reach(e, t)) return { ok: false, reason: 'unreachable' }
       targets.push(t)
     } else for (const other of byId.values()) if (reach(e, other)) targets.push(other)
-    for (const t of targets) safe(() => t.sink.message(JSON.parse(json) as Envelope))
+    for (const t of targets) {
+      const l = e.account === t.account ? undefined : linkOf(e.id, t.id)
+      if (l) l.last = env.t              // traffic keeps a bridge alive
+      safe(() => t.sink.message(JSON.parse(json) as Envelope))
+    }
     return { ok: true, delivered: targets.length }
   }
+
+  // ---- bridges ----
+  const emit = (e: Entry | undefined, ev: BridgeEvent) => { if (e && e.open && !closed) safe(() => e.sink.bridge?.(ev)) }
+  const asked = (e: Entry): { name: string; meta?: Record<string, unknown> } => (e.meta === undefined ? { name: e.name } : { name: e.name, meta: e.meta })
+  const linkOf = (a: string, b: string) => links.get(pair(a, b))
+  const countLinks = (id: string) => { let n = 0; for (const l of links.values()) if (l.a === id || l.b === id) n++; return n }
+  const within = (map: Map<string, { start: number; count: number }>, e: Entry, lim: { max: number; perMs: number }, t: number): boolean => {
+    const key = keyOf(e.account, e.device)
+    let w = map.get(key)
+    if (!w || t - w.start >= lim.perMs || t < w.start) map.set(key, (w = { start: t, count: 0 }))
+    return ++w.count <= lim.max
+  }
+  /** Ends a request: `declined` tells the asker only; `expired` tells both (or the one left, when the other is gone). */
+  const endRequest = (r: Request, how: 'declined' | 'expired') => {
+    requests.delete(r.id)
+    if (how === 'declined') emit(byId.get(r.asker), { type: 'declined', id: r.id })
+    else { emit(byId.get(r.asker), { type: 'expired', id: r.id }); emit(byId.get(r.asked), { type: 'expired', id: r.id }) }
+  }
+  /** Removes a bridge and tells the sides (except `except`, which is gone). Does not notify the peer lists. */
+  const endLink = (l: Link, reason: 'closed' | 'left' | 'idle', except?: Entry) => {
+    links.delete(pair(l.a, l.b))
+    const a = except?.id === l.a ? except : byId.get(l.a), b = except?.id === l.b ? except : byId.get(l.b)
+    if (a && b) {
+      if (a !== except) emit(a, { type: 'closed', peer: asPeer(b, 'bridge'), reason })
+      if (b !== except) emit(b, { type: 'closed', peer: asPeer(a, 'bridge'), reason })
+    }
+  }
+  const expireIdle = (t: number): boolean => {
+    let any = false
+    for (const l of [...links.values()]) if (l.idle && t >= l.last && t - l.last >= idleMs) { endLink(l, 'idle'); any = true }
+    return any
+  }
+  const expire = (t: number) => {
+    for (const [code, c] of [...codes]) if (c.expires <= t) { codes.delete(code); const o = byId.get(c.owner); if (o?.code === code) o.code = undefined }
+    for (const [h, v] of [...handles]) if (v.expires <= t) handles.delete(h)
+    for (const r of [...requests.values()]) if (r.expires <= t) endRequest(r, 'expired')
+    if (expireIdle(t)) notify()
+  }
+  /** What goes when a connection goes: its code, its handles, its requests, its bridges (the other side is told `left`). */
+  const forget = (e: Entry) => {
+    if (e.code) codes.delete(e.code)
+    for (const [h, v] of [...handles]) if (v.asker === e.id || v.target === e.id) handles.delete(h)
+    for (const r of [...requests.values()]) if (r.asker === e.id || r.asked === e.id) endRequest(r, 'expired')
+    for (const l of [...links.values()]) if (l.a === e.id || l.b === e.id) endLink(l, 'left', e)
+  }
+  const ask = (asker: Entry, target: Entry, t: number): BridgeRequest => {
+    if (linkOf(asker.id, target.id)) return { ok: false, reason: 'already' }
+    for (const r of requests.values()) if (r.asker === asker.id && r.asked === target.id) return { ok: true, id: r.id }
+    let incoming = 0, outgoing = 0
+    for (const r of requests.values()) { if (r.asked === target.id) incoming++; if (r.asker === asker.id) outgoing++ }
+    if (incoming >= maxRequests) return { ok: false, reason: 'busy' }
+    if (outgoing >= maxOutgoing || countLinks(asker.id) >= maxBridges || countLinks(target.id) >= maxBridges) return { ok: false, reason: 'limit' }
+    const r: Request = { id: newPeerId(), asker: asker.id, asked: target.id, expires: t + requestMs }
+    requests.set(r.id, r)
+    emit(target, { type: 'request', id: r.id, from: asked(asker) })
+    return { ok: true, id: r.id }
+  }
+  const bridgeApi = (e: Entry): BridgeApi => ({
+    offer() {
+      if (!e.open) return { ok: false, reason: 'closed' }
+      const t = now()
+      expire(t)
+      if (e.code) codes.delete(e.code)
+      let code = newCode()
+      while (codes.has(code)) code = newCode()
+      e.code = code
+      const expires = t + codeMs
+      codes.set(code, { owner: e.id, expires })
+      return { ok: true, code, expires }
+    },
+    join(raw) {
+      if (!e.open) return { ok: false, reason: 'closed' }
+      const t = now()
+      expire(t)
+      if (!within(attemptWindows, e, attempts, t)) return { ok: false, reason: 'rate' }
+      const code = normalizeBridgeCode(raw)
+      const c = code === null ? undefined : codes.get(code)
+      const owner = c && byId.get(c.owner)
+      if (!code || !owner) return { ok: false, reason: 'unknown' }
+      if (owner.account === e.account) return { ok: false, reason: 'own' }       // they already see each other
+      const r = ask(e, owner, t)
+      if (r.ok) { codes.delete(code); owner.code = undefined }                    // single use, and only once it worked
+      return r
+    },
+    nearby() {
+      if (!e.open) return { ok: false, reason: 'closed' }
+      const t = now()
+      expire(t)
+      if (!within(listingWindows, e, listings, t)) return { ok: false, reason: 'rate' }
+      const list: { handle: string; name: string }[] = []
+      if (e.address === undefined) return { ok: true, list }
+      for (const o of byId.values()) {
+        if (list.length >= maxNearby) break
+        if (o === e || o.account === e.account || !o.nearby || o.address !== e.address || linkOf(e.id, o.id)) continue
+        let handle: string | undefined
+        for (const [h, v] of handles) if (v.asker === e.id && v.target === o.id) handle = h
+        if (handle === undefined) { handle = newPeerId(); handles.set(handle, { asker: e.id, target: o.id, expires: t + handleMs }) }
+        list.push({ handle, name: o.name })
+      }
+      return { ok: true, list }
+    },
+    ask(handle) {
+      if (!e.open) return { ok: false, reason: 'closed' }
+      const t = now()
+      expire(t)
+      if (!within(attemptWindows, e, attempts, t)) return { ok: false, reason: 'rate' }
+      const h = typeof handle === 'string' ? handles.get(handle) : undefined
+      const target = h && h.asker === e.id ? byId.get(h.target) : undefined
+      if (!h || !target || !target.nearby || target.account === e.account || target.address === undefined || target.address !== e.address) return { ok: false, reason: 'unknown' }
+      const r = ask(e, target, t)
+      if (r.ok) handles.delete(handle)
+      return r
+    },
+    accept(id) {
+      if (!e.open) return false
+      expire(now())
+      const r = requests.get(id)
+      if (!r || r.asked !== e.id) return false
+      const other = byId.get(r.asker)
+      if (!other) { endRequest(r, 'expired'); return false }
+      if (countLinks(e.id) >= maxBridges || countLinks(other.id) >= maxBridges) { endRequest(r, 'declined'); return false }
+      requests.delete(id)
+      for (const x of [...requests.values()]) if ((x.asker === e.id && x.asked === other.id) || (x.asker === other.id && x.asked === e.id)) endRequest(x, 'expired')
+      const [a, b] = e.id < other.id ? [e.id, other.id] : [other.id, e.id]
+      links.set(pair(a, b), { a, b, last: now(), idle: true })
+      notify()
+      emit(other, { type: 'opened', peer: asPeer(e, 'bridge') })
+      emit(e, { type: 'opened', peer: asPeer(other, 'bridge') })
+      return true
+    },
+    decline(id) {
+      if (!e.open) return false
+      expire(now())
+      const r = requests.get(id)
+      if (!r || r.asked !== e.id) return false
+      endRequest(r, 'declined')
+      return true
+    },
+    close(peerId) {
+      if (!e.open || typeof peerId !== 'string') return false
+      const l = linkOf(e.id, peerId)
+      if (!l) return false
+      endLink(l, 'closed')
+      notify()
+      return true
+    },
+  })
 
   return {
     maxBytes,
@@ -175,7 +422,8 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       if (previous) drop(previous, 'replaced')
       const t = now()
       for (const [k, w] of windows) if (t - w.start >= rate.perMs || t < w.start) windows.delete(k)
-      const e: Entry = { id: newPeerId(), account: who.account, device: who.device, name: who.name, sink, open: true, sig: '[]' }
+      const e: Entry = { id: newPeerId(), account: who.account, device: who.device, name: who.name, sink, open: true, nearby: false, sig: '[]' }
+      if (typeof who.address === 'string' && who.address !== '') e.address = who.address
       if (who.meta !== undefined) e.meta = JSON.parse(JSON.stringify(who.meta)) as Record<string, unknown>
       byId.set(e.id, e)
       byKey.set(key, e)
@@ -183,6 +431,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       e.sig = JSON.stringify(listFor(e))
       notify()
       const conn: Connection = {
+        bridge: bridgeApi(e),
         get self() { return asPeer(e, 'own') },
         account: e.account,
         device: e.device,
@@ -196,6 +445,7 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
             e.meta = JSON.parse(JSON.stringify(patch.meta)) as Record<string, unknown>
             changed = true
           }
+          if (typeof patch.nearby === 'boolean') e.nearby = patch.nearby
           if (changed) notify()
         },
         close() {
@@ -210,20 +460,30 @@ export function createRelayCore(opts: RelayCoreOptions = {}): RelayCore {
       const x = byId.get(a)
       const y = byId.get(b)
       if (!x || !y || x.account === y.account) return false
-      if (open) bridgeSet.add(pair(a, b)); else bridgeSet.delete(pair(a, b))
-      notify()
+      const existing = linkOf(a, b)
+      if (open && !existing) {
+        const [p, q] = a < b ? [a, b] : [b, a]
+        links.set(pair(a, b), { a: p, b: q, last: now(), idle: false })
+        notify()
+        emit(x, { type: 'opened', peer: asPeer(y, 'bridge') })
+        emit(y, { type: 'opened', peer: asPeer(x, 'bridge') })
+      } else if (!open && existing) { endLink(existing, 'closed'); notify() }
       return true
     },
     bridges() {
-      return [...bridgeSet].map((k) => { const [a, b] = k.split('\u0000'); return { a, b } })
+      return [...links.values()].map((l) => ({ a: l.a, b: l.b }))
     },
+    sweep(at) { expire(at ?? now()) },
     stats() {
-      return { accounts: new Set([...byId.values()].map((e) => e.account)).size, devices: byId.size, bridges: bridgeSet.size }
+      return { accounts: new Set([...byId.values()].map((e) => e.account)).size, devices: byId.size, bridges: links.size, codes: codes.size, requests: requests.size }
     },
     close() {
       closed = true
       for (const e of [...byId.values()]) drop(e, 'shutdown')
       windows.clear()
+      attemptWindows.clear()
+      listingWindows.clear()
+      codes.clear(); requests.clear(); handles.clear(); links.clear()
     },
   }
 }

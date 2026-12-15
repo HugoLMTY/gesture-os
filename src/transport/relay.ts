@@ -29,6 +29,41 @@ export interface RelayTransportOptions {
   clearTimer?: (handle: unknown) => void
 }
 
+/** Why a bridge call failed. `unknown`: a wrong or expired code or handle, or nothing to answer; `rate`: too many attempts; `closed`: not connected; `own`: that code is of your own account; `already`: already bridged; `busy`: that screen has too many requests; `limit`: too many requests or bridges here; `offline`: the call did not reach the relay. */
+export type BridgeReason = 'unknown' | 'rate' | 'closed' | 'own' | 'already' | 'busy' | 'limit' | 'offline' | 'invalid'
+export type BridgeAsk = { ok: true; id: string } | { ok: false; reason: BridgeReason }
+/** A request waiting for this screen's answer. `from` is all that is known of the asker. `t` is when it arrived (the transport's clock). */
+export interface BridgeIncoming { id: string; from: { name: string; meta?: Record<string, unknown> }; t: number }
+export type BridgeClientEvent =
+  | ({ type: 'request' } & BridgeIncoming)
+  | { type: 'opened'; peer: Peer }
+  | { type: 'closed'; peer: Peer; reason: 'closed' | 'left' | 'idle' }
+  | { type: 'declined'; id: string }
+  | { type: 'expired'; id: string }
+export interface RelayBridge {
+  /** A short code to show (as text, or as a QR made with `bridgeLink`). One live code: a new call replaces it. Single use. */
+  offer(): Promise<{ ok: true; code: string; expires: number } | { ok: false; reason: BridgeReason }>
+  /** Types or scans a code: the screen that offered it is asked. Nothing is learned about it before it accepts (`opened`) or declines (`declined`). */
+  join(code: string): Promise<BridgeAsk>
+  /** The screens of other accounts that turned `setNearby(true)` and leave through the same public address. Only a hint to propose a bridge. */
+  nearby(): Promise<{ handle: string; name: string }[]>
+  /** Asks one of them (a `handle` of `nearby()`, single use). */
+  ask(handle: string): Promise<BridgeAsk>
+  accept(id: string): Promise<boolean>
+  decline(id: string): Promise<boolean>
+  /** Ends the bridge with this peer (an id of `open()`). */
+  close(peerId: string): Promise<boolean>
+  /** Lets other screens on the same address list this one. Off by default; kept across reconnections. */
+  setNearby(on: boolean): void
+  /** Waiting for this screen's answer. */
+  requests(): BridgeIncoming[]
+  /** The peers reached through a bridge now (kind `bridge`). */
+  open(): Peer[]
+  on<T extends BridgeClientEvent['type']>(type: T, fn: (ev: Extract<BridgeClientEvent, { type: T }>) => void): () => void
+}
+/** A transport plus the bridges to screens of other accounts. A bridge lives on one connection: a reconnection ends it (`closed`, reason `left`, here and on the other side). */
+export interface RelayTransport extends Transport { readonly bridge: RelayBridge }
+
 const QUEUE_MAX = 64
 const RETRY_MAX = 15000
 const STORAGE_PREFIX = 'gesture-os:relay:device:'
@@ -42,7 +77,7 @@ const storage = (): { getItem(k: string): string | null; setItem(k: string, v: s
  * on the stream and on every POST. Status is `connecting` until the server's `hello`, and again after a stream error,
  * with the peers emptied and a reconnection with backoff. Messages sent while connecting wait (64 at most).
  */
-export function relayTransport(url: string, opts: RelayTransportOptions = {}): Transport {
+export function relayTransport(url: string, opts: RelayTransportOptions = {}): RelayTransport {
   const [rawPath, ...qs] = url.split('#')[0].split('?')
   const path = rawPath.replace(/\/+$/, '')
   const query = qs.join('?')
@@ -62,6 +97,7 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): T
   if (!MaybeSource) throw new Error('relayTransport: no EventSource here; pass `EventSource` in the options')
   if (!doFetch) throw new Error('relayTransport: no fetch here; pass `fetch` in the options')
   const Source: EventSourceCtor = MaybeSource
+  const fetcher: typeof fetch = doFetch
 
   let source: EventSourceLike | null = null
   let generation = 0
@@ -70,6 +106,10 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): T
   let closed = false
   let chain: Promise<void> = Promise.resolve()
   const queue: Envelope[] = []
+  let nearbyOn = false
+  let incoming: BridgeIncoming[] = []
+  const listeners = new Map<string, Set<(ev: never) => void>>()
+  const fire = (ev: BridgeClientEvent) => { for (const fn of [...(listeners.get(ev.type) ?? [])]) { try { (fn as (e: BridgeClientEvent) => void)(ev) } catch (err) { console.error(err) } } }
 
   const withQuery = (suffix: string, extra = '') => `${path}${suffix}?${[query, extra].filter(Boolean).join('&')}`.replace(/\?$/, '')
   const headers = (): Record<string, string> => {
@@ -128,8 +168,13 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): T
     generation++
     source?.close()
     source = null
+    const gone = base.transport.peers().filter((p) => p.kind === 'bridge')
+    const waiting = incoming
+    incoming = []
     base.setPeers([])
     base.setStatus('connecting')
+    for (const peer of gone) fire({ type: 'closed', peer, reason: 'left' })      // a bridge does not survive a new connection
+    for (const r of waiting) fire({ type: 'expired', id: r.id })
     schedule(Math.min(retryMs * 2 ** attempt, RETRY_MAX))
     attempt++
   }
@@ -157,7 +202,23 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): T
       if (d.self.name !== mineNow.name || JSON.stringify(d.self.meta ?? null) !== JSON.stringify(mineNow.meta ?? null)) {
         postJson('/update', { device, name: mineNow.name, ...(mineNow.meta ? { meta: mineNow.meta } : {}) })
       }
+      if (nearbyOn) postJson('/update', { device, nearby: true })
       for (const env of queue.splice(0)) sendNow(env)
+    })
+    es.addEventListener('bridge', (ev) => {
+      if (!alive()) return
+      const d = parse(ev) as { type?: string; id?: string; from?: BridgeIncoming['from']; peer?: Peer; reason?: string } | undefined
+      if (!d || typeof d.type !== 'string') return
+      if (d.type === 'request' && typeof d.id === 'string' && d.from && typeof d.from.name === 'string') {
+        if (incoming.some((r) => r.id === d.id)) return
+        const r: BridgeIncoming = { id: d.id, from: d.from, t: (opts.now ?? Date.now)() }
+        incoming.push(r)
+        fire({ type: 'request', ...r })
+      } else if ((d.type === 'declined' || d.type === 'expired') && typeof d.id === 'string') {
+        incoming = incoming.filter((r) => r.id !== d.id)
+        fire({ type: d.type, id: d.id })
+      } else if (d.type === 'opened' && d.peer && typeof d.peer.id === 'string') fire({ type: 'opened', peer: d.peer })
+      else if (d.type === 'closed' && d.peer && typeof d.peer.id === 'string' && (d.reason === 'closed' || d.reason === 'left' || d.reason === 'idle')) fire({ type: 'closed', peer: d.peer, reason: d.reason })
     })
     es.addEventListener('peers', (ev) => { if (!alive()) return; const d = parse(ev) as { peers?: unknown[] } | undefined; if (d && Array.isArray(d.peers)) base.setPeers(d.peers) })
     es.addEventListener('message', (ev) => { if (alive()) base.receive(parse(ev)) })
@@ -173,6 +234,62 @@ export function relayTransport(url: string, opts: RelayTransportOptions = {}): T
     es.onerror = () => { if (alive()) lost() }
   }
 
+  /** One bridge call. Not chained with the messages: it needs the answer. */
+  async function call(route: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
+    const fail = (reason: BridgeReason) => ({ ok: false, status: 0, body: { ok: false, reason } })
+    if (closed || base.transport.status !== 'open') return fail('closed')
+    const mine = generation
+    try {
+      const res = await fetcher(withQuery(`/bridge/${route}`), { method: 'POST', headers: headers(), body: JSON.stringify({ device, ...payload }), credentials: 'include' })
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      if (res.status === 409 && body.reason === 'no-stream' && !closed) restart()
+      if (mine !== generation) return fail('closed')           // the connection changed while waiting: the answer is about a gone one
+      return { ok: res.ok && body.ok === true, status: res.status, body }
+    } catch { return fail('offline') }
+  }
+  const reasonOf = (r: { status: number; body: Record<string, unknown> }): BridgeReason => {
+    const x = r.body.reason
+    return x === 'unknown' || x === 'rate' || x === 'closed' || x === 'own' || x === 'already' || x === 'busy' || x === 'limit' || x === 'offline' || x === 'invalid' ? x
+      : r.status === 404 ? 'unknown' : r.status === 429 ? 'rate' : r.status === 400 ? 'invalid' : r.status === 409 ? 'closed' : 'offline'
+  }
+  const asked = async (route: string, payload: Record<string, unknown>): Promise<BridgeAsk> => {
+    const r = await call(route, payload)
+    return r.ok && typeof r.body.id === 'string' ? { ok: true, id: r.body.id } : { ok: false, reason: reasonOf(r) }
+  }
+  const answered = async (route: 'accept' | 'decline', id: string): Promise<boolean> => {
+    const r = await call(route, { id })
+    if (r.ok || r.status === 404) incoming = incoming.filter((x) => x.id !== id)       // answered, or no longer there
+    return r.ok
+  }
+  const bridge: RelayBridge = {
+    async offer() {
+      const r = await call('offer', {})
+      return r.ok && typeof r.body.code === 'string' && typeof r.body.expires === 'number' ? { ok: true, code: r.body.code, expires: r.body.expires } : { ok: false, reason: reasonOf(r) }
+    },
+    join: (code) => asked('join', { code }),
+    async nearby() {
+      const r = await call('nearby', {})
+      const list = r.ok && Array.isArray(r.body.list) ? r.body.list : []
+      return list.filter((x): x is { handle: string; name: string } => typeof x?.handle === 'string' && typeof x.name === 'string').map((x) => ({ handle: x.handle, name: x.name }))
+    },
+    ask: (handle) => asked('ask', { handle }),
+    accept: (id) => answered('accept', id),
+    decline: (id) => answered('decline', id),
+    async close(peerId) { return (await call('close', { peer: peerId })).ok },
+    setNearby(on) {
+      nearbyOn = !!on
+      if (base.transport.status === 'open') postJson('/update', { device, nearby: nearbyOn })
+    },
+    requests: () => incoming.map((r) => ({ ...r })),
+    open: () => base.transport.peers().filter((p) => p.kind === 'bridge'),
+    on(type, fn) {
+      let set = listeners.get(type)
+      if (!set) listeners.set(type, (set = new Set()))
+      set.add(fn as (ev: never) => void)
+      return () => { set.delete(fn as (ev: never) => void) }
+    },
+  }
+
   connect()
-  return base.transport
+  return Object.assign(base.transport, { bridge })
 }

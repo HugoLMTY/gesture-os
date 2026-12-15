@@ -481,3 +481,62 @@ fires on repeat only with `repeat: true`; a value step binding fires on repeat u
   `when`, single taker, `run`/`describe`, keys (`attachKeys`), and a "Values" subsection with the explode example;
   in the Panels section, the panel commands. CHANGELOG `0.4.0`. `package.json` version `0.4.0`. `skill/SKILL.md`:
   short section on commands, bindings and values.
+
+# Relay (gesture-os/relay) — wire protocol
+
+The relay links the screens (tabs, windows, devices) of one account across networks. It is a piece an app adds to its
+own API server: the app authenticates every request, the relay routes small JSON envelopes (`Envelope`, see the
+transport types) and keeps nothing. Server: `createRelay` (Node, `gesture-os/relay`). Client: `relayTransport`
+(`gesture-os/transport`). Everything below is under a base path chosen by the app (`<base>`, for example `/api/gos`).
+
+## Identity
+- `authenticate(req)` returns `Who = { account, device?, name?, meta? }` or `null` (401), for **every** request.
+- The client chooses a `device` id (`[1, 128]` characters). It is scoped by the account: two accounts may use the same
+  id without clashing. `authenticate` may return `device` to force it (the client's one is then ignored).
+- The **peer id** is different: the relay draws an opaque random id at each connection and tells it to the client in
+  `hello.self`. A peer id cannot be guessed or claimed. A device connecting again (same account and device) replaces
+  its previous connection: the old stream gets `event: closed` `{ reason: 'replaced' }` and ends.
+- Reachability: screens of one account reach each other (`kind: 'own'`); two screens of different accounts only
+  through a bridge opened on the server (`core.bridge`, `kind: 'bridge'`), which ends when either one leaves.
+
+## `GET <base>/events?device=<id>&name=<name>[&meta=<json>]`
+Answers `200 text/event-stream` with `Cache-Control: no-store` and `X-Accel-Buffering: no`. `name` is the screen's
+name (default: `Who.name`, else `device`); `meta` is an optional URL-encoded JSON object (at most 2000 characters in
+the URL; it is added over `Who.meta`). Any other query parameter is left to the app (a token, for example).
+Events (`event: <name>` then `data: <json>`):
+- `hello` `{ self: Peer, peers: Peer[], maxBytes }`: always first. `self.id` is this connection's peer id.
+- `peers` `{ peers: Peer[] }`: the reachable peers changed (a screen came, left, was renamed, a bridge opened or
+  closed). Never lists the receiver. The full list each time.
+- `message` an `Envelope`, with `from` and `t` stamped by the relay.
+- `closed` `{ reason }`: the relay ends this stream (`replaced`, `shutdown`, `slow`). The stream ends right after.
+- Comment lines (`: hb`) every `heartbeatMs` (default 15 s) keep proxies and browsers from closing an idle stream.
+The stream closing means the device left. Errors: 401, 405 (`Allow: GET`), 400 (bad device, name or meta),
+429 (`limit`: the account already has `maxDevicesPerAccount` devices, 32 by default).
+
+## `POST <base>/send`
+`Content-Type: application/json`, body `{ device, channel, type, to?, body }`; `body` may be any JSON, absent is `null`.
+`from` and `t` are never read from the client. With `to` (a peer id) the message goes to that peer if reachable; without,
+to every reachable peer. The device must have an open stream for the authenticated account.
+- `200 { ok: true, delivered }` (`delivered` may be 0).
+- `{ ok: false, reason }`: `invalid` 400 (channel or type empty or over 100 characters, bad `to`, not JSON),
+  `too-big` 413 (the envelope is over `maxBytes`, 256 KiB by default), `unreachable` 404 (`to` is unknown or not
+  reachable), `rate` 429 (more than `rate.messages` in `rate.perMs` for this device, 120 per second by default),
+  `closed` 409, `no-stream` 409 (no open stream for this device: the client reconnects).
+
+## `POST <base>/update`
+`Content-Type: application/json`, body `{ device, name?, meta? }`. `name` is a string of at most 200 characters, `meta` a
+JSON object of at most 4096 bytes. The peers are told. `200 { ok: true }`, 400 `invalid`, 409 `no-stream`.
+
+## Limits and errors common to the POSTs
+- The body size limit (`maxBytes` plus 1 KiB) is enforced while reading: `413 { ok: false, reason: 'too-big' }`, and the
+  connection is closed.
+- Invalid JSON: 400. A content type other than `application/json`: 415 (it makes a browser on another origin ask
+  permission first, so a foreign page cannot post with the user's cookies). Wrong method: 405 with `Allow`.
+  Unauthenticated: 401 `{ ok: false, reason: 'unauthorized' }`. A URL under `<base>` that is no route: 404.
+- Bodies are never logged. Delivery is best effort: a protocol that needs more acknowledges itself.
+
+## Client behaviour (`relayTransport`)
+`connecting` until `hello`. A stream error: `connecting`, peers emptied, new stream after `retryMs`, doubling up to 15 s
+(reset at `hello`). Each connection has a new peer id. Messages sent while connecting wait in a queue of 64 and are
+flushed in order at `hello`; POSTs are sent one after the other. A `closed` event with `replaced`: a device id the app
+chose is not retaken and the transport closes; a generated one is replaced by a new one. `close()` ends the stream.

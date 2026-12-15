@@ -61,3 +61,11 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. Thresholds come from `hands` in the layered config (`resolveHandsConfig`), never from literals. Enable only the recognizers you use (`hands.use('wall' | 'view' | 'finder')`).
 4. `@mediapipe/tasks-vision` is an optional peer, loaded at the first `start()`; serve the model and the WASM from the app (`hands.mediapipe.modelUrl` / `wasmUrl`). No image leaves the page: relay points, never pictures.
 5. Pointing and clicking from the hand is the viewfinder (`hands.use('finder')` with a `createVirtualPointer`), so it reaches the app's `tap` handlers; do not synthesise DOM clicks.
+
+## Relay (`gesture-os/relay`, client `relayTransport`)
+
+1. Screens of one account on different networks talk through the relay, mounted by the app in its own Node server: `createRelay({ authenticate })` and `relay.http('/api/gos')`. Never write a second channel (WebSocket, polling) beside it; protocols (handoff, presence, `app:<name>`) go through a `Transport`.
+2. `authenticate(req)` runs on every request and returns `{ account }` from the app's own session, or `null`. Never trust the `device`, `name` or any id the client sends for access control; the relay itself separates accounts.
+3. In the page, `relayTransport('/api/gos', { name })` gives a `Transport`; use it like the memory hub. Authentication rides on cookies, or on a token in the URL (EventSource cannot set headers). Do not read `transport.self.id` before `status === 'open'`: the id is given by the server at each connection.
+4. Bodies are opaque to the relay and not stored. Respect the limits (256 KiB a message, 120 per second per device); a message sent while `connecting` is queued (64), one sent while closed is refused.
+5. The relay is one process in memory: do not promise cross-instance delivery. `gesture-os/relay` imports Node: never import it from code that ships to the browser.

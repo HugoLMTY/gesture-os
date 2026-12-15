@@ -1,0 +1,36 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, resolve, dirname, sep } from 'node:path'
+
+const SRC = resolve(import.meta.dirname, '../src')
+const files = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []))
+
+const specifiers = (code: string): string[] => {
+  const out: string[] = []
+  const re = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)(['"])([^'"\n]+)\1/g
+  for (let m = re.exec(code); m; m = re.exec(code)) out.push(m[2])
+  return out
+}
+
+test('browser entries never import a node: module or the relay server code', () => {
+  const server = (f: string) => f === join(SRC, 'vite.ts') || f.startsWith(join(SRC, 'relay') + sep)
+  const all = files(SRC)
+  assert.ok(all.length > 20)
+  const offenders: string[] = []
+  for (const file of all) {
+    if (server(file)) continue
+    for (const spec of specifiers(readFileSync(file, 'utf8'))) {
+      const target = spec.startsWith('.') ? resolve(dirname(file), spec) : ''
+      if (spec.startsWith('node:') || (target && server(target.endsWith('.ts') ? target : target + '.ts')) || target === join(SRC, 'relay')) {
+        offenders.push(`${relative(SRC, file)} -> ${spec}`)
+      }
+    }
+  }
+  assert.deepEqual(offenders, [])
+})
+
+test('the guard sees an import (sanity check of the scanner)', () => {
+  assert.deepEqual(specifiers("import { a } from 'node:fs'\nexport * from '../relay/http.ts'\nconst x = await import('node:http')"), ['node:fs', '../relay/http.ts', 'node:http'])
+})

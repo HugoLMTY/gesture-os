@@ -6,8 +6,8 @@ import { rig, screen, of, raw } from './presence-fixtures.ts'
 /** A host and a guest of another account over a bridge: the guest trusts the host only. */
 function hostGuest(extra: Partial<Parameters<typeof screen>[2]> = {}) {
   const r = rig()
-  const host = screen(r, 'host', { account: 'h' })
-  const guest = screen(r, 'guest', { account: 'g', owner: false, trust: (p) => p.kind === 'own' || p.id === 'host', ...extra })
+  const host = screen(r, 'host', { account: 'h', audience: (p) => p.kind === 'own' || ['guest', 'late', 'guest2'].includes(p.id) })
+  const guest = screen(r, 'guest', { account: 'g', owner: false, trust: (p) => p.kind === 'own' || p.id === 'host', audience: (p) => p.kind === 'own' || p.id === 'host', ...extra })
   r.hub.bridge('host', 'guest'); r.flush()
   return { r, host, guest }
 }
@@ -100,9 +100,10 @@ test('a guest cannot set roles: its own setRole is false, a forged role message 
 
 test('the guest does not believe an owner claim of an untrusted peer, nor does the host believe the guest', () => {
   const r = rig()
-  const host = screen(r, 'host', { account: 'h' })
-  const guest = screen(r, 'guest', { account: 'g', owner: true })      // claims to be an owner
-  const other = screen(r, 'other', { account: 'o', owner: true })
+  const everyone = (p: { kind: string }) => p.kind === 'own' || p.kind === 'bridge'     // the audience is not what is tested here
+  const host = screen(r, 'host', { account: 'h', audience: everyone })
+  const guest = screen(r, 'guest', { account: 'g', owner: true, audience: everyone })      // claims to be an owner
+  const other = screen(r, 'other', { account: 'o', owner: true, audience: everyone })
   r.hub.bridge('host', 'guest'); r.hub.bridge('guest', 'other'); r.flush()
   assert.equal(host.p.get('guest')?.owner, false)                      // bridge, not trusted by default
   assert.equal(host.p.get('guest')?.role, 'observer')
@@ -111,7 +112,7 @@ test('the guest does not believe an owner claim of an untrusted peer, nor does t
   assert.equal(guest.p.self.owner, true)                               // it is its own owner...
   raw(guest, 'role', { id: 'other', role: 'observer' }, 'other'); r.flush()
   assert.deepEqual(of(other, 'refused'), [{ from: 'guest', what: 'role', type: 'role' }])   // ...but nobody believes it
-  const guestRole = screen(r, 'g2', { account: 'g2', guestRole: 'comment' })
+  const guestRole = screen(r, 'g2', { account: 'g2', guestRole: 'comment', audience: everyone })
   r.hub.bridge('host', 'g2'); r.flush()
   assert.equal(host.p.get('g2')?.role, 'observer')
   assert.equal(guestRole.p.get('host')?.role, 'comment')               // its own guestRole applies to what it does not trust
@@ -120,7 +121,7 @@ test('the guest does not believe an owner claim of an untrusted peer, nor does t
 test('a newcomer learns the assignments from the hello of an owner', () => {
   const { r, host, guest } = hostGuest()
   host.p.setRole('guest', 'comment'); r.flush()
-  const late = screen(r, 'late', { account: 'g', owner: false, trust: (p) => p.id === 'host' })   // the guest's account: sees the guest as own
+  const late = screen(r, 'late', { account: 'g', owner: false, trust: (p) => p.id === 'host', audience: (p) => p.kind === 'own' || p.id === 'host' })   // the guest's account: sees the guest as own
   r.hub.bridge('host', 'late'); r.flush()
   assert.equal(late.p.get('guest')?.role, 'comment')                   // from the hello of the host
   assert.equal(late.p.get('host')?.role, 'full')
@@ -151,7 +152,7 @@ test('a participant that leaves loses its assignment', () => {
   host.p.setRole('guest', 'full'); r.flush()
   guest.p.destroy(); guest.t.close(); r.flush()
   assert.equal(host.p.get('guest'), undefined)
-  const again = screen(r, 'guest2', { account: 'g' }); r.hub.bridge('host', 'guest2'); r.flush()
+  const again = screen(r, 'guest2', { account: 'g', audience: (p) => p.kind === 'own' || p.id === 'host' }); r.hub.bridge('host', 'guest2'); r.flush()
   assert.equal(host.p.get('guest2')?.role, 'observer')
   void again
 })

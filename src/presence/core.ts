@@ -2,7 +2,7 @@
 // and the app's own operations, all on the channel `presence` of a `Transport`. No DOM, no network: a transport and
 // injected clocks. Lenient about what arrives (nothing is assumed, nothing throws), strict about roles: the sender
 // checks its own role and every receiver checks the sender's, so a modified client gains nothing.
-import { CHANNEL_PRESENCE } from '../transport/types.ts'
+import { CHANNEL_PRESENCE, MAX_RECIPIENTS } from '../transport/types.ts'
 import type { Envelope, Peer, Transport } from '../transport/types.ts'
 import type { Commands, SettingValue } from '../commands.ts'
 
@@ -38,6 +38,15 @@ export interface PresenceOptions {
   owner?: boolean
   /** Peers whose claims (role, owner, role assignments) are believed. Default: `peer.kind === 'own'`. */
   trust?: (peer: Peer) => boolean
+  /**
+   * Who is let into this session: presence messages (hello included), and those of everything built on it (`extend`,
+   * `createShared`), are sent ONLY to these peers, each time addressed, never broadcast; and what comes from any other peer
+   * is ignored as if it had not arrived. Default: `peer.kind === 'own'` (this account's screens). To let a bridged screen
+   * in, say so: `audience: (p) => p.kind === 'own' || invited.has(p.id)`, and call `presence.refresh()` when the answer changes.
+   * Evaluated when the transport's peers change and on `refresh()`, never per message; a throw counts as false. Not the same as
+   * `trust`: the audience says who is in at all, `trust` whose claims of role and ownership are believed.
+   */
+  audience?: (peer: Peer) => boolean
   /** Role of a participant that is not an owner and that no owner gave a role to. Default 'observer'. */
   guestRole?: Role
   /** Shared settings: with `os`, changes made here are sent and changes received are applied. */
@@ -73,7 +82,7 @@ export interface PresenceEvents {
 export interface ExtensionMessage { from: string; role: Role; body: Record<string, unknown> }
 /** What `Presence.extend` gives back: the way out for one message type, and the injected clocks of the presence. */
 export interface PresenceExtension {
-  /** To one participant, or to everyone. False when nothing was sent (destroyed, too big, unknown `to`). */
+  /** To one participant, or to everyone in the audience (never a broadcast). False when nothing was sent (destroyed, too big, `to` not in the audience, empty audience). */
   send(body: Record<string, unknown>, to?: string): boolean
   /** Stops receiving this type. */
   off(): void
@@ -100,6 +109,14 @@ export interface Presence {
   op(type: string, body?: unknown): boolean
   update(patch: { name?: string; color?: string; meta?: Record<string, unknown> }): void
   /**
+   * The audience may have changed (see `PresenceOptions.audience`): it is asked again for every peer. Peers that entered it get
+   * this screen's hello and current state as a newcomer would; peers that left it are told this screen is gone from the session
+   * (as `destroy` does, addressed to them alone) and are forgotten here. Nothing happens when nothing changed.
+   */
+  refresh(): void
+  /** The peer ids in the audience now (the last answer of `PresenceOptions.audience`, cached), sorted. */
+  audience(): readonly string[]
+  /**
    * Low level, for modules built on a presence (`createShared`): a message type of this channel of your own, named
    * `x:<something>`. Only what comes from a participant that said hello in this session is delivered, with the sender's
    * role as seen here; the module enforces what the role may do, as `op` does. `onDestroy` runs when the presence is
@@ -122,6 +139,8 @@ const idOf = (v: unknown): v is string => typeof v === 'string' && v !== '' && v
 const cssColor = (v: unknown): v is string => typeof v === 'string' && v.length <= PRESENCE_LIMITS.color && /^[#\w(),.%\s/-]+$/.test(v) && v.trim() !== ''
 const hashColor = (id: string): string => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return PALETTE[h % PALETTE.length] }
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+/** Most recipients one transport message names (`MAX_RECIPIENTS`): a larger audience is sent in several messages. */
+const CHUNK = MAX_RECIPIENTS
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9
 
 /** A cursor from the network, or null when it is not one (a cursor `null` is handled by the caller). */
@@ -149,6 +168,7 @@ export function createPresence(o: PresenceOptions): Presence {
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const trust = o.trust ?? ((p: Peer) => p.kind === 'own')
+  const inAudience = o.audience ?? ((p: Peer) => p.kind === 'own')
   const guestRole: Role = isRole(o.guestRole) ? o.guestRole : 'observer'
   const myClaim: Role = isRole(o.role) ? o.role : 'full'
   const myOwner = o.owner !== false
@@ -213,8 +233,27 @@ export function createPresence(o: PresenceOptions): Presence {
       cancel,
     }
   }
-  const send = (type: string, body: unknown, to?: string): boolean =>
-    !destroyed && tr.send(to === undefined ? { channel: CHANNEL_PRESENCE, type, body } : { channel: CHANNEL_PRESENCE, type, to, body })
+  // ---- the audience: the one way out of this channel ----
+  // Asked of the app's function when the peers change and on `refresh()`, kept in between: a message never calls it.
+  let members = new Set<string>()
+  const computeAudience = (): Set<string> => {
+    const out = new Set<string>()
+    for (const p of tr.peers()) {
+      let ok = false
+      try { ok = inAudience(p) === true } catch (err) { console.error(err) }
+      if (ok) out.add(p.id)
+    }
+    return out
+  }
+  /** Every message of the channel leaves here: addressed to one member, or to all of them (never a broadcast). */
+  const send = (type: string, body: unknown, to?: string): boolean => {
+    if (destroyed) return false
+    if (to !== undefined) return members.has(to) && tr.send({ channel: CHANNEL_PRESENCE, type, to, body })
+    const ids = [...members]
+    let ok = false
+    for (let i = 0; i < ids.length; i += CHUNK) ok = tr.send({ channel: CHANNEL_PRESENCE, type, to: ids.slice(i, i + CHUNK), body }) || ok
+    return ok
+  }
 
   // ---- the participants ----
   const entries = () => {
@@ -234,7 +273,7 @@ export function createPresence(o: PresenceOptions): Presence {
     return out.concat(others)
   }
   /** Rebuilds the list when something other than a cursor changed, and says so. */
-  const refresh = () => {
+  const rebuild = () => {
     if (destroyed) return
     const data = entries()
     const sig = JSON.stringify(data)
@@ -264,7 +303,7 @@ export function createPresence(o: PresenceOptions): Presence {
   const announce = (to?: string, reply = false) => {
     const b = helloBody()
     if (reply) b.re = true                                  // an answer is not answered: no ping-pong
-    if (to === undefined) { lastHello = JSON.stringify({ ...b, view: undefined, roles: undefined }); for (const p of tr.peers()) told.add(p.id) }
+    if (to === undefined) { lastHello = JSON.stringify({ ...b, view: undefined, roles: undefined }); for (const id of members) told.add(id) }
     send('hello', b, to)
   }
   /** My announced fields changed: tell everybody (not for a view, which has its own message). */
@@ -302,7 +341,7 @@ export function createPresence(o: PresenceOptions): Presence {
       }
     }
     if (!had && b.re !== true) announce(from, true)                              // answered once: a new peer learns about me
-    refresh()
+    rebuild()
     if (viewChanged) followedView(from)
   }
   const giveRole = (id: string, role: Role) => {
@@ -314,14 +353,14 @@ export function createPresence(o: PresenceOptions): Presence {
   const leftOne = (id: string) => {
     assigned.delete(id)
     if (myFollowing === id) { myFollowing = null; emit('follow', { id: null }) }
-    refresh()
+    rebuild()
     announceIfChanged()
   }
 
   // ---- receiving ----
   const refuse = (from: string, what: 'op' | 'setting' | 'role', type: string) => emit('refused', { from, what, type })
   const onMessage = (env: Envelope) => {
-    if (destroyed || !isRecord(env.body)) return
+    if (destroyed || !members.has(env.from) || !isRecord(env.body)) return      // outside the audience: as if it had not arrived
     const b = env.body, from = env.from
     if (env.type === 'hello') { onHello(from, b); return }
     const r = remotes.get(from)
@@ -345,7 +384,7 @@ export function createPresence(o: PresenceOptions): Presence {
         if (!isOwner(from)) { refuse(from, 'role', 'role'); break }
         if (!idOf(b.id) || !isRole(b.role)) break
         giveRole(b.id, b.role)
-        refresh()
+        rebuild()
         break
       }
       case 'op': {
@@ -403,15 +442,28 @@ export function createPresence(o: PresenceOptions): Presence {
 
   // ---- the link ----
   unsubs.push(tr.on(CHANNEL_PRESENCE, (env) => { try { onMessage(env) } catch (err) { console.error(err) } }))
-  unsubs.push(tr.onPeers((peers) => {
-    const ids = new Set(peers.map((p) => p.id))
-    const gone = [...remotes.keys()].filter((id) => !ids.has(id))
-    for (const id of [...told]) if (!ids.has(id)) told.delete(id)
-    for (const p of peers) if (!told.has(p.id) && !remotes.has(p.id)) { told.add(p.id); announce(p.id, true) }   // reachable now (a bridge opened): say hello
-    for (const id of gone) { remotes.delete(id); assigned.delete(id); if (myFollowing === id) { myFollowing = null; emit('follow', { id: null }) } }
-    refresh()                                               // a trust or kind may have changed with the peer list
+  /** The audience is asked again: forget who left it, greet who entered it. */
+  let reachableBefore = new Set<string>()                 // the transport's peers at the last look: who is new on the link, and who was merely not let in
+  const audienceChanged = () => {
+    members = computeAudience()
+    const reachable = new Set(tr.peers().map((p) => p.id))
+    const wasThere = reachableBefore
+    reachableBefore = reachable
+    const gone = [...remotes.keys()].filter((id) => !members.has(id))
+    for (const id of [...told]) if (!members.has(id)) told.delete(id)
+    // Reachable now (a bridge opened): say hello, as an answer (the peer says its own). Let in while already on the link: its hello
+    // to this screen was dropped when it arrived, so this one is not an answer: it is answered, and each side learns the other.
+    for (const id of members) if (!told.has(id) && !remotes.has(id)) { told.add(id); announce(id, !wasThere.has(id)) }
+    for (const id of gone) {
+      // Still on the link but out of the audience: it is told, addressed to it alone (the one send that is not to a member).
+      if (reachable.has(id) && !destroyed) tr.send({ channel: CHANNEL_PRESENCE, type: 'bye', to: id, body: {} })
+      remotes.delete(id); assigned.delete(id)
+      if (myFollowing === id) { myFollowing = null; emit('follow', { id: null }) }
+    }
+    rebuild()                                               // a trust or kind may have changed with the peer list
     if (gone.length) announceIfChanged()
-  }))
+  }
+  unsubs.push(tr.onPeers(() => audienceChanged()))
   // A new connection may give a new id: say hello again, from it. A resumed one keeps its id and its peers (`connecting`
   // with the peers still listed), and so the others' view of this screen: a second hello would be harmless but pointless.
   let announcedAs = selfId()
@@ -422,12 +474,14 @@ export function createPresence(o: PresenceOptions): Presence {
       const same = paused && selfId() === announcedAs
       paused = false
       if (!same) { announcedAs = selfId(); announce() }
-      refresh()
+      rebuild()
     }
   }))
 
+  members = computeAudience()
+  reachableBefore = new Set(tr.peers().map((p) => p.id))
   lastRole = myRole()
-  refresh()
+  rebuild()
   announce()
 
   const api: Presence = {
@@ -460,7 +514,7 @@ export function createPresence(o: PresenceOptions): Presence {
       if (id !== null && (id === selfId() || !remotes.has(id))) return false
       if (id === myFollowing) return true
       myFollowing = id
-      refresh()
+      rebuild()
       announceIfChanged()
       emit('follow', { id })
       if (id !== null) followedView(id)
@@ -470,7 +524,7 @@ export function createPresence(o: PresenceOptions): Presence {
       if (destroyed || !isOwner(selfId()) || !isRole(role) || (id !== selfId() && !remotes.has(id))) return false
       giveRole(id, role)
       send('role', { id, role })
-      refresh()
+      rebuild()
       return true
     },
     op(type, body) {
@@ -480,12 +534,14 @@ export function createPresence(o: PresenceOptions): Presence {
       if (jsonSize(b) > PRESENCE_LIMITS.body) return false
       return send('op', { type, body: b })
     },
+    refresh() { if (!destroyed) audienceChanged() },
+    audience: () => [...members].sort(cmp),
     update(patch) {
       if (destroyed || !patch) return
       if (typeof patch.name === 'string') myName = patch.name.slice(0, PRESENCE_LIMITS.name)
       if (cssColor(patch.color)) myColor = patch.color
       if (patch.meta !== undefined && isRecord(patch.meta) && jsonSize(patch.meta) <= PRESENCE_LIMITS.meta) myMeta = patch.meta
-      refresh()
+      rebuild()
       announceIfChanged()
     },
     extend(type, fn, onDestroy) {

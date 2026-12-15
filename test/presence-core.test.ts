@@ -66,8 +66,8 @@ test('hello is answered once: three screens, no storm', () => {
   const before = r.log.length
   const c = screen(r, 'c'); r.flush()
   const types = r.log.slice(before).map((e) => `${e.type}:${e.from}>${e.to ?? '*'}${(e.body as { re?: boolean }).re ? ':re' : ''}`).sort()
-  // c's broadcast (two envelopes); a and b each tell c they saw it appear, and answer c's hello. Nobody answers an answer.
-  assert.deepEqual(types, ['hello:a>c:re', 'hello:a>c:re', 'hello:b>c:re', 'hello:b>c:re', 'hello:c>*', 'hello:c>*'])
+  // c's hello, addressed to each of the two screens of its audience (never a broadcast); a and b each tell c they saw it appear, and answer c's hello. Nobody answers an answer.
+  assert.deepEqual(types, ['hello:a>c:re', 'hello:a>c:re', 'hello:b>c:re', 'hello:b>c:re', 'hello:c>a', 'hello:c>b'])
   const total = r.log.length
   for (let i = 0; i < 3; i++) r.flush()
   assert.equal(r.log.length, total)                            // quiet

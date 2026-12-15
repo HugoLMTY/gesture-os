@@ -83,11 +83,11 @@ withCleanup('shared over the relay: three screens edit at once and converge; a l
 
 withCleanup('shared over a bridge: an observer guest reads everything and is refused; once the owner raises its role, its writes arrive', async () => {
   const env = await setup()
-  const owner = screen(env.join('alice', 'Owner Mac'), { guestRole: 'observer' })
+  const owner = screen(env.join('alice', 'Owner Mac'), { guestRole: 'observer', audience: (p) => p.kind === 'own' || p.name === 'Guest Phone' })
   owner.shared.set('note/1', 'secret plan'); owner.shared.set('comment:1', 'first')
   const guestT = env.join('bob', 'Guest Phone')
   await until(() => owner.transport.status === 'open' && guestT.status === 'open', 'open')
-  const guest = screen(guestT, { owner: false, trust: (p) => p.kind === 'own' || p.name === 'Owner Mac' })
+  const guest = screen(guestT, { owner: false, trust: (p) => p.kind === 'own' || p.name === 'Owner Mac', audience: (p) => p.kind === 'own' || p.name === 'Owner Mac' })
   const offer = await owner.transport.bridge.offer()
   assert.ok(offer.ok)
   await guestT.bridge.join(offer.ok ? offer.code : '')

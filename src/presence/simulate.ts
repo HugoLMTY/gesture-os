@@ -5,6 +5,7 @@ import type { MemoryHub } from '../transport/memory.ts'
 import type { Transport } from '../transport/types.ts'
 import { createPresence } from './core.ts'
 import type { Cursor, Presence, Role } from './core.ts'
+import type { Peer } from '../transport/types.ts'
 
 export type SimAction =
   | { cursor: Cursor | null }
@@ -25,6 +26,8 @@ export interface SimParticipant {
   owner?: boolean
   /** Screens with the same account see each other (the hub's rule). Default: the same as everybody. */
   account?: string
+  /** Who this participant lets in (`PresenceOptions.audience`). Default: its own account's screens, so a scripted participant of another account is not heard by default. */
+  audience?: (peer: Peer) => boolean
   steps: SimStep[]
   /** Starts again after the last step (a participant that left joins again). */
   loop?: boolean
@@ -60,7 +63,7 @@ export function createSimulation(o: SimulationOptions): Simulation {
     const s = a.spec
     const transport = o.hub.join({ name: s.name, ...(s.id !== undefined ? { id: s.id } : {}), ...(s.account !== undefined ? { account: s.account } : {}) })
     a.presence = createPresence({
-      transport, name: s.name, session: o.session, color: s.color, role: s.role, owner: s.owner, now: o.now, setTimer, clearTimer,
+      transport, name: s.name, session: o.session, color: s.color, role: s.role, owner: s.owner, audience: s.audience, now: o.now, setTimer, clearTimer,
     })
     a.transport = transport
   }
@@ -80,8 +83,9 @@ export function createSimulation(o: SimulationOptions): Simulation {
     else if ('op' in action) p.op(action.op[0], action.op[1])
     // A setting goes out as the wire message itself instead of through a commands instance per scripted participant:
     // the screen on the other side applies it with its own `os` like any other, and a scripted `observer` can
-    // still show how a refusal looks (a `createPresence` with `os` would not send it at all).
-    else if ('setting' in action) a.transport?.send({ channel: CHANNEL_PRESENCE, type: 'setting', body: { name: action.setting[0], value: action.setting[1] } })
+    // still show how a refusal looks (a `createPresence` with `os` would not send it at all). It goes to the audience, like
+    // everything else of the channel, never as a broadcast; with nobody in the audience there is nobody to send it to.
+    else if ('setting' in action) { const to = p.audience(); if (to.length > 0) a.transport?.send({ channel: CHANNEL_PRESENCE, type: 'setting', to, body: { name: action.setting[0], value: action.setting[1] } }) }
     else if ('follow' in action) {
       const t = action.follow
       const id = t === null ? null : (p.get(t) ? t : p.participants().find((x) => x.name === t && !x.self)?.id ?? t)   // an id, or a name

@@ -82,8 +82,8 @@ test('unknown names, wrong types and out-of-range values are ignored or clamped 
 test('settings follow the roles: only full may send, on both sides', () => {
   const r = rig()
   const H = settingsRig(), G = settingsRig()
-  const host = screen(r, 'host', { account: 'h', os: H.os })
-  const guest = screen(r, 'guest', { account: 'g', owner: false, trust: (p) => p.id === 'host', os: G.os })
+  const host = screen(r, 'host', { account: 'h', os: H.os, audience: (p) => p.kind === 'own' || p.id === 'guest' })
+  const guest = screen(r, 'guest', { account: 'g', owner: false, trust: (p) => p.id === 'host', audience: (p) => p.kind === 'own' || p.id === 'host', os: G.os })
   r.hub.bridge('host', 'guest'); r.flush()
   G.os.run('zoom', { to: 5 }); r.clock.advance(100); r.flush()   // an observer's change stays on its screen
   assert.equal(H.st.zoom, 1)

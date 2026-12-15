@@ -36,8 +36,9 @@ const idOf = (s: Screen) => s.transport.self.id
 /** The owner's screen "Owner Mac" of account "alice" and the guest's "Guest Phone" of account "bob", before any bridge. */
 async function accounts(guestRole?: Role) {
   const env = await setup()
-  const owner = screen(env.join('alice', 'Owner Mac'), guestRole ? { guestRole } : {})
-  const guest = screen(env.join('bob', 'Guest Phone'))
+  // Neither side is let in by default: each names the other (the host: its own screens plus the invited guest; the guest: the host).
+  const owner = screen(env.join('alice', 'Owner Mac'), { audience: (p) => p.kind === 'own' || p.name === 'Guest Phone', ...(guestRole ? { guestRole } : {}) })
+  const guest = screen(env.join('bob', 'Guest Phone'), { audience: (p) => p.kind === 'own' || p.name === 'Owner Mac' })
   await until(() => owner.transport.status === 'open' && guest.transport.status === 'open', 'open')
   return { ...env, owner, guest }
 }

@@ -103,6 +103,7 @@ export interface ItemSpec {
   color?: string
   tint?: ItemTint                // `always`: `color` tints the item at rest too
   compact?: boolean
+  drag?: boolean                 // the item is a handle: pressing it and moving emits the `drag` stream
   expands?: boolean              // says `aria-expanded` (always for a tool with a `strip`)
   hideBelow?: number             // hidden while the host is shorter than this along the zone's axis (px)
   keep?: boolean                 // never left out by the zone's `fit`
@@ -210,7 +211,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
 
 const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
-  'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'expands',
+  'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
   'hideBelow', 'keep']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
@@ -417,6 +418,10 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   if (raw.compact !== undefined) {
     if (typeof raw.compact === 'boolean') item.compact = raw.compact
     else sink.errors.push(`${path}.compact: must be true or false`)
+  }
+  if (raw.drag !== undefined) {
+    if (typeof raw.drag !== 'boolean') sink.errors.push(`${path}.drag: must be true or false`)
+    else if (raw.drag) item.drag = true
   }
   return item
 }

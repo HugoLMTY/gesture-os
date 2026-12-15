@@ -979,6 +979,7 @@ Ids (zones, items, modes) become trigger origins, so they match `[A-Za-z][A-Za-z
 | `color`, `compact` | passed to the renderer (`danger`...) |
 | `tint` | `active` (default) or `always`: with `always` the renderer tints the item with its `color` at rest too (softly), and fills it while active |
 | `expands` | the item says "expanded" (`aria-expanded`) instead of "pressed". Always the case for a tool with a `strip`; set it on a toggle or panel that opens a band the app draws itself (`ItemView.expands`) |
+| `drag` | `true`: the item is a handle. Pressing it and moving past the tap tolerance starts the continuous gesture `drag` (see *Triggers and the order of emit*); a plain tap still taps. Without it the item has no drag listener at all (`ItemView.drag`) |
 | `hideBelow` | px: the item is left out while the host is shorter than this along its zone's axis (see *Hiding by available length*) |
 | `keep` | `true`: the zone's `fit` never leaves this item out |
 
@@ -997,7 +998,8 @@ throws a `LayoutError` with every error; it is idempotent.
 ### Triggers and the order of emit
 
 An item used by anything calls `layout.emit(item, gesture, input)`: gestures `tap`, `hold`, `doubleTap` (pointer), and
-`open`, `close`, `collapse`, `pin`, `opacity`, `move` (window gestures, panel items only). Order:
+`open`, `close`, `collapse`, `pin`, `opacity`, `move` (window gestures, panel items only), and `drag` (continuous, items with
+`drag: true` only, see below). Order:
 
 1. guards: a hidden or disabled item emits nothing;
 2. a `confirm` item arms on its first tap and stops there; the second tap goes on;
@@ -1010,6 +1012,28 @@ An item used by anything calls `layout.emit(item, gesture, input)`: gestures `ta
 
 `emit` returns true when something took it. The built-ins are commands registered with `fallback: true`: an app command of
 the same name, registered before or after, wins silently, and the built-in comes back when that command is removed.
+
+**The drag stream.** `layout.emit(item, 'drag', { phase, at, dx, dy, mods, id, cancelled })` is `start`, then `move`s, then
+`end` (`cancelled: true` when it was cut short: Escape, a pointer cancel, a second finger, the element leaving). `at` is the
+pointer (client px), `dx` / `dy` the travel since the start (0 at it). The stages above run for `start` only: the guards
+(an item that is hidden or disabled when it starts emits nothing), then the handlers, then `commands.trigger('<item>:drag',
+{ phase: 'start' })`. Whoever takes `start` **owns the stream**: `move` and `end` go to that handler, or to that command's
+`move` and `end` (a `ContinuousCommand`), and to nobody else, even if the item is disabled meanwhile, so that a stream that
+started always ends. If nobody takes `start`, `move` and `end` emit nothing and `emit` returns false; the press is not a
+drag then, and `emit(item, 'tap')` still works. `id` (the DOM layer passes the pointer id) keeps two streams of one item
+apart; a second `start` on a stream that is still open ends the first as cancelled, and `destroy()` ends them all. A
+command gets `dx` and `dy` in `e.args`, next to `item`, `zone` and `mode`. The DOM layer starts the drag on the first move
+past the tap tolerance (so that move is the `start`); a press that moved that far is no longer a tap, whether somebody took
+the drag or not. A hold that was already reached and then moved is a drag too. `activate()` (the keyboard) emits `tap` only.
+
+```ts
+layout.on('send:drag', (e) => {                 // an item { "type": "action", ..., "drag": true }
+  if (e.phase === 'start') ghost.show(e.at)
+  else if (e.phase === 'move') ghost.moveBy(e.dx!, e.dy!)
+  else e.cancelled ? ghost.hide() : sendTo(screenAt(e.at))   // 'end'
+})
+// or bound: { "pull": ["send:drag"] } with os.command('pull', { start, move, end })
+```
 
 A handler takes the trigger unless it returns `false`, as everywhere in gesture-os: a handler that only watches (a log,
 an analytics hook) must `return false`, or it silently stops the commands and the built-ins. To follow what is shown
@@ -1185,7 +1209,8 @@ add up, a text badge counts 1; null when 0), `detents`, `detentMax`, `detent` (s
 
 `createLayout(host, spec, opts)` is the core plus: the narrow flag measured from the host's width (or `narrow: true | false`),
 `layout.zone(el, zoneId)` (measures the element into `keepOut`, returns cleanup), `layout.item(el, itemId, zoneId?)` (one
-`createGestures` per item: tap, hold, doubleTap, with a doubleTap nobody takes falling back to a tap), `measure()` and
+`createGestures` per item: tap, hold, doubleTap, with a doubleTap nobody takes falling back to a tap, and drag for the
+items with `drag: true`), `measure()` and
 `destroy()`. Nothing touches the DOM at import time. In Vue, `provideLayout(layout)`, `useLayout()` (`{ layout, view }`),
 `watchLayoutState(source)` (calls `refresh()`), `useLayoutZone(zone, elRef)` and `useLayoutItem(item, elRef, zone?)`.
 

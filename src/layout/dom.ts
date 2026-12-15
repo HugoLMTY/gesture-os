@@ -2,7 +2,7 @@
 // items. Nothing touches the DOM at import time; every access happens in createLayout() and the registrations.
 //
 // A renderer (Mastok's MLayout, or your own) draws `layout.view()`, then calls `layout.zone(el, id)` for each zone
-// element and `layout.item(el, id, zoneId)` for each item element. The item's pointer gestures (tap, hold, doubleTap) are
+// element and `layout.item(el, id, zoneId)` for each item element. The item's pointer gestures (tap, hold, doubleTap, and drag for a handle) are
 // read here, so the native `click` of a mouse or a finger must NOT also call `emit`: it would fire twice. Keyboard
 // activation of a native button is the renderer's: call `layout.emit(item, 'tap', { source: 'key' })` on a `click` whose
 // `detail === 0`.
@@ -42,7 +42,7 @@ export interface Layout extends LayoutCore {
    * runs in the zone, and when a `style` or `class` attribute changes in it, it is measured again every frame.
    */
   zone(el: HTMLElement, zoneId: string): () => void
-  /** Registers the element of an item: tap, hold and doubleTap on it are emitted. Returns cleanup. */
+  /** Registers the element of an item: tap, hold and doubleTap on it are emitted, and drag when the item has `drag: true`. Returns cleanup. */
   item(el: HTMLElement, itemId: string, zoneId?: string): () => void
   /**
    * Follows an element of the app that is not a zone (its own sheet, a band at the bottom) as an obstacle (`setObstacle`):
@@ -214,10 +214,37 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     g.on('hold', (e) => emit('hold', e), { id: 'layout.hold' })
     // a double tap that nothing takes is two taps, as for the commands
     g.on('doubleTap', (e) => emit('doubleTap', e) || emit('tap', e), { id: 'layout.doubleTap' })
+    // Only a handle listens to the drag: any other item keeps the engine exactly as it was. The engine starts a drag once
+    // the pointer left the tap tolerance (and a held press, `holdDrag`, the same way); its start is offered here, and
+    // only a taker of `start` gets `move` and `end` (Escape, pointercancel, a second finger: `end` with `cancelled`).
+    let dragging: { e: GestureEvent } | null = null
+    if (core.spec.items[itemId].drag === true) {
+      const drag = (type: 'drag' | 'holdDrag') => (e: GestureEvent): boolean | void => {
+        if (e.phase === undefined) return
+        const input: Parameters<LayoutCore['emit']>[2] = {
+          source: e.kind === 'mouse' ? 'mouse' : 'touch', at: { x: e.x, y: e.y }, mods: e.mods, native: e.native,
+          phase: e.phase, dx: e.dx, dy: e.dy, id: e.pointerId,
+        }
+        if (zoneId !== undefined) input.zone = zoneId
+        if (e.phase === 'end') input.cancelled = e.cancelled === true
+        const taken = core.emit(itemId, 'drag', input)
+        if (e.phase === 'start') { dragging = taken ? { e } : null; return taken }
+        if (e.phase === 'end') dragging = null
+        return taken
+      }
+      g.on('drag', drag('drag'), { id: 'layout.drag' })
+      g.on('holdDrag', drag('holdDrag'), { id: 'layout.holdDrag' })
+    }
     const detach = attach(el, g, { ...attachOpts, ...(win ? { window: win } : {}) })
     const off = () => {
       if (!cleanups.delete(off)) return
       detach()
+      // the element goes away mid-drag: the taker is told, it does not wait for an end that cannot come
+      if (dragging) {
+        const e = dragging.e
+        dragging = null
+        core.emit(itemId, 'drag', { phase: 'end', cancelled: true, id: e.pointerId, ...(zoneId !== undefined ? { zone: zoneId } : {}) })
+      }
       g.destroy()
     }
     cleanups.add(off)

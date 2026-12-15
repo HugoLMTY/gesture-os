@@ -267,9 +267,33 @@ input.onchange = () => g?.end()                 // one commit for the whole drag
 os.run('explode', { to: 0.5 })                  // or { by: 0.1 }, or neither to toggle
 os.get('explode')                               // 0.5
 
-const s = os.snapshot()                         // { values: { explode: 0.5, … } }: plain JSON
+const s = os.snapshot()                         // { values: { explode: 0.5, … }, toggles, choices }: plain JSON
 os.restore(s)                                   // clamped, watchers told, no commit
 ```
+
+### Toggles and choices
+
+An on/off switch or a one-of-a-list setting is owned the same way: same name rules, `when`, `ValueEvent`, watchers and
+`notify` as a value, and it is part of `snapshot()`.
+
+```ts
+os.toggle('grid', { get: () => view.grid, set: (v) => { view.grid = v }, commit: (from, to) => history.push({ grid: [from, to] }) })
+os.choice('units', { options: ['mm', 'cm', 'in'], get: () => view.units, set: (v) => { view.units = v } })   // options may be a function
+os.run('grid')                    // flips; { to: true | false } sets (already there: no write, true)
+os.run('units', { to: 'cm' })     // false when 'cm' is not an option
+os.run('units')                   // next option, wrapping; { by: -1 } moves n steps, wrapping
+os.watch<boolean>('grid', (on, e) => button.pressed = on)   // watch / get take the setting's type
+os.watch('*', (v, e) => save(e.value, v))                    // any change of any setting, after its own watchers
+```
+
+- A discrete trigger bound to the name flips a toggle or moves a choice by the binding's `step` (default 1). A held key
+  does not repeat a toggle unless the binding says `"repeat": true`; a choice repeats with a `step`, like a value.
+  A toggle or a choice is not continuous: a `start` phase is not taken, so a drag binding never grabs it.
+- One `commit(from, to)` per change; none when nothing changed. A `set` that throws is logged, tells no watcher and commits nothing.
+- `os.snapshot()` is `{ values, toggles, choices }`. `os.restore(s)` takes any part; unknown names, wrong types, held
+  values and a choice value outside its options are ignored. It calls `set` and tells the watchers (source `'restore'`)
+  and never `commit`, like values.
+- `os.onSettings(fn)` is called when a setting is registered or removed, for a view that lists them (the layout uses it).
 
 ## Help tables and introspection
 
@@ -278,13 +302,14 @@ Build the shortcut help from the live registrations, so it never drifts from wha
 ```ts
 for (const c of os.describe()) {
   // { name: 'menu', kind: 'command', label: 'Open the menu', triggers: ['mouse:rightClick', 'touch:hold', 'key:Shift+F10'] }
+  // kind is 'command' | 'value' | 'toggle' | 'choice'; a choice also lists its `options`
   row(c.label ?? c.name, c.triggers.map(prettyTrigger).join(' · '))
 }
 
 gestures.describe()   // raw handlers with an id: { type, id, label, priority }[]
 ```
 
-`describe()` lists every registered command and value, sorted by name, with the triggers bound to it **now** (after
+`describe()` lists every registered command, value, toggle and choice, sorted by name, with the triggers bound to it **now** (after
 the user's settings). Implicit layout bindings are not listed.
 
 > [!TIP]
@@ -317,16 +342,18 @@ interface CommandsOptions {
 | --- | --- |
 | `command(name, handler, opts?)` | Register a command: a function (discrete) or `{ start?, move?, end?, run? }`. Returns the unregister function. |
 | `value(name, def)` | Register a value. Returns the unregister function. |
-| `run(name, args?)` | Call a command, or set a value (`{ to }`, `{ by }`, or toggle). `args.source` defaults to `'api'`. Returns `true` when taken. |
+| `toggle(name, def)` · `choice(name, def)` | Register an on/off setting (`ToggleDef`) or a one-of-a-list setting (`ChoiceDef`), owned like a value. Return the unregister function. See [Toggles and choices](#toggles-and-choices). |
+| `run(name, args?)` | Call a command, or set a value, toggle or choice (`{ to }`, `{ by }`, or flip / next). `args.source` defaults to `'api'`. Returns `true` when taken. |
 | `trigger(text, input?)` | Dispatch a trigger from any source. Returns `true` when taken. |
 | `key({ key, code?, mods, repeat?, native? })` | Dispatch a key (what `attachKeys` calls). |
 | `grab(name, source, { actor? })` | Hold a value for a slider: `{ to(v), end(), cancel(), value }`, or `null` when held elsewhere. |
-| `watch(name, fn)` | Be told `(v, ValueEvent)` after every set by GestureOS. Returns the unsubscribe function. |
+| `watch(name, fn)` | Be told `(v, ValueEvent)` after every set by GestureOS; generic over `SettingValue` (`number \| boolean \| string`), and `'*'` hears every setting. Returns the unsubscribe function. |
+| `onSettings(fn)` | Called when a value, toggle or choice is registered or removed (not when it changes). Returns the unsubscribe function. |
 | `notify(name, source?)` | Re-read `get()` and tell the watchers if it changed (source default `'app'`). |
-| `get(name)` | Current value, or `undefined`. |
+| `get(name)` | Current value of a value, toggle or choice, or `undefined`. |
 | `holder(name)` | Who holds a value now, or `null`. |
-| `describe()` | `{ name, kind: 'command' \| 'value', label?, triggers }[]`, sorted by name. |
-| `snapshot()` / `restore(s)` | Every value as plain JSON, and back (no commit). |
+| `describe()` | `{ name, kind: 'command' \| 'value' \| 'toggle' \| 'choice', label?, triggers, options? }[]`, sorted by name. |
+| `snapshot()` / `restore(s)` | `{ values, toggles, choices }` as plain JSON, and back: `restore` takes any part, leniently (no commit). |
 | `destroy()` | Unregister everything, including the handlers on `gestures`. |
 
 ### Types
@@ -375,6 +402,21 @@ interface ValueDef {
   priority?: number
   when?: string | string[]
 }
+type SettingValue = number | boolean | string
+interface ToggleDef {
+  get(): boolean
+  set(v: boolean, e: ValueEvent): void
+  commit?(from: boolean, to: boolean, e: ValueEvent): void   // once per change
+  label?: string; priority?: number; when?: string | string[]
+}
+interface ChoiceDef {
+  options: readonly string[] | (() => readonly string[])     // a function is read at each use
+  get(): string
+  set(v: string, e: ValueEvent): void
+  commit?(from: string, to: string, e: ValueEvent): void
+  label?: string; priority?: number; when?: string | string[]
+}
+interface CommandsSnapshot { values: Record<string, number>; toggles: Record<string, boolean>; choices: Record<string, string> }
 interface ValueEvent { value: string; source: CommandSource; trigger: string; phase?: 'start' | 'move' | 'end'; actor?: string }
 
 interface TriggerInput {

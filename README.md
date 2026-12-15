@@ -110,6 +110,23 @@ Your menus as data: docks, rails, strips, sheets and a launcher, for desktop, ta
 </tr>
 <tr>
 <td valign="top">
+<img src="docs/media/brand/icons/handoff.svg" width="40" alt="" /><br/>
+<b><a href="docs/handoff.md">Handoff</a></b><br/>
+Send or copy a view to another screen, or drag it across a screen edge onto its neighbour.
+</td>
+<td valign="top">
+<img src="docs/media/brand/icons/presence.svg" width="40" alt="" /><br/>
+<b><a href="docs/presence.md">Presence</a></b><br/>
+Several people on one view: roles, cursors, follow, shared settings and a shared document.
+</td>
+<td valign="top">
+<img src="docs/media/brand/icons/relay.svg" width="40" alt="" /><br/>
+<b><a href="docs/relay.md">Relay</a></b><br/>
+Link the screens of one account through your own server, with bridges between accounts.
+</td>
+</tr>
+<tr>
+<td valign="top">
 <img src="docs/media/brand/icons/getting-started.svg" width="40" alt="" /><br/>
 <b><a href="docs/getting-started.md">Getting started</a></b><br/>
 Install, wire a canvas, read your first tap and drag in five minutes.
@@ -196,6 +213,10 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |
+| `gesture-os/transport` | The link between screens: memory hub, tabs, relay client, direct path | nothing |
+| `gesture-os/handoff` | Move or copy a view to another screen, drag it across an edge | nothing |
+| `gesture-os/presence` | Cursors, roles, follow, shared settings and document | nothing |
+| `gesture-os/relay` | Server side (Node): links the screens of one account | Node |
 | `gesture-os/virtual` | Type declaration of the Vite virtual module | TypeScript |
 
 ## Not only a mouse
@@ -252,8 +273,6 @@ when taking the gesture. Copy it into your agent's skills folder (for Claude Cod
 
 ## Roadmap
 
-- **In progress, planned for 0.6.0:** move a canvas between devices (copy or send it to a screen nearby), with
-  presence and shared state for several people on the same canvas.
 - Two-finger view gestures (pan, zoom, rotate) as a separate module.
 - Dwell (stop on a target to activate) for virtual pointers: see the
   [proposal](docs/virtual-pointer.md#dwell-proposal).

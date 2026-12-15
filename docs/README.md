@@ -26,6 +26,9 @@ flowchart LR
     H[Hands<br/>camera, MJPEG, iPhone]:::in
     K[Keyboard]:::in
   end
+  subgraph Screens
+    T[Transport<br/>tabs · relay · direct]:::net
+  end
   M -->|attach| G(Gestures<br/>tap · hold · drag · holdDrag)
   V --> G
   H --> HB(Hands bus<br/>poses · recognizers)
@@ -38,9 +41,14 @@ flowchart LR
   G --> L[Layout]:::mod
   L --> C
   L -. keepOut .-> P
+  C --> HO[Handoff<br/>move · copy · edge drag]:::mod
+  C --> PR[Presence<br/>cursors · roles · shared doc]:::mod
+  HO --> T
+  PR --> T
   classDef in fill:#1e2440,stroke:#a78bfa,color:#fff
   classDef mod fill:#14233b,stroke:#60a5fa,color:#fff
   classDef app fill:#0f2d2a,stroke:#2dd4bf,color:#fff
+  classDef net fill:#2d1b0f,stroke:#fb923c,color:#fff
 ```
 
 | Entry point | What it gives you | Needs |
@@ -54,6 +62,10 @@ flowchart LR
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
+| `gesture-os/transport` | The link between screens: memory hub, browser tabs, relay client, direct path | nothing |
+| `gesture-os/handoff` | Move or copy a view to another screen; place devices, drag across an edge | nothing |
+| `gesture-os/presence` | Several people on one view: roles, cursors, follow, shared settings and document | nothing |
+| `gesture-os/relay` | Server side (Node): links the screens of one account through your own server | Node |
 | `gesture-os/virtual` | Type declaration of the Vite virtual module | TypeScript |
 
 ## Guides
@@ -117,6 +129,23 @@ Hand landmarks to named gestures: poses, recognizers, sources, bindings.
 Describe your app's menus in JSON; GestureOS decides what to show and routes every press.
 </td>
 <td valign="top">
+<img src="media/brand/icons/handoff.svg" width="40" alt="" /><br/>
+<b><a href="handoff.md">Handoff</a></b><br/>
+Send or copy a view, with its settings and windows, to another screen; drag it across an edge.
+</td>
+<td valign="top">
+<img src="media/brand/icons/presence.svg" width="40" alt="" /><br/>
+<b><a href="presence.md">Presence</a></b><br/>
+Who is on the view: roles, cursors, follow, shared settings and a shared document.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="media/brand/icons/relay.svg" width="40" alt="" /><br/>
+<b><a href="relay.md">Relay</a></b><br/>
+Link the screens of one account through your own server; bridges between accounts; a direct path.
+</td>
+<td valign="top">
 <img src="media/brand/icons/testing.svg" width="40" alt="" /><br/>
 <b><a href="testing.md">Testing</a></b><br/>
 Test gestures without a browser: injected clocks, fake elements, drawn hands.
@@ -148,6 +177,12 @@ Every export of every entry point, with its signature and a link to its guide.
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |
+| Send a view to another tab, window or device | [Handoff](handoff.md) |
+| Drag a view off the edge of one screen onto its neighbour | [Handoff › Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
+| Show who else is looking, with their cursors | [Presence](presence.md) |
+| Let several people edit the same data live | [Presence › Shared document](presence.md#shared-document) |
+| Connect screens on different networks | [Relay](relay.md) |
+| Let a guest's screen reach mine, once I accept | [Relay › Bridges](relay.md#bridges) |
 
 ## Conventions used in these docs
 

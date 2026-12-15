@@ -98,7 +98,7 @@ function render(view: LayoutView) {
         button.disabled = !item.enabled
         button.setAttribute(item.expands ? 'aria-expanded' : 'aria-pressed', String(item.active))
         bar.append(button)
-        cleanups.push(layout.item(button, item.id, zone.id))   // tap, hold, doubleTap → layout.emit
+        cleanups.push(layout.item(button, item.id, zone.id))   // tap, hold, doubleTap (and drag) → layout.emit
       }
     }
   }
@@ -168,7 +168,7 @@ deep).
 | Type | A tap does (built-in) | Typical use |
 |---|---|---|
 | `tool` | sets or clears the zone's **active tool** (one per zone) and shows its `strip` | a mode with its own band of actions |
-| `toggle` | nothing by itself: your command flips your state, `active` reads it back | X-ray, snapping, night view |
+| `toggle` | nothing by itself: your command flips your state, `active` reads it back; or it follows a [commands toggle](commands.md#toggles-and-choices) (`setting`, `choice` + `option`) and flips it | X-ray, snapping, night view |
 | `action` | nothing by itself: your command runs | undo, save, export |
 | `panel` | toggles the panel `panel` (default: the item id) | the layers window |
 | `value` | nothing by itself: names a [commands value](commands.md#values) (`value`, default the item id) for sliders | volume, opacity |
@@ -182,6 +182,8 @@ deep).
 | `key` | a shortcut in `key:` syntax (`Mod+Z`, `Shift+F10`); stored canonical; listed by `layout.bindings()` |
 | `strip` | tools: the `strip` zone shown while the tool is active |
 | `panel`, `value` | the panel id or value name (default: the item id) |
+| `setting` | `toggle` items: the name of a commands toggle (default: the item id). When one is registered under it, the item is active while it is on (an explicit `active` still wins) and a tap nobody took flips it, with no app state. With none registered the item reads `state[id]` as before; registering or removing one later is followed |
+| `choice`, `option` | `toggle` items, together, exclusive with `setting`: active while the commands choice equals `option`; an untaken tap sets it. Mutually exclusive items share one `choice` |
 | `show` | condition on the app state: false **removes** the item (separators tidy up) |
 | `when` | condition: false **greys it out** (`enabled: false`, emits nothing) |
 | `active`, `modified` | conditions for the active state and the "changed" dot |
@@ -189,6 +191,7 @@ deep).
 | `confirm` | the first tap **arms** it (`armed`, shows `activeLabel`), a second within 3 s runs it |
 | `color`, `tint`, `compact` | for the renderer: `tint: "always"` tints the item with its `color` at rest too |
 | `expands` | the item says `aria-expanded` instead of `aria-pressed` (always true for a tool with a `strip`) |
+| `drag` | `true`: the item is a handle. Pressing it and moving past the tap tolerance starts the continuous gesture `drag` (see [the drag stream](#the-drag-stream)); a plain tap still taps. Without it the item has no drag listener at all (`ItemView.drag`) |
 | `hideBelow` | px: left out while its zone has less room than this (see [Room](#responsive-hiding-by-available-length)) |
 | `keep` | `true`: a zone's `fit` never leaves it out |
 
@@ -254,7 +257,8 @@ it is told (`zone`), else the first visible one.
 
 Anything that uses an item calls `layout.emit(item, gesture, input)`. The DOM layer does it for you on the elements you
 register; the navigation does it on `layout:activate`. Gestures: `tap`, `hold`, `doubleTap` (pointer), and `open`,
-`close`, `collapse`, `pin`, `opacity`, `move` (window gestures, panel items only).
+`close`, `collapse`, `pin`, `opacity`, `move` (window gestures, panel items only), and `drag` (continuous, items with
+`drag: true` only, see [the drag stream](#the-drag-stream)).
 
 ```mermaid
 flowchart TD
@@ -265,7 +269,7 @@ flowchart TD
   C -- no --> H["1 · layout.on handlers<br/><sub>undo:tap › undo:* › *:tap › *</sub>"]
   H -- "returned false / none" --> T["2 · commands.trigger('undo:tap')<br/><sub>your bindings</sub>"]
   T -- "not taken" --> D["3 · command named 'undo'<br/><sub>tap only</sub>"]
-  D -- "not taken" --> I["4 · built-in<br/><sub>tool: active tool · panel: toggle</sub>"]
+  D -- "not taken" --> I["4 · built-in<br/><sub>tool: active tool · panel: toggle<br/>toggle item: flips its commands toggle</sub>"]
 ```
 
 `emit` returns true when something took it. A handler takes the trigger **unless it returns `false`**, as everywhere in
@@ -285,6 +289,32 @@ built-in comes back when that command is removed. To follow what is **shown** ra
 layout.setTool('bottom', 'views')   // the zone that HOLDS the tool, not its strip zone
 layout.setTool('bottom', null)
 ```
+
+### The drag stream
+
+`layout.emit(item, 'drag', { phase, at, dx, dy, mods, id, cancelled })` is `start`, then `move`s, then
+`end` (`cancelled: true` when it was cut short: Escape, a pointer cancel, a second finger, the element leaving). `at` is the
+pointer (client px), `dx` / `dy` the travel since the press went down (the DOM layer starts the stream on the move that leaves the tap tolerance, so `start` already carries some). The stages above run for `start` only: the guards
+(an item that is hidden or disabled when it starts emits nothing), then the handlers, then `commands.trigger('<item>:drag',
+{ phase: 'start' })`. Whoever takes `start` **owns the stream**: `move` and `end` go to that handler, or to that command's
+`move` and `end` (a `ContinuousCommand`), and to nobody else, even if the item is disabled meanwhile, so that a stream that
+started always ends. If nobody takes `start`, `move` and `end` emit nothing and `emit` returns false; the press is not a
+drag then, and `emit(item, 'tap')` still works. `id` (the DOM layer passes the pointer id) keeps two streams of one item
+apart; a second `start` on a stream that is still open ends the first as cancelled, and `destroy()` ends them all. A
+command gets `dx` and `dy` in `e.args`, next to `item`, `zone` and `mode`. The DOM layer starts the drag on the first move
+past the tap tolerance (so that move is the `start`); a press that moved that far is no longer a tap, whether somebody took
+the drag or not. A hold that was already reached and then moved is a drag too. `activate()` (the keyboard) emits `tap` only.
+
+```ts
+layout.on('send:drag', (e) => {                 // an item { "type": "action", ..., "drag": true }
+  if (e.phase === 'start') ghost.show(e.at)
+  else if (e.phase === 'move') ghost.moveBy(e.dx!, e.dy!)
+  else e.cancelled ? ghost.hide() : sendTo(screenAt(e.at))   // 'end'
+})
+// or bound: { "pull": ["send:drag"] } with os.command('pull', { start, move, end })
+```
+
+A handle is how a view is dragged towards another screen: see [Handoff › Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge).
 
 <details>
 <summary><b>The event a handler receives (<code>LayoutEvent</code>)</b></summary>
@@ -505,7 +535,7 @@ interface LayoutView {
 | `id`, `type`, `icon`, `label`, `ariaLabel`, `title`, `key` | text in the language of `setLang`; active and armed forms already applied |
 | `enabled`, `active`, `modified`, `armed`, `focused` | states to draw |
 | `badge`, `badgeColor` | |
-| `expands`, `strip`, `panel`, `value` | |
+| `expands`, `strip`, `panel`, `value`, `drag` | |
 | `color`, `tint`, `compact` | |
 
 ## Vue
@@ -600,7 +630,7 @@ while it is mounted.
 | Function | Returns | |
 |---|---|---|
 | `createLayoutCore(specOrJson, options?)` | `LayoutCore` | no DOM: state, view, emit, navigation, room, insets |
-| `createLayout(host, specOrJson, options?)` | `Layout` | the core plus measures, narrow flag and pointer gestures |
+| `createLayout(host, specOrJson, options?)` | `Layout` | the core plus measures, narrow flag and pointer gestures (tap, hold, doubleTap, and drag for the items with `drag: true`) |
 | `layoutKeepOut(() => layout)` | `(host) => Rect[]` | `keepOut` for `createPanels`, whatever is created first |
 | `layoutCommands(layout, commands)` | unregister | registers the six `layout:*` navigation commands |
 
@@ -631,7 +661,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 | `setTool(zone, item \| null)` | the zone that holds the tool |
 | `setDetent(zone, index)` | sheets |
 | `on(pattern, handler, { priority, when, id })` | patterns `item:gesture`, `*:tap`, `item:*`, `*`; returns off |
-| `emit(item, gesture, input?)` | `input`: `source`, `at`, `mods`, `zone`, `native`, `actor`; returns taken |
+| `emit(item, gesture, input?)` | `input`: `source`, `at`, `mods`, `zone`, `native`, `actor`, and for `drag` `phase`, `dx`, `dy`, `cancelled`, `id`; returns taken |
 | `bindings()`, `layoutState()` | for your own commands instance |
 | `attachPanels(panels)` | returns detach |
 | `setHostSize(w, h)`, `room(zone)` | |
@@ -649,7 +679,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 |---|---|
 | `host` | the host element |
 | `zone(el, zoneId)` | measures the element (and its `data-gos-cover` box); returns cleanup |
-| `item(el, itemId, zoneId?)` | tap, hold and doubleTap on it are emitted (a doubleTap nobody takes falls back to a tap); returns cleanup |
+| `item(el, itemId, zoneId?)` | tap, hold and doubleTap on it are emitted (a doubleTap nobody takes falls back to a tap), and drag for the items with `drag: true`; returns cleanup |
 | `trackObstacle(id, el, { edge, insets })` | live obstacle; returns stop |
 | `measure()` | measure the host and the zones now |
 
@@ -689,6 +719,6 @@ Types: `LayoutSpec`, `ZoneSpec`, `ItemSpec`, `ItemRef`, `ZoneKind`, `ItemType`, 
 
 <div align="center">
 
-[← Hands](hands.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [Testing →](testing.md)
+[← Hands](hands.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [Handoff →](handoff.md)
 
 </div>

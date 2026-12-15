@@ -13,11 +13,6 @@ export interface Neighbour {
   to: number
   /** My 0..1 position along my edge -> its 0..1 position along its opposite edge (clamped). */
   map(pos: number): number
-  /**
-   * With `reach: 'direction'`: the screens that lie this way but that no edge leads to, because nearer screens stand in
-   * front of them (a row of three: the third, behind the second), nearest first. Absent when there is none.
-   */
-  behind?: { device: string; map(pos: number): number }[]
 }
 export interface NeighbourOptions {
   /** mm tolerated between two facing edges. Default 30. */
@@ -31,7 +26,7 @@ export interface NeighbourOptions {
    * nearest screen takes the part of my edge it faces, a farther one what is left of the part it faces, a screen
    * that stands beyond a corner the free end of the two edges of that corner, and the parts that face nothing go to
    * the span next to them. One screen can then have several spans on one edge (either side of a nearer one). A screen
-   * wholly behind nearer ones has no span: it is listed in `behind` of the spans in front of it.
+   * wholly behind a nearer one is not offered by that edge.
    */
   reach?: 'touch' | 'direction'
   /** With `direction`: the share (0..1) of an edge's end that a screen standing beyond that corner gets when it is free. 0: such a screen is not offered. Default 0.25. */
@@ -107,7 +102,6 @@ const MIN_PIECE = 0.05
 /** `reach: 'direction'`: see `NeighbourOptions.reach`. */
 function directional(a: Arrangement, device: string, me: PlacedScreen, gap: number, corner: number): Neighbour[] {
   const out: Neighbour[] = []
-  const hidden: { n: Neighbour; from: (pos: number) => number; cands: { id: string; o0: number; oLen: number; from: number; to: number }[] }[] = []
   const others = Object.entries(a.screens).filter(([id]) => id !== device)
   for (const edge of EDGES) {
     const horizontal = edge === 'left' || edge === 'right'     // the edge is a vertical line: positions run along y
@@ -158,20 +152,10 @@ function directional(a: Arrangement, device: string, me: PlacedScreen, gap: numb
       if (!next) g.to = 1
       else if (next.from > g.to) g.to = next.from = g.c.rank < next.c.rank ? next.from : g.c.rank > next.c.rank ? g.to : (g.to + next.from) / 2
     })
-    const at = (pos: number) => m0 + clamp01(pos) * mLen
     for (const g of got) {
       const { o0, oLen } = g.c
-      const n: Neighbour = { device: g.c.id, edge, from: clamp01(g.from), to: clamp01(g.to), map: (pos) => clamp01((at(pos) - o0) / oLen) }
-      out.push(n)
-      hidden.push({ n, from: at, cands })
+      out.push({ device: g.c.id, edge, from: clamp01(g.from), to: clamp01(g.to), map: (pos) => clamp01((m0 + clamp01(pos) * mLen - o0) / oLen) })
     }
-  }
-  // the screens no edge leads to: behind the spans that stand in front of them, in the same order (nearest first)
-  const reached = new Set(out.map((n) => n.device))
-  for (const h of hidden) {
-    const behind = h.cands.filter((c) => !reached.has(c.id) && span(h.n.from, h.n.to, c.from, c.to))
-      .map((c) => ({ device: c.id, map: (pos: number) => clamp01((h.from(pos) - c.o0) / c.oLen) }))
-    if (behind.length) h.n.behind = behind
   }
   return out.sort((p, q) => EDGES.indexOf(p.edge) - EDGES.indexOf(q.edge) || p.from - q.from)
 }

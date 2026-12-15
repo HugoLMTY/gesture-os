@@ -20,10 +20,6 @@ export interface Aim {
   mode: HandoffMode
   /** px/ms, smoothed. */
   velocity: { x: number; y: number }
-  /** How many screens the aim has passed over by staying at the edge (`passMs`). 0: the nearest one that way. */
-  passed: number
-  /** How many screens stand behind the nearest one here, that staying at the edge moves on to. 0: staying changes nothing. */
-  behind: number
 }
 export interface Incoming {
   id: string
@@ -83,12 +79,6 @@ export interface SpatialOptions {
    * With `direction` only the screens that are online count (an offline one would hide the screens behind it).
    */
   neighbours?: NeighbourOptions
-  /**
-   * With `neighbours: { reach: 'direction' }`: ms the card stays aimed at one span of an edge, at least half way (where
-   * a release sends), before the target moves on to the next screen behind it, then the next, then back to the nearest
-   * (`aim.passed`, `aim.behind`). Aiming elsewhere starts again from the nearest. 0 turns it off. Default 800.
-   */
-  passMs?: number
   /** px from an edge where aiming starts. Default 72. */
   edgeZone?: number
   /** px/ms towards an edge that counts as a throw. Default 1.2. */
@@ -175,8 +165,6 @@ interface Drag {
   id: string; key: object | undefined; kind: string; mode: HandoffMode
   last: { x: number; y: number }; lastT: number; v: { x: number; y: number }
   n: Neighbour | null; aim: Aim
-  /** The span aimed at (`edge:device:from`), how many screens were passed over there, and the timer of the next pass. */
-  passKey: string | null; passed: number; passTimer: unknown
   image: string | null; imageSent: Set<string>
   previewPeer: string | null; lastSend: number; pending: { to: string; body: Record<string, unknown> } | null; timer: unknown
 }
@@ -185,7 +173,6 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
   const { handoff, transport: tr, device } = o
   const edgeZone = o.edgeZone !== undefined && o.edgeZone > 0 ? o.edgeZone : 72
   const flingSpeed = o.flingSpeed ?? 1.2
-  const passMs = o.passMs !== undefined && Number.isFinite(o.passMs) && o.passMs >= 0 ? o.passMs : 800
   const interval = 1000 / (o.previewHz !== undefined && o.previewHz > 0 ? o.previewHz : 30)
   const now = o.now ?? (() => Date.now())
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
@@ -275,11 +262,10 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     try { const s = o.size(); if (s && s.width > 0 && s.height > 0) return s } catch (err) { console.error(err) }
     return null
   }
-  /** `pass`: the span the drag was aimed at and how many screens it passed over there (kept only while the span is the same). */
-  const compute = (at: { x: number; y: number }, mode: HandoffMode, v: { x: number; y: number }, pass?: { key: string | null; passed: number }): { aim: Aim; n: Neighbour | null; key: string | null } => {
-    const none: Aim = { at: { ...at }, edge: null, pos: 0, progress: 0, target: null, mode, velocity: { ...v }, passed: 0, behind: 0 }
+  const compute = (at: { x: number; y: number }, mode: HandoffMode, v: { x: number; y: number }): { aim: Aim; n: Neighbour | null } => {
+    const none: Aim = { at: { ...at }, edge: null, pos: 0, progress: 0, target: null, mode, velocity: { ...v } }
     const s = hostSize()
-    if (!s) return { aim: none, n: null, key: null }
+    if (!s) return { aim: none, n: null }
     const dist: Record<Edge, number> = { left: at.x, right: s.width - at.x, top: at.y, bottom: s.height - at.y }
     const online = neighbours().filter((n) => n.peer !== null)
     const order = (Object.keys(dist) as Edge[]).filter((e) => dist[e] <= edgeZone).sort((a, b) => dist[a] - dist[b])
@@ -288,18 +274,9 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       const n = online.find((m) => m.edge === edge && pos >= m.from && pos <= m.to)
       if (!n) continue
       const progress = clamp01(1 - Math.max(dist[edge], 0) / edgeZone)
-      // the screens behind it that are there now: staying at the edge moves on to them, one after the other
-      const chain = [{ device: n.device, peer: n.peer as string, name: n.name, map: n.map }]
-      for (const b of n.behind ?? []) { const p = peerOfDevice(b.device); if (p) chain.push({ device: b.device, peer: p.id, name: p.name, map: b.map }) }
-      const key = `${edge}:${n.device}:${n.from}`
-      const passed = pass && pass.key === key ? pass.passed % chain.length : 0
-      const t = chain[passed]
-      return {
-        aim: { ...none, edge, pos, progress, target: { device: t.device, peer: t.peer, name: t.name }, passed, behind: chain.length - 1 },
-        n: passed === 0 ? n : { device: t.device, edge, from: n.from, to: n.to, map: t.map }, key,
-      }
+      return { aim: { ...none, edge, pos, progress, target: { device: n.device, peer: n.peer as string, name: n.name } }, n }
     }
-    return { aim: none, n: null, key: null }
+    return { aim: none, n: null }
   }
 
   // ---- live preview, source side ----
@@ -343,25 +320,9 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     }
     d.last = { x: at.x, y: at.y }
     if (mode === 'move' || mode === 'copy') d.mode = mode
-    aimOf(d)
+    const c = compute(d.last, d.mode, d.v)
+    d.aim = c.aim; d.n = c.n
   }
-  /** The aim from where the drag is now; aiming at another span starts again from the nearest screen. */
-  const aimOf = (d: Drag) => {
-    const c = compute(d.last, d.mode, d.v, { key: d.passKey, passed: d.passed })
-    if (c.key !== d.passKey) { d.passKey = c.key; stopPass(d) }
-    d.aim = c.aim; d.n = c.n; d.passed = c.aim.passed
-    const hold = passMs > 0 && c.aim.behind > 0 && c.aim.progress >= 0.5
-    if (!hold) stopPass(d)
-    else if (d.passTimer === undefined) d.passTimer = setTimer(() => {
-      d.passTimer = undefined
-      if (drag !== d) return
-      d.passed = (d.passed + 1) % (d.aim.behind + 1)
-      aimOf(d)
-      queuePreview(d)
-      emit('aim', d.aim)
-    }, passMs)
-  }
-  const stopPass = (d: Drag) => { if (d.passTimer !== undefined) { clearTimer(d.passTimer); d.passTimer = undefined } }
 
   const api: HandoffSpatial = {
     arrangement: () => arr,
@@ -383,8 +344,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       const d: Drag = {
         id: newId(), key: opts.view, kind: view.kind, mode,
         last: { x: at.x, y: at.y }, lastT: now(), v: { x: 0, y: 0 }, n: null,
-        aim: { at: { x: at.x, y: at.y }, edge: null, pos: 0, progress: 0, target: null, mode, velocity: { x: 0, y: 0 }, passed: 0, behind: 0 },
-        passKey: null, passed: 0, passTimer: undefined,
+        aim: { at: { x: at.x, y: at.y }, edge: null, pos: 0, progress: 0, target: null, mode, velocity: { x: 0, y: 0 } },
         image: null, imageSent: new Set(), previewPeer: null, lastSend: -Infinity, pending: null, timer: undefined,
       }
       drag = d
@@ -413,13 +373,12 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) track(d, at)
       const idle = now() - d.lastT                           // a pointer that rested before the release is not throwing
       if (idle > 0) { const k = Math.exp(-idle / SMOOTH_MS); d.v = { x: d.v.x * k, y: d.v.y * k } }
-      let aim: Aim = { ...compute(d.last, d.mode, d.v, { key: d.passKey, passed: d.passed }).aim }
+      let aim: Aim = { ...compute(d.last, d.mode, d.v).aim }
       let pick: { aim: Aim; n: Neighbour } | null = null
       const cur = d.n && aim.edge ? { aim, n: d.n } : null
       if (cur && cur.aim.edge && (cur.aim.progress >= 0.5 || toward(cur.aim.edge, d.v) >= flingSpeed)) pick = cur
       if (!pick) pick = thrown(d)
       drag = null
-      stopPass(d)
       endPreview(d, 'drop')
       if (!pick) { const x = exitOf(d); if (x && !neighboursOf(arr, device, o.neighbours).some((m) => m.edge === x.edge && x.pos >= m.from && x.pos <= m.to)) sendExit(x.edge, x.pos) }   // a placed neighbour, even offline, is not a stranger
       let result: TransferResult | null = null
@@ -436,7 +395,6 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
       const d = drag
       if (!d) return
       drag = null
-      stopPass(d)
       endPreview(d, 'cancel')
       emit('aim', null)
     },
@@ -491,7 +449,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     const { edge, pos: along } = line
     const n = neighbours().find((m) => m.peer !== null && m.edge === edge && along >= m.from && along <= m.to)
     if (!n) return null
-    const aim: Aim = { at: { ...d.last }, edge, pos: along, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode: d.mode, velocity: { ...d.v }, passed: 0, behind: 0 }
+    const aim: Aim = { at: { ...d.last }, edge, pos: along, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode: d.mode, velocity: { ...d.v } }
     return { aim, n }
   }
 
@@ -506,7 +464,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     if (!n) return false
     const s = hostSize()
     const at = s ? { x: edge === 'left' ? 0 : edge === 'right' ? s.width : pos * s.width, y: edge === 'top' ? 0 : edge === 'bottom' ? s.height : pos * s.height } : { x: 0, y: 0 }
-    const aim: Aim = { at, edge, pos, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode, velocity: { x: 0, y: 0 }, passed: 0, behind: 0 }
+    const aim: Aim = { at, edge, pos, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode, velocity: { x: 0, y: 0 } }
     const via = { edge: opposite(edge), pos: n.map(pos) }
     emit('aim', aim)
     void handoff.send(aim.target!.peer, key === undefined ? { mode, via, id: newId() } : { mode, view: key, via, id: newId() }).then((result) => {

@@ -91,35 +91,11 @@ test('direction: several screens one way share the edge, the nearest first', () 
   assert.deepEqual(dir(sliver), [['near', 'right', 0, 1]])
 })
 
-test('direction: a screen wholly behind a nearer one has no span, it is listed behind the one in front', () => {
-  const behind = (a: Arrangement, device = 'me') => neighbours(a, device, { reach: 'direction' }).map((n) => [n.device, n.edge, (n.behind ?? []).map((b) => b.device)])
-  const row = plan({ me: R(0, 0), b: R(300, 0), c: R(600, 0), d: R(900, 0) })
+test('direction: a screen wholly behind a nearer one is not reached by that edge', () => {
+  const row = plan({ me: R(0, 0), b: R(300, 0), c: R(600, 0) })
   assert.deepEqual(dir(row), [['b', 'right', 0, 1]])
   assert.deepEqual(dir(row, 'b'), [['me', 'left', 0, 1], ['c', 'right', 0, 1]])
-  assert.deepEqual(dir(row, 'd'), [['c', 'left', 0, 1]])
-  assert.deepEqual(behind(row), [['b', 'right', ['c', 'd']]])                       // nearest first
-  assert.deepEqual(behind(row, 'c'), [['b', 'left', ['me']], ['d', 'right', []]])
-  assert.equal('behind' in neighbours(row, 'c', { reach: 'direction' })[1], false)   // no key when nothing is behind
-  assert.equal('behind' in neighbours(row, 'me')[0], false)                           // touch never has it
-  // a screen behind is entered at the facing position, like a neighbour
-  const low = plan({ me: R(0, 0, 300, 200), b: R(300, 0, 300, 200), c: R(600, 100, 300, 200) })
-  const [n] = neighbours(low, 'me', { reach: 'direction' })
-  assert.deepEqual(n.behind?.map((b) => [b.device, b.map(0.75), b.map(0)]), [['c', 0.25, 0]])
-  // the diagonal of a grid of four is behind both screens of its corner
-  const grid = plan({ me: R(0, 0), b: R(300, 0), c: R(0, 200), d: R(300, 200) })
-  assert.deepEqual(behind(grid), [['b', 'right', ['d']], ['c', 'bottom', ['d']]])
-  assert.deepEqual(behind(grid, 'me').length, 2)
-  assert.deepEqual(neighbours(grid, 'me', { reach: 'direction', corner: 0 }).map((n) => n.behind), [undefined, undefined])
-  // a screen that an edge already leads to is behind nothing: it shows either side of the nearer one, or through another edge
-  const front = plan({ me: R(0, 0, 300, 300), near: R(320, 100, 200, 100), far: R(600, 0, 300, 300) })
-  assert.deepEqual(behind(front), [['far', 'right', []], ['near', 'right', []], ['far', 'right', []]])
-  const plus = plan({ me: R(300, 200), r: R(600, 200), l: R(0, 200), t: R(300, 0), b: R(300, 400) })
-  assert.deepEqual(behind(plus, 'r'), [['me', 'left', ['l']], ['t', 'top', []], ['b', 'bottom', []]])
-  // only the span in front of it lists it
-  const sliver = plan({ me: R(0, 0, 300, 300), near: R(320, 0, 200, 290), far: R(600, 0, 300, 300) })
-  assert.deepEqual(behind(sliver), [['near', 'right', ['far']]])
-  const half = plan({ me: R(0, 0, 300, 300), up: R(320, 0, 200, 140), down: R(320, 160, 200, 140), far: R(600, 0, 300, 140) })
-  assert.deepEqual(behind(half), [['up', 'right', ['far']], ['down', 'right', []]])
+  assert.deepEqual(dir(row, 'c'), [['b', 'left', 0, 1]])
 })
 
 test('direction: windows on top of each other count for the direction their centre mostly lies in', () => {

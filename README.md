@@ -1333,16 +1333,9 @@ layout.on('card:drag', (e) => {                           // an item { "type": "
   length; where along the edge only chooses between several screens: the nearest takes the part of the edge it faces, a
   farther one what still shows either side of it, and the parts that face nothing go to the span next to them. A screen
   beyond a corner gets the free end of both edges of that corner (`corner`, a share of the edge, 0.25; 0 leaves such
-  screens out). The controller then reads the plan without the screens that are offline, which would hide the ones
-  behind them. The default (`touch`) is unchanged.
-- **Screens behind another one.** In a row of three, the third stands wholly behind the second: no edge leads to it, so
-  it has no span and is listed in `behind` of the span in front of it (nearest first; so is the diagonal of a grid of
-  four, behind both screens of its corner). The controller reaches them by staying: once the card has been aimed at one
-  span, at least half way, for `passMs` (800 ms; 0 turns it off), the target moves on to the next screen behind, then
-  the next, then back to the nearest. `aim.passed` says how many screens were passed over and `aim.behind` how many
-  stand behind the nearest one (to draw "2 of 3"); the `aim` event fires at each change, the screen that is left gets
-  the end of its preview and the new one sees the card come. Aiming at another span starts again from the nearest, and
-  backing off under half way stops the count. A throw from further away, and `throwTo`, go to the nearest.
+  screens out). A screen wholly behind a nearer one is not offered by that edge: it stays a chip. The controller then
+  reads the plan without the screens that are offline, which would hide the ones behind them. The default (`touch`) is
+  unchanged.
 - **The plan is shared.** `setArrangement` / `place` / `unplace` save to `store`, and send the plan to the other screens of
   the account; the last change wins (`t`, the larger text on a tie), also for a screen that joins later. It never goes
   through, nor comes from, a bridge peer. `spatial.screens()` lists the known devices (placed ones, online or not, and online

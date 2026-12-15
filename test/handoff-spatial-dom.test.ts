@@ -14,7 +14,7 @@ function fakeSpatial() {
   const sp = { on: (type: 'aim' | 'incoming', fn: never) => { ls[type].add(fn); return () => { ls[type].delete(fn) } } } as unknown as HandoffSpatial
   return { sp, ls, aim: (a: Aim | null) => ls.aim.forEach((f) => f(a)), incoming: (i: Incoming | null) => ls.incoming.forEach((f) => f(i)) }
 }
-const aim = (o: Partial<Aim> = {}): Aim => ({ at: { x: 10.12345, y: 20 }, edge: 'right', pos: 0.5, progress: 0.25, target: null, mode: 'move', velocity: { x: 1.5, y: -0.5 }, passed: 0, behind: 0, ...o })
+const aim = (o: Partial<Aim> = {}): Aim => ({ at: { x: 10.12345, y: 20 }, edge: 'right', pos: 0.5, progress: 0.25, target: null, mode: 'move', velocity: { x: 1.5, y: -0.5 }, ...o })
 const inc: Incoming = { id: 'i', from: { peer: 'p', name: 'P' }, edge: 'left', pos: 0.3, progress: 0.8, mode: 'copy', kind: 'doc', image: null }
 const P = (el: FakeEl, n: string) => el.props.get(`--gos-handoff-${n}`)
 

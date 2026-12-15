@@ -531,7 +531,8 @@ malformed `body` is ignored, never answered with an error: a newer version must 
 - `ack` `{ id }`: the target applied the state (content hydrated, then settings, layout, panels). On receipt a move closes
   the view on the source.
 - `nack` `{ id, reason, message? }`: refused or failed. `reason` is one of `refused`, `unsupported-kind`, `failed`,
-  `too-big`, `busy`; anything else reads as `failed`. Nothing is closed on the source.
+  `too-big`, `busy`; anything else reads as `failed`. `message` is free text for the app: it is the result's `message` on the source and the `transfer`
+  event's `message` on both sides. Nothing is closed on the source.
 - `cancel` `{ id }` from the source: the target drops an offer it has not applied yet (still deciding, or not yet
   arrived); one it already applied stays applied (it is not rolled back), and the source, which gave up, keeps its view.
 
@@ -615,6 +616,9 @@ Only screens of one `session` (a string, default `default`) see each other. A `h
 records the sender only when it matches and reads nothing else from a peer it has no hello of (other messages do not repeat
 the session). A hello of another session removes the sender, in case it changed. A peer that leaves the transport leaves the
 participants.
+
+`Participant.user` is not part of any message: it is the transport peer's `user` (the relay's vouched account name, `transport.self.user` for
+self), read at each rebuild, and a `user` field in a `hello` or any other body is ignored.
 
 ## Messages
 - `hello` `{ session, name, color, role, owner, following, view?, roles?, meta?, re? }`. `role` and `owner` are *claims*: see

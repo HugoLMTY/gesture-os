@@ -1270,7 +1270,8 @@ and `handoff.apply(state)` do the same without a transport (save a view, restore
 - **Commands.** With `os` (or `commands`) `handoff.send` (`{ to?, mode? }`), `handoff.copy` and `handoff.cancel` are
   registered (the spatial controller adds `handoff.throw`, see below), so a key, a gesture or a hand pose can start a transfer; with a single target `to` is optional.
 - **Events.** `handoff.on('targets' | 'transfer' | 'received' | 'sent', fn)`: `transfer` reports every state change on both
-  sides (`offering`, `receiving`, `done`, `failed`, `cancelled`), `received` fires on the target after the view is applied,
+  sides (`offering`, `receiving`, `done`, `failed`, `cancelled`; a failure has `reason` and, when known, `message`, the same free
+  text as the result's, for the app to show or not), `received` fires on the target after the view is applied,
   `sent` on the source after the ack.
 
 Transports that exist today: `createMemoryHub()` (in-process, for tests and demos) and `broadcastTransport()` (the tabs and
@@ -1440,7 +1441,7 @@ import { createPresence, broadcastTransport } from 'gesture-os/presence'
 const transport = broadcastTransport({ name: 'Studio tab' })          // or relayTransport('/api/gos', { name }) for other devices
 const presence = createPresence({ transport, session: 'board-42', name: 'Ada', os })   // `os`: createCommands(), optional
 
-presence.on('participants', (list) => renderAvatars(list))            // { id, name, color, role, owner, self, cursor, following, kind, meta? }[]
+presence.on('participants', (list) => renderAvatars(list))            // { id, name, user?, color, role, owner, self, cursor, following, kind, meta? }[]
 presence.on('cursor', ({ id, cursor }) => moveRemoteCursor(id, cursor))
 board.onpointermove = (e) => presence.cursor({ x: e.offsetX / board.clientWidth, y: e.offsetY / board.clientHeight })
 board.onpointerleave = () => presence.cursor(null)
@@ -1454,8 +1455,11 @@ presence.on('op', ({ from, type, body, role }) => apply(type, body))
 ```
 
 Only screens of the same `session` see each other. Participants are listed self first, then by name; `participants()` is
-the same array until someone comes, leaves or changes (name, color, role, owner, following, meta), and never changes for a
-cursor (`participant.cursor` is updated in place and the `cursor` event says so). The cursor is sent at most `cursorHz`
+the same array until someone comes, leaves or changes (name, user, color, role, owner, following, meta), and never changes for a
+cursor (`participant.cursor` is updated in place and the `cursor` event says so). `name` is what the screen says about itself;
+`user` is the display name of the account behind it as your server vouches for it (`Peer.user`, from the relay's `authenticate`;
+`transport.self.user` for self; absent on other transports), never read from a presence message: show it next to a bridged
+guest's `name`, but it is a hint for people, not an identity to trust in the browser. The cursor is sent at most `cursorHz`
 times a second (20), the latest position wins, and `cursor(null)` goes at once; `view` is throttled the same way (`viewHz`,
 15) and the last view is given to newcomers. `follow(id)` shows `following` to everybody; the `view` event only fires for the
 person you follow (once at the start of following, with their last view), and following ends when they leave. The

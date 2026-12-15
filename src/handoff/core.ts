@@ -55,7 +55,14 @@ export type TransferResult =
   | { ok: false; id: string | null; reason: FailReason; message?: string }
 
 export type TransferPhase = 'offering' | 'receiving' | 'done' | 'failed' | 'cancelled'
-export interface TransferEvent { id: string; role: 'source' | 'target'; mode: HandoffMode; peer: Peer; kind: string; phase: TransferPhase; reason?: FailReason; via?: Via }
+export interface TransferEvent { id: string; role: 'source' | 'target'; mode: HandoffMode; peer: Peer; kind: string; phase: TransferPhase; reason?: FailReason
+  /**
+   * On a failed transfer, why in words when known: the same string as `TransferResult.message` on the source, and on the
+   * target what it said in its nack. Free text meant for the app: it may be a technical string of the library or the text
+   * of an error the app threw (`serialize`, `hydrate`); a UI decides whether to show it. No key when there is none.
+   */
+  message?: string
+  via?: Via }
 export interface HandoffEvents {
   targets: Target[]
   transfer: TransferEvent
@@ -195,7 +202,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
         if (t.timer !== undefined) clearTimer(t.timer)
         out.delete(id)
         emit('transfer', r.ok ? { id, role: 'source', mode, peer, kind: reg.view.kind, phase }
-          : { id, role: 'source', mode, peer, kind: reg.view.kind, phase, reason: r.reason })
+          : { id, role: 'source', mode, peer, kind: reg.view.kind, phase, reason: r.reason, ...(r.message === undefined ? {} : { message: r.message }) })
         resolve(r)
       },
     }
@@ -272,8 +279,8 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (!peer) { nack('refused'); return }
     if (!reg) { nack('unsupported-kind', `"${state.kind}" is not registered here`); return }
     applying.add(id)
-    const event = (phase: TransferPhase, reason?: FailReason) =>
-      emit('transfer', { id, role: 'target', mode, peer, kind: state.kind, phase, ...(reason === undefined ? {} : { reason }), ...(via ? { via } : {}) })
+    const event = (phase: TransferPhase, reason?: FailReason, message?: string) =>
+      emit('transfer', { id, role: 'target', mode, peer, kind: state.kind, phase, ...(reason === undefined ? {} : { reason }), ...(message === undefined ? {} : { message }), ...(via ? { via } : {}) })
     try {
       let allowed = false
       try { allowed = !!(await accept(via ? { id, mode, peer, kind: state.kind, state, via } : { id, mode, peer, kind: state.kind, state })) } catch (err) { console.error(err) }
@@ -281,7 +288,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
       if (!allowed) { nack('refused'); event('failed', 'refused'); return }
       event('receiving')
       try { await applyReg(reg, state, mode, peer) }
-      catch (err) { console.error(err); nack('failed', errMessage(err)); event('failed', 'failed'); return }
+      catch (err) { console.error(err); const message = errMessage(err); nack('failed', message); event('failed', 'failed', message); return }
       applied.set(id, true)
       if (applied.size > REMEMBER) applied.delete(applied.keys().next().value as string)
       reply(from, 'ack', { id })

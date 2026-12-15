@@ -19,7 +19,14 @@ export interface Cursor {
 export interface Participant {
   /** The transport peer id. */
   id: string
+  /** What the screen says about itself (its presence hello; default `transport.self.name`). Free text, not a proof of anything. */
   name: string
+  /**
+   * The display name of the account behind this screen, as the app's server vouches for it: the transport peer's `user`
+   * (`transport.self.user` for self), never read from a presence message. Absent when the transport gives none. A hint to
+   * show people (a bridged guest's account next to what its screen calls itself), not an identity to trust in the browser.
+   */
+  user?: string
   color: string
   /** The effective role, as this screen sees it. */
   role: Role
@@ -270,11 +277,14 @@ export function createPresence(o: PresenceOptions): Presence {
     const valid = (f: string | null) => (f !== null && known.has(f) ? f : null)
     const out: Omit<Participant, 'cursor'>[] = []
     const mine: Omit<Participant, 'cursor'> = { id: selfId(), name: myName, color: myColor, role: myRole(), owner: myOwner, self: true, following: valid(myFollowing), kind: 'self' }
+    if (tr.self.user !== undefined) mine.user = tr.self.user
     if (myMeta) mine.meta = myMeta
     out.push(mine)
     const others = ids.map((id) => {
       const r = remotes.get(id) as Remote
-      const e: Omit<Participant, 'cursor'> = { id, name: r.name, color: r.color, role: roleOf(id), owner: isOwner(id), self: false, following: valid(r.following), kind: peerOf(id)?.kind ?? 'own' }
+      const peer = peerOf(id)
+      const e: Omit<Participant, 'cursor'> = { id, name: r.name, color: r.color, role: roleOf(id), owner: isOwner(id), self: false, following: valid(r.following), kind: peer?.kind ?? 'own' }
+      if (peer?.user !== undefined) e.user = peer.user
       if (r.meta) e.meta = r.meta
       return e
     }).sort((a, b) => cmp(a.name, b.name) || cmp(a.id, b.id))

@@ -46,6 +46,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 7. An on/off switch is `os.toggle(name, { get, set, commit })`, a one-of-a-list setting `os.choice(name, { options, get, set, commit })`: a discrete trigger or `os.run(name)` flips / goes to the next option, `os.run(name, { to })` sets, `{ by }` steps a choice. Same watchers (`os.watch('*', fn)` hears all), `notify` and `when` as values.
 8. A layout `toggle` item follows a registered toggle of its name (or its `setting` field) and a tap flips it, so keep that state out of the app; `choice` + `option` do the same for mutually exclusive items.
 9. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
+10. To carry the floating windows to another screen, send `panels.snapshot()` (JSON) and call `panels.restore(snapshot)` there: positions are kept as shares of the host, so they land at the same relative place. Never copy pixel positions by hand.
 
 ## Layout (`gesture-os/layout`)
 

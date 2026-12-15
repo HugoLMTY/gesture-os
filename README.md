@@ -592,6 +592,32 @@ chosen positions) give a "Save / Reset / Rearrange" toolbar. The stacking order 
 (`sanitizeLayout`, `defaultLayout`, `sameLayout`, `mergeLayouts`, `clampPosition`, `snapToEdges`, `arrangePanels`...)
 are exported for a server to validate layouts.
 
+### Snapshot
+
+`panels.snapshot()` captures the whole arrangement as plain JSON and `panels.restore(snapshot)` applies it, here or on
+another screen (also on the object returned by `createPanels`, so `usePanels()` in Vue has it too).
+
+- A snapshot is `{ v: 1, host, panels }`. `host` is the size of the host zone (or `null`). Each panel has its layout
+  (`x`, `y`, `pinned`, `collapsed`, `visible`, `opacity`, `width`, `height`; the draft as displayed now, so clamped),
+  its stacking `order`, and `fx` / `fy`: the position as a share (0..1) of the travel the panel has in its host,
+  0 = flush left / top, 1 = flush right / bottom. They are `null` for an automatically placed panel, or when the host or
+  the panel's size is not known.
+- `restore` is lenient: an unknown version or garbage does nothing and never throws, and every field is validated like
+  a stored layout (config bounds). When both shares are present the position is recomputed from them in the current
+  host, then clamped like any move, so a panel flush right stays flush right on a smaller or larger screen. Without
+  shares the absolute `x` / `y` are clamped. `null` stays automatic. Sizes stay within the bounds and the host.
+- It is a change like any other: draft, `change` / `move` / `resize` / `show` / `hide` events, `dirty`, autosave when
+  enabled. It never emits `refused`. The stacking order of the listed panels follows `order`; the others keep theirs.
+- A panel in the snapshot that is not defined yet gets its entry when it is defined (until the next `restore`); a
+  defined panel the snapshot does not list is left alone. If the host or a panel's size is not measured yet, the
+  panel's position waits for them (its other fields apply at once) and is placed from the shares as soon as they are known.
+
+```ts
+const snap = JSON.stringify(panels.snapshot())   // send it with the view
+// ... on the other screen, whatever the size of its host:
+panels.restore(JSON.parse(snap))
+```
+
 ### Panel commands
 
 ```ts

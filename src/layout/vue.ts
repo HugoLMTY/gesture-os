@@ -76,7 +76,7 @@ export function useLayoutZone(zone: MaybeRefOrGetter<string>, el: Ref<HTMLElemen
   if (getCurrentScope()) onScopeDispose(stop)
 }
 
-/** Registers the element of an item with a DOM layout while it exists: its tap, hold and doubleTap are emitted. */
+/** Registers the element of an item with a DOM layout while it exists: its tap, hold and doubleTap (and drag, for an item with `drag: true`) are emitted. */
 export function useLayoutItem(
   item: MaybeRefOrGetter<string>,
   el: Ref<HTMLElement | null | undefined>,

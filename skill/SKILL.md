@@ -53,6 +53,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 4. An item is placed once per mode and screen size: a panel button and its window are two ids with the same `"panel"`. Item keys are `key:` strings with `Mod`; `layout.bindings()` is dynamic, read it at each dispatch.
 5. Floating panels keep out of docked zones with `createPanels({ keepOut: layoutKeepOut(() => layout) })` and `layout.zone(el, id)`; do not subtract the menus' sizes by hand. Menu navigation is `layoutCommands` (`layout:next`, `layout:activate`...) with `LAYOUT_BINDINGS`.
 6. A user's arrangement is `layout.moveItem` and is saved with `layout.snapshot()` / `restore()`; a keyboard activation of a native button emits `tap` with `source: 'key'` from a `click` with `detail === 0`.
+7. A handle is an item with `"drag": true`: `layout.on('<item>:drag', e => ...)` or a `{ start, move, end }` command bound to `<item>:drag` follows `e.phase` / `e.dx` / `e.dy` (the taker of `start` owns the stream, `end.cancelled` on Escape); a plain tap still emits `tap`.
 
 ## Hands (`gesture-os/hands`)
 

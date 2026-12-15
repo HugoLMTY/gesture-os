@@ -34,7 +34,7 @@ interface Rig {
   clk: ReturnType<typeof clock>
   hub: ReturnType<typeof createMemoryHub>
   settle(): Promise<void>
-  join(name: string, o?: { account?: string; view?: Partial<HandoffView>; store?: Parameters<typeof createHandoffSpatial>[0]['store']; previewHz?: number; edgeZone?: number; flingSpeed?: number; view2?: boolean; neighbours?: Parameters<typeof createHandoffSpatial>[0]['neighbours'] }): S
+  join(name: string, o?: { account?: string; view?: Partial<HandoffView>; store?: Parameters<typeof createHandoffSpatial>[0]['store']; previewHz?: number; edgeZone?: number; flingSpeed?: number; view2?: boolean; neighbours?: Parameters<typeof createHandoffSpatial>[0]['neighbours']; passMs?: number }): S
 }
 interface S { name: string; tr: Transport; h: Handoff; sp: HandoffSpatial; key: object; log: string[]; seen: { type: string; body: any; from: string }[]; incoming: (Incoming | null)[]; received: any[] }
 
@@ -50,7 +50,7 @@ function rig(): Rig {
     h.register(key, fakeView('doc', { from: name }, log, o.view).view)
     const sp = createHandoffSpatial({
       handoff: h, transport: tr, device: `dev-${name}`, size: () => SIZE, store: o.store,
-      now: clk.now, setTimer: clk.setTimer, clearTimer: clk.clearTimer, previewHz: o.previewHz ?? 10, edgeZone: o.edgeZone, flingSpeed: o.flingSpeed, neighbours: o.neighbours,
+      now: clk.now, setTimer: clk.setTimer, clearTimer: clk.clearTimer, previewHz: o.previewHz ?? 10, edgeZone: o.edgeZone, flingSpeed: o.flingSpeed, neighbours: o.neighbours, passMs: o.passMs,
     })
     const s: S = { name, tr, h, sp, key, log, seen: [], incoming: [], received: [] }
     tr.on('handoff', (e) => s.seen.push({ type: e.type, body: e.body, from: e.from }))
@@ -274,6 +274,91 @@ test('neighbours { reach: direction }: an offline screen does not hide the one b
   await r.settle()
   assert.equal((await done)?.ok, true)
   assert.equal(C.received.length, 1)
+})
+
+test('passMs: staying at the edge moves on to the screen behind, then back to the nearest', async () => {
+  const r = rig()
+  const A = r.join('A', { neighbours: { reach: 'direction' } }), B = r.join('B'), C = r.join('C')
+  await r.settle()
+  A.sp.setArrangement({ v: 1, t: r.clk.now(), screens: { 'dev-A': R(0, 0), 'dev-B': R(300, 0), 'dev-C': R(600, 100) } })
+  await r.settle()
+  const aims: (string | undefined)[] = []
+  A.sp.on('aim', (a) => { aims.push(a?.target?.peer) })
+  A.sp.start({ x: 500, y: 300 })
+  A.sp.move({ x: 950, y: 450 })                                   // in the zone, not half way: nothing counts yet
+  assert.deepEqual([A.sp.aim?.target?.peer, A.sp.aim?.passed, A.sp.aim?.behind], ['peer-B', 0, 1])
+  r.clk.advance(5000); await r.settle()
+  assert.equal(A.sp.aim?.passed, 0)
+  A.sp.move({ x: 990, y: 450 })                                   // half way and more: 800 ms there pass over B
+  r.clk.advance(799); await r.settle()
+  assert.equal(A.sp.aim?.target?.peer, 'peer-B'); assert.equal(lastIncoming(B)?.edge, 'left')
+  const before = aims.length
+  r.clk.advance(1); await r.settle()
+  assert.deepEqual([A.sp.aim?.target?.peer, A.sp.aim?.passed, A.sp.aim?.behind], ['peer-C', 1, 1])
+  assert.equal(aims.length, before + 1); assert.equal(aims[aims.length - 1], 'peer-C')   // told without a move
+  assert.equal(lastIncoming(B), null)                              // B sees the card leave, C sees it come at the facing height
+  assert.equal(lastIncoming(C)?.edge, 'left'); assert.equal(lastIncoming(C)?.pos, 0.25)
+  A.sp.move({ x: 992, y: 450 })                                   // moving along the same span keeps it
+  assert.equal(A.sp.aim?.target?.peer, 'peer-C')
+  r.clk.advance(800); await r.settle()
+  assert.deepEqual([A.sp.aim?.target?.peer, A.sp.aim?.passed], ['peer-B', 0])            // after the last one, the nearest again
+  r.clk.advance(800); await r.settle()
+  assert.equal(A.sp.aim?.target?.peer, 'peer-C')
+  const done = A.sp.end()
+  await r.settle()
+  assert.equal((await done)?.ok, true)
+  assert.equal(B.received.length, 0); assert.equal(C.received.length, 1)
+  assert.deepEqual(C.received[0].via, { edge: 'left', pos: 0.25 })
+  const idle = r.clk.timers
+  r.clk.advance(5000); await r.settle()
+  assert.equal(r.clk.timers <= idle, true)                         // nothing left running
+})
+
+test('passMs: aiming elsewhere starts again from the nearest; a cancel, 0 and touch never pass', async () => {
+  const screens = { 'dev-A': R(0, 0), 'dev-B': R(300, 0), 'dev-C': R(600, 0), 'dev-D': R(0, 200) }
+  const r = rig()
+  const A = r.join('A', { neighbours: { reach: 'direction' } }), B = r.join('B'), C = r.join('C'), D = r.join('D')
+  await r.settle()
+  A.sp.setArrangement({ v: 1, t: r.clk.now(), screens })
+  await r.settle()
+  A.sp.start({ x: 500, y: 300 }); A.sp.move({ x: 990, y: 300 })
+  r.clk.advance(800)
+  assert.equal(A.sp.aim?.target?.peer, 'peer-C')
+  A.sp.move({ x: 500, y: 595 })                                   // the bottom edge: D, nothing behind it
+  assert.deepEqual([A.sp.aim?.target?.peer, A.sp.aim?.passed, A.sp.aim?.behind], ['peer-D', 0, 0])
+  r.clk.advance(3000)
+  assert.equal(A.sp.aim?.target?.peer, 'peer-D')
+  A.sp.move({ x: 990, y: 300 })                                   // back to the right edge: from B again
+  assert.deepEqual([A.sp.aim?.target?.peer, A.sp.aim?.passed], ['peer-B', 0])
+  r.clk.advance(400); A.sp.move({ x: 940, y: 300 })               // backing off under half way stops the count...
+  r.clk.advance(3000)
+  assert.equal(A.sp.aim?.target?.peer, 'peer-B')
+  A.sp.move({ x: 990, y: 300 }); r.clk.advance(799)               // ...which starts again in full
+  assert.equal(A.sp.aim?.target?.peer, 'peer-B')
+  r.clk.advance(1)
+  assert.equal(A.sp.aim?.target?.peer, 'peer-C')
+  // the screen aimed at goes away: the next one that is still there
+  C.tr.close(); await r.settle()
+  assert.deepEqual([A.sp.aim?.target?.peer, A.sp.aim?.behind], ['peer-B', 0])
+  const timers = r.clk.timers
+  A.sp.cancel()
+  assert.equal(r.clk.timers <= timers, true)
+  r.clk.advance(3000); await r.settle()
+  assert.equal(A.sp.aim, null)
+  void B; void D
+
+  // passMs: 0 turns it off; `touch` has nothing behind
+  for (const o of [{ neighbours: { reach: 'direction' as const }, passMs: 0 }, {}]) {
+    const q = rig()
+    const E = q.join('E', o); q.join('B'); q.join('C')
+    await q.settle()
+    E.sp.setArrangement({ v: 1, t: q.clk.now(), screens: { 'dev-E': R(0, 0), 'dev-B': R(300, 0), 'dev-C': R(600, 0) } })
+    await q.settle()
+    E.sp.start({ x: 500, y: 300 }); E.sp.move({ x: 990, y: 300 })
+    q.clk.advance(5000)
+    assert.deepEqual([E.sp.aim?.target?.peer, E.sp.aim?.passed], ['peer-B', 0])
+    E.sp.cancel()
+  }
 })
 
 test('an offline neighbour is not a target', async () => {

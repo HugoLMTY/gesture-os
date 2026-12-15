@@ -631,6 +631,9 @@ access at import time; the pure core (`gesture-os/grid`: `resolveGrid`, `moveTil
 discrete (cells), has no overlap (pushing), and a layout is data you save and revalidate. Different model, so a
 separate module with the same habits (a pure `geometry`, a DOM controller, `data-gos-*` attributes, a `grid` config key).
 
+A demo: `npm run build`, serve the repository root (e.g. `npx serve .`) and open `/examples/grid/` (move, resize,
+push, refusals, a tray, portrait and landscape with one layout).
+
 ### Vanilla
 
 ```js

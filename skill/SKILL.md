@@ -44,6 +44,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 5. A continuous setting (explode, opacity, zoom, volume) is a value: `os.value(name, { range, get, set, commit, snap, smooth })`. Every writer goes through GestureOS: gesture or hand through bindings (`map`, `gain`, `smooth`), keys through `step`, a slider through `os.grab(name, 'slider')`, MCP through `os.run(name, { to })`. Never write the setting from two places. Put the undo entry in `commit`, not in `set`; an end with `e.cancelled` never commits.
 6. A skin that shows a value subscribes with `os.watch(name, fn)`; after a change the app made itself call `os.notify(name)`. `os.snapshot()` and `os.restore()` are the plain-JSON state of every value.
 7. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
+8. To carry the floating windows to another screen, send `panels.snapshot()` (JSON) and call `panels.restore(snapshot)` there: positions are kept as shares of the host, so they land at the same relative place. Never copy pixel positions by hand.
 
 ## Layout (`gesture-os/layout`)
 

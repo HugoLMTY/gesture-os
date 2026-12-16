@@ -13,6 +13,10 @@ export interface PanelCommandsTarget {
   save(): unknown
   revert(): void
   rearrange(): void
+  /** Optional: `${prefix}s.collapse` is registered when it is there (createPanels and the core have it). */
+  collapseAll?(): unknown
+  /** Optional: `${prefix}s.close` is registered when it is there (createPanels and the core have it). */
+  hideReopenable?(): unknown
 }
 export interface PanelCommandsOptions { prefix?: string }
 
@@ -25,8 +29,8 @@ export function activePanel(panels: Pick<PanelCommandsTarget, 'list'>): PanelLik
   return best
 }
 
-/** Registers `${prefix}.pin|collapse|close|open|toggle|reset`, `${prefix}s.save|revert|rearrange` and the value
- *  `${prefix}.opacity`. Returns the unregister function. No default bindings: the app binds them. */
+/** Registers `${prefix}.pin|collapse|close|open|toggle|reset`, `${prefix}s.save|revert|rearrange|collapse|close` and
+ *  the value `${prefix}.opacity`. Returns the unregister function. No default bindings: the app binds them. */
 export function panelCommands(panels: PanelCommandsTarget, os: Commands, { prefix = 'panel' }: PanelCommandsOptions = {}): () => void {
   /** `args.id` when it is given (unknown id: no target), else the active panel. */
   const target = (e: CommandEvent): PanelLike | undefined => {
@@ -50,6 +54,12 @@ export function panelCommands(panels: PanelCommandsTarget, os: Commands, { prefi
     os.command(`${prefix}s.save`, () => { Promise.resolve(panels.save()).catch((err) => console.error(err)) }, { label: 'Save panel layout' }),
     os.command(`${prefix}s.revert`, () => { panels.revert() }, { label: 'Revert panel layout' }),
     os.command(`${prefix}s.rearrange`, () => { panels.rearrange() }, { label: 'Rearrange panels' }),
+    ...(panels.collapseAll
+      ? [os.command(`${prefix}s.collapse`, () => { panels.collapseAll!() }, { label: 'Collapse every panel' })]
+      : []),
+    ...(panels.hideReopenable
+      ? [os.command(`${prefix}s.close`, () => { panels.hideReopenable!() }, { label: 'Close the panels that can be opened again' })]
+      : []),
     os.value(`${prefix}.opacity`, {
       // read at each use, so it follows a live config
       get range(): [number, number] { return [panels.config.minOpacity, 1] },

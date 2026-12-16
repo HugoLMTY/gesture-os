@@ -8,7 +8,7 @@
 
 <code>import { createPanels, localStorageStore } from 'gesture-os/panels'</code>
 
-[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Saving](#persistence) · [Snapshot](#snapshot) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
+[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Escape](#escape-collapse-then-close) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Saving](#persistence) · [Snapshot](#snapshot) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
 
 </div>
 
@@ -76,7 +76,7 @@ el.querySelector('[data-action=close]')!.addEventListener('click', () => logs.hi
 | Part | Role |
 | --- | --- |
 | `root` | Gets `transform`, width / height, `z-index`, opacity and the `data-gos-*` attributes. Never `display` or `visibility`. |
-| `bar` | The title bar. **Drag** moves, **double tap** collapses, **Enter** collapses, **arrows** move (`keyStep`, × `keyFastFactor` with Shift). It gets `tabindex="0"` and `aria-keyshortcuts` if it has none. |
+| `bar` | The title bar. **Drag** moves, **double tap** collapses, **Enter** collapses (not with `collapsible: false`), **arrows** move (`keyStep`, × `keyFastFactor` with Shift). It gets `tabindex="0"` and `aria-keyshortcuts` if it has none. |
 | `resize` | Optional grip. **Drag** resizes, **double tap** resets the size, **arrows** resize (up / down only for `resize: 'xy'`). |
 | `content` | Optional scrolling body, used to measure `minWidth: 'content'`. |
 
@@ -97,6 +97,8 @@ const tools = panels.define({
   resize: 'x',                                          // 'none' | 'x' (default) | 'xy'
   minWidth: 'content',                                  // a number, 'content', or (root) => number
   clamp: 'full',                                        // or { grip: 48 }: at least 48 px stay in the host
+  collapsible: true,                                    // false: a double tap, Enter and Escape × 2 leave it open
+  reopenable: true,                                     // the app can open it again: Escape × 3 may close it
   initial: { collapsed: true },                         // layout of a panel never saved
   meta: { title: 'Tools' },                             // yours: a label, an icon…
 })
@@ -117,6 +119,43 @@ tools.rect    // { x, y, width, height } as displayed
 ```
 
 `collapse()` and `pin()` toggle; pass `true` or `false` to set.
+
+## Escape: collapse, then close
+
+Escape pressed **twice** quickly folds every panel to its title bar; a **third** press closes the panels the app can
+open again. The first press stays the app's (it cancels a drag, closes a menu, clears a selection…).
+
+| Presses | Effect |
+| --- | --- |
+| 1 | Nothing here. |
+| 2 within `escapeMs` (400) | `collapseAll()`: every mounted, shown, expanded panel collapses, pinned ones too; not those defined `collapsible: false`. |
+| 3 | `hideReopenable()`: every mounted, shown panel that can be opened again closes, collapsed or not. |
+| 4 and more | Nothing; a press after a pause of more than `escapeMs` is a first press again. |
+
+A panel **can be opened again** when its definition says so (`reopenable: true`) or while an element marked as its
+opener is in the document: the button of a toolbar or a menu that shows it.
+
+```ts
+import { markOpener } from 'gesture-os/panels'
+
+const unmark = markOpener(document.querySelector('#layers-button')!, 'layers')  // every controller sees it
+```
+
+In Vue, `v-panel-opener="'layers'"` on the button does the same (`false` or `null`: not now). The mark does not wire
+the click: the app's button still opens the panel. A panel with no way back is never closed by Escape: the person
+would lose it.
+
+Only bare presses count: no modifier, no auto-repeat (a held key does not climb the ladder), not typed in a field
+(`input`, `textarea`, `select`, `contenteditable`). The controller listens on the window in the capture phase while
+one of its panels is mounted, so an Escape that a menu stops still counts. A panel defined but not mounted (its page
+does not show it) keeps its state. `createPanels({ escape: false })` turns it off for one controller;
+`escape: (ev) => !dialogOpen` keeps only the presses it accepts; the config's `escapeMs: null` turns it off everywhere.
+
+Each step that changes something emits `dismissed` `{ action: 'collapse' | 'hide', ids, source: 'escape' | 'api' }`
+(ids top of the stack first). The panels are hidden like `panel.hide()`; a skin that turns its close button into an
+event of its own listens to it: Mastok's `MFloat` emits `close` for each closed window, as its ✕ does.
+`panels.collapseAll()` and `panels.hideReopenable()` do the same from a button or a command (`panels.collapse`,
+`panels.close`).
 
 ## Automatic placement
 
@@ -359,6 +398,7 @@ panelCommands(panels, os)                     // prefix 'panel' by default
 | `panel.close` · `panel.open` · `panel.toggle` | Hide; show and bring to front (`{ id }`); toggle (`{ id }`). |
 | `panel.reset` | Reset position and size. |
 | `panels.save` · `panels.revert` · `panels.rearrange` | The toolbar actions. |
+| `panels.collapse` · `panels.close` | Collapse every panel; close those that can be opened again (see *Escape*). |
 | `panel.opacity` (value) | Range `[minOpacity, 1]`. A slider: `os.grab('panel.opacity', 'slider')`. |
 
 The target is `args.id` when it names a panel, else the **active panel** (`activePanel(panels)`: the visible one with
@@ -385,6 +425,7 @@ layer; `checkPanelsConfig(layer)` returns the warnings.
 | `resizeHeightPx` | 6 | Vertical travel before a resize also changes the height (`'xy'` only). |
 | `zBase` | 0 | `z-index` = `zBase + order`. |
 | `animateMs` | 240 | Duration of the position / size transition (use it in your CSS). |
+| `escapeMs` | 400 | Longest pause between two Escape presses of the ladder (see *Escape*); `null` = off. |
 
 ## On the server
 
@@ -424,6 +465,7 @@ interface PanelsOptions {
   isolate?: boolean                                // default true
   window?: Window
   frame?: (cb: () => void) => () => void           // default requestAnimationFrame
+  escape?: boolean | ((ev: KeyboardEvent) => boolean) // the Escape ladder: default true
   setTimeout?, clearTimeout?                       // injectable timers
 }
 ```
@@ -440,7 +482,9 @@ interface PanelsOptions {
 | `setObstacle(id, rect \| null, { gap?, snap?, pass? })` | Add, move or remove an obstacle (host coordinates). |
 | `trackObstacle(id, el, { gap?, snap?, pass? })` | Follow an element as an obstacle; returns `stop()`. |
 | `obstacles` | `ReadonlyMap<id, { rect, gap, snap, pass }>`, the gap and pass resolved (`pass` null = a wall). |
-| `on(type, fn)` | `'change'` `{ ids }`, `'dirty'` boolean, `'saved'`, `'refused'` `PanelRefusal`, `'arranged'`. |
+| `collapseAll({ only? })` · `hideReopenable({ only?, reopenable? })` | The two steps of the Escape ladder, on the mounted panels; return the ids changed. |
+| `reopenable(id)` | `def.reopenable`, or an opener of it marked in the document. |
+| `on(type, fn)` | `'change'` `{ ids }`, `'dirty'` boolean, `'saved'`, `'refused'` `PanelRefusal`, `'arranged'`, `'dismissed'` `PanelsDismissal`. |
 | `destroy()` | Unmount everything and stop the timers. |
 
 ### `Panel`
@@ -469,6 +513,8 @@ function usePanels(): { panels: Panels; dirty: Ref<boolean>; canRearrange: Ref<b
 function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): { panel: Panel; state: ShallowRef<PanelState> }
 function usePanelObstacle(el: Ref<HTMLElement | null>, options?: MaybeRefOrGetter<boolean | PanelObstacleOptions | null>): void
 const vPanelObstacle: Directive<HTMLElement, boolean | PanelObstacleOptions | null | undefined>
+function usePanelOpener(el: Ref<HTMLElement | null>, id: MaybeRefOrGetter<string | false | null>): void
+const vPanelOpener: Directive<HTMLElement, string | false | null | undefined>
 const panelsKey: InjectionKey<Panels>
 ```
 

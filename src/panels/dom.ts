@@ -446,7 +446,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     ),
   )
 
-  interface MoveData { x: number; y: number; auto: boolean }
+  interface MoveData { x: number; y: number; auto: boolean; behind: boolean }
   const MOVE = '__gosMove'
   offs.push(
     g.on(
@@ -458,7 +458,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         if (e.phase === 'start') {
           if (panel.state.pinned) return false
           const r = panel.rect
-          e.data[MOVE] = { x: panel.state.x ?? r.x, y: panel.state.y ?? r.y, auto: panel.state.auto } satisfies MoveData
+          e.data[MOVE] = { x: panel.state.x ?? r.x, y: panel.state.y ?? r.y, auto: panel.state.auto, behind: !!panel.state.behind } satisfies MoveData
           e.data[MOVE + 'Start'] = { x: r.x, y: r.y }
           panel.setStatus({ dragging: true })
         }
@@ -471,7 +471,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         } else if (e.cancelled) {
           // Escape, blur or a lost pointer: the panel goes back where it was.
           if (origin.auto) panel.resetPosition()
-          else panel.moveTo(origin.x, origin.y)
+          else panel.moveTo(origin.x, origin.y, { behind: origin.behind })
         } else {
           const r = panel.rect
           panel.moveTo(r.x, r.y, { snap: true })

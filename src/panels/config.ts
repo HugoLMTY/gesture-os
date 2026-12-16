@@ -4,6 +4,7 @@
 export interface PanelsConfig {
   margin: number          // 8: gap kept between a panel and the host edge (px)
   snapPx: number          // 16: edge snapping distance at the end of a drag
+  obstaclePassPx: number | null // 48: how far a drag pushes into an obstacle before the panel goes behind it; null: never
   gap: number             // 8: space left between automatically placed panels
   cascadePx: number       // 24: cascade offset when nothing fits
   dragPx: number | null   // null: use the press tolerance (press.tapPx); else the drag threshold on the title bar
@@ -22,6 +23,7 @@ export interface PanelsConfig {
 export const DEFAULT_PANELS: PanelsConfig = Object.freeze({
   margin: 8,
   snapPx: 16,
+  obstaclePassPx: 48,
   gap: 8,
   cascadePx: 24,
   dragPx: null,
@@ -37,7 +39,7 @@ export const DEFAULT_PANELS: PanelsConfig = Object.freeze({
   animateMs: 240,
 })
 
-const NULLABLE = ['dragPx']
+const NULLABLE = ['dragPx', 'obstaclePassPx']
 const KEYS = Object.keys(DEFAULT_PANELS) as (keyof PanelsConfig)[]
 
 function isRecord(v: unknown): v is Record<string, unknown> {

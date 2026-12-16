@@ -426,14 +426,54 @@ test('Escape during a resize puts the size and the auto position back', () => {
   assert.equal(r.panel.state.resizing, false)
 })
 
-test('a pinned or collapsed panel does not resize', () => {
+test('a pinned panel does not resize, collapsed or not', () => {
   const r = rig()
   r.panel.pin(true)
   r.drag(r.handle, 50, 0)
   assert.equal(r.panel.state.width, null)
-  r.panel.pin(false); r.panel.collapse(true)
+  r.panel.collapse(true)
   r.drag(r.handle, 50, 0)
+  r.handle.dispatch('keydown', { key: 'ArrowRight' })
   assert.equal(r.panel.state.width, null)
+})
+
+test('a collapsed panel resizes in width only and keeps its stored height', () => {
+  const r = rig()
+  r.panel.resizeTo(300, 200)
+  r.panel.collapse(true)
+  assert.equal(r.root.style.height, '')
+  r.drag(r.handle, -30, 60) // the vertical travel is ignored
+  assert.equal(r.panel.state.width, 170)
+  assert.equal(r.panel.state.height, 200)
+  assert.equal(r.root.style.width, '170px')
+  assert.equal(r.root.style.height, '')
+  r.panel.resizeTo(250) // no height asked: kept
+  assert.equal(r.panel.state.height, 200)
+  r.panel.collapse(false)
+  assert.equal(r.panel.state.width, 250)
+  assert.equal(r.panel.state.height, 200)
+  assert.equal(r.root.style.height, '200px')
+})
+
+test('a collapsed panel never goes under the minimum width', () => {
+  const r = rig({}, { minWidth: 120 })
+  r.panel.collapse(true)
+  r.drag(r.handle, -500, 0)
+  assert.equal(r.panel.state.width, 120)
+})
+
+test('keyboard on the handle of a collapsed panel: left/right only, the height stays', () => {
+  const r = rig()
+  r.panel.resizeTo(300, 200)
+  r.panel.collapse(true)
+  r.handle.dispatch('keydown', { key: 'ArrowLeft', shiftKey: true })
+  assert.equal(r.panel.state.width, 260)
+  r.handle.dispatch('keydown', { key: 'ArrowDown' })
+  r.handle.dispatch('keydown', { key: 'ArrowUp', shiftKey: true })
+  assert.equal(r.panel.state.height, 200)
+  assert.equal(r.panel.state.width, 260)
+  r.panel.collapse(false)
+  assert.equal(r.panel.state.height, 200)
 })
 
 test("resize 'none' never resizes", () => {

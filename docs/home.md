@@ -161,7 +161,9 @@ that shares the pages it did not touch, or **the very same document** when nothi
 | `withOwnLandscape` · `withAutoLandscape` | Give a page a landscape layout of its own, or take it away. |
 | `sameHome(a, b)` | Same content. |
 
-`landscape` says which layout is edited, on both pages; the other layout is not touched. `movedTile` refuses (returns the
+`landscape` says which view is edited (the tile you give is in cells of that view). A page with a landscape layout of
+its own changes there only; a page without one (*auto*) changes in its portrait layout, transposed back, and stays auto:
+only `withOwnLandscape` gives a page a layout of its own. `movedTile` refuses (returns the
 document) when the tile or a page is unknown, when the destination already holds the id (or the `ref` with `uniqueRef`),
 when a page is an application page, or when no free place is left. With `rules` the tile is first brought into its allowed
 sizes; without them the grid is taken from the destination's own tiles.

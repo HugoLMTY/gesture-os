@@ -65,9 +65,16 @@ test('landscape edits: own layout starts from the transposed one; Auto drops it;
   assert.deepEqual(ids(edited.pages[0]!.landscape), ['x', 'y', 'n'])
   assert.deepEqual(ids(edited.pages[0]!.tiles), ['x', 'y'])
   valid(edited)
-  // a landscape edit on a page with no own layout makes one
+  // a landscape edit on a page with no own layout edits the portrait one, transposed back: the page stays automatic
   const viaTile = withTile(d, 'a', tile('n', 5, 3), true)
-  assert.deepEqual(ids(viaTile.pages[0]!.landscape), ['x', 'y', 'n'])
+  assert.equal('landscape' in viaTile.pages[0]!, false)
+  assert.deepEqual(ids(viaTile.pages[0]!.tiles), ['x', 'y', 'n'])
+  assert.deepEqual(viaTile.pages[0]!.tiles[2], tile('n', 3, 5))
+  assert.deepEqual(tilesInView(viaTile.pages[0]!, true)[2], tile('n', 5, 3))
+  valid(viaTile)
+  const viaGone = withoutTile(d, 'a', 'x', true)
+  assert.equal('landscape' in viaGone.pages[0]!, false)
+  assert.deepEqual(ids(viaGone.pages[0]!.tiles), ['y'])
   const gone = withoutTile(edited, 'a', 'x', true)
   assert.deepEqual(ids(gone.pages[0]!.landscape), ['y', 'n'])
   const auto = withAutoLandscape(edited, 'a')
@@ -141,8 +148,8 @@ test('movedTile refuses what cannot be moved', () => {
   assert.equal(movedTile(ref, 'a', 'x', 'b', false, rules({ uniqueRef: true })), ref)
 })
 
-test('movedTile in landscape moves between the landscape layouts only', () => {
-  const d = doc(page('a', [tile('x', 0, 0, 1, 2)]), page('b', [tile('z', 0, 0)]))
+test('movedTile in landscape: pages with a layout of their own change there only', () => {
+  const d = withOwnLandscape(withOwnLandscape(doc(page('a', [tile('x', 0, 0, 1, 2)]), page('b', [tile('z', 0, 0)])), 'a'), 'b')
   const out = movedTile(d, 'a', 'x', 'b', true, rules())
   assert.deepEqual(ids(out.pages[0]!.landscape), [])
   assert.deepEqual(ids(out.pages[0]!.tiles), ['x'])           // portrait untouched
@@ -152,6 +159,28 @@ test('movedTile in landscape moves between the landscape layouts only', () => {
   assert.ok(arrived.col + arrived.width <= 6 && arrived.row + arrived.height <= 4)
   assert.deepEqual(ids(out.pages[1]!.landscape), ['z', 'x'])
   valid(out)
+})
+
+test('movedTile in landscape: automatic pages change in their portrait layout and stay automatic', () => {
+  const d = doc(page('a', [tile('x', 0, 0, 1, 2)]), page('b', [tile('z', 0, 0)]))
+  const out = movedTile(d, 'a', 'x', 'b', true, rules())
+  assert.equal('landscape' in out.pages[0]!, false)
+  assert.equal('landscape' in out.pages[1]!, false)
+  assert.deepEqual(ids(out.pages[0]!.tiles), [])
+  assert.deepEqual(ids(out.pages[1]!.tiles), ['z', 'x'])
+  const shown = tilesInView(out.pages[1]!, true).find((t) => t.id === 'x')!
+  assert.deepEqual([shown.width, shown.height], [2, 1])       // placed in the 6 x 4 landscape grid
+  assert.ok(shown.col + shown.width <= 6 && shown.row + shown.height <= 4)
+  const kept = out.pages[1]!.tiles.find((t) => t.id === 'x')!
+  assert.deepEqual([kept.col, kept.row, kept.width, kept.height], [shown.row, shown.col, 1, 2])
+  valid(out)
+  // one page of each: the own layout changes alone, the automatic page changes in portrait
+  const mixed = movedTile(withOwnLandscape(d, 'a'), 'a', 'x', 'b', true, rules())
+  assert.deepEqual(ids(mixed.pages[0]!.landscape), [])
+  assert.deepEqual(ids(mixed.pages[0]!.tiles), ['x'])
+  assert.equal('landscape' in mixed.pages[1]!, false)
+  assert.deepEqual(ids(mixed.pages[1]!.tiles), ['z', 'x'])
+  valid(mixed)
 })
 
 // A fake page type: a list of names in `data`. It can give a name away as a tile and take a tile in.

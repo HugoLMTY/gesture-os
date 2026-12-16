@@ -202,12 +202,18 @@ const indexOfPage = (doc: HomeDoc, id: string) => doc.pages.findIndex((p) => p.i
 const withPageAt = (doc: HomeDoc, i: number, page: HomePage): HomeDoc => ({ v: 1, pages: doc.pages.map((p, j) => (j === i ? page : p)) })
 const holdsTiles = (page: HomePage) => page.kind !== 'app'
 
-/** The page with its view's tiles replaced (`landscape`: its own layout, made from the transposed one when it had none). */
+/** The page with the tiles of its view replaced. The landscape view of a page with no layout of its own is its portrait
+ *  layout seen sideways: the edit is written there, transposed back, and the page stays automatic. */
 function retiled(page: HomePage, tiles: HomeTile[], landscape: boolean): HomePage {
-  return landscape ? { ...page, landscape: tiles } : { ...page, tiles }
+  if (!landscape) return { ...page, tiles }
+  if (page.landscape) return { ...page, landscape: tiles }
+  return { ...page, tiles: tiles.map((t) => transposed(t)) }
 }
 
-/** Puts the tile on the page: replaces the one with its id, else adds it last. In landscape the page gets its own landscape layout (the transposed one first). Geometry is the caller's: the grid resolved it. */
+/** Puts the tile on the page: replaces the one with its id, else adds it last. `landscape`: the tile is in cells of the
+ *  landscape view; it goes to the page's own landscape layout when it has one, else to the portrait layout, transposed
+ *  back (the page stays automatic: `withOwnLandscape` is the only way to a layout of its own). Geometry is the caller's:
+ *  the grid resolved it. */
 export function withTile(doc: HomeDoc, page: string, tile: HomeTile, landscape = false): HomeDoc {
   const i = indexOfPage(doc, page)
   const p = doc.pages[i]
@@ -218,7 +224,7 @@ export function withTile(doc: HomeDoc, page: string, tile: HomeTile, landscape =
   return withPageAt(doc, i, retiled(p, next, landscape))
 }
 
-/** Takes the tile off the page's view; the document itself when it is not there. */
+/** Takes the tile off the page's view (in landscape: off its own landscape layout, else off the portrait one); the document itself when it is not there. */
 export function withoutTile(doc: HomeDoc, page: string, tile: string, landscape = false): HomeDoc {
   const i = indexOfPage(doc, page)
   const p = doc.pages[i]
@@ -260,8 +266,9 @@ const kindOf = (rules: HomeRules | undefined, page: HomePage): HomeKind | null =
  * Moves a tile to another page, to the first free place there. Between two `grid` pages with `rules` the tile is brought
  * into the allowed sizes first and nothing moves if there is no room; without `rules` the grid is taken from the tiles
  * (its used width, one row more than the used rows), so a place always exists. A tile whose id (or, with `uniqueRef`, ref)
- * is already on the destination is not moved. `landscape` says which layout is edited (on both pages); the other layout is
- * not touched. A page of a declared type has no tile for its elements: its `take(data, tile)` gives the tile, the
+ * is already on the destination is not moved. `landscape` says which view is edited, on both pages: a page with a landscape
+ * layout of its own changes there only, a page without one changes in its portrait layout (which is what it shows
+ * sideways). A page of a declared type has no tile for its elements: its `take(data, tile)` gives the tile, the
  * destination's `put(data, tile)` takes it instead of a free place. With no `rules`, a type without the hook, a page `app`,
  * or a hook that refuses (or throws), the document comes back unchanged.
  */

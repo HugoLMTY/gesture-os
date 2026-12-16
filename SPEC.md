@@ -789,6 +789,30 @@ again replaces the ping (point and hold). A receiver drops a ping when its hold 
 keeps at most its own `perAuthor` (default 3) per author (the oldest going), and accepts a ping when its `canPing` allows the
 sender's role as it sees it (default every role).
 
+## Places (`createPlaces`)
+Which surface each screen shows, and ephemeral state per surface. On top of a presence (`extend`), so it reaches exactly the audience.
+A **canvas** is a surface with an id (`[A-Za-z0-9][A-Za-z0-9:._-]{0,63}`): a page (space `page:<id>`), an application (`app:<id>`) or a
+canvas the app declares (`canvas:<id>`). Two kinds of presence message types.
+
+`x:place`, body `{ page, app, canvases, at, hi?, re? }`: `page` / `app` the page current and the application in front (an id or
+null), `canvases` the declared canvases shown (at most 16, ids as above, once each), `at` the one the screen is on (one of
+`canvases`, else null). A receiver keeps the last place of each participant and forgets it when the participant leaves; what has not
+the shape is dropped field by field (not the message). A screen shows the surfaces `app:<id>` if an application is in front, else
+`page:<id>` if a page is current, plus `canvas:<id>` for each of `canvases`; two screens are *together* when they share one. Sent to
+the audience when what a screen shows changes (changes of one turn are one send), in full with `hi: 1` to a newcomer and at start;
+a `hi` without `re` is answered once, to its sender alone, with `re: 1`.
+
+`x:ch:<name>` (`name` `[a-z0-9][a-z0-9:-]{0,63}`), one extension for every channel of that name; every body names its surface `sp`:
+`{ sp, st }` a delta of the state (an object, at most 64 keys of at most 64 characters, per-key last write wins; with `full: 1` it is
+the whole state), `{ sp, c, b }` a command of type `c` (1..100 characters) with body `b`, `{ sp, ask: 1 }` a request for the state.
+The sender sends addressed, only to the screens whose place shows `sp` (for the session scope, to everyone); a receiver ignores a
+message whose `sp` is not the surface of one of its channels of that name, or whose sender does not show it. A state delta needs the
+role `full` (`canOp(role, 'state')`), a command `canOp(role, c)`; the sender checks its own role. A body over `PRESENCE_LIMITS.body`
+is dropped. A channel sends deltas at most `hz` times a second and always sends the last value. A newcomer on a surface gets the whole
+state from the present screen with the smallest peer id; a state is emptied when its surface goes (the canvas is hidden, the main
+surface changes). Following: the place of the participant followed is applied (`pages.go`, `apps.open` or `apps.home`), and a canvas
+that the screen declares and does not show, on which the followed one is, gets `bring` once per arrival.
+
 # Apps (gesture-os/apps) — contract and lifecycle
 
 Source of truth for `src/apps/`. No DOM access, no framework, no timer; `options.now` is the only clock.
@@ -813,6 +837,7 @@ Source of truth for `src/apps/`. No DOM access, no framework, no timer; `options
 - `ctx.box()` = `options.box(run, el)` for that run's element; `{ width: 0, height: 0, landscape: false }` without element or without `options.box`. `resize(run?)` reads again and calls `instance.resize(box)` only when width, height or landscape changed since the last mount or resize.
 - `ctx.command(name, handler, opts)` registers on `options.commands` a handler that answers `false` unless the run is `active`, and is removed at unmount.
 - `claimed(trigger)`: the `claims` of the active front run, or of an active run with role `page`.
+- `ctx.live`: `null` without `options.places`; else `{ space, here(), cursor(c), channel(name, o) }` over `options.places.app(<app id>)` (`space` `app:<id>`, `here()` is `{ id, name, color, self }` and the same array until the source's changes). The channels it hands out are closed at unmount, and after it `live` does nothing; a `places.app` that throws gives `live` `null`.
 
 ## Snapshot
 `{ v: 1, front: string | null, runs: [{ app, state? }] }`: front runs only, most recent first, `state` = the instance's `snapshot()` (or the kept one), omitted when `undefined`. `restore(s)`: reads leniently (an object, `v` absent or 1, at most 64 entries, known applications once each), drops the current front runs, creates the others `suspended` with their state, opens the base (kiosk) and then the front.

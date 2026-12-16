@@ -37,7 +37,7 @@ The core: press machine, gestures, DOM adapter, config, selection rectangle, vir
 | Export | Kind | |
 |---|---|---|
 | `createGestures(options?)` | function → `Gestures` | One press, many readings (`tap`, `hold`, `holdDrag`, `drag`, `doubleTap`, `multiTap`, `holdProgress`…), one taker each. |
-| `attach(el, gestures, options?)` | function → detach | Wires an element's pointer, key and blur events to a `Gestures`. |
+| `attach(el, gestures, options?)` | function → detach | Wires an element's pointer, key and blur events to a `Gestures`; `options.canvas` also shows a presence canvas while the element is on screen and publishes the pointer as my cursor ([Places](presence.md#places)). |
 | `insideOf(el, pad?)` | function | An `inside` test for a press, read live from the element's box. |
 | `createGauge(opts)` | function | A pure 0..1 hold gauge shared by several holders (`hold`, `release`, `read`, `on('full' \| 'empty')`), no timer. |
 | `DEFAULT_PRESS` | const | Press timings and tolerances (`tapPx` 5, `holdMs` 300, `doubleMs` 320…). |
@@ -235,7 +235,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
 `AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`, `AppStageOptions`,
-`AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`.
+`AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`, `AppLive`, `PlaceCanvasLike`, `PlaceChannelLike`.
 
 ### `gesture-os/apps/vue`
 
@@ -413,15 +413,18 @@ Several people on one view: participants, roles, cursors, follow, shared setting
 | `createShared(options)` | function → `Shared` | A replicated key/value document of JSON values (last writer wins per key, state transfer, repair). [Shared document](presence.md#shared-document) |
 | `createCursorChat({ presence, … })` | function → `CursorChat` | A short message next to each pointer, live while typed, held a few seconds once sent (`type`, `send`, `clear`, `messages`). [Cursor chat](presence.md#cursor-chat) |
 | `createPings({ presence, … })` | function → `Pings` | A point of the view marked for a few seconds, seen by everyone (`ping`, `remove`, `list`, events `ping`, `gone`). [Pings](presence.md#pings) |
+| `createPlaces({ presence, pages?, apps?, follow?, hz? })` | function → `Places` | Who shows which page, application or canvas the app declares (`canvas`, `page`, `app`, `place`, `placeOf`, `together`, `here`, `space`, `cursor`, `channel`), the follow that brings the place, ephemeral channels per canvas. [Places](presence.md#places) |
+| `attachCanvas(el, canvas, options?)` | function → detach | Shows a canvas while the element is on screen and publishes the pointer over it as my cursor (`attach(el, g, { canvas })` is the shortcut). |
 | `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
 | `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
 | `PING_LIMITS` · `readPingPoint` · `readPingView` | const · function | The pings' limits, how a point and an author's view are read. |
+| `PLACE_LIMITS` | const | The places' limits (16 canvases a screen, 64 keys a state). |
 
 Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
 `PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,
-`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`, `CursorChat`, `ChatOptions`, `ChatEvents`, `ChatMessage`, `Pings`,
+`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`, `Places`, `PlacesOptions`, `Place`, `PlaceCanvas`, `PlaceChannel`, `PlacePages`, `PlaceApps`, `CanvasLike`, `AttachCanvasOptions`, `CursorChat`, `ChatOptions`, `ChatEvents`, `ChatMessage`, `Pings`,
 `PingOptions`, `PingEvents`, `Ping`, `PingPoint`.
 
 ## `gesture-os/relay`

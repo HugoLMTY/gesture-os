@@ -8,7 +8,7 @@
 
 <code>import { createPresence, createShared, createSimulation } from 'gesture-os/presence'</code>
 
-[Quick start](#presence) · [Roles](#roles) · [Audience](#who-is-in-a-session) · [Settings](#shared-settings) · [Simulation](#simulation) · [Shared document](#shared-document) · [Cursor chat](#cursor-chat) · [Pings](#pings) · [API](api.md#gesture-ospresence)
+[Quick start](#presence) · [Roles](#roles) · [Audience](#who-is-in-a-session) · [Settings](#shared-settings) · [Simulation](#simulation) · [Shared document](#shared-document) · [Cursor chat](#cursor-chat) · [Pings](#pings) · [Places](#places) · [API](api.md#gesture-ospresence)
 
 </div>
 
@@ -261,6 +261,78 @@ onMarkClick((ping) => goTo(toWorld(ping.at), ping.view))     // centring the vie
 - **The audience is the presence's** (it rides on `presence.extend`).
 
 Drawing the marks, a tray for the ones off screen, and the key or click that makes one, is the job of a component library.
+
+## Places
+
+`createPlaces` (same entry) answers "who is looking at the same thing as me?". A **canvas** is a surface with a stable id that
+screens can show: the app declares its own (an app with a 3D view and a bench has two), and a page or an application is a canvas
+the library declares itself. One primitive, written once: who shows it, whose cursor to draw on it, the follow that brings the
+screen there, and small ephemeral channels for those who show it. It needs neither `pages` nor `apps`.
+
+```ts
+import { attach } from 'gesture-os'
+import { createPresence, createPlaces } from 'gesture-os/presence'
+
+const places = createPlaces({ presence })               // neither pages nor apps: nothing else to give
+const view3d = places.canvas('view3d')                  // a canvas of the app, by a stable id
+const bench = places.canvas('bench')
+attach(viewerEl, gestures, { canvas: view3d })          // shown while the element is on screen; my pointer over it becomes my cursor
+attach(benchEl, gestures, { canvas: bench })
+
+view3d.here()                                           // who shows it too, me first; the same array until something changes
+view3d.on('here', (list) => drawAvatars(list))
+view3d.on('bring', () => showView('3d'))                // the one I follow is there and I do not show it: the app shows it as it likes
+const trial = bench.channel<{ speed: number }>('trial') // an ephemeral state for those who show the bench
+trial.set({ speed: 3 })                                 // merged per key, sent as deltas, at most 10 times a second
+trial.on('state', ({ state }) => drawTrial(state))
+```
+
+With pages and applications, the same screen reads them and gives every page and every application its canvas:
+
+```ts
+const places = createPlaces({ presence, pages, apps })  // either may be left out
+places.page('home').here()                              // who is on the page `home` (and no application in front)
+places.app('notes').cursor({ x: 0.2, y: 0.4 })          // my pointer on the application, space 'app:notes'
+places.here()                                           // everyone who shows a surface I show
+places.together(id)                                     // do we show at least one same surface
+```
+
+- **A canvas, three kinds.** `places.canvas(id)` (declared by the app, `show()` / `show(false)` or `attach`), `places.page(id)`
+  (shown while it is the current page and no application is in front) and `places.app(id)` (shown while it is in front). The three
+  have the same shape (`PlaceCanvas`: `shown`, `show`, `cursor`, `here`, `channel`, events `here`, `shown`, `bring`); on a page or an
+  application `show` does nothing, `pages` and `apps` say. An id is `[A-Za-z0-9][A-Za-z0-9:._-]{0,63}` (a `RangeError` otherwise,
+  a mistake of the caller); the same id gives the same object. A screen shows at most 16 canvases of its own.
+- **What a screen shows** is sent as one presence message type, `x:place` (`{ page, app, canvases, at }`): when it changes (several
+  changes in a turn are one send) and in full to whoever arrives. `places.place()` is mine, `placeOf(id)` a participant's (null
+  while unknown), event `place`. `at` is the canvas the screen is on, the last one shown or pointed at.
+- **The space of the cursors.** `canvas.cursor(c)` is `presence.cursor` with the canvas's `space` (`canvas:view3d`, `page:home`,
+  `app:notes`); a renderer draws only the cursors of the space it shows. `cursor(null)` clears my cursor only when it is on that
+  canvas (a canvas's `pointerleave` may come after the pointer entered another one), and hiding a canvas clears the cursor on it.
+  `places.cursor(c)` uses `places.space()`: `app:<id>` if an application is in front, else `page:<id>`, else the canvas I am on.
+- **Following brings the place.** When I follow someone (`presence.follow(id)`) their page and application are applied here
+  (`pages.go`, then `apps.open` or `apps.home`), and if they are on a canvas I declared and do not show, that canvas gets `bring`
+  (once per arrival, also when the follow starts): showing it is the app's. **Going somewhere myself stops the follow**: a page or
+  application change that the follow did not cause (the idle return and a list change are not the person's doing), or a `show()`
+  / `show(false)` after which I no longer show the canvas the one I follow is on (checked at the end of the turn, so swapping
+  two views keeps the follow). While a `bring` is being honoured, hiding the old view never stops it, however late the asked
+  one comes (a view loaded on demand); showing some other canvas instead does. `follow: false` leaves all of it to the app.
+- **Channels.** `canvas.channel(name)` is an ephemeral state shared by those who show the canvas; `places.channel(name)` is the
+  channel of my main surface (`scope: 'place'`, emptied when it changes) or of everyone (`scope: 'session'`). A name is
+  `[a-z0-9][a-z0-9:-]{0,63}`, and one presence message type, `x:ch:<name>`, serves every channel of that name, each message naming
+  its surface. `set(patch)` merges per key (the last write wins, at most 64 keys, a message under `PRESENCE_LIMITS.body`) and sends
+  deltas at most `hz` (10) times a second per channel, the last value always going; `send(type, body)` is a command, delivered and
+  never kept; `state()` is the same object until it changes. Sends go only to those who show the surface; what comes from a screen
+  that does not show it is ignored; my state is emptied when I stop showing the surface. Whoever arrives on the surface gets the
+  whole state from the present screen with the smallest id (and a channel opened late asks for it).
+- **Roles.** Only `full` may `set` and `send` (a command type starting with `comment:` is also allowed to `comment`, as for ops).
+  The sender checks its own role and every receiver checks the sender's: a modified client gains nothing. Nothing that arrives
+  from the network throws; what is too big, too many or malformed is dropped.
+- **No clock of its own** (the extension's injected ones) and no DOM: `attachCanvas(el, canvas, { point, watch, window })` of
+  `gesture-os/presence` is the DOM side, and `attach(el, gestures, { canvas })` is its shortcut. A canvas that `handoff` sends to
+  another screen keeps its place there if that screen declares it under the same id.
+
+Drawing the avatars and the cursors, and showing a canvas the app was `bring`ed to, is the job of the app and of a component
+library.
 
 ---
 

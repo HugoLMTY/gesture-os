@@ -363,13 +363,14 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
     return true
   }
 
-  function create(id: string, role: AppRole, key?: string): Rec {
+  /** `quiet`: the caller sets the run up first and tells `runs` itself (a listener may attach an element at once, and mount). */
+  function create(id: string, role: AppRole, key?: string, quiet = false): Rec {
     const r: Rec = {
       run: role === 'front' ? id : `${id}@${key}`, app: id, role, state: 'starting', frontAt: now(), seq: ++seq, thumbnail: null,
       instance: null, mounting: false, token: 0, saved: undefined, ctx: null, killCtx: null, box: null, waiters: [], prev: null, want: false,
     }
     recs.set(r.run, r)
-    changed()
+    if (!quiet) changed()
     return r
   }
 
@@ -417,16 +418,21 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       const prevId = frontId
       const prev = prevId ? recs.get(prevId) : undefined
       if (prev && prev !== r) leaveFront(prev)
-      r = recs.get(id) ?? create(id, 'front')
+      r = recs.get(id) ?? create(id, 'front', undefined, true)
       if (o && 'state' in o && o.state !== undefined && !r.instance) r.saved = o.state
       r.prev = prevId
       r.frontAt = now(); r.seq = ++seq
+      // The answer waits before anything is told: a listener of `front` or `runs` may attach the element, and a mount
+      // that fails at once drops the run and answers `false` on the spot.
+      const hadInstance = !!r.instance
+      const answer = hadInstance ? null : new Promise<boolean>((res) => r!.waiters.push(res))
       setFront(id)
-      if (r.instance) { resumeRun(r); changed(); return Promise.resolve(true) }
+      if (hadInstance) { resumeRun(r); changed(); return Promise.resolve(true) }
+      const was = r.state
       setState(r, 'starting')
-      const answer = new Promise<boolean>((res) => r!.waiters.push(res))
+      if (was === 'starting') changed()          // setState said nothing: a new run
       if (typeof def.mount === 'function') startMount(r)
-      return answer
+      return answer!
     },
 
     home() {
@@ -609,7 +615,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       list.forEach((e, i) => {
         if (!isRecord(e) || typeof e.app !== 'string' || kept.includes(e.app)) return
         if (!defs.has(e.app)) { refuse('restore', e.app, 'unknown'); return }
-        const r = create(e.app, 'front')
+        const r = create(e.app, 'front', undefined, true)
         r.state = 'suspended'
         r.frontAt = now() - (i + 1)
         r.saved = e.state === null ? undefined : e.state

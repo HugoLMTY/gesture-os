@@ -100,6 +100,12 @@ view dropped, no longer followed) and sent nothing afterwards, shared document i
 it now. With an empty audience nothing is sent (`op()` and `extend().send()` return `false`); an audience of more than 64 peers is
 sent in several messages.
 
+## A participant as an actor
+
+A participant is who is there; an actor is whose press it is. They meet by name only: use the participant's `id` as the
+actor of a [pointer field](virtual-pointer.md#several-pointers-at-once) (`field.sync(list.map((p) => ({ actor: p.id, x: p.cursor.x * w, y: p.cursor.y * h, down })))`), or as the `actor` of a `createGestures`. Every gesture
+and command event then says `e.actor` = that id. Presence does not know the field, and the field does not read presence.
+
 ## Shared settings
 
 With `os` (a `createCommands()`), a change made here to a value, toggle or choice is sent as
@@ -228,14 +234,14 @@ the session sees it, and each screen may bring its own view to it (the app moves
 import { createPresence, createPings } from 'gesture-os/presence'
 
 const presence = createPresence({ transport, session: 'board-42' })
-const pings = createPings({ presence })                      // holdMs 8000, perAuthor 3 by default
+const pings = createPings({ presence, view: () => [...camera.position, ...target] })   // holdMs 8000, perAuthor 3 by default
 
 onKey('!', () => pings.ping())                               // at my cursor, as I last gave it to presence.cursor()
 pings.ping({ x: 0.4, y: 0.2, z: 1.5, space: 'part:wheel' })  // or at a point of my choosing
 pings.on('ping', ({ ping }) => drawMark(ping))               // appeared (mine included) or given again
 pings.on('gone', ({ ping }) => removeMark(ping.id))
 pings.list()                                                 // every live ping, oldest first; also get(id)
-onMarkClick((ping) => camera.lookAt(toWorld(ping.at)))       // centring the view is the app's
+onMarkClick((ping) => goTo(toWorld(ping.at), ping.view))     // centring the view is the app's, from the author's angle if it likes
 ```
 
 - **A point like a cursor.** `ping()` takes where my cursor is now (`presence.self.cursor`, null when the pointer is off the
@@ -245,6 +251,10 @@ onMarkClick((ping) => camera.lookAt(toWorld(ping.at)))       // centring the vie
   what is left of it), then goes by itself. `remove(id)` takes one of mine away everywhere; a participant who leaves takes
   theirs with them. Each author keeps at most `perAuthor` (3) live pings, the oldest going first, and my own pings are at
   least `gapMs` (250 ms) apart (`ping()` returns null otherwise), so a held key does not flood the view.
+- **The author's view, if the app gives one.** `view` (an option, called at each ping) or `ping(at, view)` gives up to 16 finite
+  numbers whose meaning is the app's, a camera's position and target for instance; they travel with the ping (`ping.view`, kept
+  as they were when it was made, also to a newcomer), so a screen that goes to the ping may take the author's angle. A view that
+  is not one is left out, not the ping (`readPingView`).
 - **Who may ping.** Every role by default, like a cursor. `canPing(role)` narrows it, checked for mine and by every receiver
   with the sender's role as it sees it (`refused`); taking a ping away is always accepted. When my role changes to one that
   may not ping, my pings go.

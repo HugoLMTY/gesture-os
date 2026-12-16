@@ -125,6 +125,9 @@ export interface Gestures {
 }
 export function createGestures(opts?: GesturesOptions): Gestures
 ```
+`GesturesOptions.actor?: string` is stamped on every event of the instance (`GestureEvent.actor`, absent when not given), never interpreted; `createCommands({ gestures })` copies it into `CommandEvent.actor`.
+
+Pointer field (`src/field.ts`, root export): `createPointerField<T>({ config, targetAt(x, y, actor), map(x, y) → {x, y} | null, kind, now, setTimer, clearTimer, ticker })` keeps one `Gestures` (with `actor`) and one `VirtualPointer` (distinct pointer ids) per actor, created at first contact, destroyed by `remove`, `sync` (absent) and `destroy`. `on` registers on every instance, present and future, and returns one unsubscribe. `map` is called at each `move` / `down` / `sync` entry; `null` = off the surface: the press is cancelled with reason `'leave'`, `inside` is false, a `down` there is ignored. `pressed()` is the set of held targets, all actors. `sync(list)` creates, moves and removes the absent; its `down` is the button's state, repeatable at every frame: a press opens only when it goes from false to true with the cursor inside (a press ended by `leave`, `cancel()` or an escape is not reopened while the button stays down), `false` releases, omitted leaves it; `down(actor)` is the edge itself and opens a press whenever none is active. A removed actor's press ends with `cancel` (reason `'api'`). No clock, no DOM. One press per instance still.
 Dispatch rules:
 1. ONE active press at a time: the first pointer down (primary). While a press is active, other MOUSE/PEN downs are ignored.
 2. On down: emit 'press' to all matching handlers in priority order. The first handler returning an object with a
@@ -775,9 +778,11 @@ it sees it (default every role).
 
 ## Pings (`createPings`)
 A point of the shared view marked for a few seconds, nothing kept. One presence message type, `x:ping`. A ping: body
-`{ n, x, y, z?, s?, h }`: `n` its name, 1..32 characters of `[A-Za-z0-9_-]`, unique for its author (the ping's id on every
+`{ n, x, y, z?, s?, v?, h }`: `n` its name, 1..32 characters of `[A-Za-z0-9_-]`, unique for its author (the ping's id on every
 screen is `<author peer id>#<n>`); `x`, `y` finite numbers (|v| <= 1e9); `z` likewise or absent (not finite: dropped, not the
-ping); `s` the point's `space`, a string of at most 200 characters, or absent; `h` how many ms it still stays (a positive number,
+ping); `s` the point's `space`, a string of at most 200 characters, or absent; `v` the author's view when the ping was made, an
+array of 1..16 finite numbers (|v| <= 1e9) whose meaning is the app's, or absent (anything else: dropped, not the ping), sent
+again to a newcomer as it was; `h` how many ms it still stays (a positive number,
 capped at 60 000). A body without a valid `n`, `x`, `y` or `h` is ignored. Its removal: `{ n, g: 1 }`, always accepted. Sent to
 the whole audience when made or removed, and to a newcomer alone, with what is left of each hold, when it appears. The same `n`
 again replaces the ping (point and hold). A receiver drops a ping when its hold ends and every ping of a participant who leaves,

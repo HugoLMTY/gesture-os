@@ -56,6 +56,14 @@ Types: `Gestures`, `GesturesOptions`, `PointerInput`, `MoveInput`, `CancelReason
 
 Types: `VirtualPointer`, `VirtualPointerOptions`.
 
+### Pointer field · [guide](virtual-pointer.md#several-pointers-at-once)
+
+| Export | Kind | |
+|---|---|---|
+| `createPointerField(options?)` | function → `PointerField<T>` | One `Gestures` and one virtual pointer per actor, shared handlers (`on`), `move` / `down` / `up` / `cancel` / `sync` / `remove`, `pointers()`, `pressed()`, a `map` hook for a calibrated surface. |
+
+Types: `PointerField`, `PointerFieldOptions`, `FieldPointer`. `GesturesOptions.actor` stamps `GestureEvent.actor`; the command layer copies it into `CommandEvent.actor`.
+
 ### Configuration · [guide](configuration.md)
 
 | Export | Kind | |
@@ -409,7 +417,7 @@ Several people on one view: participants, roles, cursors, follow, shared setting
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
 | `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
-| `PING_LIMITS` · `readPingPoint` | const · function | The pings' limits and how a point is read. |
+| `PING_LIMITS` · `readPingPoint` · `readPingView` | const · function | The pings' limits, how a point and an author's view are read. |
 
 Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
 `PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,

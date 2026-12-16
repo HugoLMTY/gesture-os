@@ -265,6 +265,11 @@ rotate the map. That two-hand transform is the example's own maths: GestureOS tr
 no two-pointer gestures yet. These pages are concepts, not a shipped feature. More in the
 [Virtual pointer guide](docs/virtual-pointer.md).
 
+**Several cursors at once.** `createPointerField` keeps one `Gestures` and one virtual pointer per actor behind one set
+of handlers (`field.on`), stamps `e.actor` on every event, and takes a `map` hook for a calibrated surface (a projected
+wall) that cancels a press leaving it. See [Several pointers at once](docs/virtual-pointer.md#several-pointers-at-once)
+and `examples/field/`.
+
 ## Used in
 
 | | |

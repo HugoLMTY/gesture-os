@@ -682,10 +682,12 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     }
     const inputOf = (e: GestureEvent): TriggerInput => {
       const s = scale()
-      return {
+      const input: TriggerInput = {
         mods: e.mods, at: { x: e.x, y: e.y }, native: e.native, measures: { x: e.x / s, y: -e.y / s },
         id: e.pointerId,
       }
+      if (e.actor !== undefined) input.actor = e.actor   // the instance's actor, passed through
+      return input
     }
     for (const type of ['tap', 'doubleTap', 'hold', 'multiTap'] as const) {
       unsubs.push(g.on(type, (e) => {

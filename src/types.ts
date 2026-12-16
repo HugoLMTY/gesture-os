@@ -59,6 +59,7 @@ export interface GestureEvent {
   target?: unknown      // whatever the adapter passes at down
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
+  actor?: string        // who acts: the `actor` option of the Gestures instance, passed through, never interpreted
 }
 /** What a 'press' handler may return: per-press overrides. `inside` cancels the press (reason 'leave') on a move to a point where it is false. */
 export interface PressOverrides {

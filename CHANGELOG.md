@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6 (2026-12-16)
+
+- Transport (tabs): a tab that opens after another one now knows it before it hears from it. `broadcastTransport` answered a new tab's hello after telling its own `onPeers` listeners, so what a listener sent the new tab at once (the presence's own hello) was posted first and reached it from a peer it did not know yet: it was dropped, and with a presence created right after the transport the newer tab never listed the older one (the older one listed both). The hello now goes first. Only the order of two messages changes; no API change.
+
 ## 0.6.5 (2026-12-16)
 
 - Panels: a collapsed panel can be resized, in width only. The grip's drag and left / right arrows now work on a panel reduced to its title bar (a phone's narrow screen: make it narrower without opening it); the pointer's vertical travel and up / down are ignored, `state.height` is kept and comes back on expand, and the usual minimum width applies. A pinned panel and `resize: 'none'` still refuse. A skin that hides its grip when collapsed (`v-if="!state.collapsed"`, `display: none` on `[data-gos-collapsed]`) should keep it. docs/panels.md (*Sizes*).

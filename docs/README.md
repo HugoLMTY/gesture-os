@@ -59,6 +59,8 @@ flowchart LR
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` ^3.5 |
 | `gesture-os/grid` | Controlled tile grid + pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
+| `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
+| `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -156,6 +158,13 @@ Test gestures without a browser: injected clocks, fake elements, drawn hands.
 Every export of every entry point, with its signature and a link to its guide.
 </td>
 </tr>
+<tr>
+<td valign="top">
+<img src="media/brand/icons/pages.svg" width="40" alt="" /><br/>
+<b><a href="pages.md">Pages</a></b><br/>
+A list of pages with a current one: next, previous, idle return, a live list, a dragged track.
+</td>
+</tr>
 </table>
 
 ## Recipes
@@ -174,6 +183,7 @@ Every export of every entry point, with its signature and a link to its guide.
 | Floating tool windows over a map, saved per user | [Panels](panels.md) |
 | An Apple-Home-like widget wall the user can edit | [Grid](grid.md) |
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
+| Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

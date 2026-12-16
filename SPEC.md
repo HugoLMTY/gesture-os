@@ -508,6 +508,24 @@ fires on repeat only with `repeat: true`; a value step binding fires on repeat u
   in the Panels section, the panel commands. CHANGELOG `0.4.0`. `package.json` version `0.4.0`. `skill/SKILL.md`:
   short section on commands, bindings and values.
 
+# Pages (gesture-os/pages) — behaviour
+
+Files: `src/pages/{index,core,config,dom,commands,vue}.ts`. Framework-free except `vue.ts`; nothing touches the DOM at import time.
+
+- `PageDef { id, name?, icon?, kind?, on? }`: an entry with no usable string id, or a repeated id (the first wins), is dropped. `list` = the pages with `on !== false`; it is the same array until the shown pages really change.
+- `createPages({ pages?, current?, config?, now?, setTimer?, clearTimer? })`. `current` starts as the given id when shown, else the first shown page, else `null`. `index` is its rank in `list` (-1 without).
+- `go(id, why = 'api')`: `false` and nothing emitted for the current page or a page that is not shown; else `change { current, previous, why }` with `why` in `api | drag | idle | list | restore`. `next()` / `prev()` step in `list`, wrapping with `config.loop`, `false` when they cannot move (one page, no loop at an end).
+- `setPages`: the current page stays when still shown; else the page at its old rank in the new list, else the last (`change` with `why: 'list'`); `list` is emitted when `all` changed. An empty list makes `current` `null`. A drag in progress is cancelled.
+- Idle: with `config.idleMs > 0`, after `idleMs` without `touch()`, `go(idlePage, 'idle')` (the first shown page when `idlePage` is null or not shown), then `idle { page, idleFor }`. `touch()`, `go`, a list change and the end of a drag restart the timer; it is stopped during a drag; arriving by idle does not restart it; the page already being there does nothing.
+- Drag: `beginDrag()` (stops the timer), `dragTo(offset)` in pages, positive towards the next page. Past the first or last page the overshoot is multiplied by `config.edgeResistance`; a drag never loops. `endDrag({ velocity?, cancel? })`: unless cancelled, one page when `|offset| > dragShare` (the sign of the offset), else when `|velocity| > flickSpeed` pages per second (the sign of the velocity); never outside `list`; then `change` with `why: 'drag'`. The `drag` event carries `{ active, offset }`.
+- `snapshot()` = `{ v: 1, current }`; `restore(s)` ignores anything else and goes to a shown page with `why: 'restore'`.
+- `attachPager(el, pages, { axis = 'x', grab?, noGrab?, size?, window? })`: pointerdown (primary, button 0) on `el` calls `pages.touch()`; it does not start from `button, a, input, select, textarea, label, canvas, [role="slider"], [role="switch"], [data-gos-no-drag]` (+ `noGrab`), from an element between the target and `el` that scrolls, nor, with `grab`, from outside an element matching it. The window is followed from then on. After `config.dragPx` along the axis (the offset starts at 0 from that point) the drag begins and the pointer is captured; if the other axis exceeds `dragPx` and dominates first, the gesture is given up. Offset = -travel / page length (`size()` or the element's client size). Velocity = pages per second over the last 100 ms. Release: `endDrag({ velocity })`; cancel, blur or detach: `endDrag({ cancel: true })`. The click that follows a real drag is swallowed once (350 ms). Sets `touch-action` to `pan-y` (`pan-x` for the y axis) and restores it on detach.
+- `pageCommands(pages, commands, { prefix = 'pages', choice = false })`: `<prefix>.next`, `<prefix>.prev`, `<prefix>.go` (`args.id`), each returning whether it moved (`false` = not taken); with `choice`, the choice `<prefix>.page` (options = shown ids, read at each use). No default binding.
+- Config (`pages` top-level key, `resolvePagesConfig`, `checkPagesConfig`): `loop` true, `idleMs` null, `idlePage` null, `dragPx` 12, `dragShare` 0.12, `flickSpeed` 0.5, `edgeResistance` 0.3. Invalid values are replaced by the default, unknown keys are warned.
+- Vue: `providePages(optionsOrPages)` (a controller it created is destroyed with the scope), `usePages()` → `{ pages, list, current, index, drag }`, `pagesKey`.
+
+---
+
 # Handoff (gesture-os/handoff) — protocol
 
 A view (its content, settings, menus and windows) moves or is copied from a *source* screen to a *target* screen. The

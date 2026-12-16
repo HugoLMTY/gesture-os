@@ -142,6 +142,13 @@ Test gestures without a browser: injected clocks, scripted pointers, drawn hands
 Every export of every entry point, with its signature and a link to its guide.
 </td>
 </tr>
+<tr>
+<td valign="top">
+<img src="docs/media/brand/icons/pages.svg" width="40" alt="" /><br/>
+<b><a href="docs/pages.md">Pages</a></b><br/>
+A list of pages with a current one: next, previous, idle return, a live list, a track you drag.
+</td>
+</tr>
 </table>
 
 ## Install
@@ -154,7 +161,7 @@ Any modern browser at runtime; Node >= 22 to run the tests. Two optional peers, 
 
 | Peer | Needed by |
 | --- | --- |
-| `vue` ^3.5 | `gesture-os/panels/vue`, `gesture-os/grid/vue`, `gesture-os/layout/vue` |
+| `vue` ^3.5 | `gesture-os/panels/vue`, `gesture-os/grid/vue`, `gesture-os/pages/vue`, `gesture-os/layout/vue` |
 | `@mediapipe/tasks-vision` ^1.4 | the camera detector of `gesture-os/hands` (loaded lazily) |
 
 ## Quick start
@@ -210,6 +217,8 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` |
 | `gesture-os/grid` | Controlled tile grid and pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` |
+| `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
+| `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |

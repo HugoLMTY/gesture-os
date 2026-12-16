@@ -131,6 +131,11 @@ Link the screens of one account through your own server, with bridges between ac
 <b><a href="docs/apps.md">Apps</a></b><br/>
 Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles, a DOM stage, system commands.
 </td>
+<td valign="top">
+<img src="docs/media/brand/icons/home.svg" width="40" alt="" /><br/>
+<b><a href="docs/home.md">Home</a></b><br/>
+A home screen as data: pages of tiles (an app icon or a widget), pages that are an app, backdrops, portrait and landscape from one document.
+</td>
 </tr>
 <tr>
 <td valign="top">
@@ -168,7 +173,7 @@ Any modern browser at runtime; Node >= 22 to run the tests. Two optional peers, 
 
 | Peer | Needed by |
 | --- | --- |
-| `vue` ^3.5 | `gesture-os/panels/vue`, `gesture-os/grid/vue`, `gesture-os/pages/vue`, `gesture-os/apps/vue`, `gesture-os/layout/vue` |
+| `vue` ^3.5 | `gesture-os/panels/vue`, `gesture-os/grid/vue`, `gesture-os/pages/vue`, `gesture-os/apps/vue`, `gesture-os/home/vue`, `gesture-os/layout/vue` |
 | `@mediapipe/tasks-vision` ^1.4 | the camera detector of `gesture-os/hands` (loaded lazily) |
 
 ## Quick start
@@ -228,6 +233,8 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` |
 | `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, screen profiles, DOM stage, system commands, handoff view | nothing |
 | `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun` | `vue` |
+| `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
+| `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |

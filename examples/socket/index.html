@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS socket link</title>
+  <style>
+    body { margin: 16px; font: 14px system-ui, sans-serif; background: #1d2330; color: #e8ecf4 }
+    button { font: inherit; padding: 6px 12px } li { margin: 2px 0 }
+  </style>
+</head>
+<body>
+  <!-- Run `npm run build`, then in examples/socket: `npm install` and `node server.mjs`, then open http://127.0.0.1:9400/ in two tabs.
+       ?room=name picks a room. Local network only: there is no account here. -->
+  <strong id="me">connecting...</strong>
+  <p><button id="send">Send "hello" to everybody</button> <span id="count">0</span> received</p>
+  <ul id="peers"></ul>
+  <script type="module">
+    import { socketTransport } from '/dist/transport/index.js'
+    const room = new URLSearchParams(location.search).get('room') ?? 'default'
+    const link = socketTransport(`ws://${location.host}/?room=${encodeURIComponent(room)}`, { room, self: { name: `tab ${Math.random().toString(36).slice(2, 6)}` } })
+    let received = 0
+    const draw = () => {
+      document.getElementById('me').textContent = `${link.self.name} (${link.status}) in ${room}`
+      document.getElementById('peers').innerHTML = link.peers().map((p) => `<li>${p.name}</li>`).join('')
+      document.getElementById('count').textContent = String(received)
+    }
+    link.onStatus(draw); link.onPeers(draw)
+    link.on('app:demo', () => { received++; draw() })
+    document.getElementById('send').onclick = () => link.send({ channel: 'app:demo', type: 'hello', body: { at: Date.now() } })
+    window.__link = link                                  // for whoever drives the page
+    draw()
+  </script>
+</body>
+</html>

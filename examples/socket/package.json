@@ -1,0 +1,7 @@
+{
+  "name": "gesture-os-example-socket",
+  "private": true,
+  "type": "module",
+  "description": "Example only: `ws` is a dependency of this example, never of gesture-os.",
+  "dependencies": { "ws": "^8.18.0" }
+}

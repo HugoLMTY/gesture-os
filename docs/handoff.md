@@ -67,7 +67,7 @@ and `handoff.apply(state)` do the same without a transport (save a view, restore
 Transports that exist today are described in [Relay › Transports](relay.md#transports): `createMemoryHub()` (in-process, for
 tests and demos), `broadcastTransport()` (the tabs and windows of one browser, over BroadcastChannel; a tab that closes or
 crashes leaves the target list), `relayTransport()` for screens on other devices (through the account relay, see
-[Relay](relay.md)) and `directTransport()` for a direct path between two screens. The wire protocol is in [SPEC.md](../SPEC.md), and a runnable page is in
+[Relay](relay.md)), `socketTransport()` for fast links on a local network (a hub you run, no accounts: [Socket link](relay.md#socket-link)) and `directTransport()` for a direct path between two screens. The wire protocol is in [SPEC.md](../SPEC.md), and a runnable page is in
 [`examples/handoff/`](../examples/handoff/) (open it in two tabs).
 
 ## Placing devices and dragging to an edge

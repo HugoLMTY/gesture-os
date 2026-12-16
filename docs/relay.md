@@ -32,9 +32,39 @@ channel: `handoff`, `presence`, or `app:<name>` for your own. GestureOS does no 
 | `createMemoryHub()` | in-process, with accounts and bridges | tests, demos and `createSimulation` |
 | `broadcastTransport({ name })` | the tabs and windows of one browser, over BroadcastChannel: hello, heartbeat and bye (a tab that crashes disappears after the timeout) | several windows of one app |
 | `relayTransport(url, { name?, device?, meta?, headers?, retryMs? })` | one event stream down, POST up, to a [relay](#the-relay) | screens on other devices |
+| `socketTransport(url, { self?, room?, socket?, retryMs? })` | a WebSocket to a [socket hub](#socket-link) | a controller or screen on the same local network, 30 to 60 messages a second |
 | `directTransport(base, options?)` | a WebRTC data channel per peer, introduced through the relay | live traffic between screens, see [Direct path](#direct-path) |
 
 `createTransportBase` is what a transport of your own is built on (`TransportBase.setSelfId(id)` is for those whose server names the peer).
+
+### Socket link
+
+`socketTransport` and `createSocketHub` are the transport for **fast local links**: a controller sending 30 to 60 messages a
+second to a screen on the home network. The relay is built for accounts across networks (events down, POST up, 120 messages a
+second); this one is a plain WebSocket and a hub you run yourself. **It has no accounts, no tokens and no resume: whoever can reach the
+port joins the room and reads everything in it. Keep it on a trusted local network, never expose it to the internet**; when
+the screens belong to accounts or sit on different networks, use the [relay](#the-relay).
+
+```ts
+// Server (Node, with `ws`): the hub takes sockets, it opens no port. The three marked lines are all the glue.
+import { WebSocketServer } from 'ws'
+import { createSocketHub } from 'gesture-os/transport'
+const hub = createSocketHub({ maxPeers: 8, rate: { messages: 120, perMs: 1000 } })                // 1
+const wss = new WebSocketServer({ port: 9400 })
+wss.on('connection', (ws, req) => hub.accept(ws, { room: new URL(req.url, 'http://x').searchParams.get('room') ?? undefined }))   // 2 (Bun and Deno: the same call with their socket)
+
+// Page: a normal Transport.
+import { socketTransport } from 'gesture-os/transport'
+const link = socketTransport('ws://192.168.1.20:9400/?room=salon', { room: 'salon', self: { name: 'Controller' } })   // 3
+link.on('app:pad', (m) => move(m.body))
+link.send({ channel: 'app:pad', type: 'axis', body: { x: 0.2, y: -0.5 } })
+```
+
+- **Rooms**: screens meet inside a room (`room`, default `default`); the server may decide the room itself with `accept(socket, { room })`, which then wins over the client's.
+- **Ids and peers**: the hub gives each socket an id at its `hello` and tells everybody the list at every arrival, departure and rename; `from` is always the hub's id for the sender, whatever the client writes. After a lost connection the screen comes back with a **new id** and an empty peer list, then the real one.
+- **Not open means not sent**: while `connecting`, `send()` returns false and nothing is queued (a stale stick position is worse than a lost one). Ordering of one sender's messages is kept.
+- **Limits**: a room holds `maxPeers` screens (16); a full room is refused with close code 4001 (the client keeps retrying). A message that is malformed, over `maxBytes` or over `rate` is ignored, the socket stays. A socket whose `bufferedAmount` is over `maxBuffered` is skipped until it catches up. The wire messages, close codes and the version (`gos: 1`) are in [SPEC.md](../SPEC.md).
+- **Not there**: accounts, tokens, TLS (use `wss://` behind your own server if you need it), resume, bridges, and a heartbeat (a silent drop is noticed when the operating system closes the socket; use your server's ping frames, for example `ws`'s, to speed that up). A runnable page is in [`examples/socket/`](../examples/socket/).
 
 ### Sending to several chosen peers
 

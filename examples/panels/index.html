@@ -28,12 +28,15 @@
     .panel:not([data-gos-pinned]) .icon-lock, .panel[data-gos-pinned] .icon-lock-open { display: none }
     .bar button:hover { background: var(--accent, #4a5472); color: var(--accent-foreground, inherit) }
     .body { padding: 10px 10px 18px; overflow: auto }
-    .panel[data-gos-collapsed] .body, .panel[data-gos-collapsed] .grip { display: none }
+    .panel[data-gos-collapsed] .body { display: none }
     .grip { position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; border: 0; background: none; cursor: nwse-resize;
       color: var(--muted-foreground, #8d99b8) }
     .grip::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px;
       border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; border-radius: 0 0 10px 0 }
     .panel[data-gos-pinned] .grip { display: none }
+    /* Collapsed: the grip stays (width only), as a thin edge on the right of the title bar. */
+    .panel[data-gos-collapsed] .grip { top: 0; bottom: 0; height: auto; width: 14px; cursor: ew-resize }
+    .panel[data-gos-collapsed] .grip::after { top: 8px; bottom: 8px; right: 3px; width: 0; height: auto; border-bottom: 0; border-right: 3px solid currentColor; border-radius: 2px }
     /* Obstacles: no panel covers them, a dragged panel slides along them and sticks to them at the drop. */
     .obstacle { position: absolute; left: 50%; display: flex; align-items: center; justify-content: center; gap: 8px;
       border-radius: 12px; background: var(--muted, #343c52); color: var(--muted-foreground, #8d99b8);

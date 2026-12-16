@@ -10,7 +10,8 @@ export interface AttachKeysOptions {
 
 const BARE_MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph']
 
-const isEditable = (t: unknown): boolean => {
+/** A keydown typed in a field: input, textarea, select or an element with `contenteditable`. */
+export const isEditable = (t: unknown): boolean => {
   const el = t as { tagName?: string; isContentEditable?: boolean } | null
   if (!el || typeof el !== 'object') return false
   return el.isContentEditable === true || ['INPUT', 'TEXTAREA', 'SELECT'].includes((el.tagName ?? '').toUpperCase())

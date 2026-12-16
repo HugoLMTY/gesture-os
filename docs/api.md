@@ -4,7 +4,7 @@
 
 # API reference
 
-**Every export of gesture-os 0.6.1, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.6.2, by entry point, with a link to the guide that explains it.**
 
 [`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
@@ -125,6 +125,8 @@ Floating windows: drag, collapse, resize, pin, snap, opacity, saved layouts. [Gu
 | `arrangePanels(requests, host, options?)` | function | Automatic placement with no overlap and keep-out zones. |
 | `clampPosition` · `anchoredPosition` · `snapToEdges` | function | Geometry. |
 | `markObstacle(el, options?)` | function → unmark | An element no panel covers, for every controller ([Obstacles](panels.md#obstacles)). Per controller: `panels.setObstacle` / `trackObstacle`. |
+| `markOpener(el, id)` · `hasOpener(id)` | function → unmark | The button that opens panel `id` again: a third quick Escape closes it ([Escape](panels.md#escape-collapse-then-close)). |
+| `panels.collapseAll(options?)` · `panels.hideReopenable(options?)` · `panels.reopenable(id)` | method | What two and three quick presses of Escape do (config `escapeMs`, option `escape`); the `dismissed` event. |
 | `avoidZones` · `snapToObstacles` · `obstacleBounds` · `coveredArea` · `passThrough` · `penetration` | function | Obstacle geometry. |
 | `clampWidth` · `clampHeight` · `clampOpacity` · `defaultLayout` · `pickLayout` · `sameLayout` | function | Layout values. |
 | `contentMinWidth(root, options?)` | function | The narrowest width at which nothing overflows. |
@@ -135,7 +137,8 @@ Types: `Panels`, `Panel`, `PanelsOptions`, `PanelsSnapshot`, `PanelMount`, `Pane
 `PanelRefusalKind`, `PanelRefusalReason`, `PanelRefusalSource`, `PanelEdge`, `PanelCanGrow`, `StepOptions`,
 `ResizeOptions`, `PanelEventType`, `PanelsEvents`, `PanelsEventType`, `PanelsConfig`, `PanelCommandsTarget`,
 `PanelCommandsOptions`, `ContentMinWidthOptions`, `Box`, `Point`, `Rect`, `Anchor`, `AnchoredDefault`, `ArrangeRequest`,
-`ArrangeOptions`, `PanelObstacleOptions`, `ObstacleZone`, `ObstacleSnap`.
+`ArrangeOptions`, `PanelObstacleOptions`, `ObstacleZone`, `ObstacleSnap`, `PanelsDismissal`, `PanelDismissSource`,
+`DismissOptions`, `HideReopenableOptions`.
 
 ### `gesture-os/panels/vue`
 
@@ -144,6 +147,7 @@ Types: `Panels`, `Panel`, `PanelsOptions`, `PanelsSnapshot`, `PanelMount`, `Pane
 | `providePanels(options?)` | Creates the controller for the subtree (in an **ancestor** of the panels). |
 | `usePanels()` · `usePanel(def, parts)` | The controller (in a child); one panel mounted while the component lives. |
 | `usePanelObstacle(elRef, options?)` · `vPanelObstacle` | Marks an element as an obstacle (`markObstacle`) while it lives; `false` turns it off. |
+| `usePanelOpener(elRef, id)` · `vPanelOpener` | Marks the button that opens a panel (`markOpener`) while it lives; a third quick Escape then closes that panel. |
 | `panelsKey` | The injection key. |
 
 [Guide](panels.md#vue)

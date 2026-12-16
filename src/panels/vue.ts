@@ -13,7 +13,7 @@ import {
   type ShallowRef,
   type Directive,
 } from 'vue'
-import { createPanels, markObstacle, type Panel, type Panels, type PanelsOptions } from './dom.ts'
+import { createPanels, markObstacle, markOpener, type Panel, type Panels, type PanelsOptions } from './dom.ts'
 import type { PanelDef, PanelObstacleOptions, PanelState } from './store.ts'
 import type { Rect } from './geometry.ts'
 
@@ -192,5 +192,54 @@ export const vPanelObstacle: Directive<HTMLElement, PanelObstacleValue> = {
     const marked = (el as MarkedElement)[DIRECTIVE_MARK]
     marked?.unmark?.()
     delete (el as MarkedElement)[DIRECTIVE_MARK]
+  },
+}
+
+/** What `usePanelOpener` and `v-panel-opener` take: the id of the panel the element opens; `false`, `null` or `''`: none now. */
+export type PanelOpenerValue = string | false | null | undefined
+
+const openerId = (v: PanelOpenerValue): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
+/**
+ * Marks an element of this component as what opens the panel `id` again (`markOpener`) while the ref is set: the panel
+ * counts as reopenable, so three quick Escape presses may close it. No `providePanels` needed above.
+ */
+export function usePanelOpener(el: Ref<HTMLElement | null | undefined>, id: MaybeRefOrGetter<PanelOpenerValue>): void {
+  const stop = watch(
+    [el, () => openerId(toValue(id))],
+    ([element, panel], _old, onCleanup) => {
+      if (!element || !panel) return
+      onCleanup(markOpener(element, panel))
+    },
+    { flush: 'post', immediate: true },
+  )
+  if (getCurrentScope()) onScopeDispose(stop)
+}
+
+const DIRECTIVE_OPENER = '__gosPanelOpener'
+interface Opening { id: string | null; unmark: (() => void) | null }
+type OpenerElement = HTMLElement & { [DIRECTIVE_OPENER]?: Opening }
+
+/**
+ * `v-panel-opener="'layers'"`: this element (a button of a toolbar or a menu) opens the panel `layers` again, so three
+ * quick Escape presses may close that panel (`markOpener`). It does not wire the click. `false` or `null`: not now.
+ * Register it (`app.directive('panel-opener', vPanelOpener)`) or use it as `vPanelOpener` in `<script setup>`.
+ */
+export const vPanelOpener: Directive<HTMLElement, PanelOpenerValue> = {
+  mounted(el, binding) {
+    const id = openerId(binding.value)
+    ;(el as OpenerElement)[DIRECTIVE_OPENER] = { id, unmark: id ? markOpener(el, id) : null }
+  },
+  updated(el, binding) {
+    const opening = (el as OpenerElement)[DIRECTIVE_OPENER]
+    const id = openerId(binding.value)
+    if (!opening || opening.id === id) return
+    opening.unmark?.()
+    opening.id = id
+    opening.unmark = id ? markOpener(el, id) : null
+  },
+  beforeUnmount(el) {
+    ;(el as OpenerElement)[DIRECTIVE_OPENER]?.unmark?.()
+    delete (el as OpenerElement)[DIRECTIVE_OPENER]
   },
 }

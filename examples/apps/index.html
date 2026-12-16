@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS apps demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: #e8ecf4; background: #12161f; overflow: hidden }
+    body { display: grid; grid-template-rows: 48px 1fr 40px }
+    #toolbar { display: flex; gap: 8px; align-items: center; padding: 0 12px; background: rgb(255 255 255 / .04); border-bottom: 1px solid rgb(255 255 255 / .08) }
+    #toolbar strong { margin-right: 8px }
+    button { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer }
+    button:hover { background: rgb(255 255 255 / .14) }
+    button[aria-pressed="true"] { background: #3d6be5; color: #fff }
+    #status { margin-left: auto; color: #8d99b8; font-variant-numeric: tabular-nums }
+    /* The stage: every child is one application, the page hides the paused ones. */
+    #stage { position: relative; overflow: hidden }
+    #stage > [data-gos-app] { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px }
+    #stage > [data-gos-state="paused"] { display: none }
+    #stage > [data-gos-app="counter"] { background: #2d4f9e }
+    #stage > [data-gos-app="clock"] { background: #1e7a5e }
+    #home-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8d99b8; pointer-events: none }
+    #home-view[hidden] { display: none }
+    #runs { display: flex; gap: 12px; align-items: center; padding: 0 12px; border-top: 1px solid rgb(255 255 255 / .08); color: #8d99b8; font: 12px ui-monospace, monospace }
+    .count { font-size: 72px; font-variant-numeric: tabular-nums }
+    canvas { background: #0b0e14; border-radius: 12px }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <strong>Apps</strong>
+    <button id="open-counter">Counter</button>
+    <button id="open-clock">Clock</button>
+    <button id="home">Home</button>
+    <button id="close">Close</button>
+    <button id="kiosk" aria-pressed="false">Kiosk (counter is the base)</button>
+    <span id="status"></span>
+  </div>
+  <div id="stage"><div id="home-view">Home: nothing in front. Open an application.</div></div>
+  <div id="runs"></div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

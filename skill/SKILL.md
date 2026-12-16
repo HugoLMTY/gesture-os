@@ -55,6 +55,13 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. A dragged track: `attachPager(el, pages, { axis })` feeds `beginDrag` / `dragTo` / `endDrag`; draw the track from `pages.index + pages.drag.offset` (in pages) and listen to `drag` and `change`. The pager never starts from controls or scrolling elements: mark others `data-gos-no-drag`. A hand drag does the same with `pages.beginDrag()`, `dragTo(offset)`, `endDrag({ velocity })`.
 4. Commands: `pageCommands(pages, os)` gives `pages.next`, `pages.prev`, `pages.go` (`id`); bind them in the config. In Vue: `providePages(options)` once, `usePages()` below.
 
+## Apps (`gesture-os/apps`)
+
+1. A thing that fills the screen or sits in a page (a game, a clock, a settings screen) is an application: `apps.register({ id, name, mount(el, ctx) { …; return { unmount } } })` on `createApps({ box: elementBox, commands: os })`; open it with `apps.open(id)`, never with your own show / hide flags. A run is `starting`, `active`, `paused` or `suspended`; what must survive a suspension goes in `instance.snapshot()` and comes back as `ctx.state`.
+2. The DOM: `createAppStage(host, apps)` gives each run its own child (`data-gos-app`, `data-gos-state`, `inert` unless active) and attaches it; hide `[data-gos-state="paused"]` in your CSS. An application never reads `window.innerWidth`: its size is `ctx.box()`, the box of its element.
+3. Commands: `appCommands(apps, os)` gives `app.open` (`id`), `app.close`, `app.home`, `app.next`, `app.prev`, `app.switcher`; bind them in the config. The application answers first (`ctx.command` handlers), the system is the fallback, and a trigger in the application's `claims` is not taken by the system unless it is in `always`. A screen with one base application is `resolveProfile('kiosk', { kiosk: id })`: `app.open` goes over the base, `app.home` comes back.
+4. A run sent to another screen: `appView(apps, run)` is a handoff view (`app:<id>`, `{ app, state }`), with no import of the handoff module. In Vue: `provideApps(options)` once, `useApps()` below; an application with no `mount` is drawn by a component that calls `useAppRun(hooks)` under `provideAppRun(run)`.
+
 ## Layout (`gesture-os/layout`)
 
 1. An app's menus (dock, rail, strips, launcher, floating-panel buttons) are a JSON layout read by `createLayout` / `createLayoutCore`, never hand-written visibility and key code. Validate it with `checkLayout` (errors and warnings) and render only `layout.view()`.

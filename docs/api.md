@@ -212,16 +212,33 @@ Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `P
 
 ## `gesture-os/apps`
 
-Applications on a screen: contract, registry, lifecycle, embeds, claims, screen profiles. No DOM. [Guide](apps.md)
+Applications on a screen: contract, registry, lifecycle, embeds, claims, screen profiles, the DOM stage, the system commands and a handoff view. The core touches no DOM. [Guide](apps.md)
 
 | Export | Kind | |
 |---|---|---|
 | `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
 | `PROFILES` · `resolveProfile(base, ...layers)` · `checkProfile(layer)` | const, functions | The `wall`, `tablet`, `phone` and `kiosk` screen profiles; a complete fresh profile; readable problems (never throws). |
 | `isAppId(v)` · `APP_ID` · `MAX_THUMBNAIL` | function, consts | The shape of an application id; the thumbnail size limit (64 KB). |
+| `createAppStage(host, apps, options?)` | function → undo | A `div` per run of the role (`data-gos-app`, `data-gos-state`, `inert` unless active), attached to the core and observed for its size. |
+| `elementBox(run, el)` | function → `AppBox` | The box of an element, for `createApps({ box: elementBox })`. |
+| `appCommands(apps, commands, options?)` | function → unregister | `app.open`, `app.close`, `app.home`, `app.next`, `app.prev`, `app.switcher` (and the choice `app.front`); the application first, claims respected. |
+| `appView(apps, run)` | function → `AppViewLike \| null` | A run as a handoff view (`kind` `app:<id>`). |
 
 Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
-`AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`.
+`AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`, `AppStageOptions`,
+`AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`.
+
+### `gesture-os/apps/vue`
+
+| Export | |
+|---|---|
+| `provideApps(optionsOrApps)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
+| `useApps()` | `{ apps, list, runs, embeds, front, switcher, profile, refresh }`, the middle six as refs. |
+| `provideAppRun(run)` | Says which run the components below draw. |
+| `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. |
+| `appsKey` · `appRunKey` | The injection keys. |
+
+[Guide](apps.md#vue)
 
 [Guide](apps.md)
 

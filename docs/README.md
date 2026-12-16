@@ -61,7 +61,8 @@ flowchart LR
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
 | `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
-| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles | nothing |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles, DOM stage, system commands, handoff view | nothing |
+| `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun` | `vue` ^3.5 |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -146,7 +147,7 @@ Who is on the view: roles, cursors, follow, shared settings, a shared document, 
 <td valign="top">
 <img src="media/brand/icons/apps.svg" width="40" alt="" /><br/>
 <b><a href="apps.md">Apps</a></b><br/>
-Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles.
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles, a DOM stage, system commands.
 </td>
 </tr>
 <tr>

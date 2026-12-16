@@ -8,7 +8,7 @@
 
 <code>import { createApps } from 'gesture-os/apps'</code>
 
-[Quick start](#quick-start) · [The contract](#the-contract) · [Lifecycle](#lifecycle) · [Two ways to draw](#two-ways-to-draw-an-application) · [Embeds](#embeds) · [Kiosk](#kiosk-a-base-application) · [Claims](#claims) · [Profiles](#screen-profiles) · [Snapshot](#snapshot-and-restore) · [Events](#events) · [API](#api-reference)
+[Quick start](#quick-start) · [The contract](#the-contract) · [Lifecycle](#lifecycle) · [Two ways to draw](#two-ways-to-draw-an-application) · [Embeds](#embeds) · [Kiosk](#kiosk-a-base-application) · [Claims](#claims) · [Profiles](#screen-profiles) · [Snapshot](#snapshot-and-restore) · [The stage](#the-stage) · [System commands](#system-commands-and-claims) · [Handoff](#sending-an-app-to-another-screen) · [Vue](#vue) · [Events](#events) · [API](#api-reference)
 
 </div>
 
@@ -18,9 +18,14 @@
 the others, pause, suspend and bring back, that is drawn into an element it is given, and that can claim some triggers
 for itself. One application fills the screen (the **front**); others can live next to it as **embeds**.
 
-This module is the framework-free core only. It never touches the DOM: the host gives each run its element
-(`attach`), and a box function (`options.box`) tells it how big that element is. Binding it to your commands
-and to Vue comes in a later module; until then you wire `commands` and the rendering yourself, as below.
+The core (`createApps`) never touches the DOM: the host gives each run its element (`attach`), and a box function
+(`options.box`) tells it how big that element is. Around it, four small layers, each in its own file and all
+optional: [the stage](#the-stage) (a DOM element per run), [the system commands](#system-commands-and-claims) on the
+commands layer, [a handoff view](#sending-an-app-to-another-screen) and [the Vue binding](#vue)
+(`gesture-os/apps/vue`). A running demo is in `examples/apps/`.
+
+> Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/apps/` (open the counter, go
+> home, reopen it with its count, open the clock, switch to the kiosk profile).
 
 ## Quick start
 
@@ -180,6 +185,111 @@ profiles, invalid fields are ignored), `checkProfile(layer)` lists what is wrong
 instance gives (`snapshot()`), without thumbnails. `apps.restore(s)` reads it leniently (it never throws), closes what
 ran, leaves every run `suspended` with its state and opens the front again. Register the applications first;
 unknown ones are skipped (`refused`, reason `unknown`).
+
+## The stage
+
+`createAppStage(host, apps, options?)` is the DOM side for applications that draw into an element (`mount`). For every
+run of the role (`front` by default, or the role of some embeds) that is not `suspended` it appends a `div` to `host`,
+marked `data-gos-app="<run>"` and `data-gos-state="<state>"`, with `inert` unless the run is `active`, and tells the core
+(`apps.attach(run, el)`). When the run is suspended or closed the child is removed and the run is detached
+(`apps.attach(run, null)`). It returns its undo, which removes every child and stops watching.
+
+```ts
+import { createApps, createAppStage, elementBox } from 'gesture-os/apps'
+
+const apps = createApps({ box: elementBox })       // the box of a run is its own element's
+const off = createAppStage(document.querySelector('#stage')!, apps)
+```
+
+- **The box is the element's.** The stage watches the size of each child (`ResizeObserver` of `options.window` when it has
+  one, else the global one) and calls `apps.resize(run)`; `elementBox(run, el)` measures `getBoundingClientRect()` and says
+  `landscape` when the width is at least the height. A window resize that does not change a child changes nothing.
+- **No style is written.** The page decides how children look: the usual rules are `position: absolute; inset: 0` for
+  `[data-gos-app]` and `display: none` for `[data-gos-state="paused"]`. Children are appended once and never reordered, so
+  a canvas or an iframe is never moved by a change of front.
+- A stage per role: `createAppStage(backdrop, apps, { role: 'backdrop' })` shows the embeds of that role (`apps.embed(id, key, { role: 'backdrop' })`); give the embed its element with the stage, not with `embed.attach`.
+
+## System commands and claims
+
+`appCommands(apps, commands, options?)` puts the applications on the commands layer (`createCommands()`), under a prefix
+(`app` by default). It binds nothing: the app writes the bindings.
+
+| Command | Does |
+|---|---|
+| `app.open` (`args.id`) | `apps.open(id)` |
+| `app.close` (`args.run`, default the front run) | `apps.close(run)` |
+| `app.home` | `apps.home()` |
+| `app.next`, `app.prev` | Opens the next or previous **running** application, in the order they were registered, wrapping; from home, the first or the last |
+| `app.switcher` (`args.on`, default a toggle) | `apps.setSwitcher(…)` |
+| choice `app.front` (with `choice: true`) | `home` and the registered ids: the choice is the front application |
+
+```ts
+import { createCommands } from 'gesture-os'
+import { appCommands } from 'gesture-os/apps'
+
+const os = createCommands({ bindings: resolveBindings({ 'app.home': ['key:Escape'], 'app.next': ['key:Alt+Tab'] }) })
+const off = appCommands(apps, os, { always: ['key:Alt+F4'] })
+os.run('app.open', { id: 'clock' })
+```
+
+**The application first, the system as a fallback, one way out kept.**
+
+- An application's own commands (`ctx.command`) have the default priority and answer only while the run is `active`; the
+  system commands have `priority` `-100`, so on a shared trigger the application is asked first and the system answers
+  only when it says `false`.
+- A trigger the front application **claims** (`claims`, see [Claims](#claims)) is never taken by the system commands:
+  they answer `false` and the claim stands. `options.always` lists triggers that are taken anyway (an exit the user
+  can always reach). The `run` trigger (`os.run`, a button) is never a claim.
+- A request the core refuses (unknown id, closing the kiosk base, a screen without a switcher) is not taken (`false`).
+- Under a `kiosk` profile `app.open` opens an application over the base and `app.home` goes back to the base: the way to
+  settings pages on a screen with one application. `app.close` of the base and `app.switcher` are refused.
+- The choice `app.front` is a setting of the bus, not a handler: a claim does not block it.
+
+## Sending an app to another screen
+
+`appView(apps, run)` gives a run in the shape a handoff view has (`kind`, `serialize`, `hydrate`, `preview`, `close`), with
+structural types only: nothing of `gesture-os/handoff` is imported, so the two layers stay apart. It is `null` when
+there is no such run.
+
+```ts
+import { appView } from 'gesture-os/apps'
+
+const view = appView(apps, 'counter')
+handoff.register(view!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
+```
+
+- `serialize()` gives `{ app, state }`: the state is the instance's `snapshot()` (nothing for an embed).
+- `hydrate(content)` opens the application with that state (`apps.open(app, { state })`). It reads the content leniently and
+  never rejects. A run that is already mounted keeps its own state (the core only gives a state to a fresh start), so
+  the target is normally a run that is suspended: `apps.restore({ v: 1, front: null, runs: [{ app: 'counter' }] })` makes one.
+- `preview()` is the thumbnail the core kept (at most 64 KB, the limit of the handoff preview); `close()` closes the run (the
+  kiosk base stays).
+
+## Vue
+
+`gesture-os/apps/vue` is the only file of this layer that imports `vue`.
+
+```ts
+import { provideApps, useApps, provideAppRun, useAppRun } from 'gesture-os/apps/vue'
+
+// the shell
+const apps = provideApps({ profile: PROFILES.wall, box: elementBox })   // destroyed with the scope; pass your own `Apps` to keep it
+const { list, runs, embeds, front, switcher, profile } = useApps()        // in a descendant
+
+// one application drawn by the renderer (a definition with no `mount`): the shell says which run, the component binds
+provideAppRun('counter')
+const { run, state, active, context } = useAppRun({ pause() {}, resume() {}, snapshot: () => ({ n }) }, { el: root })
+```
+
+- `provideApps(optionsOrApps)` returns the controller; one made here is destroyed with the scope, one you pass is yours.
+- `useApps()` gives the registered `list`, the front `runs`, the `embeds`, the `front` id, the `switcher` and the `profile`
+  as refs. The core says nothing when an application is registered on its own, so `list` is read again at every event of
+  the core, and `refresh()` reads it on demand.
+- `useAppRun(hooks?, { el? })` binds `hooks` as the run's instance when the component is mounted (`apps.bind(run, hooks)`;
+  `unmount` is optional) and unbinds it when it goes (`apps.bind(run, null)`: the core keeps what it needs and the run waits
+  for its component again). `state` and `active` follow the run, `context` is `apps.context(run)` (state kept, `box()`,
+  `command`). With `el` (a ref or a getter) the element is attached to the core while it is set, so `ctx.box()` works.
+  The run must exist when the component is mounted (the shell opened it).
 
 ## Events
 

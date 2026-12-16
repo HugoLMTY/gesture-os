@@ -136,7 +136,7 @@ Send or copy a view, with its settings and windows, to another screen; drag it a
 <td valign="top">
 <img src="media/brand/icons/presence.svg" width="40" alt="" /><br/>
 <b><a href="presence.md">Presence</a></b><br/>
-Who is on the view: roles, cursors, follow, shared settings and a shared document.
+Who is on the view: roles, cursors, follow, shared settings, a shared document and a cursor chat.
 </td>
 </tr>
 <tr>
@@ -181,6 +181,7 @@ Every export of every entry point, with its signature and a link to its guide.
 | Drag a view off the edge of one screen onto its neighbour | [Handoff › Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
 | Show who else is looking, with their cursors | [Presence](presence.md) |
 | Let several people edit the same data live | [Presence › Shared document](presence.md#shared-document) |
+| Let people write a short message next to their pointer | [Presence › Cursor chat](presence.md#cursor-chat) |
 | Connect screens on different networks | [Relay](relay.md) |
 | Let a guest's screen reach mine, once I accept | [Relay › Bridges](relay.md#bridges) |
 

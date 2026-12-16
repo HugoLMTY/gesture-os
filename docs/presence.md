@@ -8,7 +8,7 @@
 
 <code>import { createPresence, createShared, createSimulation } from 'gesture-os/presence'</code>
 
-[Quick start](#presence) · [Roles](#roles) · [Audience](#who-is-in-a-session) · [Settings](#shared-settings) · [Simulation](#simulation) · [Shared document](#shared-document) · [API](api.md#gesture-ospresence)
+[Quick start](#presence) · [Roles](#roles) · [Audience](#who-is-in-a-session) · [Settings](#shared-settings) · [Simulation](#simulation) · [Shared document](#shared-document) · [Cursor chat](#cursor-chat) · [API](api.md#gesture-ospresence)
 
 </div>
 
@@ -183,6 +183,41 @@ in memory on every screen). Use it for boards, forms, settings, lists; for a tex
 
 Not in this lot: declaring which roles a command allows (an op is judged by its type prefix only), comments and pins on the
 view, recording and replaying a session, and the rendering of cursors and avatars. The wire protocol is in [SPEC.md](../SPEC.md).
+
+## Cursor chat
+
+`createCursorChat` (same entry) gives each participant a short message next to their pointer, seen live by everyone in the
+session, like the cursor chat of a design tool: it shows while it is being typed, stays a few seconds once sent, then goes.
+Nothing is kept or replayed; it is not a comment thread.
+
+```ts
+import { createPresence, createCursorChat } from 'gesture-os/presence'
+
+const presence = createPresence({ transport, session: 'board-42' })
+const chat = createCursorChat({ presence })                  // maxLength 140, holdMs 5000 by default
+
+input.oninput = () => chat.type(input.value)                  // live: the others see each letter (10 updates a second at most)
+input.onkeydown = (e) => { if (e.key === 'Enter') chat.send(); if (e.key === 'Escape') chat.clear() }
+chat.on('message', ({ id, message }) => drawBubble(id, message))   // message null: it went (mine included)
+chat.messages()                                               // everyone's message now, by participant id; also get(id), mine()
+```
+
+- **Live, then held.** `type(text)` is what I am typing (`typing: true`), sent at most `hz` times a second (10), the latest
+  text winning; '' or only spaces takes it away. `send()` (or `send(text)`) marks it sent: it stays `holdMs` (5 s) on every
+  screen, the hold counted from when it was sent (a newcomer gets what is left of it), then goes by itself. `clear()` takes
+  it away at once, everywhere.
+- **It goes with its writer.** A participant who leaves takes their message with them. A message still being typed is
+  repeated every half of `staleMs` (30 s), and the others drop it when they hear nothing for that long (a tab left in the
+  background mid-sentence).
+- **One line of text.** Control characters and line breaks become spaces, the text is cut at `maxLength` (140, at most
+  `CHAT_LIMITS.text`, 500) by code points, never in the middle of an emoji (`cleanChatText`). Receivers clean and cap what
+  arrives the same way, and cap a hold at `CHAT_LIMITS.hold` (60 s). Draw it as text, never as HTML.
+- **Who may write.** Every role by default: a cursor message is like a cursor. `canChat(role)` narrows it, checked for my own
+  messages (`type` and `send` return false) and by every receiver with the sender's role as it sees it (`refused`); taking a
+  message away is always accepted. When my role changes to one that may not chat, my message goes.
+- **The audience is the presence's** (it rides on `presence.extend`): a bridged screen that was not let in never sees a message.
+
+Drawing the bubbles and the input (a key that opens it at the pointer, Enter, Escape) is the job of a component library.
 
 ---
 

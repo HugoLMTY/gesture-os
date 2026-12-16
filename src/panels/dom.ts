@@ -3,11 +3,14 @@
 import { attach } from '../dom.ts'
 import { DEFAULT_PRESS } from '../config.ts'
 import { createGestures, type Gestures } from '../gestures.ts'
+import { isEditable } from '../keys.ts'
 import type { GestureEvent, PressConfig } from '../types.ts'
 import {
   createPanelsCore,
   type PanelCore,
   type PanelDef,
+  type DismissOptions,
+  type HideReopenableOptions,
   type PanelObstacleOptions,
   type PanelsCore,
   type PanelsCoreOptions,
@@ -28,6 +31,14 @@ export interface PanelsOptions extends PanelsCoreOptions {
   window?: Window
   /** One-shot next-frame scheduler returning a cancel function. Default: requestAnimationFrame, else a 16 ms timeout. */
   frame?: (cb: () => void) => () => void
+  /**
+   * The Escape ladder, on the window: Escape pressed twice within the config's `escapeMs` collapses every panel
+   * (`collapseAll`), a third time closes those the app can open again (`hideReopenable`). The first press is left to the
+   * app (it cancels a drag, closes a menu...). Only bare presses count: no modifier, no auto-repeat, not typed in a field.
+   * `false`: off for this controller; a function: only the presses it accepts count (not while a dialog is open...).
+   * Default true; the config's `escapeMs: null` turns it off everywhere.
+   */
+  escape?: boolean | ((ev: KeyboardEvent) => boolean)
 }
 
 export interface PanelMountParts {
@@ -94,6 +105,12 @@ export interface Panels {
    * To mark an element for every controller at once, see `markObstacle`.
    */
   trackObstacle(id: string, el: HTMLElement, options?: PanelObstacleOptions): () => void
+  /** Collapses every mounted, shown, expanded panel but those defined `collapsible: false`. See PanelsCore. */
+  collapseAll(o?: DismissOptions): string[]
+  /** Closes every mounted, shown panel the app can open again (`reopenable`). See PanelsCore. */
+  hideReopenable(o?: HideReopenableOptions): string[]
+  /** Can the app open this panel again once closed: `def.reopenable`, or an element marked with `markOpener` for it. */
+  reopenable(id: string): boolean
   on: PanelsCore['on']
   destroy(): void
 }
@@ -215,6 +232,35 @@ export function markObstacle(el: HTMLElement, options?: PanelObstacleOptions): (
     marks.delete(el)
     for (const fn of [...markListeners]) fn(mark, false)
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Openers: elements that open a panel again (a button of a toolbar or a menu)
+
+const openers = new Map<HTMLElement, string>()
+
+/**
+ * Marks an element of the app as what opens the panel `id` again (its button in a toolbar or a menu), for every panels
+ * controller: while it is in the document, the panel counts as `reopenable`, so three quick Escape presses may close
+ * it. It does not wire the click: the app's button does that. Marking it again changes the panel. Returns the function
+ * that unmarks it.
+ *
+ * ```ts
+ * const unmark = markOpener(document.querySelector('.layers-button')!, 'layers')
+ * ```
+ */
+export function markOpener(el: HTMLElement, id: string): () => void {
+  if (!el || typeof id !== 'string' || id === '') return () => {}
+  openers.set(el, id)
+  return () => {
+    if (openers.get(el) === id) openers.delete(el)
+  }
+}
+
+/** Is an element in the document marked as an opener of `id`? */
+export function hasOpener(id: string): boolean {
+  for (const [el, of] of openers) if (of === id && el.isConnected !== false) return true
+  return false
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -391,6 +437,39 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     else tracked.get(mark.id)?.off()
   })
 
+  // The Escape ladder: twice collapses every panel, a third time closes those the app can open again.
+  // Only what is on screen: a panel defined but not mounted (its page does not show it) keeps its state.
+  const reopenable = (id: string): boolean => core.get(id)?.def.reopenable === true || hasOpener(id)
+  const onScreen = (o: DismissOptions) => (id: string) => mounts.has(id) && (!o.only || o.only(id))
+  const collapseAll = (o: DismissOptions = {}): string[] => core.collapseAll({ ...o, only: onScreen(o) })
+  const hideReopenable = (o: HideReopenableOptions = {}): string[] =>
+    core.hideReopenable({ ...o, only: onScreen(o), reopenable: (id) => hasOpener(id) || !!o.reopenable?.(id) })
+  const escape = options.escape ?? true
+  let escapes = 0
+  let lastEscape = -Infinity
+  const clock = () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now())
+  const onEscape = (ev: KeyboardEvent) => {
+    const ms = core.config.escapeMs
+    if (destroyed || ms === null || ev.key !== 'Escape' || ev.repeat || ev.isComposing) return
+    if (ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || isEditable(ev.target)) return
+    if (typeof escape === 'function' && !escape(ev)) return
+    const at = typeof ev.timeStamp === 'number' && ev.timeStamp > 0 ? ev.timeStamp : clock()
+    escapes = at - lastEscape <= ms ? escapes + 1 : 1
+    lastEscape = at
+    if (escapes === 2) collapseAll({ source: 'escape' })
+    else if (escapes === 3) hideReopenable({ source: 'escape' })
+  }
+  // On the window while a panel is mounted, in the capture phase: a component that stops its own Escape (a menu
+  // closing) still counts as a press.
+  let listening = false
+  const syncEscape = () => {
+    const want = escape !== false && !destroyed && mounts.size > 0
+    if (want === listening || !view?.addEventListener) return
+    listening = want
+    if (want) view.addEventListener('keydown', onEscape as EventListener, true)
+    else view.removeEventListener('keydown', onEscape as EventListener, true)
+  }
+
   const find = (target: unknown): Owner | null => {
     for (const ctx of mounts.values()) {
       if (within(ctx.bar, target)) return { ctx, part: 'bar' }
@@ -534,7 +613,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       'doubleTap',
       (e) => {
         const ctx = ownerOf(e, 'bar')
-        if (!ctx) return false
+        if (!ctx || ctx.panel.def.collapsible === false) return false
         ctx.panel.collapse()
         return true
       },
@@ -578,6 +657,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       apply: () => undefined,
     }
     mounts.set(id, ctx)
+    syncEscape()
 
     const setAttr = (el: HTMLElement, name: string, value: string | null, key = `a:${name}`) => {
       if (ctx.written.get(key) === value) return
@@ -698,6 +778,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         if (ev.target !== el) return // the buttons of the bar handle their own keys
         const cfg = core.config
         if (ev.key === 'Enter') {
+          if (panel.def.collapsible === false) return
           ev.preventDefault()
           panel.collapse()
           return
@@ -799,6 +880,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       offChange()
       if (mounts.get(id) === ctx) {
         mounts.delete(id)
+        syncEscape()
         panel.setStatus({ ready: false, dragging: false, resizing: false })
         core.forgetGeometry(id)
       }
@@ -874,6 +956,9 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     setObstacle: (id, rect, o) => core.setObstacle(id, rect, o),
     get obstacles() { return core.obstacles },
     trackObstacle,
+    collapseAll,
+    hideReopenable,
+    reopenable,
     on: (type, fn) => core.on(type, fn),
     destroy() {
       if (destroyed) return
@@ -886,6 +971,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       obstacleObserver = null
       following.clear()
       for (const ctx of [...mounts.values()]) ctx.rootTeardown?.()
+      syncEscape()
       for (const off of offs) off()
       if (ownGestures) g.destroy()
       core.destroy()

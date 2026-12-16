@@ -18,6 +18,7 @@ export interface PanelsConfig {
   resizeHeightPx: number  // 6: vertical travel before a resize also changes the height
   zBase: number           // 0: z-index of the panel at the bottom of the stack is zBase + 1, the top one zBase + n
   animateMs: number       // 240: duration of the position/size transition once a panel is ready
+  escapeMs: number | null // 400: Escape pressed again within it: twice collapses the panels, three times closes those the app can reopen; null: off
 }
 
 export const DEFAULT_PANELS: PanelsConfig = Object.freeze({
@@ -37,9 +38,10 @@ export const DEFAULT_PANELS: PanelsConfig = Object.freeze({
   resizeHeightPx: 6,
   zBase: 0,
   animateMs: 240,
+  escapeMs: 400,
 })
 
-const NULLABLE = ['dragPx', 'obstaclePassPx']
+const NULLABLE = ['dragPx', 'obstaclePassPx', 'escapeMs']
 const KEYS = Object.keys(DEFAULT_PANELS) as (keyof PanelsConfig)[]
 
 function isRecord(v: unknown): v is Record<string, unknown> {

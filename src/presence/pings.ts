@@ -2,9 +2,10 @@
 // may bring its own view to it. Nothing is kept: a ping lives its hold, then goes, and goes with its author. On top of a
 // presence (`extend`), like the cursor chat, so it reaches exactly the audience of the session.
 //
-// Wire: one presence message type, `x:ping`, body `{ n, x, y, z?, s?, h }` (a ping) or `{ n, g: 1 }` (it goes):
+// Wire: one presence message type, `x:ping`, body `{ n, x, y, z?, s?, v?, h }` (a ping) or `{ n, g: 1 }` (it goes):
 //   n  the ping's name, unique for its author (the ping's id is `<author>#<n>`)
 //   x, y, z, s  the point, as a cursor gives it (`s` is its `space`)
+//   v  the author's view when it was made (numbers whose meaning is the app's: a camera pose), or absent
 //   h  how many more ms it stays (the receiver keeps it that long, clamped)
 import type { Presence, PresenceExtension, Role } from './core.ts'
 
@@ -16,6 +17,8 @@ export const PING_LIMITS = {
   live: 10,
   /** Longest `space` and ping name, in characters. */
   name: 200,
+  /** Most numbers in a ping's `view`. */
+  view: 16,
 } as const
 
 const TYPE = 'x:ping'
@@ -38,6 +41,12 @@ export interface Ping {
   /** The participant who made it. */
   from: string
   at: PingPoint
+  /**
+   * The author's view when the ping was made, as the app gave it (`PingOptions.view` or `ping(at, view)`): finite numbers whose
+   * meaning is the app's, a camera pose for instance, so that a screen may take the author's angle when it goes to the ping.
+   * Absent when the author's app gave none.
+   */
+  view?: readonly number[]
   /** This screen's clock when it appeared (or was last given again). */
   time: number
   /** This screen's clock when it goes. */
@@ -63,11 +72,19 @@ export interface PingOptions {
   perAuthor?: number
   /** Shortest time between two of my pings, in ms: a ping sooner than that is not made. Default 250. */
   gapMs?: number
+  /**
+   * My view when I ping, sent with it (`Ping.view`): up to `PING_LIMITS.view` finite numbers whose meaning is the app's, such as
+   * a camera's position and target. Called at each `ping()` that is given no view; null or undefined sends none.
+   */
+  view?: () => readonly number[] | null | undefined
 }
 
 export interface Pings {
-  /** Pings `at`, else where my cursor is now. Null when there is no point, my role may not ping, or it is sooner than `gapMs` after my last one. */
-  ping(at?: PingPoint): Ping | null
+  /**
+   * Pings `at`, else where my cursor is now, with `view`, else what `PingOptions.view` gives. Null when there is no point, my role
+   * may not ping, or it is sooner than `gapMs` after my last one. A view that is not one (`readPingView`) is left out, not the ping.
+   */
+  ping(at?: PingPoint, view?: readonly number[]): Ping | null
   /** Removes one of my pings, everywhere. False when it is not mine or not there. */
   remove(id: string): boolean
   /** Every live ping, mine included, oldest first. A new array at each change. */
@@ -88,6 +105,12 @@ export function readPingPoint(v: unknown): PingPoint | null {
   const space = v.space ?? v.s
   if (typeof space === 'string' && space.length <= PING_LIMITS.name) p.space = space
   return p
+}
+
+/** A view from the network or the caller (1..`PING_LIMITS.view` finite numbers, |v| <= 1e9), or undefined when it is not one. */
+export function readPingView(v: unknown): readonly number[] | undefined {
+  if (!Array.isArray(v) || v.length === 0 || v.length > PING_LIMITS.view || !v.every(num)) return undefined
+  return Object.freeze([...v] as number[])
 }
 
 export function createPings(o: PingOptions): Pings {
@@ -136,11 +159,18 @@ export function createPings(o: PingOptions): Pings {
     for (const old of theirs.slice(0, Math.max(0, theirs.length - perAuthor))) drop(old.id)
   }
 
-  const bodyOf = (n: string, at: PingPoint, h: number): Record<string, unknown> => {
+  const bodyOf = (n: string, at: PingPoint, h: number, view?: readonly number[]): Record<string, unknown> => {
     const b: Record<string, unknown> = { n, x: at.x, y: at.y, h }
     if (at.z !== undefined) b.z = at.z
     if (at.space !== undefined) b.s = at.space
+    if (view !== undefined) b.v = view
     return b
+  }
+  /** My view for a ping: the one given, else the app's, read safely. */
+  const myView = (given: readonly number[] | undefined): readonly number[] | undefined => {
+    if (given !== undefined) return readPingView(given)
+    if (!o.view) return undefined
+    try { return readPingView(o.view()) } catch (err) { console.error(err); return undefined }
   }
   /** My live pings, to one participant (a newcomer) or everyone, with what is left of their hold. */
   const sendMine = (to?: string) => {
@@ -148,7 +178,7 @@ export function createPings(o: PingOptions): Pings {
     const t = now()
     for (const p of all) {
       const n = mineName(p.id)
-      if (n !== null && p.until > t) x.send(bodyOf(n, p.at, p.until - t), to)
+      if (n !== null && p.until > t) x.send(bodyOf(n, p.at, p.until - t, p.view), to)
     }
   }
 
@@ -158,7 +188,7 @@ export function createPings(o: PingOptions): Pings {
 
   const api: Pings = {
     holdMs,
-    ping(at) {
+    ping(at, given) {
       if (destroyed || !allowed(presence.self.role)) return null
       const point = readPingPoint(at === undefined ? presence.self.cursor : at)
       if (!point) return null
@@ -166,9 +196,11 @@ export function createPings(o: PingOptions): Pings {
       if (t - lastMine < gapMs) return null
       lastMine = t
       const n = nextName()
+      const view = myView(given)
       const p: Ping = { id: idOf(selfId(), n), from: selfId(), at: point, time: t, until: t + holdMs }
+      if (view) p.view = view
       put(p, holdMs)
-      x?.send(bodyOf(n, point, holdMs))
+      x?.send(bodyOf(n, point, holdMs, view))
       return p
     },
     remove(id) {
@@ -218,7 +250,10 @@ export function createPings(o: PingOptions): Pings {
     if (!point || typeof h !== 'number' || !Number.isFinite(h) || h <= 0) return
     const life = clamp(h, 1, PING_LIMITS.hold, holdMs)
     const t = now()
-    put({ id, from: m.from, at: point, time: t, until: t + life }, life)
+    const p: Ping = { id, from: m.from, at: point, time: t, until: t + life }
+    const view = readPingView(m.body.v)
+    if (view) p.view = view
+    put(p, life)
   }, () => { if (!destroyed) stop() })
 
   // Somebody arrives: they get my live pings. Somebody leaves: their pings go.

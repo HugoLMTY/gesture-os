@@ -391,7 +391,7 @@ Several people on one view: participants, roles, cursors, follow, shared setting
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
 | `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
-| `PING_LIMITS` · `readPingPoint` | const · function | The pings' limits and how a point is read. |
+| `PING_LIMITS` · `readPingPoint` · `readPingView` | const · function | The pings' limits, how a point and an author's view are read. |
 
 Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
 `PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,

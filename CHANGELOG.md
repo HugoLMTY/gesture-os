@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Virtual pointer, fix: `isDown` stayed true after GestureOS itself ended the press (a move out of `inside` cancels with `leave`, `gestures.cancel('escape')`), so `down()` was ignored until an `up()` and callers had to re-sync with a `cancel()` every frame. `isDown` now follows the real press: it is true only while the button is held and its press is the active one, `down()` opens a new press after such an end, and `up()`, `cancel()` and `move()` send nothing to a press that no longer exists. No change for a press that ends the usual way.
+- Gestures: `pressed(pointerId?)`, whether a press is active (owned by that pointer, when given).
+
 ## 0.6.2 (2026-12-16)
 
 - Panels: Escape pressed quickly again collapses, then closes. Twice within `escapeMs` (new config key `panels.escapeMs`, 400; `null` turns it off) collapses every expanded panel on screen to its title bar; a third time hides those the app can open again: `PanelDef.reopenable: true`, or a button marked as their opener (`markOpener(el, id)` for every controller, `hasOpener(id)`; Vue `usePanelOpener` and the `v-panel-opener` directive). The first press stays the app's (cancel a drag, close a menu). A press with a modifier, typed in a field, auto-repeated or during a composition does not count; the controller listens on the window in the capture phase only while a panel is mounted, and never calls `preventDefault`. `createPanels({ escape })`: `false` turns it off for that controller, a function decides press by press (`(ev) => !dialogOpen`). Only mounted panels are touched (a panel the app keeps visible in the store but does not show is left alone). The same actions as methods: `panels.collapseAll(options?)`, `panels.hideReopenable(options?)` (both on `PanelsCore` too, with `only` to choose panels), `panels.reopenable(id)`; the new event `dismissed` (`{ action: 'collapse' | 'hide', ids, source: 'escape' | 'api' }`) says which panels changed, top first, so a wrapper that closes its window itself can follow. `panelCommands` registers `panels.collapse` and `panels.close` when the target has them.

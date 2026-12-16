@@ -310,6 +310,7 @@ interface GesturesOptions {
 | `cancel(reason?)` | Cancel the active press, if any (default reason `'api'`). |
 | `active` | `{ type: 'drag' \| 'holdDrag' \| null, owner?: string }`: the gesture owned now and its handler id. |
 | `busy` | `true` while a drag or holdDrag is owned by a handler. |
+| `pressed(pointerId?)` | `true` while a press is active; with a `pointerId`, only when that pointer owns it. |
 | `destroy()` | Clear timers and handlers. |
 
 ### Handler types

@@ -707,6 +707,39 @@ earlier writes stay.
 10 000 entries per document (tombstones included); 200 entries per message; 256 participants remembered as holding the
 document. Anything invalid or over a limit is ignored, on send (the call returns false) and on receive.
 
+# Apps (gesture-os/apps) — contract and lifecycle
+
+Source of truth for `src/apps/`. No DOM access, no framework, no timer; `options.now` is the only clock.
+
+## Runs
+- An application id matches `[a-z0-9][a-z0-9-]{0,31}`. A **front** run is named by the id (one per application); an **embed** is `<id>@<key>` (`key` `[A-Za-z0-9._:-]{1,64}`) with a role other than `front` (default `page`; `backdrop` and free names).
+- States: `starting` (waiting for an element, or for `bind`, or `mount` in flight), `active`, `paused`, `suspended` (unmounted, state kept). `AppRun { run, app, role, state, frontAt, thumbnail }`.
+
+## open / home / close / suspend
+- `open(B)`: unknown id -> `refused` (`unknown`), `false`. Else the switcher closes; the front A is left (`pause()`, `paused`, thumbnail asked), B is `starting` and becomes the front. With `mount`: once `attach(B, el)` has been given, `mount(el, ctx)` is awaited; without `mount`: `bind(B, instance)` is awaited. Then B is `active` and the promise gives `true`. If `mount` throws or rejects (or returns no instance with `unmount`): `error` (`mount`), B is removed, A resumes (else the kiosk base, else no front), the promise gives `false`. Opening a run already `active` in front: `true`, nothing called. A `starting` run replaced by another `open` is cancelled (its promise gives `false`; a late mount result is unmounted at once).
+- `home()`: no kiosk: the front is paused, `front()` is `null`, `false` if there was none. Kiosk: see below.
+- `close(run?)` (default the front): unmount, forget, no state kept; refused (`kiosk`) for the base. Closing the front leaves no front (kiosk: the base takes it back).
+- `suspend(run)`: `snapshot()` then `unmount()`, `suspended`; refused for the base (`kiosk`), for the active front (`front`), for a run with no instance (`state`).
+- `maxAlive`: after each mount, while more than `profile.maxAlive` front runs are mounted, the paused run with the oldest `frontAt` (never the base) is suspended. `keepAlive: false` suspends when the run leaves the front.
+- A thumbnail is asked (`thumbnail()`, sync or promise) when a front run is paused, kept if a string of 1 to 65 536 characters.
+
+## Kiosk
+`profile.kiosk = <id>`: the base opens when it is registered (or when the profile is set), is never closed or suspended, stays mounted when another application opens over it (`paused`). One application on top at most: opening another, or `home()`, or `close()`, unmounts it without keeping state, whatever its `keepAlive`; `home()` gives the front to the base and returns `false` if the base is already in front; `open(base)` is `home()`. If the base itself is `starting` when another application opens, it is not cancelled: it settles `paused`. `setSwitcher(true)` needs `profile.switcher`.
+
+## Element, box, commands
+- `attach(run, el | null)` records the element of a run (forgotten when the run is removed). A new element for a mounted `mount` run remounts it (snapshot, unmount, mount); `null` takes the instance away (snapshot kept): the run goes `starting` if it must be shown (the front, a wanted embed), else `suspended`.
+- `ctx.box()` = `options.box(run, el)` for that run's element; `{ width: 0, height: 0, landscape: false }` without element or without `options.box`. `resize(run?)` reads again and calls `instance.resize(box)` only when width, height or landscape changed since the last mount or resize.
+- `ctx.command(name, handler, opts)` registers on `options.commands` a handler that answers `false` unless the run is `active`, and is removed at unmount.
+- `claimed(trigger)`: the `claims` of the active front run, or of an active run with role `page`.
+
+## Snapshot
+`{ v: 1, front: string | null, runs: [{ app, state? }] }`: front runs only, most recent first, `state` = the instance's `snapshot()` (or the kept one), omitted when `undefined`. `restore(s)`: reads leniently (an object, `v` absent or 1, at most 64 entries, known applications once each), drops the current front runs, creates the others `suspended` with their state, opens the base (kiosk) and then the front.
+
+## Profiles
+`ScreenProfile { id, home, switcher, edit, kiosk, maxAlive, grid { columns, rows }, unit { cells, share }, idleMs }`. `resolveProfile(base, ...layers)`: a fresh complete profile (base = a `PROFILES` name, or a profile completed from `tablet`), then each layer, invalid fields ignored. `checkProfile(layer)`: messages, `[]` when clean. Neither throws.
+
+---
+
 # Transport addressing (gesture-os/transport)
 
 `Outgoing.to` is absent (every reachable peer), a peer id, or an array of peer ids (`readonly string[]`, at most

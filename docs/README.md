@@ -59,6 +59,7 @@ flowchart LR
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` ^3.5 |
 | `gesture-os/grid` | Controlled tile grid + pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles | nothing |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -141,6 +142,13 @@ Who is on the view: roles, cursors, follow, shared settings and a shared documen
 </tr>
 <tr>
 <td valign="top">
+<img src="media/brand/icons/apps.svg" width="40" alt="" /><br/>
+<b><a href="apps.md">Apps</a></b><br/>
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles.
+</td>
+</tr>
+<tr>
+<td valign="top">
 <img src="media/brand/icons/relay.svg" width="40" alt="" /><br/>
 <b><a href="relay.md">Relay</a></b><br/>
 Link the screens of one account through your own server; bridges between accounts; a direct path.
@@ -174,6 +182,7 @@ Every export of every entry point, with its signature and a link to its guide.
 | Floating tool windows over a map, saved per user | [Panels](panels.md) |
 | An Apple-Home-like widget wall the user can edit | [Grid](grid.md) |
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
+| Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

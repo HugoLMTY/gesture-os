@@ -12,7 +12,7 @@ await new Promise((resolve) => setTimeout(resolve, 300))
 const presence = createPresence({ transport, session: 'places-demo' })
 $('me').textContent = transport.self.name
 
-const places = createPlaces({ presence })               // ni pages ni apps: nothing else to give
+const places = createPlaces({ presence })               // neither pages nor apps: nothing else to give
 const VIEWS = ['view3d', 'bench']
 const canvases = Object.fromEntries(VIEWS.map((id) => [id, places.canvas(id)]))
 const gestures = createGestures()

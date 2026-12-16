@@ -313,8 +313,9 @@ places.together(id)                                     // do we show at least o
   (`pages.go`, then `apps.open` or `apps.home`), and if they are on a canvas I declared and do not show, that canvas gets `bring`
   (once per arrival, also when the follow starts): showing it is the app's. **Going somewhere myself stops the follow**: a page or
   application change that the follow did not cause (the idle return and a list change are not the person's doing), or a `show()`
-  / `show(false)` after which I no longer show the canvas the one I follow is on (checked at the end of the turn, so hiding one
-  view and showing another in the same turn keeps the follow). `follow: false` leaves all of it to the app.
+  / `show(false)` after which I no longer show the canvas the one I follow is on (checked at the end of the turn, so swapping
+  two views keeps the follow). While a `bring` is being honoured, hiding the old view never stops it, however late the asked
+  one comes (a view loaded on demand); showing some other canvas instead does. `follow: false` leaves all of it to the app.
 - **Channels.** `canvas.channel(name)` is an ephemeral state shared by those who show the canvas; `places.channel(name)` is the
   channel of my main surface (`scope: 'place'`, emptied when it changes) or of everyone (`scope: 'session'`). A name is
   `[a-z0-9][a-z0-9:-]{0,63}`, and one presence message type, `x:ch:<name>`, serves every channel of that name, each message naming

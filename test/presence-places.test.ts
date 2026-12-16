@@ -252,6 +252,27 @@ test('following: showing the asked canvas in the same turn as hiding another kee
   void bb
 })
 
+test('following: the old view hidden first and the asked one shown turns later keeps the follow; another canvas shown stops it', () => {
+  const r = rig()
+  const a = mk(r, 'a'), b = mk(r, 'b'); settle(r)
+  const av = a.places.canvas('view3d', { shown: true }), ab = a.places.canvas('bench'), ax = a.places.canvas('plan')
+  const bv = b.places.canvas('view3d', { shown: true }), bb = b.places.canvas('bench'); settle(r)
+  a.s.p.follow('b'); settle(r)
+  bv.show(false); bb.show(); settle(r)                             // b goes to the bench: a is asked for it
+  av.show(false); settle(r)                                        // the app hides its old view, a turn passes...
+  assert.equal(a.s.p.self.following, 'b')
+  settle(r); settle(r)
+  ab.show(); settle(r)                                             // ...and the asked one comes later (an async view)
+  assert.equal(ab.shown, true)
+  assert.equal(a.s.p.self.following, 'b')
+  ab.show(false); settle(r)                                        // honoured: hiding it now is my own doing
+  assert.equal(a.s.p.self.following, null)
+  a.s.p.follow('b'); settle(r)                                     // asked for the bench again
+  assert.equal(a.s.p.self.following, 'b')
+  ax.show(); settle(r)                                             // I show something else instead: I went elsewhere
+  assert.equal(a.s.p.self.following, null)
+})
+
 test('changing place myself stops the follow: a page, an application, a canvas', async () => {
   const r = rig()
   const pa = fakePages('p1'), aa = fakeApps()

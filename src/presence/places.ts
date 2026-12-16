@@ -196,13 +196,14 @@ export function createPlaces(o: PlacesOptions): Places {
   let x!: PresenceExtension
   let turn: unknown
   let sendDirty = false
-  let touched = false                                     // a `show` happened this turn: the follow may have to stop
+  let wentTo = false                                      // I showed a canvas this turn: the follow may have to stop
+  let leftOne = false                                     // I hid one this turn
   const queue = () => { if (turn === undefined && !destroyed) turn = x.setTimer(runTurn, 0) }
   function runTurn() {
     turn = undefined
     if (destroyed) return
     flushPlace()
-    if (touched) { touched = false; checkFollowStop() }
+    if (wentTo || leftOne) { const went = wentTo; wentTo = leftOne = false; checkFollowStop(went) }
   }
   const placeBody = (extra?: Record<string, unknown>): Record<string, unknown> =>
     ({ page: mine.page, app: mine.app, canvases: [...mine.canvases], at: mine.at ?? null, ...extra })
@@ -317,6 +318,7 @@ export function createPlaces(o: PlacesOptions): Places {
   let guard = 0                                           // > 0 while the follow itself moves a page or an application
   let expectApp: string | null | undefined                // the application the follow asked for, until `front` says it
   let lastBring: string | null | undefined                // the canvas the followed one was last on (undefined: not looked yet)
+  let brought: string | null = null                       // the canvas a `bring` asked for and that I do not show yet
   const stopFollow = () => { if (presence.self.following !== null) presence.follow(null) }
   function applyFollow() {
     const fid = followId()
@@ -343,16 +345,25 @@ export function createPlaces(o: PlacesOptions): Places {
     if (to !== lastBring) {
       lastBring = to
       const c = to === null ? undefined : cvs.get(`canvas:${to}`)
-      if (c && !c.dead && !shownOf(c)) emitTo(c.listeners.bring, { from: fid })
+      brought = null
+      if (c && !c.dead && !shownOf(c)) { brought = to; emitTo(c.listeners.bring, { from: fid }) }
     }
   }
-  unsubs.push(presence.on('follow', () => { lastBring = undefined; applyFollow() }))
-  /** After a `show`, if I no longer show the canvas the one I follow is on, I went elsewhere myself. */
-  function checkFollowStop() {
+  unsubs.push(presence.on('follow', () => { lastBring = undefined; brought = null; applyFollow() }))
+  /**
+   * At the end of a turn in which I showed or hid a canvas: if I do not show the canvas the one I follow is on, I went
+   * elsewhere myself and the follow stops. One exception: while a `bring` is being honoured (the app was asked for that
+   * canvas and has not shown it yet), hiding the old view is part of honouring it, whenever the new one comes; only
+   * showing some other canvas is then a going elsewhere.
+   */
+  function checkFollowStop(went: boolean) {
     const fid = followId()
     if (fid === null) return
     const to = remotes.get(fid)?.at ?? null
-    if (to !== null && cvs.has(`canvas:${to}`) && !mine.canvases.includes(to)) stopFollow()
+    if (to === null || !cvs.has(`canvas:${to}`)) return
+    if (mine.canvases.includes(to)) { if (brought === to) brought = null; return }
+    if (brought === to && !went) return
+    stopFollow()
   }
   if (pages) {
     unsubs.push(pages.on('change', (e) => {
@@ -596,12 +607,13 @@ export function createPlaces(o: PlacesOptions): Places {
         if (on !== false) {
           if (order.length >= PLACE_LIMITS.canvases) return          // a screen shows at most 16
           c.on = true; order.push(id); at = id
+          wentTo = true
         } else {
           c.on = false
           const i = order.indexOf(id); if (i >= 0) order.splice(i, 1)
           if (presence.self.cursor?.space === space) presence.cursor(null)   // a hidden canvas has no pointer on it
+          leftOne = true
         }
-        touched = true
         queue()
         syncAll()
       },

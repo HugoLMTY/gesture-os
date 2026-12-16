@@ -1,4 +1,4 @@
-import { createPanels, localStorageStore } from '../../dist/panels/index.js'
+import { createPanels, localStorageStore, markObstacle } from '../../dist/panels/index.js'
 
 const stage = document.getElementById('stage')
 const $ = (id) => document.getElementById(id)
@@ -6,6 +6,11 @@ const $ = (id) => document.getElementById(id)
 // autosave: false -> the draft is saved by the Save button; Revert goes back to the saved layout.
 const panels = createPanels({ store: localStorageStore('gesture-os.panels.demo'), autosave: false })
 panels.setHost(stage)
+
+// Obstacles: the bottom bar for every controller, the strip for this one (it slides in and out: followed while it moves).
+markObstacle($('bottom-bar'))
+panels.trackObstacle('strip', $('strip'), { gap: 12 })
+$('toggle-strip').addEventListener('click', () => { $('strip').hidden = !$('strip').hidden })
 
 // Icons: Lucide only (lucide.dev, ISC licence), inlined so the demo needs no package.
 const svg = (cls, body) => `<svg class="icon ${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"

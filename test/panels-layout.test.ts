@@ -28,7 +28,7 @@ test('sameLayout compares field by field', () => {
   assert.equal(sameLayout(layout(), layout()), true)
   assert.equal(sameLayout(layout({ x: 10, y: 20 }), layout({ x: 10, y: 20 })), true)
   for (const change of [
-    { x: 1, y: 2 }, { pinned: true }, { collapsed: true }, { visible: false }, { opacity: 0.5 }, { width: 320 }, { height: 240 },
+    { x: 1, y: 2 }, { pinned: true }, { collapsed: true }, { visible: false }, { opacity: 0.5 }, { width: 320 }, { height: 240 }, { behind: true },
   ] as Partial<PanelLayout>[]) {
     assert.equal(sameLayout(layout(), layout(change)), false, JSON.stringify(change))
   }

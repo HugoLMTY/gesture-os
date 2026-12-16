@@ -8,7 +8,7 @@
 
 <code>import { createVirtualPointer } from 'gesture-os'</code>
 
-[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [Gaze](#gaze-concept) · [Dwell](#dwell-proposal) · [API](#api-reference)
+[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [Gaze](#gaze-concept) · [Holding without a button](#holding-without-a-button) · [API](#api-reference)
 
 </div>
 
@@ -151,13 +151,41 @@ gestures.on('press', (e) => ({ inside: insideOf(e.target as Element, 12) }))  //
 > The gaze pages of the demo are concepts, not a shipped feature. The two-hand pan / zoom / rotate seen next to the
 > gaze is the example's own maths, built from two `Gestures` instances.
 
-## Dwell (proposal)
+## Holding without a button
 
-A hand or gaze cursor has no button: it could activate by stopping on a target. This is **proposed, not built**: a
-`dwell` press config section (`dwellMs`, `dwellPx` for the stillness tolerance, off when `null`), a `dwell` event on
-the virtual pointer when its position stays within `dwellPx` for `dwellMs`, and `dwellProgress` (same shape as
-`holdProgress`) for the ring. The kit would then call `down()` / `up()` itself, so tap and hold keep their usual
-handlers. Until then, a dwell is a few lines of your own around `pointer.down()`.
+A hand or gaze cursor has no button, and it never stands still: it trembles. Three pieces make "stay on a target to
+activate it" work with the usual events, no extra event type:
+
+- **`sticky`**, returned from a `press` handler: while the press waits for its hold, moving neither disarms the hold nor
+  starts a drag. The hold fires at `holdMs` wherever the cursor is. A move past the tap tolerance still forbids the tap.
+  After the hold nothing changes (`holdDrag` follows the usual rules). `sticky` only matters with a `holdMs` that is not null.
+- **`inside`**, as always: a move out of the target cancels the press with the reason `leave`. `sticky` + `inside`
+  replaces a huge `holdPx`.
+- **`createGauge({ fillMs, drainMs })`**: a pure 0..1 gauge. It fills while at least one id holds it, drains when nobody
+  does, never faster with more holders, and has no timer: it advances when read.
+
+```ts
+import { createGestures, createVirtualPointer, createGauge, insideOf } from 'gesture-os'
+
+const gestures = createGestures()
+const cursor = createVirtualPointer(gestures)
+const gauge = createGauge({ fillMs: 800, drainMs: 400 })   // one per target
+
+gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 6) }))
+gestures.on('press', () => gauge.hold('hand'))
+gestures.on('cancel', () => gauge.release('hand'))          // left the target, or any other cancel
+gestures.on('hold', () => { gauge.release('hand'); activate() })
+gestures.on('tap', () => gauge.release('hand'))
+gauge.on('full', () => ring.classList.add('done'))
+gauge.on('empty', () => ring.classList.remove('done'))
+
+const frame = () => { ring.style.setProperty('--p', String(gauge.read())); requestAnimationFrame(frame) }
+
+// The tracker drives the cursor: cursor.move(x, y); cursor.down() when it lands on a target; cursor.up() when it leaves.
+```
+
+The gauge does not know `Gestures`: your code connects them, so several cursors can hold the same gauge (each with its
+own id) and a ring can fade out after a release instead of snapping back to zero.
 
 ## Testing with a virtual pointer
 

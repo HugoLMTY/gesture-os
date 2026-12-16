@@ -67,7 +67,7 @@ export interface GestureEvent {
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
 }
-export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number }
+export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean; sticky?: boolean }
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {
   priority?: number            // higher is asked first. default 0. ties: registration order
@@ -80,7 +80,7 @@ export interface HandlerOptions {
 ## press.ts — pure machine
 ```ts
 export type Phase = 'wait' | 'held' | 'drag' | 'holdDrag' | 'off'
-export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number }
+export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number; sticky?: boolean }
 export type Out =
   | { type: 'held' } | { type: 'dragStart'; held: boolean } | { type: 'dragMove' } | { type: 'dragEnd'; cancelled: boolean }
   | { type: 'tap' } | { type: 'hold' } | { type: 'cancel' }
@@ -95,6 +95,9 @@ export function nextDeadline(p): number | null                  // t0 + holdMs w
 ```
 Rules: holdMs 0 = held immediately at the first tick/move/up (a move beyond tolerance then yields holdDrag);
 holdMs null = never held (a long motionless press released after clickMs emits nothing). Functions never mutate.
+`sticky` (a `press` override, default false; the first object with `sticky: true` sets it; only with holdMs !== null): in 'wait', a move
+never disarms the hold and never starts a drag; moving past the tap tolerance still sets noTap. At the deadline the hold fires as usual
+(a move after it is a holdDrag under the usual rules). `inside` still cancels with reason 'leave'. Without it nothing changes.
 'off' absorbs everything (returns [p, []]).
 
 ## gestures.ts — dispatcher (no DOM)

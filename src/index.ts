@@ -1,5 +1,6 @@
 export * from './types.ts'
 export * from './press.ts'
+export * from './gauge.ts'
 export * from './gestures.ts'
 export * from './dom.ts'
 export * from './config.ts'

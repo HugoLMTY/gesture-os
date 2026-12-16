@@ -8,6 +8,7 @@ export interface Press {
   x: number; y: number
   holdMs: number | null   // null = never held
   clickMs?: number        // per-press override of cfg.clickMs
+  sticky?: boolean        // per-press: while waiting for the hold, moving neither disarms it nor starts a drag
   noTap?: boolean         // moved past the tap tolerance while waiting: a release in 'wait' emits nothing
   hx?: number; hy?: number // position when 'held' fired (origin of the holdDragPx rule)
 }
@@ -66,6 +67,9 @@ export function pressMove(p: Press, x: number, y: number, t: number, cfg: PressC
   // disarms the hold; a drag starts once past the tap tolerance and the hold is disarmed or also left.
   const d = Math.hypot(x - q.x0, y - q.y0)
   const tapTol = tolerance(q.kind, cfg)
+  // Sticky (with a hold armed): the hold stays armed wherever the pointer goes and no drag starts before it.
+  // Leaving the tap tolerance still forbids the tap.
+  if (q.sticky && q.holdMs !== null) return [d > tapTol && !q.noTap ? { ...q, noTap: true } : q, outs]
   const holdTol = holdTolerance(q.kind, cfg)
   if (d > tapTol && (q.holdMs === null || d > holdTol)) {
     return [{ ...q, phase: 'drag' }, [...outs, { type: 'dragStart', held: false }]]

@@ -77,7 +77,7 @@ el.querySelector('[data-action=close]')!.addEventListener('click', () => logs.hi
 | --- | --- |
 | `root` | Gets `transform`, width / height, `z-index`, opacity and the `data-gos-*` attributes. Never `display` or `visibility`. |
 | `bar` | The title bar. **Drag** moves, **double tap** collapses, **Enter** collapses (not with `collapsible: false`), **arrows** move (`keyStep`, × `keyFastFactor` with Shift). It gets `tabindex="0"` and `aria-keyshortcuts` if it has none. |
-| `resize` | Optional grip. **Drag** resizes, **double tap** resets the size, **arrows** resize (up / down only for `resize: 'xy'`). |
+| `resize` | Optional grip. **Drag** resizes, **double tap** resets the size, **arrows** resize (up / down only for `resize: 'xy'`). A collapsed panel is resized too, in width only (its stored height is kept for when it opens again); a pinned one is not. |
 | `content` | Optional scrolling body, used to measure `minWidth: 'content'`. |
 
 A press on a `button`, `a`, `input`, `select`, `textarea` or `[data-gos-no-drag]` inside the bar never starts a drag.
@@ -230,6 +230,10 @@ function that unmarks it.
   measurements in one frame, nothing painted).
 - **`resize: 'x'`** changes the width only; **`'xy'`** also the height once the pointer has travelled
   `resizeHeightPx` vertically.
+- **Collapsed panels** can be resized, in width only (drag and left / right arrows; up / down and the pointer's vertical
+  travel are ignored). The stored height is kept and comes back when the panel is expanded. The minimum width is the usual
+  one (`config.minWidth`, `def.minWidth`, `'content'` measured on the collapsed root, so on the title bar). A skin should
+  keep its grip visible when collapsed (`v-if="!state.pinned"`, no `display: none` on `[data-gos-collapsed]`).
 - **`state.canGrow`** (`{ right, bottom }`) says whether the panel can still get bigger where it is, so a "wider"
   button can be greyed instead of hidden.
 
@@ -361,7 +365,7 @@ const { panel, state } = usePanel({ id: 'logs', width: 280, resize: 'xy' }, { ro
   <section v-if="state.visible" ref="root" class="panel">
     <header ref="bar" class="bar">Logs <button @click="panel.hide()">×</button></header>
     <div class="body"><slot /></div>
-    <button v-if="!state.collapsed && !state.pinned" ref="grip" class="grip" aria-label="Resize" />
+    <button v-if="!state.pinned" ref="grip" class="grip" aria-label="Resize" />
   </section>
 </template>
 ```

@@ -37,6 +37,10 @@
 - Virtual pointer, fix: `isDown` stayed true after GestureOS itself ended the press (a move out of `inside` cancels with `leave`, `gestures.cancel('escape')`), so `down()` was ignored until an `up()` and callers had to re-sync with a `cancel()` every frame. `isDown` now follows the real press: it is true only while the button is held and its press is the active one, `down()` opens a new press after such an end, and `up()`, `cancel()` and `move()` send nothing to a press that no longer exists. No change for a press that ends the usual way.
 - Gestures: `pressed(pointerId?)`, whether a press is active (owned by that pointer, when given).
 
+## 0.6.5 (2026-12-16)
+
+- Panels: a collapsed panel can be resized, in width only. The grip's drag and left / right arrows now work on a panel reduced to its title bar (a phone's narrow screen: make it narrower without opening it); the pointer's vertical travel and up / down are ignored, `state.height` is kept and comes back on expand, and the usual minimum width applies. A pinned panel and `resize: 'none'` still refuse. A skin that hides its grip when collapsed (`v-if="!state.collapsed"`, `display: none` on `[data-gos-collapsed]`) should keep it. docs/panels.md (*Sizes*).
+
 ## 0.6.4 (2026-12-16)
 
 - Presence (pings): a ping can carry its author's view. `createPings({ view })` (called at each ping) or `ping(at, view)` gives up to 16 finite numbers whose meaning is the app's, a camera's position and target for instance; every screen gets them as `ping.view`, kept as they were when the ping was made (a newcomer too), so the app may take the author's angle when it goes to the ping. A view that is not one is left out, not the ping. Wire: `v` in the `x:ping` body. `PING_LIMITS.view` (16), `readPingView`. docs/presence.md (*Pings*), SPEC.md.

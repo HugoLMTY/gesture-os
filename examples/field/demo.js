@@ -73,10 +73,10 @@ function frame(now) {
     p.x += ((keys.has(k.right) ? 1 : 0) - (keys.has(k.left) ? 1 : 0)) * 420 * dt
     p.y += ((keys.has(k.down) ? 1 : 0) - (keys.has(k.up) ? 1 : 0)) * 420 * dt
     field.move(actor, p.x, p.y)
+    // `down` and `up` are the button's edges: a key still held after its press ended (it left the target)
+    // must not press again, so only a change of the key calls them.
     const held = keys.has(k.act)
-    const ptr = field.pointers().find((q) => q.actor === actor)
-    if (held && !ptr?.isDown) field.down(actor)
-    if (!held && ptr?.isDown) field.up(actor)
+    if (held !== k.held) { k.held = held; if (held) field.down(actor); else field.up(actor) }
   }
   // The gauge is held by every cursor that is down on the target (a press that left is no longer down).
   for (const p of field.pointers()) {

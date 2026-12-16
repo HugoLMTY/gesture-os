@@ -116,6 +116,42 @@ test('sync leaves the button alone when `down` is omitted', () => {
   assert.deepEqual([...r.field.pressed()], ['A'])
 })
 
+test('sync repeated with down: true opens one press, and never reopens one that ended on its own', () => {
+  let open = true
+  const r = rig({ map: (x, y) => (open ? { x, y } : null) }); r.watch()
+  const frame = () => r.field.sync([{ actor: 'ann', x: 10, y: 10, down: true }])
+  frame(); frame(); frame()
+  assert.equal(r.of('ann', 'press').length, 1)
+  r.field.cancel()                       // the app ends every press; the tracker still says "down"
+  frame(); frame()
+  assert.equal(r.field.pointers()[0].isDown, false)
+  assert.equal(r.of('ann', 'press').length, 1, 'a held button does not press again')
+  r.field.sync([{ actor: 'ann', x: 10, y: 10, down: false }])
+  assert.equal(r.of('ann', 'tap').length, 0, 'nothing left to release')
+  frame()                                // the button goes down again: a new press
+  assert.equal(r.of('ann', 'press').length, 2)
+  open = false; frame()                  // off the surface: leave
+  assert.equal(r.of('ann', 'cancel').at(-1)!.reason, 'leave')
+  open = true; frame(); frame()          // back on it, button still down: no press
+  assert.equal(r.field.pointers()[0].inside, true)
+  assert.equal(r.field.pointers()[0].isDown, false)
+  assert.equal(r.of('ann', 'press').length, 2)
+})
+
+test('sync: a button already down when the cursor reaches the surface does not press; down() still does', () => {
+  let open = false
+  const r = rig({ map: (x, y) => (open ? { x, y } : null) }); r.watch()
+  r.field.sync([{ actor: 'ann', x: 10, y: 10, down: true }])
+  open = true
+  r.field.sync([{ actor: 'ann', x: 10, y: 10, down: true }])
+  assert.equal(r.of('ann', 'press').length, 0)
+  r.field.down('ann')                    // an explicit press, as on a virtual pointer
+  assert.equal(r.of('ann', 'press').length, 1)
+  r.field.up('ann')
+  r.field.sync([{ actor: 'ann', x: 10, y: 10, down: true }])   // up() released the button: this is a new press
+  assert.equal(r.of('ann', 'press').length, 2)
+})
+
 test('remove cancels a press and a later contact starts a new cursor', () => {
   const r = rig(); r.watch()
   r.field.move('ann', 10, 10); r.field.down('ann')

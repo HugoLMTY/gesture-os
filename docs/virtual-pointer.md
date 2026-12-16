@@ -236,9 +236,12 @@ field.remove('bob')  // his press, if any, ends with a `cancel` (reason 'api')
 field.destroy()      // every instance, press and timer
 ```
 
-`sync` creates, moves, presses (`down: true`) or releases (`down: false`) the listed cursors and removes the absent
-ones. For one actor at a time there are `move`, `down`, `up`, `cancel` and `remove`, with the same meaning as on a
-virtual pointer. The pointer ids are distinct, so a handler that keeps a stream per `e.pointerId` (the command layer
+`sync` creates and moves the listed cursors and removes the absent ones. `down` is the **state of the actor's
+button**, safe to repeat at every frame: a press opens when it goes from false to true (and the cursor is on the
+surface), `false` releases. A press that ended on its own (`field.cancel()`, an escape, the cursor leaving the surface)
+is not opened again while the button stays down: the actor releases first, as with a mouse. For one actor at a time
+there are `move`, `down`, `up`, `cancel` and `remove`, with the same meaning as on a virtual pointer (`down()` is the
+button going down: it always opens a press when none is active). The pointer ids are distinct, so a handler that keeps a stream per `e.pointerId` (the command layer
 does) keeps one per actor.
 
 **`actor` on gestures.** `createGestures({ actor })` stamps `e.actor` on every event of that instance. It is passed,
@@ -249,7 +252,7 @@ it writes), so a command knows who triggered it. Without the option nothing chan
 `null` when the point is not on the surface (a camera looking at a wall, a projected plane, a homography: the maths stay
 yours). It is called at each `move`, `down` and `sync` entry. A cursor that goes off the surface cancels its press with
 the reason `leave`, `inside` becomes false, `isDown` becomes false, and a `down` outside is ignored; coming back in
-allows a new press. `x` and `y` of `pointers()` are the mapped ones, the last inside while the cursor is outside.
+allows a new press (with `sync`, once the button has been released). `x` and `y` of `pointers()` are the mapped ones, the last inside while the cursor is outside.
 
 **Time.** The field has no clock of its own: `now`, `setTimer`, `clearTimer` (and `ticker`) go to every instance, so a
 game can give its own, and a test can drive all the actors with one.
@@ -342,9 +345,9 @@ interface PointerFieldOptions<T> {
 | --- | --- |
 | `on(type, handler, opts?)` | Registers on every instance, present and future. The returned function unregisters everywhere. |
 | `move(actor, x, y)` | Moves the cursor (created at first contact). While up it only updates the position. |
-| `down(actor, { button?, mods? })` | Presses at the current position. Ignored while down or off the surface. |
+| `down(actor, { button?, mods? })` | Presses at the current position (0, 0 for an actor that never moved). Ignored while down or off the surface. |
 | `up(actor)` · `cancel(actor?)` | Releases; cancels one press, or all of them when no actor is given (reason `'api'`). |
-| `sync(cursors)` | The whole list at once; absent actors are removed. |
+| `sync(cursors)` | The whole list at once: `{ actor, x, y, down? }`. `down` is the button's state (a press opens when it goes from false to true, `false` releases, omitted leaves it); absent actors are removed. |
 | `remove(actor)` | Cancels its press (reason `'api'`) and destroys its instance. |
 | `pointers()` | `{ actor, x, y, isDown, inside }` of every cursor. |
 | `pressed()` | The set of targets held now, every actor together. |

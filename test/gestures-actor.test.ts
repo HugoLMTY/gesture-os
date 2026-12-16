@@ -85,3 +85,14 @@ test('the command layer leaves actor absent when the gesture has none, and run()
   assert.equal('actor' in got[0], false)
   assert.equal(got[1].actor, 'cat')
 })
+
+test('a value written from a gesture says the actor in its ValueEvent', () => {
+  const r = rig('ann')
+  const os = createCommands({ gestures: r.g, bindings: resolveBindings({ grid: ['mouse:tap'] }), mac: false })
+  let on = false
+  const seen: (string | undefined)[] = []
+  os.toggle('grid', { get: () => on, set: (v, e) => { on = v; seen.push(e.actor) } })
+  r.pointer.down(); r.pointer.up()
+  assert.equal(on, true)
+  assert.deepEqual(seen, ['ann'])
+})

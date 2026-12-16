@@ -38,14 +38,18 @@ export interface PointerField<T = unknown> {
   on(type: GestureType, handler: Handler, opts?: HandlerOptions): () => void
   /** Move an actor's cursor, creating it on first contact. While up it only updates the position. */
   move(actor: string, x: number, y: number): void
-  /** Press at the actor's current position. Ignored while already down or off the surface. */
+  /** Press at the actor's current position (0, 0 for an actor that never moved). Ignored while already down or
+   *  off the surface. */
   down(actor: string, o?: { button?: Button; mods?: Partial<Mods> }): void
   /** Release at the current position. */
   up(actor: string): void
   /** Cancel one actor's press, or every press (reason 'api'). */
   cancel(actor?: string): void
-  /** Set the whole field: the listed cursors are created or moved, a `down` of true or false presses or releases,
-   *  the absent ones are removed (their press, if any, is cancelled). `down` omitted leaves the button alone. */
+  /** Set the whole field: the listed cursors are created or moved, the absent ones are removed (their press, if
+   *  any, is cancelled). `down` is the state of the actor's button, safe to repeat at every frame: a press opens
+   *  when it goes from false to true and the cursor is on the surface, and `false` releases. A press that ended
+   *  on its own (the cursor left the surface, `cancel()`, an escape) is not opened again while the button stays
+   *  down. `down` omitted leaves the button alone. */
   sync(cursors: readonly { actor: string; x: number; y: number; down?: boolean }[]): void
   /** Take an actor away: its press is cancelled (reason 'api'), its instance destroyed. */
   remove(actor: string): void
@@ -64,6 +68,7 @@ interface Cursor<T> {
   actor: string; pointerId: number; gestures: Gestures; pointer: VirtualPointer
   rawX: number; rawY: number   // what the input last said
   inside: boolean
+  button: boolean              // what the input last said of the button (the press itself may have ended since)
   target: T | null             // the target of the current press
 }
 
@@ -98,7 +103,7 @@ export function createPointerField<T = unknown>(o: PointerFieldOptions<T> = {}):
       ...(o.clearTimer && { clearTimer: o.clearTimer }),
       ...(o.ticker && { ticker: o.ticker }),
     })
-    const c = { actor, pointerId, gestures, rawX: 0, rawY: 0, inside: true, target: null } as unknown as Cursor<T>
+    const c = { actor, pointerId, gestures, rawX: 0, rawY: 0, inside: true, button: false, target: null } as unknown as Cursor<T>
     c.pointer = createVirtualPointer(gestures, {
       pointerId,
       ...(o.kind && { kind: o.kind }),
@@ -138,10 +143,16 @@ export function createPointerField<T = unknown>(o: PointerFieldOptions<T> = {}):
     down(actor, opts) {
       if (destroyed) return
       const c = open(actor)
+      c.button = true
       place(c, c.rawX, c.rawY)   // the surface may have been recalibrated since the last move
       if (c.inside) c.pointer.down(opts)
     },
-    up(actor) { cursors.get(actor)?.pointer.up() },
+    up(actor) {
+      const c = cursors.get(actor)
+      if (!c) return
+      c.button = false
+      c.pointer.up()
+    },
     cancel(actor) {
       if (actor !== undefined) { cursors.get(actor)?.pointer.cancel(); return }
       for (const c of [...cursors.values()]) c.pointer.cancel()
@@ -153,8 +164,14 @@ export function createPointerField<T = unknown>(o: PointerFieldOptions<T> = {}):
         seen.add(s.actor)
         const c = open(s.actor)
         place(c, s.x, s.y)
-        if (s.down === true && c.inside && !c.pointer.isDown) c.pointer.down()
-        else if (s.down === false) c.pointer.up()
+        if (s.down === true) {
+          // Only the button going down opens a press: a list repeated at every frame must not reopen one that
+          // GestureOS ended (leave, cancel, escape) while the button is still held.
+          if (!c.button) { c.button = true; if (c.inside) c.pointer.down() }
+        } else if (s.down === false) {
+          c.button = false
+          c.pointer.up()
+        }
       }
       for (const c of [...cursors.values()]) if (!seen.has(c.actor)) close(c)
     },

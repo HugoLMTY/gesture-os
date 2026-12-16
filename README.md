@@ -291,8 +291,8 @@ when taking the gesture. Copy it into your agent's skills folder (for Claude Cod
 ## Roadmap
 
 - Two-finger view gestures (pan, zoom, rotate) as a separate module.
-- Dwell (stop on a target to activate) for virtual pointers: see the
-  [proposal](docs/virtual-pointer.md#dwell-proposal).
+- A dwell event (stop on a target to activate) for virtual pointers: not built; `sticky` presses and `createGauge` cover it, see
+  [Holding without a button](docs/virtual-pointer.md#holding-without-a-button).
 - Several simultaneous pointers in one instance (two hands).
 - Trackpad wheel intent (scroll vs pinch-zoom).
 - three.js layer (picking and camera helpers).

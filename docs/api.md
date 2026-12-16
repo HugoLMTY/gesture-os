@@ -39,6 +39,7 @@ The core: press machine, gestures, DOM adapter, config, selection rectangle, vir
 | `createGestures(options?)` | function → `Gestures` | One press, many readings (`tap`, `hold`, `holdDrag`, `drag`, `doubleTap`, `multiTap`, `holdProgress`…), one taker each. |
 | `attach(el, gestures, options?)` | function → detach | Wires an element's pointer, key and blur events to a `Gestures`. |
 | `insideOf(el, pad?)` | function | An `inside` test for a press, read live from the element's box. |
+| `createGauge(opts)` | function | A pure 0..1 hold gauge shared by several holders (`hold`, `release`, `read`, `on('full' \| 'empty')`), no timer. |
 | `DEFAULT_PRESS` | const | Press timings and tolerances (`tapPx` 5, `holdMs` 300, `doubleMs` 320…). |
 | `tolerance(kind, cfg)` · `holdTolerance(kind, cfg)` | function | Movement tolerances, per pointer kind. |
 | `pressDown` · `pressMove` · `pressTick` · `pressUp` · `pressCancel` · `isDouble` · `nextDeadline` | function | The pure press state machine, for your own adapters. |

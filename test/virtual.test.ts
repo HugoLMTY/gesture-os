@@ -103,3 +103,20 @@ test('gestures.pressed(): false at rest, true during a press, false for another 
   r.pointer.up()
   assert.equal(r.g.pressed(), false)
 })
+
+test('a sticky virtual pointer that drifts still holds, and inside still cancels', () => {
+  const r = rig()
+  r.g.on('press', () => ({ sticky: true, holdMs: 300, inside: (x: number) => x < 300 }))
+  r.pointer.move(10, 10); r.pointer.down()
+  r.advance(100); r.pointer.move(210, 14)
+  r.advance(250); r.pointer.up()
+  assert.ok(r.types().includes('hold'))
+  assert.ok(!r.types().includes('drag'))
+  assert.equal(r.pointer.isDown, false)
+
+  r.events.length = 0
+  r.pointer.move(10, 10); r.pointer.down(); r.pointer.move(400, 10)
+  const c = r.events.filter((e) => e.type === 'cancel')
+  assert.equal(c.length, 1); assert.equal(c[0]!.reason, 'leave')
+  assert.equal(r.pointer.isDown, false)
+})

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0-rc.4 (2026-12-16)
 
 - Presence: `createPlaces({ presence, pages?, apps?, follow?, hz? })` (`gesture-os/presence`, `src/presence/places.ts`): who shows which surface. One primitive, the canvas, with a stable id and the same shape for three kinds: `places.canvas(id)` (declared by the app: `show`, or `attach`), `places.page(id)` and `places.app(id)` (driven by `pages.current` and `apps.front()`). `here()` (me first, the same array until something changes), `cursor(c)` (`presence.cursor` with the canvas's `space`, `canvas:<id>` / `page:<id>` / `app:<id>`; a `null` clears my cursor only on that canvas, hiding a canvas clears it), events `here`, `shown`, `bring`. It needs neither `pages` nor `apps`. Places-wide `place()`, `placeOf(id)`, `together(id)`, `here()`, `space()`, `cursor()`, event `place`. A screen shows at most 16 canvases. Rides on `presence.extend('x:place')`; the core, `shared.ts`, the relay and the transport are unchanged, no clock of its own.
 - Presence: following brings the place: the followed person's page and application are applied (`pages.go`, `apps.open` / `apps.home`) and a declared canvas they are on and I do not show gets `bring`; going elsewhere myself (a page or application change the follow did not cause, or a `show` after which I no longer show their canvas; while a `bring` is being honoured, only showing another canvas counts) stops the follow. `follow: false` leaves it to the app.
@@ -9,6 +9,7 @@
 - Attach: `AttachOptions.canvas` and `canvasPoint`: `attach(el, gestures, { canvas })` wires `attachCanvas` and detaches it with the rest. The main entry imports only the structural adapter, not the presence.
 - Apps: `AppsOptions.places` (structural, `{ app(id) }`) and `AppContext.live` (`AppLive`: `space`, `here`, `cursor`, `channel`, closed at unmount), `null` without `places`. Not breaking.
 - Docs: *Places* in the presence guide, the `canvas` option of `attach`, *Live* in the apps guide, `examples/places/`.
+- From `main`: everything up to 0.6.6 (0.6.5, resize a collapsed panel; 0.6.6, a tab that opens later knows the older tab).
 
 ## 0.7.0-rc.3 (2026-12-16)
 

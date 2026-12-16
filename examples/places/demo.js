@@ -6,9 +6,6 @@ const $ = (id) => document.getElementById(id)
 const log = (text) => { $('log').textContent = `${text}\n${$('log').textContent}`.split('\n').slice(0, 4).join('\n') }
 
 const transport = broadcastTransport({ name: `Tab ${Math.random().toString(36).slice(2, 5)}` })
-// Tabs of one browser: the presence starts once the transports have met. A tab that opens while another one is there can lose
-// that tab's first presence message (it travels before the transport's own hello), so it would never list it.
-await new Promise((resolve) => setTimeout(resolve, 300))
 const presence = createPresence({ transport, session: 'places-demo' })
 $('me').textContent = transport.self.name
 

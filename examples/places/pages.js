@@ -8,9 +8,6 @@ const TINTS = { one: '#2d4f9e', two: '#7a3f9e', three: '#1e7a5e' }
 const IDS = Object.keys(TINTS)
 
 const transport = broadcastTransport({ name: `Tab ${Math.random().toString(36).slice(2, 5)}` })
-// Tabs of one browser: the presence starts once the transports have met. A tab that opens while another one is there can lose
-// that tab's first presence message (it travels before the transport's own hello), so it would never list it.
-await new Promise((resolve) => setTimeout(resolve, 300))
 const presence = createPresence({ transport, session: 'places-demo-pages' })
 $('me').textContent = transport.self.name
 const pages = createPages({ pages: IDS.map((id) => ({ id })), current: 'one' })

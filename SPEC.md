@@ -116,6 +116,7 @@ export interface Gestures {
   cancel(reason?): void              // cancel the active press, if any
   readonly active: { type: 'drag' | 'holdDrag' | null; owner?: string }  // gesture currently owned (owner = handler id)
   readonly busy: boolean             // a drag or holdDrag is owned by a handler
+  pressed(pointerId?: number): boolean  // a press is active (owned by that pointer, when given); the virtual pointer's isDown reads it
   destroy(): void
 }
 export function createGestures(opts?: GesturesOptions): Gestures

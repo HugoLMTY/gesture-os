@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Virtual pointer, fix: `isDown` stayed true after GestureOS itself ended the press (a move out of `inside` cancels with `leave`, `gestures.cancel('escape')`), so `down()` was ignored until an `up()` and callers had to re-sync with a `cancel()` every frame. `isDown` now follows the real press: it is true only while the button is held and its press is the active one, `down()` opens a new press after such an end, and `up()`, `cancel()` and `move()` send nothing to a press that no longer exists. No change for a press that ends the usual way.
+- Gestures: `pressed(pointerId?)`, whether a press is active (owned by that pointer, when given).
+
 ## 0.6.3 (2026-12-16)
 
 - Presence (cursor chat): `createCursorChat({ presence, canChat?, maxLength?, holdMs?, staleMs?, hz? })` in `gesture-os/presence`, a short message next to each participant's pointer, like the cursor chat of a design tool. `type(text)` shows it live to the others while it is typed (throttled, the latest text wins), `send()` holds it `holdMs` (5 s) on every screen then it goes, `clear()` takes it away at once; `mine()`, `messages()`, `get(id)`, the events `message` and `refused`. A newcomer gets what is being typed or what is left of a hold; a participant who leaves takes theirs away; a message being typed is repeated every half of `staleMs` and dropped by the others after it without news. One line of text, at most `maxLength` (140) code points, cleaned the same way on send and on receive (`cleanChatText`, `CHAT_LIMITS`). Every role may chat unless `canChat(role)` says otherwise, checked by the sender and every receiver. On `presence.extend('x:chat')`, so the audience is the session's. docs/presence.md (*Cursor chat*), SPEC.md.

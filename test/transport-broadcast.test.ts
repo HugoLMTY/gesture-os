@@ -148,3 +148,37 @@ test('broadcast: the interval is cleared on close; a constructor that throws mea
   assert.equal(broken.status, 'closed')
   assert.equal(broken.send({ channel: 'x', type: 'y' }), false)
 })
+
+// A real BroadcastChannel delivers later, in the order each tab posted: a queue flushed by hand.
+function queuedChannels() {
+  const all: QueuedChannel[] = []
+  const queue: (() => void)[] = []
+  class QueuedChannel implements BroadcastChannelLike {
+    onmessage: ((ev: { data: unknown }) => void) | null = null
+    closed = false
+    name: string
+    constructor(name: string) { this.name = name; all.push(this) }
+    postMessage(data: unknown) {
+      if (this.closed) throw new Error('closed')
+      const copy = JSON.parse(JSON.stringify(data))
+      for (const c of all) if (c !== this && c.name === this.name) queue.push(() => { if (!c.closed) c.onmessage?.({ data: copy }) })
+    }
+    close() { this.closed = true }
+  }
+  const flush = () => { for (let n = 0; queue.length && n < 1000; n++) queue.shift()!() }
+  return { Ctor: QueuedChannel, flush }
+}
+
+test('broadcast: a tab that opens later hears who is speaking before what the older tab sends it at once', () => {
+  const { Ctor, flush } = queuedChannels()
+  const mk = (id: string) => broadcastTransport({ id, name: id, BroadcastChannel: Ctor, setInterval: () => 0, clearInterval: () => {} })
+  const a = mk('a')
+  // What a presence does: greet a peer the moment it appears.
+  a.onPeers((peers) => { for (const p of peers) a.send({ channel: 'presence', type: 'hello', to: p.id }) })
+  flush()
+  const b = mk('b')
+  const heard: string[] = []
+  b.on('*', (m) => heard.push(`${m.type} from ${m.from}, known: ${b.peers().some((p) => p.id === m.from)}`))
+  flush()
+  assert.deepEqual(heard, ['hello from a, known: true'])
+})

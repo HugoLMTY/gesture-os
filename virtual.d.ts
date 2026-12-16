@@ -24,6 +24,8 @@ declare module 'virtual:gesture-os-config' {
     panels?: unknown
     /** Read by the grid layer: `resolveGridConfig(config.grid, …)`. */
     grid?: unknown
+    /** Read by the pages layer: `resolvePagesConfig(config.pages, …)`. */
+    pages?: unknown
     /** Read by the hands layer: `resolveHandsConfig(config.hands, …)`. */
     hands?: unknown
   }

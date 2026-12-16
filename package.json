@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.6.2",
+  "version": "0.7.0-rc.1",
   "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
@@ -39,6 +39,14 @@
     "./grid/vue": {
       "types": "./dist/grid/vue.d.ts",
       "default": "./dist/grid/vue.js"
+    },
+    "./pages": {
+      "types": "./dist/pages/index.d.ts",
+      "default": "./dist/pages/index.js"
+    },
+    "./pages/vue": {
+      "types": "./dist/pages/vue.d.ts",
+      "default": "./dist/pages/vue.js"
     },
     "./layout": {
       "types": "./dist/layout/index.d.ts",

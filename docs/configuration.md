@@ -39,6 +39,7 @@ its own.
   "bindings": { "menu": ["mouse:right", "touch:hold"] }, // which triggers call which command
   "panels":   { "snapPx": 20 },                          // floating panels
   "grid":     { "touchHoldMs": 250 },                    // tile grid
+  "pages":    { "idleMs": 60000 },                       // pages and their idle return
   "hands":    { "dominant": "right" }                    // hand tracking
 }
 ```
@@ -50,6 +51,7 @@ its own.
 | `bindings` | `createCommands` through `resolveBindings` | [Commands › bindings in JSON](commands.md#bindings-in-json) |
 | `panels` | `createPanels` through `resolvePanelsConfig` | [Panels › config](panels.md#config) |
 | `grid` | `createGrid` through `resolveGridConfig` | [Grid › config](grid.md#config) |
+| `pages` | `createPages` through `resolvePagesConfig` | [Pages › config](pages.md#config) |
 | `hands` | `createHands` through `resolveHandsConfig` | [Hands › config](hands.md#config) |
 
 The layout of buttons and docks is **not** in this file: it is a spec of its own, see [Layout](layout.md).
@@ -150,16 +152,18 @@ import app from 'virtual:gesture-os-config'
 import { resolveConfig, resolveBindings } from 'gesture-os'
 import { resolvePanelsConfig } from 'gesture-os/panels'
 import { resolveGridConfig } from 'gesture-os/grid'
+import { resolvePagesConfig } from 'gesture-os/pages'
 import { resolveHandsConfig } from 'gesture-os/hands'
 
 const core     = resolveConfig(app, prefs)                    // { press, marquee }
 const bindings = resolveBindings(app.bindings, prefs.bindings) // takes the section itself
 const panels   = resolvePanelsConfig(app, prefs)              // each reads its own key of the layers
 const grid     = resolveGridConfig(app, prefs)
+const pages    = resolvePagesConfig(app, prefs)
 const hands    = resolveHandsConfig(app, prefs)
 ```
 
-`resolveConfig` ignores the `bindings`, `panels`, `grid` and `hands` keys (they are not its business) and the virtual
+`resolveConfig` ignores the `bindings`, `panels`, `grid`, `pages` and `hands` keys (they are not its business) and the virtual
 module passes them through untouched.
 
 ## Validation
@@ -240,6 +244,7 @@ JSON). Its types come from `gesture-os/virtual`.
 | `resolveBindings(...layers)` / `checkBindings(layer)` | `gesture-os` | [`Bindings`](commands.md#api-reference) |
 | `resolvePanelsConfig(...layers)` / `checkPanelsConfig(layer)` | `gesture-os/panels` | [`PanelsConfig`](panels.md#api-reference) |
 | `resolveGridConfig(...layers)` / `checkGridConfig(layer)` | `gesture-os/grid` | [`GridConfig`](grid.md#api-reference) |
+| `resolvePagesConfig(...layers)` / `checkPagesConfig(layer)` | `gesture-os/pages` | [`PagesConfig`](pages.md#api-reference) |
 | `resolveHandsConfig(...layers)` / `checkHandsConfig(layer)` | `gesture-os/hands` | [`HandsConfig`](hands.md#api-reference) |
 
 ---

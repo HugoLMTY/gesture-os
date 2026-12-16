@@ -4,9 +4,9 @@
 
 # API reference
 
-**Every export of gesture-os 0.6.2, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.7.0-rc.1, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/apps`](#gesture-osapps) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
 </div>
 
@@ -184,6 +184,31 @@ Types: `Grid`, `GridOptions`, `GridMount`, `GridMountParts`, `GridEvents`, `Grid
 | `gridKey` · `gridTilesKey` | Injection keys. |
 
 [Guide](grid.md#vue)
+
+## `gesture-os/pages`
+
+A list of pages with a current one: next, previous, idle return, a live list, a track dragged by a pointer. [Guide](pages.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createPages(options?)` | function → `Pages` | The headless controller: list, current page, idle timer, track drag, events. |
+| `attachPager(el, pages, options?)` | function → detach | Pointer drags on an element move the track. |
+| `pageCommands(pages, commands, options?)` | function → unregister | `pages.next`, `pages.prev`, `pages.go` (and the choice `pages.page`). |
+| `resolvePagesConfig(...layers)` · `checkPagesConfig(layer)` · `DEFAULT_PAGES` | config | Reads `layer.pages`. |
+| `PAGER_NO_DRAG` | const | The selector of what a pager never starts from. |
+
+Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `PageDef`, `PageWhy`, `PagesConfig`,
+`PagerOptions`, `PageCommandsHost`, `PageCommandsOptions`.
+
+### `gesture-os/pages/vue`
+
+| Export | |
+|---|---|
+| `providePages(optionsOrPages)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
+| `usePages()` | `{ pages, list, current, index, drag }`, the last four as refs. |
+| `pagesKey` | The injection key. |
+
+[Guide](pages.md#vue)
 
 ## `gesture-os/apps`
 

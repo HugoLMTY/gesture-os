@@ -48,6 +48,13 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 9. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
 10. To carry the floating windows to another screen, send `panels.snapshot()` (JSON) and call `panels.restore(snapshot)` there: positions are kept as shares of the host, so they land at the same relative place. Never copy pixel positions by hand.
 
+## Pages (`gesture-os/pages`)
+
+1. A list of screens with one current (dashboards on a wall, tabs, a carousel) is `createPages({ pages, config })`: `next()`, `prev()`, `go(id)`, `setPages(list)` when the list changes; never keep an index of your own. A page with `on: false` is not in `pages.list`. `go` returns `false` for the current or an unknown page.
+2. Going back after nobody touched the screen is `config.idleMs` + `idlePage`; call `pages.touch()` on any activity that is not a page change. Do not write a second timer.
+3. A dragged track: `attachPager(el, pages, { axis })` feeds `beginDrag` / `dragTo` / `endDrag`; draw the track from `pages.index + pages.drag.offset` (in pages) and listen to `drag` and `change`. The pager never starts from controls or scrolling elements: mark others `data-gos-no-drag`. A hand drag does the same with `pages.beginDrag()`, `dragTo(offset)`, `endDrag({ velocity })`.
+4. Commands: `pageCommands(pages, os)` gives `pages.next`, `pages.prev`, `pages.go` (`id`); bind them in the config. In Vue: `providePages(options)` once, `usePages()` below.
+
 ## Layout (`gesture-os/layout`)
 
 1. An app's menus (dock, rail, strips, launcher, floating-panel buttons) are a JSON layout read by `createLayout` / `createLayoutCore`, never hand-written visibility and key code. Validate it with `checkLayout` (errors and warnings) and render only `layout.view()`.

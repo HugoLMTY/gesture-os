@@ -641,6 +641,7 @@ export function createPlaces(o: PlacesOptions): Places {
         if (wasShown) syncAll()
       },
     } as PlaceCanvas
+    c.lastShown = shownOf(c)
     cvs.set(space, c)
     return c
   }

@@ -7,6 +7,7 @@ import {
   avoidZones,
   clampPosition,
   obstacleBounds,
+  passThrough,
   snapToEdges,
   snapToObstacles,
   type Anchor,
@@ -138,7 +139,12 @@ export interface PanelCore {
   readonly state: PanelState
   /** Displayed position (clamped, or automatic) and size (measured, else chosen, else def.width). */
   readonly rect: Rect
-  moveTo(x: number, y: number, o?: StepOptions & { snap?: boolean }): void
+  /**
+   * `snap`: the end of a drag (sticks to an obstacle or the host's edge near it). `behind`: left behind the obstacles it
+   * covers (true) or kept out of them (false); by default a pointer drag may push past an obstacle's pass distance, a key
+   * or a call keeps the panel as it is (out of the obstacles, or behind them if it was left there).
+   */
+  moveTo(x: number, y: number, o?: StepOptions & { snap?: boolean; behind?: boolean }): void
   moveBy(dx: number, dy: number, o?: StepOptions): void
   resizeTo(width: number, height?: number, o?: ResizeOptions): void
   /** Relative size step from the size already chosen (negative shrinks). A refused step is reported as kind `grow`. */
@@ -168,6 +174,12 @@ export interface PanelObstacleOptions {
   gap?: number
   /** At the end of a drag, a panel within `snapPx` of it sticks to it and lines up with its edges. Default true. */
   snap?: boolean
+  /**
+   * How far a drag pushes into it (its gap included, px) before the panel goes behind it: up to there the panel is held
+   * against its side, past it the panel follows the pointer under it, its title bar kept in sight, and is left there at the
+   * drop without sticking to anything. `false`: never, a wall. Default: the config's `obstaclePassPx` (48).
+   */
+  pass?: number | false
 }
 
 export interface PanelsCoreOptions {
@@ -204,6 +216,8 @@ export interface PanelsCore {
    * expanded, grown by its content, or the obstacle appearing under it) is shown at the nearest free place, `gap` px
    * away; while dragged it slides around it; a resize stops at it; at the end of a drag it sticks to it and lines up
    * with its edges (`snap`). The place the user chose is kept: the panel goes back to it once the obstacle is gone.
+   * A drag that pushes further into it than `pass` px (gap included) goes behind it instead, its title bar kept in sight;
+   * dropped there, the panel stays behind (`state.behind`) and sticks to nothing, until it is moved out of it.
    */
   setObstacle(id: string, rect: Rect | null, options?: PanelObstacleOptions): void
   /** The obstacles, as set (host coordinates, gap and snap resolved). */
@@ -289,7 +303,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   const staged = new Map<string, Staged>()
   const restoredOrder = new Map<string, number>()
   /** Obstacles as given (gap null = the config's, read when used). */
-  const obstacles = new Map<string, { rect: Rect; gap: number | null; snap: boolean }>()
+  const obstacles = new Map<string, { rect: Rect; gap: number | null; snap: boolean; pass: number | false | null }>()
   let host: Box | null = null
   let autoCache: Map<string, Point> | null = null
   let lastDirty = false
@@ -339,8 +353,8 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   }
 
   const obstacleList = (): ObstacleZone[] => {
-    const gap = getConfig().gap
-    return [...obstacles.values()].map((o) => ({ rect: o.rect, gap: o.gap ?? gap, snap: o.snap }))
+    const { gap, obstaclePassPx } = getConfig()
+    return [...obstacles.values()].map((o) => ({ rect: o.rect, gap: o.gap ?? gap, snap: o.snap, pass: o.pass === false ? null : (o.pass ?? obstaclePassPx) }))
   }
   /** The obstacles grown by their gap: what a panel's rectangle must not overlap. */
   const obstacleZones = (): Rect[] => obstacleList().map(obstacleBounds)
@@ -349,6 +363,20 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     if (!obstacles.size || !hostKnown() || size.width <= 0 || size.height <= 0) return p
     return avoidZones(p, size, obstacleZones(), (q) => clampFor(e, q, size))
   }
+  /** A pointer drag at `p` (clamped): held against an obstacle within its pass distance, behind it past that. */
+  /**
+   * Where a drag shows the panel: held against an obstacle within its pass distance, behind it past that. Once behind,
+   * the snap zone is behind it: the panel stays behind (every obstacle it may pass is passed at once, so the far side and
+   * the obstacles stacked next to it hold nothing) until it covers none, and only then is held again on the way in.
+   */
+  const passFor = (e: Entry, p: Point, size: Box = sizeOf(e)): { position: Point; behind: boolean } => {
+    if (!obstacles.size || !hostKnown() || size.width <= 0 || size.height <= 0) return { position: p, behind: false }
+    const list = e.layout.behind ? obstacleList().map((o) => (o.pass == null ? o : { ...o, pass: 0 })) : obstacleList()
+    return passThrough(p, size, list, (q) => clampFor(e, q, size))
+  }
+  /** Whether the panel at `p` covers an obstacle (its gap included). */
+  const coversObstacle = (p: Point, size: Box): boolean =>
+    obstacleZones().some((z) => z.x < p.x + size.width && z.x + z.width > p.x && z.y < p.y + size.height && z.y + z.height > p.y)
 
   const defaultPositionOf = (e: Entry) => e.def.defaultPosition ?? { anchor: 'top-left' as Anchor, x: 8, y: 8 }
 
@@ -383,8 +411,10 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     const size = sizeOf(e)
     let pos: Point
     if (!isAuto(e) && e.layout.x !== null && e.layout.y !== null) {
-      // The chosen place, clamped into the host and out of the obstacles (only as displayed: the draft keeps the place).
-      pos = avoidFor(e, clampFor(e, { x: e.layout.x, y: e.layout.y }, size), size)
+      // The chosen place, clamped into the host and out of the obstacles (only as displayed: the draft keeps the place);
+      // left behind obstacles by a drag, it stays there.
+      const chosen = clampFor(e, { x: e.layout.x, y: e.layout.y }, size)
+      pos = e.layout.behind ? chosen : avoidFor(e, chosen, size)
     } else {
       const auto = autoPositions().get(e.def.id)
       // Crowded host: the arrangement may give up and cover a zone; an obstacle still wins over another panel.
@@ -756,13 +786,22 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return
         const at = rectOf(e)
         const limit = api.clamp({ x, y })
-        // Out of the obstacles: the place stored is the place shown (a drag slides around them, a key stops at them).
-        const free = avoidFor(e, limit)
-        const p = o?.snap ? snapFree(e, free) : free
+        const size = sizeOf(e)
+        // Out of the obstacles: the place stored is the place shown (a drag slides around them, a key stops at them). A
+        // drag pushed past an obstacle's pass distance goes behind it; a panel left behind moves freely until it is out.
+        let free: Point
+        let behind: boolean
+        if (o?.behind === true) { free = limit; behind = coversObstacle(limit, size) }
+        else if (o?.behind === false) { free = avoidFor(e, limit, size); behind = false }
+        else if (o?.source === 'pointer') ({ position: free, behind } = passFor(e, limit, size))
+        else if (e.layout.behind) { free = limit; behind = coversObstacle(limit, size) }
+        else { free = avoidFor(e, limit, size); behind = false }
+        // Left behind an obstacle, the drop sticks to nothing.
+        const p = o?.snap && !behind ? snapFree(e, free) : free
         const found = [axisRefusal(at.x, x, limit.x, 'left', 'right'), axisRefusal(at.y, y, limit.y, 'top', 'bottom')]
         const blocked = [axisRefusal(at.x, limit.x, free.x, 'left', 'right'), axisRefusal(at.y, limit.y, free.y, 'top', 'bottom')]
         for (const b of blocked) if (b) found.push({ ...b, reason: 'obstacle' })
-        mutate(e, { x: Math.round(p.x), y: Math.round(p.y) })
+        mutate(e, { x: Math.round(p.x), y: Math.round(p.y), behind })
         report(e, 'move', o?.source ?? 'api', found.filter((f) => f !== null))
       },
       moveBy(dx, dy, o) {
@@ -823,7 +862,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         report(e, o?.kind ?? 'resize', o?.source ?? 'api', found)
       },
       resetSize() { mutate(e, { width: null, height: null }) },
-      resetPosition() { mutate(e, { x: null, y: null }) },
+      resetPosition() { mutate(e, { x: null, y: null, behind: false }) },
       collapse(v) { mutate(e, { collapsed: v ?? !e.layout.collapsed }) },
       pin(v) { mutate(e, { pinned: v ?? !e.layout.pinned }) },
       show() {
@@ -956,6 +995,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         rect: { x, y, width: Math.ceil(rect.x + rect.width) - x, height: Math.ceil(rect.y + rect.height) - y },
         gap: typeof o.gap === 'number' && Number.isFinite(o.gap) && o.gap >= 0 ? o.gap : null,
         snap: o.snap ?? true,
+        pass: o.pass === false ? (false as const) : typeof o.pass === 'number' && Number.isFinite(o.pass) && o.pass >= 0 ? o.pass : null,
       }
       const old = obstacles.get(id)
       if (old && JSON.stringify(old) === JSON.stringify(next)) return
@@ -963,8 +1003,8 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       touch()
     },
     get obstacles() {
-      const gap = getConfig().gap
-      return new Map([...obstacles].map(([id, o]) => [id, { rect: { ...o.rect }, gap: o.gap ?? gap, snap: o.snap }]))
+      const { gap, obstaclePassPx } = getConfig()
+      return new Map([...obstacles].map(([id, o]) => [id, { rect: { ...o.rect }, gap: o.gap ?? gap, snap: o.snap, pass: o.pass === false ? null : (o.pass ?? obstaclePassPx) }]))
     },
     get config() { return getConfig() },
     get dirty() { return isDirty() },

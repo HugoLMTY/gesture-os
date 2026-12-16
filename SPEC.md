@@ -742,9 +742,11 @@ it sees it (default every role).
 
 ## Pings (`createPings`)
 A point of the shared view marked for a few seconds, nothing kept. One presence message type, `x:ping`. A ping: body
-`{ n, x, y, z?, s?, h }`: `n` its name, 1..32 characters of `[A-Za-z0-9_-]`, unique for its author (the ping's id on every
+`{ n, x, y, z?, s?, v?, h }`: `n` its name, 1..32 characters of `[A-Za-z0-9_-]`, unique for its author (the ping's id on every
 screen is `<author peer id>#<n>`); `x`, `y` finite numbers (|v| <= 1e9); `z` likewise or absent (not finite: dropped, not the
-ping); `s` the point's `space`, a string of at most 200 characters, or absent; `h` how many ms it still stays (a positive number,
+ping); `s` the point's `space`, a string of at most 200 characters, or absent; `v` the author's view when the ping was made, an
+array of 1..16 finite numbers (|v| <= 1e9) whose meaning is the app's, or absent (anything else: dropped, not the ping), sent
+again to a newcomer as it was; `h` how many ms it still stays (a positive number,
 capped at 60 000). A body without a valid `n`, `x`, `y` or `h` is ignored. Its removal: `{ n, g: 1 }`, always accepted. Sent to
 the whole audience when made or removed, and to a newcomer alone, with what is left of each hold, when it appears. The same `n`
 again replaces the ping (point and hold). A receiver drops a ping when its hold ends and every ping of a participant who leaves,

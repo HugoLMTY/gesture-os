@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4 (2026-12-16)
+
+- Presence (pings): a ping can carry its author's view. `createPings({ view })` (called at each ping) or `ping(at, view)` gives up to 16 finite numbers whose meaning is the app's, a camera's position and target for instance; every screen gets them as `ping.view`, kept as they were when the ping was made (a newcomer too), so the app may take the author's angle when it goes to the ping. A view that is not one is left out, not the ping. Wire: `v` in the `x:ping` body. `PING_LIMITS.view` (16), `readPingView`. docs/presence.md (*Pings*), SPEC.md.
+
 ## 0.6.3 (2026-12-16)
 
 - Presence (cursor chat): `createCursorChat({ presence, canChat?, maxLength?, holdMs?, staleMs?, hz? })` in `gesture-os/presence`, a short message next to each participant's pointer, like the cursor chat of a design tool. `type(text)` shows it live to the others while it is typed (throttled, the latest text wins), `send()` holds it `holdMs` (5 s) on every screen then it goes, `clear()` takes it away at once; `mine()`, `messages()`, `get(id)`, the events `message` and `refused`. A newcomer gets what is being typed or what is left of a hold; a participant who leaves takes theirs away; a message being typed is repeated every half of `staleMs` and dropped by the others after it without news. One line of text, at most `maxLength` (140) code points, cleaned the same way on send and on receive (`cleanChatText`, `CHAT_LIMITS`). Every role may chat unless `canChat(role)` says otherwise, checked by the sender and every receiver. On `presence.extend('x:chat')`, so the audience is the session's. docs/presence.md (*Cursor chat*), SPEC.md.

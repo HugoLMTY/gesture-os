@@ -156,36 +156,56 @@ gestures.on('press', (e) => ({ inside: insideOf(e.target as Element, 12) }))  //
 A hand or gaze cursor has no button, and it never stands still: it trembles. Three pieces make "stay on a target to
 activate it" work with the usual events, no extra event type:
 
-- **`sticky`**, returned from a `press` handler: while the press waits for its hold, moving neither disarms the hold nor
-  starts a drag. The hold fires at `holdMs` wherever the cursor is. A move past the tap tolerance still forbids the tap.
-  After the hold nothing changes (`holdDrag` follows the usual rules). `sticky` only matters with a `holdMs` that is not null.
+- **`sticky`**, returned from a `press` handler: while the press waits, moving neither disarms the hold nor starts a
+  drag. The hold fires at `holdMs` wherever the cursor is; with `holdMs: null` the press never holds and never drags, it
+  lasts until its release or a cancel. A move past the tap tolerance still forbids the tap. After the hold, the
+  tolerance before a `holdDrag` counts from where `held` fired, not from where the press began.
 - **`inside`**, as always: a move out of the target cancels the press with the reason `leave`. `sticky` + `inside`
   replaces a huge `holdPx`.
 - **`createGauge({ fillMs, drainMs })`**: a pure 0..1 gauge. It fills while at least one id holds it, drains when nobody
   does, never faster with more holders, and has no timer: it advances when read.
 
+One cursor, one hold: `held` is the activation and `holdProgress` draws the ring.
+
+```ts
+import { createGestures, createVirtualPointer, insideOf } from 'gesture-os'
+
+const gestures = createGestures()
+const cursor = createVirtualPointer(gestures, { targetAt: (x, y) => document.elementFromPoint(x, y) })
+
+gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 6) }))
+gestures.on('held', (e) => { activate(e.target); cursor.up() })   // releasing at once keeps the tremble from becoming a holdDrag
+gestures.on('holdProgress', (e) => ring.style.setProperty('--p', String(e.phase === 'end' ? 0 : e.progress)))
+```
+
+Several cursors on one target, and a ring that fades instead of snapping back: one gauge per target, held by every
+cursor that presses it. The press only keeps the cursor on the target (`holdMs: null`: no hold of its own); the gauge
+decides.
+
 ```ts
 import { createGestures, createVirtualPointer, createGauge, insideOf } from 'gesture-os'
 
-const gestures = createGestures()
-const cursor = createVirtualPointer(gestures)
 const gauge = createGauge({ fillMs: 800, drainMs: 400 })   // one per target
+gauge.on('full', () => activate(button))
 
-gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 6) }))
-gestures.on('press', () => gauge.hold('hand'))
-gestures.on('cancel', () => gauge.release('hand'))          // left the target, or any other cancel
-gestures.on('hold', () => { gauge.release('hand'); activate() })
-gestures.on('tap', () => gauge.release('hand'))
-gauge.on('full', () => ring.classList.add('done'))
-gauge.on('empty', () => ring.classList.remove('done'))
+function addCursor(id: string) {
+  const gestures = createGestures()                        // one instance per cursor: each has its own press
+  const cursor = createVirtualPointer(gestures)
+  gestures.on('press', () => ({ sticky: true, holdMs: null, inside: insideOf(button, 6) }))
+  // What the tracker calls every frame with this cursor's position.
+  return (x: number, y: number, over: boolean) => {
+    cursor.move(x, y)
+    if (over && !cursor.isDown) cursor.down()
+    if (cursor.isDown) gauge.hold(id); else gauge.release(id)   // isDown is false as soon as `inside` cancelled the press
+  }
+}
 
 const frame = () => { ring.style.setProperty('--p', String(gauge.read())); requestAnimationFrame(frame) }
-
-// The tracker drives the cursor: cursor.move(x, y); cursor.down() when it lands on a target; cursor.up() when it leaves.
 ```
 
-The gauge does not know `Gestures`: your code connects them, so several cursors can hold the same gauge (each with its
-own id) and a ring can fade out after a release instead of snapping back to zero.
+The gauge does not know `Gestures`: your code connects them. `hold` and `release` do nothing when repeated, so calling
+one of them every frame is fine. Read the gauge with one clock (pass `now` to `createGauge` when your inputs carry their
+own times).
 
 ## Testing with a virtual pointer
 

@@ -19,8 +19,10 @@ export interface Gauge {
 
 export function createGauge(o: GaugeOptions): Gauge {
   const now = o.now ?? (() => Date.now())
-  const fillMs = Math.max(0, o.fillMs)
-  const drainMs = Math.max(0, o.drainMs)
+  // A duration that is not a finite number > 0 counts as 0 (at once).
+  const ms = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0)
+  const fillMs = ms(o.fillMs)
+  const drainMs = ms(o.drainMs)
   const ids = new Set<string>()
   const subs: Record<'full' | 'empty', Set<() => void>> = { full: new Set(), empty: new Set() }
   let v = 0

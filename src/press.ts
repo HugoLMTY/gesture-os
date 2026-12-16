@@ -8,7 +8,7 @@ export interface Press {
   x: number; y: number
   holdMs: number | null   // null = never held
   clickMs?: number        // per-press override of cfg.clickMs
-  sticky?: boolean        // per-press: while waiting for the hold, moving neither disarms it nor starts a drag
+  sticky?: boolean        // per-press: while waiting, moving neither disarms the hold nor starts a drag (see pressMove)
   noTap?: boolean         // moved past the tap tolerance while waiting: a release in 'wait' emits nothing
   hx?: number; hy?: number // position when 'held' fired (origin of the holdDragPx rule)
 }
@@ -56,9 +56,11 @@ export function pressMove(p: Press, x: number, y: number, t: number, cfg: PressC
   if (q.phase === 'drag' || q.phase === 'holdDrag') return [q, [...outs, { type: 'dragMove' }]]
   if (q.phase === 'held') {
     // After the hold: holdDragPx (from where 'held' fired) when set, else the tap tolerance from the origin.
+    // A sticky press may have drifted far from its origin before the hold: its tolerance always counts
+    // from where 'held' fired.
     const hd = cfg.holdDragPx ?? null
-    const out = hd !== null
-      ? Math.hypot(x - (q.hx ?? q.x0), y - (q.hy ?? q.y0)) > hd
+    const out = hd !== null || q.sticky
+      ? Math.hypot(x - (q.hx ?? q.x0), y - (q.hy ?? q.y0)) > (hd ?? tolerance(q.kind, cfg))
       : Math.hypot(x - q.x0, y - q.y0) > tolerance(q.kind, cfg)
     if (out) return [{ ...q, phase: 'holdDrag' }, [...outs, { type: 'dragStart', held: true }]]
     return [q, outs]
@@ -67,9 +69,9 @@ export function pressMove(p: Press, x: number, y: number, t: number, cfg: PressC
   // disarms the hold; a drag starts once past the tap tolerance and the hold is disarmed or also left.
   const d = Math.hypot(x - q.x0, y - q.y0)
   const tapTol = tolerance(q.kind, cfg)
-  // Sticky (with a hold armed): the hold stays armed wherever the pointer goes and no drag starts before it.
-  // Leaving the tap tolerance still forbids the tap.
-  if (q.sticky && q.holdMs !== null) return [d > tapTol && !q.noTap ? { ...q, noTap: true } : q, outs]
+  // Sticky: the hold stays armed wherever the pointer goes and no drag starts before it (with no hold,
+  // holdMs null, the press waits until its release or a cancel). Leaving the tap tolerance still forbids the tap.
+  if (q.sticky) return [d > tapTol && !q.noTap ? { ...q, noTap: true } : q, outs]
   const holdTol = holdTolerance(q.kind, cfg)
   if (d > tapTol && (q.holdMs === null || d > holdTol)) {
     return [{ ...q, phase: 'drag' }, [...outs, { type: 'dragStart', held: false }]]

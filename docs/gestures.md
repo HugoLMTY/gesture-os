@@ -164,7 +164,7 @@ wins.
 | `{ holdMs: null }` | Never hold: this press can only be a tap or a drag (sliders, scrollbars). |
 | `{ clickMs: number }` | Replace `clickMs` (the longest a tap may last) for this press. |
 | `{ inside: (x, y) => boolean }` | Cancel the press when the pointer leaves an area (see below). |
-| `{ sticky: true }` | Moving neither disarms the hold nor starts a drag before the hold is reached (for a trembling cursor; needs a `holdMs`). See [Holding without a button](virtual-pointer.md#holding-without-a-button). |
+| `{ sticky: true }` | While the press waits, moving neither disarms the hold nor starts a drag (for a trembling cursor); with `holdMs: null` it never holds and never drags. See [Holding without a button](virtual-pointer.md#holding-without-a-button). |
 
 ```ts
 gestures.on('press', (e) => (isSlider(e.target) ? { holdMs: null } : undefined))

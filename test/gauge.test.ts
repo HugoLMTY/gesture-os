@@ -94,3 +94,15 @@ test('read(t) advances to t; on returns an unsubscribe', () => {
   assert.equal(n, 1)
   assert.deepEqual(log, ['full', 'empty', 'full'])
 })
+
+test('a duration that is not a finite number above 0 counts as 0', () => {
+  let t = 0
+  const g = createGauge({ fillMs: Number.NaN, drainMs: -5, now: () => t })
+  g.hold('a')
+  assert.equal(g.value, 1)
+  g.release('a')
+  assert.equal(g.value, 0)
+  const h = createGauge({ fillMs: Number.POSITIVE_INFINITY, drainMs: 100, now: () => t })
+  h.hold('a'); t = 50
+  assert.equal(h.value, 1)
+})

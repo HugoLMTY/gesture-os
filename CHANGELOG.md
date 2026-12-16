@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Gestures: `sticky` press override (`{ sticky: true }` returned from a `press` handler, with a `holdMs`): while the press waits for its hold, moving neither disarms the hold nor starts a drag, so a trembling cursor (hand, gamepad) holds wherever it is. Moving past the tap tolerance still forbids the tap, `inside` still cancels with `leave`, and after the hold `holdDrag` follows the usual rules. Default off: nothing changes without it. The rule is in `pressMove` (`Press.sticky`).
+- Gestures: `sticky` press override (`{ sticky: true }` returned from a `press` handler): while the press waits, moving neither disarms the hold nor starts a drag, so a trembling cursor (hand, gamepad) holds wherever it is; with `holdMs: null` the press never holds and never drags, it lasts until its release or a cancel. Moving past the tap tolerance still forbids the tap, `inside` still cancels with `leave`, and after the hold the tolerance before a `holdDrag` counts from where `held` fired. Default off: nothing changes for a press without it.
 - Gestures: `createGauge({ fillMs, drainMs, now? })`, a pure 0..1 hold gauge shared by several holders (`hold`, `release`, `read`, `reset`, `on('full' | 'empty')`): it fills while anyone holds, drains when nobody does, has no timer. Documented in "Holding without a button" in `docs/virtual-pointer.md` (replaces the Dwell proposal).
 
 ## 0.7.0-rc.1 (2026-12-16)

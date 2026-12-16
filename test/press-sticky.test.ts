@@ -27,7 +27,7 @@ test('pure: a move that crosses the deadline holds first, then drags (holdDrag)'
   assert.equal(p.phase, 'holdDrag')
 })
 
-test('pure: after the hold the usual rules apply (tolerance from the origin)', () => {
+test('pure: after the hold the usual rules apply', () => {
   const [h] = pressTick(sticky(), 300)
   const [still, o1] = pressMove(h, 2, 0, 310, cfg)
   assert.equal(still.phase, 'held'); assert.deepEqual(o1, [])
@@ -35,6 +35,22 @@ test('pure: after the hold the usual rules apply (tolerance from the origin)', (
   assert.equal(d.phase, 'holdDrag'); assert.deepEqual(types(o2), ['dragStart'])
   const [, o3] = pressUp(h, 400, cfg)
   assert.deepEqual(types(o3), ['hold'])
+})
+
+test('pure: after the hold, the tolerance of a sticky press counts from where the hold fired', () => {
+  const [far] = pressMove(sticky(), 200, 0, 100, cfg)
+  const [h] = pressTick(far, 300)
+  assert.equal(h.phase, 'held'); assert.equal(h.hx, 200)
+  // 2 px from where it held: still held, though 202 px from the origin.
+  const [still, o1] = pressMove(h, 202, 0, 310, cfg)
+  assert.equal(still.phase, 'held'); assert.deepEqual(o1, [])
+  assert.deepEqual(types(pressUp(still, 400, cfg)[1]), ['hold'])
+  // Past the tap tolerance from there: a holdDrag.
+  const [d, o2] = pressMove(h, 210, 0, 310, cfg)
+  assert.equal(d.phase, 'holdDrag'); assert.deepEqual(types(o2), ['dragStart'])
+  // holdDragPx still wins when set.
+  const [wide, o3] = pressMove(h, 230, 0, 310, { ...cfg, holdDragPx: 40 })
+  assert.equal(wide.phase, 'held'); assert.deepEqual(o3, [])
 })
 
 test('pure: releasing after a wide move before the hold emits nothing (no tap, no hold)', () => {
@@ -47,11 +63,17 @@ test('pure: a small wobble still taps', () => {
   assert.deepEqual(types(pressUp(p, 100, cfg)[1]), ['tap'])
 })
 
-test('pure: sticky with holdMs null changes nothing (no hold to keep)', () => {
-  const plain = pressMove(pressDown('mouse', 0, 0, 0, null), 200, 0, 100, cfg)
-  const st = pressMove(sticky(null), 200, 0, 100, cfg)
-  assert.deepEqual(types(st[1]), ['dragStart'])
-  assert.equal(st[0].phase, plain[0].phase)
+test('pure: sticky with holdMs null never holds and never drags', () => {
+  const [p, outs] = pressMove(sticky(null), 200, 0, 100, cfg)
+  assert.deepEqual(outs, [])
+  assert.equal(p.phase, 'wait')
+  const [later, o2] = pressMove(p, 400, 0, 60_000, cfg)
+  assert.equal(later.phase, 'wait'); assert.deepEqual(o2, [])
+  assert.deepEqual(pressUp(later, 60_100, cfg)[1], [])
+  // A still one taps like any press.
+  assert.deepEqual(types(pressUp(sticky(null), 100, cfg)[1]), ['tap'])
+  // Without sticky, the same press drags.
+  assert.deepEqual(types(pressMove(pressDown('mouse', 0, 0, 0, null), 200, 0, 100, cfg)[1]), ['dragStart'])
 })
 
 test('pure: without sticky the same inputs give the old results', () => {
@@ -130,4 +152,38 @@ test('instance: sticky false is the same as absent', () => {
   const r = rig({ sticky: false, holdMs: 300 })
   r.pointer.move(0, 0); r.pointer.down(); r.pointer.move(200, 0)
   assert.ok(r.names().includes('drag:start'))
+})
+
+test('instance: sticky with holdMs null waits until the release, and inside still cancels', () => {
+  const r = rig({ sticky: true, holdMs: null, inside: (x) => x < 300 })
+  r.pointer.move(0, 0); r.pointer.down()
+  r.advance(100); r.pointer.move(200, 0)
+  r.advance(5000); r.pointer.move(250, 10)
+  assert.deepEqual(r.names(), [])
+  assert.equal(r.pointer.isDown, true)
+  r.pointer.move(350, 0)
+  assert.deepEqual(r.names(), ['cancel'])
+  assert.equal(r.events[0]!.reason, 'leave')
+  assert.equal(r.pointer.isDown, false)
+})
+
+test('instance: a drifted sticky press that trembles a little after its hold is released as a hold', () => {
+  const r = rig({ sticky: true, holdMs: 300 })
+  r.pointer.move(0, 0); r.pointer.down()
+  r.advance(100); r.pointer.move(200, 0)
+  r.advance(250); r.pointer.move(202, 1)
+  r.pointer.up()
+  assert.deepEqual(r.names(), ['held', 'hold'])
+})
+
+test('instance: releasing the cursor from the held handler gives a hold, with no holdDrag', () => {
+  const r = rig({ sticky: true, holdMs: 300 })
+  r.g.on('held', () => { r.pointer.up() })
+  r.pointer.move(0, 0); r.pointer.down()
+  r.advance(100); r.pointer.move(200, 0)
+  r.advance(250)
+  assert.deepEqual(r.names(), ['held', 'hold'])
+  assert.equal(r.pointer.isDown, false)
+  r.pointer.move(260, 40)
+  assert.deepEqual(r.names(), ['held', 'hold'])
 })

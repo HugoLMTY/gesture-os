@@ -95,9 +95,10 @@ export function nextDeadline(p): number | null                  // t0 + holdMs w
 ```
 Rules: holdMs 0 = held immediately at the first tick/move/up (a move beyond tolerance then yields holdDrag);
 holdMs null = never held (a long motionless press released after clickMs emits nothing). Functions never mutate.
-`sticky` (a `press` override, default false; the first object with `sticky: true` sets it; only with holdMs !== null): in 'wait', a move
-never disarms the hold and never starts a drag; moving past the tap tolerance still sets noTap. At the deadline the hold fires as usual
-(a move after it is a holdDrag under the usual rules). `inside` still cancels with reason 'leave'. Without it nothing changes.
+`sticky` (a `press` override, default false; the first object with `sticky: true` sets it): in 'wait', a move never disarms the hold
+and never starts a drag; moving past the tap tolerance still sets noTap. At the deadline the hold fires as usual; with holdMs null the
+press stays in 'wait' until its release or a cancel. In 'held', the tolerance before a holdDrag counts from where 'held' fired (hx, hy):
+holdDragPx when set, else the tap tolerance. `inside` still cancels with reason 'leave'. Without it nothing changes.
 'off' absorbs everything (returns [p, []]).
 
 ## gestures.ts — dispatcher (no DOM)

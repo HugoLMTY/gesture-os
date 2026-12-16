@@ -63,7 +63,7 @@ export interface GestureEvent {
 /** What a 'press' handler may return: per-press overrides. `inside` cancels the press (reason 'leave') on a move to a point where it is false. */
 export interface PressOverrides {
   holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean
-  /** While waiting for the hold, moving neither disarms it nor starts a drag (needs a `holdMs` that is not null). Default false. */
+  /** While the press waits, moving neither disarms the hold nor starts a drag; with `holdMs: null` it never holds and never drags. Default false. */
   sticky?: boolean
 }
 export type HandlerResult = boolean | void | PressOverrides

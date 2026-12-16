@@ -4,7 +4,7 @@
 
 # API reference
 
-**Every export of gesture-os 0.6.1, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.6.2, by entry point, with a link to the guide that explains it.**
 
 [`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 

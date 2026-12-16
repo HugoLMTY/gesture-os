@@ -159,7 +159,15 @@ markObstacle(avatarsEl)                                             // every con
   displayed: the chosen place stays in the draft, so the panel goes back when the obstacle leaves. When nothing is
   free, the place that covers the least wins.
 - **Dragging.** The panel butts against an obstacle and slides along it, always at the free place nearest the
-  pointer, so it goes round or crosses over once that side is nearer. A key press stops it at the obstacle. Both report a refusal with `reason: 'obstacle'`.
+  pointer. A key press stops it at the obstacle. Both report a refusal with `reason: 'obstacle'`.
+- **Going behind.** That hold is a snap zone: a drag that pushes further into the obstacle than its `pass` distance
+  (gap included; default the config `obstaclePassPx`, 48) goes behind it and follows the pointer, its title bar kept in
+  sight (its top 24 px keep at least 48 px uncovered, else it waits just beside the obstacle). Once behind, it stays
+  behind while it covers an obstacle, so the far side and an obstacle stacked next to it hold nothing; the snap zone only
+  holds a panel coming in. Dropped there, it sticks to nothing and stays behind (`state.behind`, saved): the obstacle
+  coming and going no longer moves it, keys move it freely, and it is kept out again once it covers none
+  (`resetPosition` forgets it). `pass: false` (or `obstaclePassPx: null`) makes a wall: the drag goes round or crosses
+  over once that side is nearer. Drawing the obstacles above the panels (z-index) is the app's part.
 - **Magnet.** At the drop (`moveTo(…, { snap: true })`, the end of a drag), a panel within 16 px of an obstacle sticks
   to it, `gap` px away, and lines up with its left edge, right edge or centre (top, bottom or middle on the sides)
   when one is within 16 px. `snap: false` turns the magnet off for that obstacle.
@@ -365,6 +373,7 @@ layer; `checkPanelsConfig(layer)` returns the warnings.
 | --- | ---: | --- |
 | `margin` | 8 | Gap kept between a panel and the host edge (px). |
 | `snapPx` | 16 | Edge snapping distance at the end of a drag. |
+| `obstaclePassPx` | 48 | How far a drag pushes into an obstacle before the panel goes behind it (see *Obstacles*); `null` = never. |
 | `gap` | 8 | Space left between automatically placed panels. |
 | `cascadePx` | 24 | Cascade offset when nothing fits. |
 | `dragPx` | `null` | Drag threshold on the bar; `null` = `press.tapPx`. |
@@ -428,9 +437,9 @@ interface PanelsOptions {
 | `config` · `dirty` · `canRearrange` · `ready` | Read-only state. |
 | `save()` · `revert()` · `rearrange()` · `relayout()` | See above. `relayout()` also measures the tracked obstacles again. |
 | `snapshot()` · `restore(snapshot)` | The whole arrangement as plain JSON (`PanelsSnapshot`), and back. See [Snapshot](#snapshot). |
-| `setObstacle(id, rect \| null, { gap?, snap? })` | Add, move or remove an obstacle (host coordinates). |
-| `trackObstacle(id, el, { gap?, snap? })` | Follow an element as an obstacle; returns `stop()`. |
-| `obstacles` | `ReadonlyMap<id, { rect, gap, snap }>`, the gap resolved. |
+| `setObstacle(id, rect \| null, { gap?, snap?, pass? })` | Add, move or remove an obstacle (host coordinates). |
+| `trackObstacle(id, el, { gap?, snap?, pass? })` | Follow an element as an obstacle; returns `stop()`. |
+| `obstacles` | `ReadonlyMap<id, { rect, gap, snap, pass }>`, the gap and pass resolved (`pass` null = a wall). |
 | `on(type, fn)` | `'change'` `{ ids }`, `'dirty'` boolean, `'saved'`, `'refused'` `PanelRefusal`, `'arranged'`. |
 | `destroy()` | Unmount everything and stop the timers. |
 
@@ -472,7 +481,7 @@ const panelsKey: InjectionKey<Panels>
 | `contentMinWidth(root, opts?)` | Smallest width with no overflow. |
 | `clampPosition`, `anchoredPosition`, `snapToEdges`, `arrangePanels` | Geometry. |
 | `markObstacle(el, options?)` | An obstacle for every controller; returns `unmark()`. |
-| `avoidZones`, `snapToObstacles`, `obstacleBounds`, `coveredArea` | Obstacle geometry (pure). |
+| `avoidZones`, `snapToObstacles`, `obstacleBounds`, `coveredArea`, `passThrough`, `penetration` | Obstacle geometry (pure). |
 | `defaultLayout`, `pickLayout`, `sameLayout`, `sanitizeLayout`, `sanitizeLayouts`, `mergeLayouts` | Layouts. |
 | `clampOpacity`, `clampWidth`, `clampHeight` | Bounds. |
 | `isValidPanelId`, `isValidScope`, `PANEL_ID_PATTERN`, `SCOPE_PATTERN`, `MAX_PANELS_PER_SCOPE` (64) | Validation. |

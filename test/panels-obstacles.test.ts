@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { effectScope, nextTick, ref } from 'vue'
-import { avoidZones, obstacleBounds, snapToObstacles } from '../src/panels/geometry.ts'
+import { avoidZones, obstacleBounds, passThrough, penetration, snapToObstacles } from '../src/panels/geometry.ts'
 import { createPanelsCore, type PanelRefusal } from '../src/panels/store.ts'
 import { createPanels, markObstacle } from '../src/panels/dom.ts'
 import { usePanelObstacle, vPanelObstacle } from '../src/panels/vue.ts'
@@ -95,9 +95,9 @@ test('an expanded or taller panel moves off the obstacle; gap 0 keeps it flush',
   assert.equal(panel.rect.y, 300)
 })
 
-test('a drag slides around the obstacle and crosses it past half way; the place stored is the place shown', () => {
+test('a drag slides around a wall and crosses it past half way; the place stored is the place shown', () => {
   const { core, panel, seen } = rig()
-  core.setObstacle('bar', { x: 300, y: 200, width: 200, height: 200 })
+  core.setObstacle('bar', { x: 300, y: 200, width: 200, height: 200 }, { pass: false })
   panel.moveTo(40, 250)
   // Pushed right into the block: stops 8 px before it.
   panel.moveTo(150, 250, { source: 'pointer' })
@@ -348,4 +348,115 @@ test('v-panel-obstacle marks its element, follows its value and unmarks it with 
   d.beforeUnmount(el)
   assert.equal(r.panels.obstacles.size, 0)
   r.panels.destroy()
+})
+
+// ---- going behind an obstacle ----
+
+test('penetration: the shortest push out, 0 apart', () => {
+  const z = { x: 100, y: 100, width: 200, height: 50 }
+  assert.equal(penetration({ x: 0, y: 0, width: 50, height: 50 }, z), 0)
+  assert.equal(penetration({ x: 150, y: 80, width: 100, height: 40 }, z), 20) // 20 px in from above
+  assert.equal(penetration({ x: 280, y: 110, width: 100, height: 20 }, z), 20) // 20 px in from the right… or 30 from below
+})
+
+test('passThrough: held within the pass distance, behind past it, the title bar kept in sight', () => {
+  const strip = { rect: { x: 100, y: 400, width: 400, height: 50 }, gap: 8, snap: true, pass: 48 }
+  const size = { width: 200, height: 100 }
+  // 40 px into the zone (392): held 8 px above the strip.
+  assert.deepEqual(passThrough({ x: 200, y: 332 }, size, [strip]), { position: { x: 200, y: 292 }, behind: false })
+  // 60 px in: behind it, where asked (its top band still above the strip).
+  assert.deepEqual(passThrough({ x: 200, y: 352 }, size, [strip]), { position: { x: 200, y: 352 }, behind: true })
+  // Deeper, its top band would touch the strip: it stays just above it.
+  assert.deepEqual(passThrough({ x: 200, y: 390 }, size, [strip]), { position: { x: 200, y: 376 }, behind: true })
+  assert.deepEqual(passThrough({ x: 200, y: 405 }, size, [strip]), { position: { x: 200, y: 376 }, behind: true })
+  // An obstacle above: its top band would go first, so it is held below it.
+  const top = { rect: { x: 0, y: 0, width: 600, height: 50 }, gap: 8, snap: true, pass: 48 }
+  const fit = (q: { x: number; y: number }) => ({ x: Math.max(0, q.x), y: Math.max(0, q.y) })
+  assert.deepEqual(passThrough({ x: 100, y: 0 }, size, [top], fit), { position: { x: 100, y: 58 }, behind: false })
+  // …unless enough of the band shows beside it: then behind it.
+  assert.deepEqual(passThrough({ x: 500, y: 0 }, size, [top], fit), { position: { x: 500, y: 0 }, behind: true })
+  // Within the pass distance of the far side: held below it.
+  assert.deepEqual(passThrough({ x: 200, y: 440 }, size, [strip]), { position: { x: 200, y: 458 }, behind: false })
+  // A wall (pass null) never lets it through.
+  assert.deepEqual(passThrough({ x: 200, y: 352 }, size, [{ ...strip, pass: null }]).behind, false)
+  // A narrow obstacle leaves the band in sight: nothing to correct.
+  const dot = { rect: { x: 150, y: 50, width: 60, height: 40 }, gap: 8, snap: true, pass: 48 }
+  assert.deepEqual(passThrough({ x: 100, y: 40 }, size, [dot]), { position: { x: 100, y: 40 }, behind: true })
+})
+
+test('a drag pushed past the pass distance goes behind; dropped there it sticks to nothing and stays behind', () => {
+  const { core, panel, seen } = rig()
+  core.setObstacle('bar', BAR)
+  panel.moveTo(300, 300)
+  // 40 px into the band's zone (492 - 8 = 392 is flush): held, refused as an obstacle.
+  panel.moveTo(300, 432, { source: 'pointer' })
+  assert.deepEqual([panel.rect.x, panel.rect.y], [300, 392])
+  assert.equal(seen.at(-1)?.reason, 'obstacle')
+  assert.equal(!!panel.state.behind, false)
+  // 60 px in: behind the band, where the pointer is (its title bar still above the band: 452 + 24 < 500).
+  panel.moveTo(306, 452, { source: 'pointer' })
+  assert.deepEqual([panel.rect.x, panel.rect.y], [306, 452])
+  assert.equal(panel.state.behind, true)
+  // The drop: no magnet (6 px from the band's left edge, it stays at 306), the place kept.
+  panel.moveTo(306, 452, { snap: true })
+  assert.deepEqual([panel.rect.x, panel.rect.y], [306, 452])
+  assert.equal(panel.state.behind, true)
+  // The obstacle goes and comes back: the panel stays where it was left.
+  core.setObstacle('bar', null)
+  core.setObstacle('bar', BAR)
+  assert.deepEqual([panel.rect.x, panel.rect.y], [306, 452])
+  // Keys move it freely while it is behind; once out of the band it is kept out again.
+  panel.moveBy(0, -16, { source: 'key' })
+  assert.equal(panel.rect.y, 436)
+  panel.moveTo(306, 300, { source: 'key' })
+  assert.equal(!!panel.state.behind, false)
+  panel.moveBy(0, 120, { source: 'key' })
+  assert.equal(panel.rect.y, 392)
+})
+
+test('once behind, a drag stays behind while it covers an obstacle: no snap zone on the far side or the next obstacle', () => {
+  const { core, panel } = rig()
+  core.setHostBox({ width: 800, height: 900 })
+  // A thin strip (500..550, its zone 492..558) and, right under it, a second obstacle (560..600, its zone 552..608).
+  core.setObstacle('strip', { x: 200, y: 500, width: 400, height: 50 })
+  core.setObstacle('dock', { x: 200, y: 560, width: 400, height: 40 })
+  panel.moveTo(300, 300)
+  const drag = (y: number) => { panel.moveTo(300, y, { source: 'pointer' }); return [panel.rect.y, !!panel.state.behind] }
+  assert.deepEqual(drag(420), [392, false]) // 28 px into the strip's zone: held
+  assert.deepEqual(drag(452), [452, true]) // 60 px: behind
+  // Behind, it also goes behind the second obstacle at once (18 px into it, no snap zone there).
+  assert.deepEqual(drag(470), [470, true])
+  // Deeper, its title bar would go under the strip: it waits just above it, never snapping back to 392…
+  assert.deepEqual(drag(480), [476, true])
+  assert.deepEqual(drag(520), [476, true])
+  // …then, nearer the far side, just past both, where its bar shows again: out of them, nothing holds it.
+  assert.deepEqual(drag(560), [608, false])
+  assert.deepEqual(drag(612), [612, false])
+  // Coming back from there, the second obstacle holds it again (8 px into its zone).
+  assert.deepEqual(drag(600), [608, false])
+  // On the way out, nothing holds it: free as soon as it covers nothing; on the way back in, the snap zone again.
+  panel.moveTo(300, 452, { behind: true })
+  assert.deepEqual(drag(380), [380, false])
+  assert.deepEqual(drag(420), [392, false])
+  // resetPosition forgets it.
+  panel.moveTo(300, 452, { behind: true })
+  panel.resetPosition()
+  assert.equal(!!panel.state.behind, false)
+})
+
+test('pass: per obstacle (false = a wall) and the config default (obstaclePassPx, null = never)', () => {
+  const { core, panel } = rig()
+  core.setObstacle('bar', BAR, { pass: false })
+  assert.equal(core.obstacles.get('bar')?.pass, null)
+  panel.moveTo(300, 300)
+  panel.moveTo(300, 480, { source: 'pointer' })
+  assert.equal(!!panel.state.behind, false)
+  core.setObstacle('bar', BAR, { pass: 100 })
+  assert.equal(core.obstacles.get('bar')?.pass, 100)
+  panel.moveTo(300, 470, { source: 'pointer' }) // 78 px in
+  assert.equal(!!panel.state.behind, false)
+  const never = createPanelsCore({ autosave: false, config: { ...core.config, obstaclePassPx: null } })
+  never.setObstacle('bar', BAR)
+  assert.equal(never.obstacles.get('bar')?.pass, null)
+  assert.equal(core.config.obstaclePassPx, 48)
 })

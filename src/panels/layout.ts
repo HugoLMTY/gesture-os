@@ -15,6 +15,11 @@ export interface PanelLayout {
   /** Size chosen with the handle (px); null = default size. */
   width: number | null
   height: number | null
+  /**
+   * Left behind an obstacle by a drag that pushed past its pass distance: shown at its place even over obstacles, until
+   * it is moved out of them. Only present when true (a layout never left behind keeps its shape).
+   */
+  behind?: boolean
 }
 
 /** The bounds that validation takes from the config. */
@@ -41,9 +46,9 @@ export const defaultLayout = (): PanelLayout => ({
   height: null,
 })
 
-/** Keeps only the layout fields (drops e.g. the stacking order). */
-export const pickLayout = ({ x, y, pinned, collapsed, visible, opacity, width, height }: PanelLayout): PanelLayout => ({
-  x, y, pinned, collapsed, visible, opacity, width, height,
+/** Keeps only the layout fields (drops e.g. the stacking order); `behind` only when set, so a saved layout stays as it was. */
+export const pickLayout = ({ x, y, pinned, collapsed, visible, opacity, width, height, behind }: PanelLayout): PanelLayout => ({
+  x, y, pinned, collapsed, visible, opacity, width, height, ...(behind === true ? { behind: true } : {}),
 })
 
 export const sameLayout = (a: PanelLayout, b: PanelLayout): boolean =>
@@ -54,7 +59,8 @@ export const sameLayout = (a: PanelLayout, b: PanelLayout): boolean =>
   a.visible === b.visible &&
   a.opacity === b.opacity &&
   a.width === b.width &&
-  a.height === b.height
+  a.height === b.height &&
+  !!a.behind === !!b.behind
 
 const isCoord = (value: unknown): value is number | null =>
   value === null || (typeof value === 'number' && Number.isFinite(value))
@@ -77,6 +83,7 @@ export function sanitizeLayout(raw: unknown, bounds: LayoutBounds = DEFAULT_PANE
   if (typeof entry.pinned === 'boolean') out.pinned = entry.pinned
   if (typeof entry.collapsed === 'boolean') out.collapsed = entry.collapsed
   if (typeof entry.visible === 'boolean') out.visible = entry.visible
+  if (typeof entry.behind === 'boolean') out.behind = entry.behind
   if (isNum(entry.opacity)) out.opacity = clampOpacity(entry.opacity, bounds)
   // Size: a number (clamped) or null (default size); width and height are independent.
   if (entry.width === null) out.width = null

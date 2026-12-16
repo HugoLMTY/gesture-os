@@ -221,6 +221,11 @@ export interface ObstacleZone {
   gap: number
   /** At the end of a drag, a panel near it sticks to it and lines up with its edges. */
   snap: boolean
+  /**
+   * How far a drag pushes into the zone (its gap included, px) before the panel goes behind it: up to there the panel is
+   * held against it, past it the panel follows the pointer under it. `null` (or missing): never, a wall.
+   */
+  pass?: number | null
 }
 
 /** The zone grown by its gap: what a panel's rectangle must not overlap. */
@@ -361,4 +366,96 @@ export function snapToObstacles(position: Point, size: Box, obstacles: readonly 
   const fx = x as { value: number } | null
   const fy = y as { value: number } | null
   return { x: fx ? Math.round(fx.value) : null, y: fy ? Math.round(fy.value) : null }
+}
+
+/** How deep `r` lies in the zone `z`: the shortest push that takes it out (0 when they do not overlap). */
+export function penetration(r: Rect, z: Rect): number {
+  const x = Math.min(r.x + r.width - z.x, z.x + z.width - r.x)
+  const y = Math.min(r.y + r.height - z.y, z.y + z.height - r.y)
+  return x > 0 && y > 0 ? Math.min(x, y) : 0
+}
+
+/** What a panel keeps in sight when it goes behind an obstacle: its top band (the title bar), `band` px high, `visible` px wide at least. */
+export interface PassGuard {
+  band: number
+  visible: number
+}
+const DEFAULT_GUARD: PassGuard = { band: 24, visible: 48 }
+
+/** Width of the panel's top band at `p` that no zone touches (a zone over any part of the band's height hides its width). */
+function bandInSight(p: Point, size: Box, rects: readonly Rect[], band: number): number {
+  const top = p.y
+  const bottom = p.y + Math.min(band, size.height)
+  const spans = rects
+    .filter((z) => z.y < bottom && z.y + z.height > top)
+    .map((z) => [Math.max(p.x, z.x), Math.min(p.x + size.width, z.x + z.width)] as const)
+    .filter(([a, b]) => b > a)
+    .sort((a, b) => a[0] - b[0])
+  let covered = 0
+  let end = -Infinity
+  for (const [a, b] of spans) {
+    if (b <= end) continue
+    covered += b - Math.max(a, end)
+    end = b
+  }
+  return size.width - covered
+}
+
+/** Where a drag puts a panel among obstacles that may let it pass (`passThrough`). */
+export interface PassResult {
+  position: Point
+  /** The panel lies behind at least one obstacle (it went past its `pass` distance). */
+  behind: boolean
+}
+
+/**
+ * A drag among obstacles: where the panel asked at `position` goes. An obstacle it lies in by no more than its `pass`
+ * distance (gap included) holds it against its side, like a wall (`avoidZones`); past that distance the panel goes behind
+ * it, at the place asked. Behind obstacles, its top band (its title bar) stays in sight: a place that would hide it moves
+ * to the nearest one that does not (the band just above the obstacle, the panel below its gap or `visible` px out of its
+ * side), else the obstacles are walls.
+ * Every candidate goes through `fit` (the host's clamp).
+ */
+export function passThrough(
+  position: Point,
+  size: Box,
+  obstacles: readonly ObstacleZone[],
+  fit: (p: Point) => Point = (p) => p,
+  guard: PassGuard = DEFAULT_GUARD,
+): PassResult {
+  const start = fit(position)
+  const zones = obstacles.map((o) => ({ o, b: obstacleBounds(o) }))
+  const rectAt = (p: Point): Rect => ({ x: p.x, y: p.y, width: size.width, height: size.height })
+  const passed = zones.filter(({ o, b }) => o.pass !== null && o.pass !== undefined && penetration(rectAt(start), b) > o.pass)
+  const walls = () => zones.map((z) => z.b)
+  if (!passed.length) return { position: avoidZones(start, size, walls(), fit), behind: false }
+  const hard = zones.filter((z) => !passed.includes(z)).map((z) => z.b)
+  const shown = passed.map((z) => z.o.rect)
+  const minSight = Math.min(guard.visible, size.width)
+  const inSight = (p: Point) => bandInSight(p, size, shown, guard.band) >= minSight
+  const hitsHard = (p: Point) => hard.some((z) => overlaps(rectAt(p), z, 0))
+  let p = avoidZones(start, size, hard, fit)
+  if (!inSight(p)) {
+    const band = Math.min(guard.band, size.height)
+    const distance = (q: Point) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2
+    let best: Point | null = null
+    // The band just above what the obstacle draws (the panel as deep behind it as its bar allows), the panel past its gap
+    // below it, or `visible` px of it out of its side.
+    for (const { o, b } of passed) {
+      const r = o.rect
+      for (const raw of [
+        { x: p.x, y: r.y - band },
+        { x: p.x, y: b.y + b.height },
+        { x: r.x - minSight, y: p.y },
+        { x: r.x + r.width - size.width + minSight, y: p.y },
+      ]) {
+        const c = fit(raw)
+        if (hitsHard(c) || !inSight(c)) continue
+        if (!best || distance(c) < distance(best)) best = c
+      }
+    }
+    if (!best) return { position: avoidZones(start, size, walls(), fit), behind: false }
+    p = best
+  }
+  return { position: p, behind: passed.some((z) => overlaps(rectAt(p), z.b, 0)) }
 }

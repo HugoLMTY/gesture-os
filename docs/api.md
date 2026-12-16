@@ -125,7 +125,7 @@ Floating windows: drag, collapse, resize, pin, snap, opacity, saved layouts. [Gu
 | `arrangePanels(requests, host, options?)` | function | Automatic placement with no overlap and keep-out zones. |
 | `clampPosition` · `anchoredPosition` · `snapToEdges` | function | Geometry. |
 | `markObstacle(el, options?)` | function → unmark | An element no panel covers, for every controller ([Obstacles](panels.md#obstacles)). Per controller: `panels.setObstacle` / `trackObstacle`. |
-| `avoidZones` · `snapToObstacles` · `obstacleBounds` · `coveredArea` | function | Obstacle geometry. |
+| `avoidZones` · `snapToObstacles` · `obstacleBounds` · `coveredArea` · `passThrough` · `penetration` | function | Obstacle geometry. |
 | `clampWidth` · `clampHeight` · `clampOpacity` · `defaultLayout` · `pickLayout` · `sameLayout` | function | Layout values. |
 | `contentMinWidth(root, options?)` | function | The narrowest width at which nothing overflows. |
 

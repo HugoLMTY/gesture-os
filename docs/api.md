@@ -313,19 +313,24 @@ Types: `Handoff`, `HandoffOptions`, `HandoffView`, `HandoffState`, `HandoffMode`
 
 ## `gesture-os/presence`
 
-Several people on one view: participants, roles, cursors, follow, shared settings and a shared document. Re-exports everything of `gesture-os/transport`. [Guide](presence.md)
+Several people on one view: participants, roles, cursors, follow, shared settings, a shared document, a cursor chat and pings. Re-exports everything of `gesture-os/transport`. [Guide](presence.md)
 
 | Export | Kind | |
 |---|---|---|
 | `createPresence(options)` | function → `Presence` | `participants`, `cursor`, `view`, `follow`, `op`, `setRole`, `update`, `refresh`, `audience`, `extend`, `on`. |
 | `createShared(options)` | function → `Shared` | A replicated key/value document of JSON values (last writer wins per key, state transfer, repair). [Shared document](presence.md#shared-document) |
+| `createCursorChat({ presence, … })` | function → `CursorChat` | A short message next to each pointer, live while typed, held a few seconds once sent (`type`, `send`, `clear`, `messages`). [Cursor chat](presence.md#cursor-chat) |
+| `createPings({ presence, … })` | function → `Pings` | A point of the view marked for a few seconds, seen by everyone (`ping`, `remove`, `list`, events `ping`, `gone`). [Pings](presence.md#pings) |
 | `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
+| `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
+| `PING_LIMITS` · `readPingPoint` | const · function | The pings' limits and how a point is read. |
 
 Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
 `PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,
-`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`.
+`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`, `CursorChat`, `ChatOptions`, `ChatEvents`, `ChatMessage`, `Pings`,
+`PingOptions`, `PingEvents`, `Ping`, `PingPoint`.
 
 ## `gesture-os/relay`
 

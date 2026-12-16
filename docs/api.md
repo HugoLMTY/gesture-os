@@ -6,7 +6,7 @@
 
 **Every export of gesture-os 0.7.0-rc.1, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
 </div>
 
@@ -210,6 +210,21 @@ Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `P
 
 [Guide](pages.md#vue)
 
+## `gesture-os/apps`
+
+Applications on a screen: contract, registry, lifecycle, embeds, claims, screen profiles. No DOM. [Guide](apps.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
+| `PROFILES` · `resolveProfile(base, ...layers)` · `checkProfile(layer)` | const, functions | The `wall`, `tablet`, `phone` and `kiosk` screen profiles; a complete fresh profile; readable problems (never throws). |
+| `isAppId(v)` · `APP_ID` · `MAX_THUMBNAIL` | function, consts | The shape of an application id; the thumbnail size limit (64 KB). |
+
+Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
+`AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`.
+
+[Guide](apps.md)
+
 ## `gesture-os/layout`
 
 Docks, rails, strips, launchers, sheets, described in JSON. [Guide](layout.md)
@@ -338,19 +353,24 @@ Types: `Handoff`, `HandoffOptions`, `HandoffView`, `HandoffState`, `HandoffMode`
 
 ## `gesture-os/presence`
 
-Several people on one view: participants, roles, cursors, follow, shared settings and a shared document. Re-exports everything of `gesture-os/transport`. [Guide](presence.md)
+Several people on one view: participants, roles, cursors, follow, shared settings, a shared document, a cursor chat and pings. Re-exports everything of `gesture-os/transport`. [Guide](presence.md)
 
 | Export | Kind | |
 |---|---|---|
 | `createPresence(options)` | function → `Presence` | `participants`, `cursor`, `view`, `follow`, `op`, `setRole`, `update`, `refresh`, `audience`, `extend`, `on`. |
 | `createShared(options)` | function → `Shared` | A replicated key/value document of JSON values (last writer wins per key, state transfer, repair). [Shared document](presence.md#shared-document) |
+| `createCursorChat({ presence, … })` | function → `CursorChat` | A short message next to each pointer, live while typed, held a few seconds once sent (`type`, `send`, `clear`, `messages`). [Cursor chat](presence.md#cursor-chat) |
+| `createPings({ presence, … })` | function → `Pings` | A point of the view marked for a few seconds, seen by everyone (`ping`, `remove`, `list`, events `ping`, `gone`). [Pings](presence.md#pings) |
 | `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
+| `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
+| `PING_LIMITS` · `readPingPoint` | const · function | The pings' limits and how a point is read. |
 
 Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
 `PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,
-`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`.
+`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`, `CursorChat`, `ChatOptions`, `ChatEvents`, `ChatMessage`, `Pings`,
+`PingOptions`, `PingEvents`, `Ping`, `PingPoint`.
 
 ## `gesture-os/relay`
 

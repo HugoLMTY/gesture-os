@@ -36,6 +36,8 @@ export interface Gestures {
   cancel(reason?: CancelReason): void
   readonly active: { type: 'drag' | 'holdDrag' | null; owner?: string }
   readonly busy: boolean
+  /** Whether this pointer is the active press (any pointer when omitted). */
+  pressed(pointerId?: number): boolean
   destroy(): void
 }
 
@@ -400,6 +402,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       return r.owner.opts.id === undefined ? { type: r.dragType } : { type: r.dragType, owner: r.owner.opts.id }
     },
     get busy() { return !!press?.owner },
+    pressed(pointerId) { return !!press && (pointerId === undefined || press.pointerId === pointerId) },
 
     destroy() {
       if (press) { settle(press, clock(), [], true, 'api'); endPress(press) }

@@ -52,6 +52,8 @@ Three things to know:
   handlers then read `e.target` exactly as they would read a DOM element.
 - **One press per `Gestures` instance.** Two cursors (two hands, two players) are two instances, each with its own
   virtual pointer. GestureOS has no two-pointer gestures yet.
+- **`isDown` follows the real press.** GestureOS can end a press on its own (the pointer left `inside`, `gestures.cancel('escape')`);
+  `isDown` is then false, `down()` opens a new press without an `up()` first, and a late `up()` or `cancel()` sends nothing.
 
 ## A game character as the cursor
 
@@ -203,11 +205,11 @@ may want `'touch'`).
 | Member | Description |
 | --- | --- |
 | `move(x, y)` | Move the cursor. While up it only updates the position. |
-| `down({ button?, mods? })` | Press at the current position (`button` default `'left'`). Ignored while already down. |
+| `down({ button?, mods? })` | Press at the current position (`button` default `'left'`). Ignored while already down; opens a new press if GestureOS ended the last one. |
 | `up()` | Release at the current position. Ignored while up. |
 | `cancel()` | Cancel the press (reason `'api'`). Ignored while up. |
 | `x`, `y` | Current position (read-only). |
-| `isDown` | Whether the button is down (read-only). |
+| `isDown` | Whether the button is down **and** its press is still the active one (read-only): false after GestureOS ended the press itself (`leave`, `escape`, `cancel()` on the instance…). |
 
 ---
 

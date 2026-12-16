@@ -61,6 +61,7 @@ flowchart LR
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
 | `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles | nothing |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -138,7 +139,14 @@ Send or copy a view, with its settings and windows, to another screen; drag it a
 <td valign="top">
 <img src="media/brand/icons/presence.svg" width="40" alt="" /><br/>
 <b><a href="presence.md">Presence</a></b><br/>
-Who is on the view: roles, cursors, follow, shared settings and a shared document.
+Who is on the view: roles, cursors, follow, shared settings, a shared document, a cursor chat and pings.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="media/brand/icons/apps.svg" width="40" alt="" /><br/>
+<b><a href="apps.md">Apps</a></b><br/>
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles.
 </td>
 </tr>
 <tr>
@@ -184,6 +192,7 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | An Apple-Home-like widget wall the user can edit | [Grid](grid.md) |
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
 | Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
+| Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |
@@ -191,6 +200,8 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Drag a view off the edge of one screen onto its neighbour | [Handoff › Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
 | Show who else is looking, with their cursors | [Presence](presence.md) |
 | Let several people edit the same data live | [Presence › Shared document](presence.md#shared-document) |
+| Let people write a short message next to their pointer | [Presence › Cursor chat](presence.md#cursor-chat) |
+| Let people point at a spot of the view for the others | [Presence › Pings](presence.md#pings) |
 | Connect screens on different networks | [Relay](relay.md) |
 | Let a guest's screen reach mine, once I accept | [Relay › Bridges](relay.md#bridges) |
 

@@ -1,0 +1,645 @@
+// The core of the application notion: contract, registry, lifecycle, embeds, claims. No DOM access (the element is given by
+// the host through `attach`), no framework, no timer: the clock is injectable and nothing happens at import time.
+// Nothing here throws: a failure of an application is an `error` event, a request that cannot be done is a `refused` event.
+import { APP_ID, resolveProfile, type ScreenProfile } from './profile.ts'
+
+export type AppState = 'starting' | 'active' | 'paused' | 'suspended'
+/** Open set: only `'front'` is reserved (the one application that fills the screen). `'page'` and `'backdrop'` are the usual ones. */
+export type AppRole = 'front' | 'page' | 'backdrop' | (string & {})
+export interface AppBox { width: number; height: number; landscape: boolean }
+
+export interface AppDefinition<S = unknown, X = unknown> {
+  /** `[a-z0-9][a-z0-9-]{0,31}` */
+  id: string
+  name: string
+  icon?: string
+  color?: string
+  /**
+   * Draws the application into `el`. Without it the host draws the application itself and hands its instance over with
+   * `apps.bind(run, instance)` (see `apps.context(run)`).
+   */
+  mount?(el: HTMLElement, ctx: AppContext<S, X>): AppInstance<S> | Promise<AppInstance<S>>
+  /** Triggers (as written in the bindings) the application takes for itself while it is in front (or an active `page` embed). */
+  claims?: readonly string[]
+  /** Default true. `false`: suspended (state kept, unmounted) as soon as it leaves the front. */
+  keepAlive?: boolean
+}
+
+export interface AppInstance<S = unknown> {
+  pause?(): void
+  resume?(): void
+  /** The box of the element changed (only called when it did). */
+  resize?(box: AppBox): void
+  /** What to keep when the application is suspended; comes back as `ctx.state`. Must be JSON-friendly to survive `apps.snapshot()`. */
+  snapshot?(): S
+  /** A `data:image/…` URL of at most 64 KB, asked when the application is paused. */
+  thumbnail?(): string | null | Promise<string | null>
+  unmount(): void
+}
+
+export interface AppContext<S = unknown, X = unknown> {
+  readonly app: AppDefinition<S, X>
+  readonly run: string
+  readonly role: AppRole
+  /** The state kept when this application was last suspended (or given to `open`, or restored); `undefined` for a fresh start. */
+  readonly state: S | undefined
+  readonly profile: ScreenProfile
+  readonly services: X
+  /** The box of THIS application's element, never the window's. Applications do not read `window.innerWidth`. */
+  box(): AppBox
+  /** Registers on the commands layer a handler that answers `false` unless this run is `active`; removed when it is unmounted. */
+  command(name: string, handler: (e: any) => boolean | void, opts?: object): () => void
+  home(): void
+  close(): void
+}
+
+export interface AppRun { run: string; app: string; role: AppRole; state: AppState; frontAt: number; thumbnail: string | null }
+export interface AppEmbed {
+  readonly run: string
+  /** An embed is `paused` until it is active; several can be active together. */
+  setActive(on: boolean): void
+  attach(el: HTMLElement | null): void
+  stop(): void
+}
+
+export interface AppsOptions<X = unknown> {
+  profile?: ScreenProfile
+  services?: X
+  commands?: { command(name: string, handler: (e: any) => boolean | void, opts?: object): () => void }
+  /** The box of the element of this run (null when none is attached), never the window's. */
+  box?: (run: string, el: HTMLElement | null) => AppBox
+  now?: () => number
+}
+
+export interface AppsSnapshot { v: 1; front: string | null; runs: { app: string; state?: unknown }[] }
+
+export type AppsEventType = 'runs' | 'front' | 'state' | 'switcher' | 'profile' | 'error' | 'refused'
+/** What each event carries. */
+export interface AppsEvents {
+  runs: AppRun[]
+  front: { front: string | null; previous: string | null }
+  state: { run: string; app: string; state: AppState; previous: AppState }
+  switcher: boolean
+  profile: ScreenProfile
+  error: { run: string | null; app: string | null; phase: string; error: unknown }
+  refused: { what: string; id: string; reason: AppRefusal }
+}
+/** Why a request was not done. */
+export type AppRefusal = 'unknown' | 'invalid' | 'kiosk' | 'switcher' | 'role' | 'state' | 'front' | 'mount' | 'version' | 'destroyed'
+
+export interface Apps<X = unknown> {
+  register(def: AppDefinition<any, X>): () => void
+  get(id: string): AppDefinition<any, X> | null
+  list(): AppDefinition<any, X>[]
+  /** The applications that fill the screen (role `front`), the most recent first. */
+  runs(): AppRun[]
+  /** Every other run (role other than `front`), in creation order. */
+  embeds(): AppRun[]
+  front(): string | null
+  open(id: string, o?: { state?: unknown }): Promise<boolean>
+  home(): boolean
+  close(run?: string): Promise<boolean>
+  suspend(run: string): Promise<boolean>
+  embed(id: string, key: string, o?: { role?: string }): AppEmbed
+  attach(run: string, el: HTMLElement | null): void
+  bind(run: string, instance: AppInstance | null): void
+  context(run: string): AppContext<unknown, X> | null
+  resize(run?: string): void
+  claimed(trigger: string): boolean
+  readonly switcher: boolean
+  setSwitcher(open: boolean): boolean
+  readonly profile: ScreenProfile
+  setProfile(p: ScreenProfile): void
+  snapshot(): AppsSnapshot
+  restore(s: unknown): void
+  on<T extends AppsEventType>(type: T, fn: (e: AppsEvents[T]) => void): () => void
+  destroy(): void
+}
+
+/** A thumbnail is kept when it is at most this long (64 KB). */
+export const MAX_THUMBNAIL = 65536
+const MAX_RESTORED = 64
+const ZERO: AppBox = Object.freeze({ width: 0, height: 0, landscape: false })
+
+interface Rec {
+  run: string
+  app: string
+  role: AppRole
+  state: AppState
+  frontAt: number
+  seq: number
+  thumbnail: string | null
+  instance: AppInstance | null
+  mounting: boolean
+  token: number
+  saved: unknown
+  ctx: AppContext | null
+  killCtx: (() => void) | null
+  box: AppBox | null
+  waiters: ((ok: boolean) => void)[]
+  prev: string | null
+  want: boolean
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const sameBox = (a: AppBox | null, b: AppBox) => !!a && a.width === b.width && a.height === b.height && a.landscape === b.landscape
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+const RUN_KEY = /^[A-Za-z0-9._:-]{1,64}$/
+
+export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
+  const now = options.now ?? (() => Date.now())
+  const defs = new Map<string, AppDefinition<any, X>>()
+  const recs = new Map<string, Rec>()
+  const els = new Map<string, HTMLElement>()
+  const listeners = new Map<string, Set<(e: any) => void>>()
+  let profile: ScreenProfile = options.profile ? resolveProfile(options.profile) : resolveProfile('tablet')
+  let frontId: string | null = null
+  let switcher = false
+  let seq = 0
+  let destroyed = false
+
+  function emit<T extends AppsEventType>(type: T, payload: AppsEvents[T]): void {
+    const set = listeners.get(type)
+    if (!set) return
+    for (const fn of [...set]) { try { fn(payload) } catch { /* a listener never breaks the core */ } }
+  }
+  const fail = (r: Rec | null, phase: string, error: unknown) => emit('error', { run: r?.run ?? null, app: r?.app ?? null, phase, error })
+  const refuse = (what: string, id: string, reason: AppRefusal) => emit('refused', { what, id, reason })
+  function safe<T>(r: Rec | null, phase: string, fn: () => T): T | undefined {
+    try { return fn() } catch (error) { fail(r, phase, error); return undefined }
+  }
+
+  const toRun = (r: Rec): AppRun => ({ run: r.run, app: r.app, role: r.role, state: r.state, frontAt: r.frontAt, thumbnail: r.thumbnail })
+  const byRecency = (a: Rec, b: Rec) => b.frontAt - a.frontAt || b.seq - a.seq
+  const runsNow = () => [...recs.values()].filter((r) => r.role === 'front').sort(byRecency).map(toRun)
+  const changed = () => emit('runs', runsNow())
+  const kioskName = () => profile.kiosk
+  const isBase = (r: Rec) => r.role === 'front' && kioskName() !== null && r.app === kioskName()
+  const isOverlay = (r: Rec) => r.role === 'front' && kioskName() !== null && r.app !== kioskName()
+
+  function setState(r: Rec, s: AppState): void {
+    if (r.state === s) return
+    const previous = r.state
+    r.state = s
+    emit('state', { run: r.run, app: r.app, state: s, previous })
+    changed()
+  }
+  function setFront(id: string | null): void {
+    if (frontId === id) return
+    const previous = frontId
+    frontId = id
+    emit('front', { front: id, previous })
+  }
+
+  // ---- the element's box
+  function boxOf(r: Rec): AppBox {
+    const el = els.get(r.run) ?? null
+    if (!options.box || !el) return { ...ZERO }
+    const b = safe(r, 'box', () => options.box!(r.run, el))
+    if (!b || typeof b !== 'object') return { ...ZERO }
+    return { width: num(b.width), height: num(b.height), landscape: b.landscape === true }
+  }
+
+  // ---- the context an application gets
+  function ctxOf(r: Rec): AppContext<unknown, X> {
+    if (r.ctx) return r.ctx as AppContext<unknown, X>
+    const def = defs.get(r.app)!
+    let live = true
+    const unsubs: (() => void)[] = []
+    const saved = r.saved
+    const ctx: AppContext<unknown, X> = {
+      app: def,
+      run: r.run,
+      role: r.role,
+      state: saved,
+      get profile() { return profile },
+      get services() { return options.services as X },
+      box: () => boxOf(r),
+      command(name, handler, opts) {
+        if (!live || !options.commands) return () => {}
+        const off = safe(r, 'command', () => options.commands!.command(name, (e) => (live && recs.get(r.run) === r && r.state === 'active' ? handler(e) : false), opts))
+        if (!off) return () => {}
+        let done = false
+        const undo = () => { if (done) return; done = true; safe(r, 'command', off); const i = unsubs.indexOf(undo); if (i >= 0) unsubs.splice(i, 1) }
+        unsubs.push(undo)
+        return undo
+      },
+      home: () => { if (live) api.home() },
+      close: () => { if (live) void api.close(r.run) },
+    }
+    r.ctx = ctx
+    r.killCtx = () => { live = false; for (const u of [...unsubs]) u(); unsubs.length = 0 }
+    return ctx
+  }
+
+  /** Takes the instance away. `unmount: false` when the host already dropped it (bind(run, null)). */
+  function teardown(r: Rec, o: { keep: boolean; unmount: boolean }): void {
+    r.token++
+    r.mounting = false
+    r.killCtx?.()
+    r.killCtx = null
+    r.ctx = null
+    const inst = r.instance
+    r.instance = null
+    r.box = null
+    if (inst) {
+      if (o.keep && o.unmount && typeof inst.snapshot === 'function') r.saved = safe(r, 'snapshot', () => inst.snapshot!())
+      if (o.unmount) safe(r, 'unmount', () => inst.unmount())
+    }
+  }
+  function drop(r: Rec): void {
+    if (recs.get(r.run) !== r) return
+    teardown(r, { keep: false, unmount: true })
+    recs.delete(r.run)
+    els.delete(r.run)             // a new run of the same name gets its element from the host again
+    const w = r.waiters.splice(0)
+    for (const fn of w) fn(false)
+  }
+  function suspendRun(r: Rec): void {
+    if (!r.instance) return
+    teardown(r, { keep: true, unmount: true })
+    setState(r, 'suspended')
+    changed()
+  }
+
+  // ---- mounting
+  function requestThumbnail(r: Rec): void {
+    const inst = r.instance
+    if (!inst || typeof inst.thumbnail !== 'function') return
+    const keep = (s: unknown) => {
+      if (typeof s === 'string' && s.length > 0 && s.length <= MAX_THUMBNAIL && recs.get(r.run) === r && r.thumbnail !== s) { r.thumbnail = s; changed() }
+    }
+    const v = safe(r, 'thumbnail', () => inst.thumbnail!())
+    if (v && typeof (v as Promise<unknown>).then === 'function') (v as Promise<unknown>).then(keep, (error) => fail(r, 'thumbnail', error))
+    else keep(v)
+  }
+
+  function enforce(): void {
+    for (;;) {
+      const mounted = [...recs.values()].filter((r) => r.role === 'front' && r.instance)
+      if (mounted.length <= profile.maxAlive) return
+      const victim = mounted.filter((r) => r.state === 'paused' && r.run !== frontId && !isBase(r)).sort((a, b) => a.frontAt - b.frontAt || a.seq - b.seq)[0]
+      if (!victim) return
+      suspendRun(victim)
+    }
+  }
+
+  /** An instance is there (made by `mount` or bound by the host): decide active or paused, tell the instance, answer `open`. */
+  function settle(r: Rec): void {
+    const inst = r.instance
+    if (!inst) return
+    r.box = boxOf(r)
+    const active = r.role === 'front' ? frontId === r.run : r.want
+    if (!active) safe(r, 'pause', () => inst.pause?.())
+    setState(r, active ? 'active' : 'paused')
+    for (const fn of r.waiters.splice(0)) fn(true)
+    enforce()
+    changed()
+  }
+
+  function failed(r: Rec): void {
+    const wasFront = frontId === r.run
+    drop(r)
+    if (r.role === 'front' && wasFront) {
+      const back = (r.prev ? recs.get(r.prev) : null) ?? (kioskName() ? recs.get(kioskName()!) ?? null : null)
+      setFront(back ? back.run : null)
+      if (back && back.instance && back.state === 'paused') { safe(back, 'resume', () => back.instance!.resume?.()); setState(back, 'active') }
+    }
+    changed()
+  }
+
+  async function mountRun(r: Rec): Promise<void> {
+    const def = defs.get(r.app)
+    const el = els.get(r.run)
+    if (!def || typeof def.mount !== 'function' || !el || r.mounting || r.instance || recs.get(r.run) !== r) return
+    r.mounting = true
+    const token = ++r.token
+    let inst: AppInstance | undefined
+    try {
+      inst = await def.mount(el, ctxOf(r))
+      if (!inst || typeof inst.unmount !== 'function') throw new Error(`mount of "${r.app}" returned no instance with an unmount()`)
+    } catch (error) {
+      fail(r, 'mount', error)
+      if (r.token === token && recs.get(r.run) === r) failed(r)
+      return
+    }
+    if (r.token !== token || recs.get(r.run) !== r) { safe(r, 'unmount', () => inst!.unmount()); return }
+    r.mounting = false
+    r.instance = inst
+    settle(r)
+  }
+  const startMount = (r: Rec) => { void mountRun(r).catch((error) => fail(r, 'mount', error)) }
+
+  // ---- leaving the front
+  function leaveFront(r: Rec): void {
+    if (r.state === 'starting' && !r.instance) {
+      if (isBase(r)) return                       // the base is never cancelled: it settles paused when it is mounted
+      drop(r)
+      return
+    }
+    if (r.instance && r.state === 'active') {
+      safe(r, 'pause', () => r.instance!.pause?.())
+      setState(r, 'paused')
+      if (!isOverlay(r)) requestThumbnail(r)
+    }
+    if (isOverlay(r)) { drop(r); changed(); return }
+    if (!isBase(r) && defs.get(r.app)?.keepAlive === false) suspendRun(r)
+  }
+
+  function resumeRun(r: Rec): void {
+    if (r.instance && r.state === 'paused') { safe(r, 'resume', () => r.instance!.resume?.()); setState(r, 'active') }
+  }
+
+  function toBase(): boolean {
+    const name = kioskName()
+    if (!name) return false
+    const b = recs.get(name)
+    if (!b) { setFront(null); if (defs.has(name)) void api.open(name); return defs.has(name) }
+    b.frontAt = now(); b.seq = ++seq
+    setFront(b.run)
+    if (b.instance) resumeRun(b)
+    else if (b.state === 'suspended') void api.open(name)
+    changed()
+    return true
+  }
+
+  function create(id: string, role: AppRole, key?: string): Rec {
+    const r: Rec = {
+      run: role === 'front' ? id : `${id}@${key}`, app: id, role, state: 'starting', frontAt: now(), seq: ++seq, thumbnail: null,
+      instance: null, mounting: false, token: 0, saved: undefined, ctx: null, killCtx: null, box: null, waiters: [], prev: null, want: false,
+    }
+    recs.set(r.run, r)
+    changed()
+    return r
+  }
+
+  function closeSwitcher(): void {
+    if (switcher) { switcher = false; emit('switcher', false) }
+  }
+
+  // ---- the api
+  const api: Apps<X> = {
+    register(def) {
+      if (destroyed) return () => {}
+      if (!isRecord(def) || typeof def.id !== 'string' || !APP_ID.test(def.id) || typeof def.name !== 'string') {
+        refuse('register', isRecord(def) && typeof def.id === 'string' ? def.id : '', 'invalid')
+        return () => {}
+      }
+      if (defs.has(def.id)) console.warn(`gesture-os: application "${def.id}" is registered twice; the last registration replaces the previous one`)
+      defs.set(def.id, def)
+      if (kioskName() === def.id && !recs.has(def.id)) void api.open(def.id)
+      return () => {
+        if (defs.get(def.id) !== def) return
+        defs.delete(def.id)
+        for (const r of [...recs.values()]) if (r.app === def.id) drop(r)
+        if (frontId && !recs.has(frontId)) setFront(null)
+        changed()
+      }
+    },
+    get: (id) => defs.get(id) ?? null,
+    list: () => [...defs.values()],
+    runs: runsNow,
+    embeds: () => [...recs.values()].filter((r) => r.role !== 'front').sort((a, b) => a.seq - b.seq).map(toRun),
+    front: () => frontId,
+
+    open(id, o) {
+      if (destroyed) return Promise.resolve(false)
+      const def = typeof id === 'string' ? defs.get(id) : undefined
+      if (!def) { refuse('open', String(id), 'unknown'); return Promise.resolve(false) }
+      closeSwitcher()
+      let r = recs.get(id)
+      if (kioskName() === id && r && frontId !== id && frontId !== null) return Promise.resolve(api.home())
+      if (r && frontId === id) {
+        if (r.state === 'active') return Promise.resolve(true)
+        if (r.state === 'starting') return new Promise<boolean>((res) => r!.waiters.push(res))
+        if (r.state === 'paused') { r.frontAt = now(); r.seq = ++seq; resumeRun(r); changed(); return Promise.resolve(true) }
+      }
+      const prevId = frontId
+      const prev = prevId ? recs.get(prevId) : undefined
+      if (prev && prev !== r) leaveFront(prev)
+      r = recs.get(id) ?? create(id, 'front')
+      if (o && 'state' in o && o.state !== undefined && !r.instance) r.saved = o.state
+      r.prev = prevId
+      r.frontAt = now(); r.seq = ++seq
+      setFront(id)
+      if (r.instance) { resumeRun(r); changed(); return Promise.resolve(true) }
+      setState(r, 'starting')
+      const answer = new Promise<boolean>((res) => r!.waiters.push(res))
+      if (typeof def.mount === 'function') startMount(r)
+      return answer
+    },
+
+    home() {
+      if (destroyed) return false
+      closeSwitcher()
+      if (kioskName()) {
+        if (frontId === kioskName()) return false
+        const over = frontId ? recs.get(frontId) : undefined
+        if (over) leaveFront(over)
+        return toBase()
+      }
+      if (!frontId) return false
+      const r = recs.get(frontId)
+      if (r) leaveFront(r)
+      setFront(null)
+      changed()
+      return true
+    },
+
+    close(run) {
+      if (destroyed) return Promise.resolve(false)
+      const id = run ?? frontId
+      if (!id) { refuse('close', '', 'unknown'); return Promise.resolve(false) }
+      const r = recs.get(id)
+      if (!r) { refuse('close', id, 'unknown'); return Promise.resolve(false) }
+      if (isBase(r)) { refuse('close', id, 'kiosk'); return Promise.resolve(false) }
+      const wasFront = frontId === id
+      drop(r)
+      if (r.role === 'front' && wasFront) { if (kioskName()) toBase(); else setFront(null) }
+      changed()
+      return Promise.resolve(true)
+    },
+
+    suspend(run) {
+      if (destroyed) return Promise.resolve(false)
+      const r = recs.get(run)
+      if (!r) { refuse('suspend', String(run), 'unknown'); return Promise.resolve(false) }
+      if (isBase(r)) { refuse('suspend', run, 'kiosk'); return Promise.resolve(false) }
+      if (r.state === 'suspended') return Promise.resolve(true)
+      if (!r.instance) { refuse('suspend', run, 'state'); return Promise.resolve(false) }
+      if (r.role === 'front' && frontId === run && r.state === 'active') { refuse('suspend', run, 'front'); return Promise.resolve(false) }
+      suspendRun(r)
+      return Promise.resolve(true)
+    },
+
+    embed(id, key, o) {
+      const run = `${id}@${key}`
+      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {} }
+      if (destroyed) return dead
+      const role = o?.role ?? 'page'
+      if (!defs.has(id)) { refuse('embed', run, 'unknown'); return dead }
+      if (typeof role !== 'string' || role === 'front' || role.length === 0 || role.length > 32) { refuse('embed', run, 'role'); return dead }
+      if (typeof key !== 'string' || !RUN_KEY.test(key)) { refuse('embed', run, 'invalid'); return dead }
+      const existing = recs.get(run)
+      if (existing && existing.role === 'front') { refuse('embed', run, 'role'); return dead }
+      const r = existing ?? create(id, role, key)
+      return {
+        run,
+        setActive(on) {
+          if (recs.get(run) !== r) return
+          r.want = on === true
+          if (r.instance) {
+            if (r.want && r.state === 'paused') { resumeRun(r); changed() }
+            else if (!r.want && r.state === 'active') { safe(r, 'pause', () => r.instance!.pause?.()); setState(r, 'paused') }
+          } else if (r.want && r.state === 'suspended') {
+            setState(r, 'starting')
+            if (typeof defs.get(r.app)?.mount === 'function') startMount(r)
+          }
+        },
+        attach(el) { if (recs.get(run) === r) api.attach(run, el) },
+        stop() {
+          if (recs.get(run) !== r) return
+          drop(r)
+          els.delete(run)
+          changed()
+        },
+      }
+    },
+
+    attach(run, el) {
+      if (destroyed) return
+      const r = recs.get(run)
+      const old = els.get(run)
+      const mountable = !!r && typeof defs.get(r.app)?.mount === 'function'
+      if (!el) {
+        els.delete(run)
+        if (r && mountable && (r.instance || r.mounting)) {
+          teardown(r, { keep: true, unmount: true })
+          setState(r, frontId === r.run || (r.role !== 'front' && r.want) ? 'starting' : 'suspended')
+        }
+        return
+      }
+      els.set(run, el)
+      if (!r || !mountable) return
+      if (old !== el && (r.instance || r.mounting)) {
+        teardown(r, { keep: true, unmount: true })
+        setState(r, 'starting')
+      }
+      if (r.state === 'starting' && !r.instance && !r.mounting) startMount(r)
+    },
+
+    bind(run, instance) {
+      if (destroyed) return
+      const r = recs.get(run)
+      if (!r) return
+      if (typeof defs.get(r.app)?.mount === 'function') { refuse('bind', run, 'mount'); return }
+      if (instance === null || instance === undefined) {
+        if (!r.instance) return
+        teardown(r, { keep: false, unmount: false })
+        setState(r, frontId === r.run || (r.role !== 'front' && r.want) ? 'starting' : 'suspended')
+        return
+      }
+      if (typeof instance.unmount !== 'function') { fail(r, 'bind', new Error('an instance needs an unmount()')); return }
+      if (r.state === 'suspended') { safe(r, 'unmount', () => instance.unmount()); refuse('bind', run, 'state'); return }
+      if (r.instance && r.instance !== instance) { const old = r.instance; r.instance = null; safe(r, 'unmount', () => old.unmount()) }
+      r.instance = instance
+      settle(r)
+    },
+
+    context(run) {
+      const r = recs.get(run)
+      if (!r || destroyed || !defs.has(r.app)) return null
+      return ctxOf(r)
+    },
+
+    resize(run) {
+      if (destroyed) return
+      const list = run === undefined ? [...recs.values()] : [recs.get(run)].filter((r): r is Rec => !!r)
+      for (const r of list) {
+        const inst = r.instance
+        if (!inst) continue
+        const b = boxOf(r)
+        if (sameBox(r.box, b)) continue
+        r.box = b
+        safe(r, 'resize', () => inst.resize?.(b))
+      }
+    },
+
+    claimed(trigger) {
+      const takes = (r: Rec | undefined) => !!r && r.state === 'active' && !!defs.get(r.app)?.claims?.includes(trigger)
+      if (takes(frontId ? recs.get(frontId) : undefined)) return true
+      for (const r of recs.values()) if (r.role === 'page' && takes(r)) return true
+      return false
+    },
+
+    get switcher() { return switcher },
+    setSwitcher(open) {
+      if (destroyed) return false
+      if (open && !profile.switcher) { refuse('switcher', '', 'switcher'); return false }
+      if (switcher !== !!open) { switcher = !!open; emit('switcher', switcher) }
+      return true
+    },
+
+    get profile() { return profile },
+    setProfile(p) {
+      if (destroyed) return
+      profile = resolveProfile(p)
+      emit('profile', profile)
+      if (!profile.switcher) closeSwitcher()
+      const name = kioskName()
+      if (name && defs.has(name) && !recs.has(name)) void api.open(name)
+      enforce()
+    },
+
+    snapshot() {
+      const runs = [...recs.values()].filter((r) => r.role === 'front').sort(byRecency).map((r) => {
+        const s = r.instance && typeof r.instance.snapshot === 'function' ? safe(r, 'snapshot', () => r.instance!.snapshot!()) : r.saved
+        return s === undefined ? { app: r.app } : { app: r.app, state: s }
+      })
+      return { v: 1, front: frontId && recs.get(frontId)?.role === 'front' ? frontId : null, runs }
+    },
+
+    restore(s) {
+      if (destroyed || !isRecord(s)) return
+      if (s.v !== undefined && s.v !== 1) { refuse('restore', '', 'version'); return }
+      const list = Array.isArray(s.runs) ? s.runs.slice(0, MAX_RESTORED) : []
+      for (const r of [...recs.values()]) if (r.role === 'front') drop(r)
+      setFront(null)
+      const kept: string[] = []
+      list.forEach((e, i) => {
+        if (!isRecord(e) || typeof e.app !== 'string' || kept.includes(e.app)) return
+        if (!defs.has(e.app)) { refuse('restore', e.app, 'unknown'); return }
+        const r = create(e.app, 'front')
+        r.state = 'suspended'
+        r.frontAt = now() - (i + 1)
+        r.saved = e.state === null ? undefined : e.state
+        kept.push(e.app)
+      })
+      const base = kioskName()
+      if (base && defs.has(base)) void api.open(base)
+      const front = typeof s.front === 'string' && kept.includes(s.front) ? s.front : null
+      if (front && front !== base) void api.open(front)
+      changed()
+    },
+
+    on(type, fn) {
+      let set = listeners.get(type)
+      if (!set) listeners.set(type, (set = new Set()))
+      set.add(fn as (e: any) => void)
+      return () => { set!.delete(fn as (e: any) => void) }
+    },
+
+    destroy() {
+      if (destroyed) return
+      for (const r of [...recs.values()]) drop(r)
+      destroyed = true
+      frontId = null
+      switcher = false
+      defs.clear()
+      els.clear()
+      listeners.clear()
+    },
+  }
+  return api
+}
+

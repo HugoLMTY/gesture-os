@@ -117,12 +117,19 @@ Send or copy a view to another screen, or drag it across a screen edge onto its 
 <td valign="top">
 <img src="docs/media/brand/icons/presence.svg" width="40" alt="" /><br/>
 <b><a href="docs/presence.md">Presence</a></b><br/>
-Several people on one view: roles, cursors, follow, shared settings and a shared document.
+Several people on one view: roles, cursors, follow, shared settings, a shared document, a cursor chat and pings.
 </td>
 <td valign="top">
 <img src="docs/media/brand/icons/relay.svg" width="40" alt="" /><br/>
 <b><a href="docs/relay.md">Relay</a></b><br/>
 Link the screens of one account through your own server, with bridges between accounts.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/media/brand/icons/apps.svg" width="40" alt="" /><br/>
+<b><a href="docs/apps.md">Apps</a></b><br/>
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles.
 </td>
 </tr>
 <tr>
@@ -219,6 +226,7 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` |
 | `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, screen profiles | nothing |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |
@@ -314,6 +322,11 @@ version to npm, tags the commit `v<version>` and makes a GitHub release from its
 same checks (typecheck, tests) without publishing. A version with a hyphen (`0.6.0-rc.1`) goes out under the dist-tag
 `next`: an app tries it with `npm install gesture-os@next` before the release, and a range like `^0.5.3` never picks it.
 A published version can never be replaced: fix forward with the next one.
+
+The coming minor lives on the branch `next` while main keeps releasing the current one: pull requests for it target
+`next`, whose `package.json` carries a release candidate (`0.7.0-rc.1`). A push to `next` publishes that version under
+the dist-tag `next`, and never a version without a hyphen. Merge main into `next` after each release of main (keep the
+release candidate's version); the minor is released by merging `next` into main with its final version.
 
 The workflow holds no npm token: it is the package's *trusted publisher* (npm, OIDC). The package's very first version is
 published by hand (`npm publish` from a clone of main, with two-factor authentication); then, on the package's npm page,

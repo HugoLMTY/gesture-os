@@ -72,6 +72,10 @@
       "types": "./dist/presence/index.d.ts",
       "default": "./dist/presence/index.js"
     },
+    "./apps": {
+      "types": "./dist/apps/index.d.ts",
+      "default": "./dist/apps/index.js"
+    },
     "./relay": {
       "types": "./dist/relay/index.d.ts",
       "default": "./dist/relay/index.js"

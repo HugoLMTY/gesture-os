@@ -63,6 +63,8 @@ flowchart LR
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
 | `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles, DOM stage, system commands, handoff view | nothing |
 | `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun` | `vue` ^3.5 |
+| `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
+| `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` ^3.5 |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -149,6 +151,11 @@ Who is on the view: roles, cursors, follow, shared settings, a shared document, 
 <b><a href="apps.md">Apps</a></b><br/>
 Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles, a DOM stage, system commands.
 </td>
+<td valign="top">
+<img src="media/brand/icons/home.svg" width="40" alt="" /><br/>
+<b><a href="home.md">Home</a></b><br/>
+A home screen as data: pages of tiles, app pages, backdrops, portrait and landscape from one document.
+</td>
 </tr>
 <tr>
 <td valign="top">
@@ -194,6 +201,8 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
 | Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
 | Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
+| A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
+| Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

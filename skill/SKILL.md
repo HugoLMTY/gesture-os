@@ -81,6 +81,14 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 4. `@mediapipe/tasks-vision` is an optional peer, loaded at the first `start()`; serve the model and the WASM from the app (`hands.mediapipe.modelUrl` / `wasmUrl`). No image leaves the page: relay points, never pictures.
 5. Pointing and clicking from the hand is the viewfinder (`hands.use('finder')` with a `createVirtualPointer`), so it reaches the app's `tap` handlers; do not synthesise DOM clicks.
 
+## Home (`gesture-os/home`)
+
+1. A home screen (pages of icons and widgets, a page that is an application, an application behind the tiles) is one `HomeDoc` `{ v: 1, pages }` and `createHome({ doc, rules, apps })`; never keep a second list of pages, tiles or "which app is on screen" of your own. The document is the app's: `home.setDoc(raw)` replaces it (cleaned, `home.pages` follows), `home.propose(doc)` only emits `commit { doc }` for the app to apply or send to its server.
+2. Clean everything that comes from outside with `sanitizeHome(raw, rules)` (it never throws); the same call validates on the server. `rules.limits` is the portrait grid; the landscape one is `landscapeLimits(limits)` unless you give `rules.landscape` (a bound that follows the screen, not the grid, does not transpose; an automatic page is then shown fitted to it). Portrait is stored; a page's `landscape` is its own layout and, absent, the portrait one transposed (`tilesInView(page, landscape)`).
+3. Changes are the pure functions (`withTile`, `movedTile`, `withPage`, `movedPage`, `withOwnLandscape`...): they return a new document, or the same one when nothing could be done. Geometry of one grid is `createGrid`'s (editing gestures are not here).
+4. Applications: a tile of type `app` opens `ref` with `home.activate(page, tile)`; a page `app` and a `backdrop` get an embed made by the home (`home.embedOf(page, 'page' | 'backdrop')?.attach(el)` is how the host gives it its element; read it again at the `embeds` event, never keep it), active on the current page while no application is in front. A page type of your own is declared in `rules.kinds` and makes its own embeds.
+5. Commands: `homeCommands(home, os)` gives `home.next`, `home.prev`, `home.go`, `home.show` (`apps.home()`). In Vue: `provideHome(options)` once, `useHome()` below.
+
 ## Handoff (`gesture-os/handoff`)
 
 1. Moving or copying a view to another screen is `createHandoff({ transport, os, layout, panels })` and `handoff.register(element, { kind, serialize, hydrate, close })`; never hand-write a `postMessage` / `BroadcastChannel` protocol for it. The settings, menus and windows travel through the parts given (`snapshot()` / `restore()`): do not copy them by hand into `serialize`.

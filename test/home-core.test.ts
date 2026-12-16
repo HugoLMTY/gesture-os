@@ -4,6 +4,7 @@ import { createPages } from '../src/pages/index.ts'
 import { createCommands } from '../src/commands.ts'
 import { createApps } from '../src/apps/index.ts'
 import { createHome, homeCommands, type HomeEvents } from '../src/home/index.ts'
+import type { GridLimits } from '../src/grid/geometry.ts'
 import { ids, rules, tile } from './home-fixtures.ts'
 import { tick } from './apps-fixtures.ts'
 
@@ -50,6 +51,27 @@ test('rules and limits: the rules given, and the grid of the current orientation
   assert.equal(createHome({ rules: given, landscape: true }).limits.columns, 6)
   home.destroy()
   assert.equal(home.rules, given)
+})
+
+test('rules.landscape: the grid of a landscape screen is the one given, and the tiles shown are brought into it', () => {
+  const own: GridLimits = { columns: 6, rows: 4, sizeOf: (id) => (id.startsWith('tall') ? { min: { w: 1, h: 1 }, max: { w: 2, h: 1 } } : undefined) }
+  const given = rules({ landscape: own })
+  const home = createHome({ doc: { pages: [{ id: 'a', tiles: [tile('tall1', 0, 0, 1, 4), tile('o', 2, 0)] }] }, rules: given })
+  const seen: unknown[] = []
+  home.on('tile', (e) => seen.push(e.tile))
+  assert.equal(home.limits, given.limits)
+  assert.deepEqual(home.tiles(), [tile('tall1', 0, 0, 1, 4), tile('o', 2, 0)])
+  home.setLandscape(true)
+  assert.equal(home.limits, own)
+  assert.deepEqual(home.tiles(), [tile('tall1', 0, 0, 2, 1), tile('o', 0, 2)])
+  assert.equal(home.tiles(), home.tiles())                                // the same array until the page changes
+  assert.deepEqual(home.doc.pages[0]!.tiles[0], tile('tall1', 0, 0, 1, 4))  // the document keeps the tile as it is
+  // a tile is activated as it is shown
+  assert.equal(home.activate('a', 'tall1'), true)
+  assert.deepEqual(seen, [tile('tall1', 0, 0, 2, 1)])
+  home.setLandscape(false)
+  assert.deepEqual(home.tiles()[0], tile('tall1', 0, 0, 1, 4))
+  home.destroy()
 })
 
 test('the options of the pages controller reach it (current, idle config)', () => {

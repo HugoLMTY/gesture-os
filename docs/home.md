@@ -106,9 +106,26 @@ A document is stored in **portrait cells**. A landscape screen shows `tilesInVie
 - the portrait tiles **transposed**, columns and rows swapped, when it does not (*auto*).
 
 `home.setLandscape(true)` switches the view (a `view` event); the document does not change. `home.limits` is the grid of
-the orientation shown (`rules.limits`, or `landscapeLimits` of it): what a renderer lays its cells on. `withOwnLandscape(doc, page)`
+the orientation shown (`rules.limits`, or `landscapeOf(rules)`): what a renderer lays its cells on. `withOwnLandscape(doc, page)`
 gives a page its own landscape layout, starting from the transposed one so nothing jumps; `withAutoLandscape` goes back to
 following the portrait layout. An own layout of `[]` is a layout with no tile.
+
+**A landscape grid of your own.** Seen sideways, a bound on a tile's height becomes a bound on its width. That is wrong
+for a bound that follows the screen and not the grid ("a clock is never taller than a third of the screen"). Give the
+landscape grid yourself then:
+
+```js
+const rules = {
+  limits: { columns: 6, rows: 12, sizeOf: portraitSizes },
+  landscape: { columns: 12, rows: 6, sizeOf: landscapeSizes },         // default: landscapeLimits(limits)
+}
+```
+
+`landscapeOf(rules)` is that grid (`rules.landscape`, else `rules.limits` seen sideways). It cleans a page's own landscape
+layout, sizes a tile that `movedTile` brings to a landscape view, and is `home.limits` on a landscape screen. An automatic
+page then shows its portrait tiles transposed **and brought into that grid** (`home.tiles()`, or `tilesInView(page, true,
+rules)`): a tile too tall once sideways is drawn shorter, and the document keeps it as it is. `withOwnLandscape(doc, page,
+rules)` starts from what is shown. The operations themselves edit the layout as it is kept, without that fitting.
 
 ## Applications
 
@@ -260,7 +277,7 @@ A `Pages` given in `pages` is used as is, follows the document, and is **not** d
 | `Home` member | Description |
 | --- | --- |
 | `doc` · `pages` · `landscape` · `apps` | Read-only state. |
-| `rules` · `limits` | The rules given; the grid of the current orientation (`rules.limits`, or `landscapeLimits` of it). |
+| `rules` · `limits` | The rules given; the grid of the current orientation (`rules.limits`, or `landscapeOf(rules)`). |
 | `setDoc(raw)` · `propose(doc)` | Replace the document; ask for a change (`commit`). |
 | `setLandscape(v)` · `tiles(page?)` | The orientation; the tiles of a page (default the current one) in it. |
 | `embedOf(page, role)` · `setApps(apps \| null)` | The embed of a page; plug the registry in or out. |
@@ -268,5 +285,5 @@ A `Pages` given in `pages` is used as is, follows the document, and is **not** d
 | `snapshot()` · `restore(s)` | `{ v: 1, doc, current }`, and back. |
 | `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`, `embeds`; tear down (embeds, listeners, a `Pages` it made). |
 
-Also: `sanitizeHome`, `landscapeLimits`, `tilesInView`, the operations above, `sameHome`, `homeCommands`, and the limits
+Also: `sanitizeHome`, `landscapeLimits`, `landscapeOf`, `tilesInView`, the operations above, `sameHome`, `homeCommands`, and the limits
 `MAX_HOME_PAGES` (24), `MAX_TILE_OPTIONS_BYTES` (4096), `MAX_PAGE_DATA_BYTES` (16384). Vue: `provideHome`, `useHome`, `homeKey`.

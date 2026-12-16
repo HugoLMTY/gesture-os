@@ -43,6 +43,13 @@ export interface HomeKind {
 export interface HomeRules {
   /** The grid, in portrait. */
   limits: GridLimits
+  /**
+   * The grid of a landscape screen, when it is not `limits` seen sideways (`landscapeLimits`, the default): a bound that
+   * follows the screen and not the grid ("never taller than a third of the screen") does not transpose. With it, a page
+   * with no landscape layout of its own shows its portrait tiles transposed, each brought into this grid (`tilesInView`
+   * with the rules); the document keeps them as they are.
+   */
+  landscape?: GridLimits
   /** `false`: the tile is removed. */
   knows?(tile: HomeTile): boolean
   /** A `ref` at most once per page (and per layout). */
@@ -89,6 +96,16 @@ export function landscapeLimits(limits: GridLimits): GridLimits {
     rows: limits.columns,
     ...(sizeOf ? { sizeOf: (id: string) => transposedRange(sizeOf(id)) } : {}),
   }
+}
+
+const sidewaysOf = new WeakMap<HomeRules, { from: GridLimits; limits: GridLimits }>()
+
+/** The grid of a landscape screen under these rules: `rules.landscape`, else `rules.limits` seen sideways (the same object for the same rules). */
+export function landscapeOf(rules: HomeRules): GridLimits {
+  if (rules.landscape) return rules.landscape
+  let kept = sidewaysOf.get(rules)
+  if (!kept || kept.from !== rules.limits) { kept = { from: rules.limits, limits: landscapeLimits(rules.limits) }; sidewaysOf.set(rules, kept) }
+  return kept.limits
 }
 
 // ---- reading
@@ -161,7 +178,7 @@ function pageOf(raw: unknown, rules: HomeRules, landscape: GridLimits): HomePage
  * Whatever the input the result is valid for `rules`. Never throws. Pages: ids of `[A-Za-z0-9_-]{1,32}`, the first of
  * a repeated id wins, at most `maxPages`; a page `app` with no (valid) application, and a page of a type that
  * `rules.kinds` does not declare, are dropped. Tiles go through `sanitizeGrid` (portrait limits; `landscape` with
- * `landscapeLimits`), `type` is `widget` unless `app`, `ref` defaults to the id, `options` is kept when it is a plain
+ * `landscapeOf(rules)`), `type` is `widget` unless `app`, `ref` defaults to the id, `options` is kept when it is a plain
  * object of at most 4 KB of JSON.
  */
 export function sanitizeHome(raw: unknown, rules: HomeRules): HomeDoc {
@@ -169,7 +186,7 @@ export function sanitizeHome(raw: unknown, rules: HomeRules): HomeDoc {
   try {
     const list = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.pages) ? raw.pages : []
     const max = finite(rules.maxPages) && rules.maxPages >= 0 ? Math.floor(rules.maxPages) : MAX_HOME_PAGES
-    const sideways = landscapeLimits(rules.limits)
+    const sideways = landscapeOf(rules)
     const seen = new Set<string>()
     for (const entry of list.slice(0, 1000)) {
       if (out.pages.length >= max) break
@@ -185,15 +202,34 @@ export function sanitizeHome(raw: unknown, rules: HomeRules): HomeDoc {
 // ---- the view
 
 const autoTiles = new WeakMap<HomeTile[], HomeTile[]>()
+const fittedTiles = new WeakMap<GridLimits, WeakMap<HomeTile[], HomeTile[]>>()
 
-/** The tiles a screen shows: the portrait ones, or on a landscape screen the page's own layout, else the portrait one transposed (the same array until the page changes). */
-export function tilesInView(page: HomePage, landscape: boolean): HomeTile[] {
+/** The tile brought into the grid (`clampTile`); itself when it already fits. */
+function fitted(tile: HomeTile, limits: GridLimits): HomeTile {
+  const c = clampTile(tile, limits)
+  return c.col === tile.col && c.row === tile.row && c.width === tile.width && c.height === tile.height ? tile : { ...tile, ...c }
+}
+
+/**
+ * The tiles a screen shows: the portrait ones, or on a landscape screen the page's own layout, else the portrait one
+ * transposed (the same array until the page changes). With `rules` that give their own landscape grid
+ * (`rules.landscape`), each transposed tile is brought into it (`clampTile`: a tile too tall once sideways is shown
+ * shorter); tiles only move apart that way, unless that grid asks for a larger minimum than the tile has. The
+ * operations (`withTile`, `movedTile`...) work on the layout as it is kept, so without that fitting.
+ */
+export function tilesInView(page: HomePage, landscape: boolean, rules?: HomeRules): HomeTile[] {
   if (page.kind === 'app') return []
   if (!landscape) return page.tiles
   if (page.landscape) return page.landscape
   let sideways = autoTiles.get(page.tiles)
   if (!sideways) { sideways = page.tiles.map((t) => transposed(t)); autoTiles.set(page.tiles, sideways) }
-  return sideways
+  const limits = rules?.landscape
+  if (!limits) return sideways
+  let byTiles = fittedTiles.get(limits)
+  if (!byTiles) { byTiles = new WeakMap(); fittedTiles.set(limits, byTiles) }
+  let shown = byTiles.get(sideways)
+  if (!shown) { shown = sideways.map((t) => fitted(t, limits)); byTiles.set(sideways, shown) }
+  return shown
 }
 
 // ---- operations
@@ -305,7 +341,7 @@ export function movedTile(doc: HomeDoc, from: string, tile: string, to: string, 
   if (dst.kind === 'grid') {
     const view = tilesInView(dst, landscape)
     if (view.some((t) => t.id === moving.id || (rules?.uniqueRef && t.ref === moving.ref))) return doc
-    const limits = rules ? (landscape ? landscapeLimits(rules.limits) : rules.limits) : null
+    const limits = rules ? (landscape ? landscapeOf(rules) : rules.limits) : null
     let placed: HomeTile
     if (limits) {
       const fit = clampTile(moving, limits)
@@ -331,12 +367,13 @@ export function movedTile(doc: HomeDoc, from: string, tile: string, to: string, 
   return { v: 1, pages: doc.pages.map((p, j) => (j === fi ? nextSrc : j === ti ? nextDst : p)) }
 }
 
-/** The page gets a layout of its own for landscape screens, starting from the portrait one transposed. */
-export function withOwnLandscape(doc: HomeDoc, page: string): HomeDoc {
+/** The page gets a layout of its own for landscape screens, starting from what the automatic one shows: the portrait
+ *  layout transposed and, with `rules` that give their own landscape grid, brought into it (nothing moves on screen). */
+export function withOwnLandscape(doc: HomeDoc, page: string, rules?: HomeRules): HomeDoc {
   const i = indexOfPage(doc, page)
   const p = doc.pages[i]
   if (!p || !holdsTiles(p) || p.landscape) return doc
-  return withPageAt(doc, i, { ...p, landscape: tilesInView(p, true).map((t) => ({ ...t })) })
+  return withPageAt(doc, i, { ...p, landscape: tilesInView(p, true, rules).map((t) => ({ ...t })) })
 }
 
 /** The page goes back to following the portrait layout on a landscape screen. */

@@ -4,7 +4,7 @@
 import type { AppEmbed, Apps } from '../apps/core.ts'
 import { createPages, type PageDef, type Pages, type PagesOptions } from '../pages/core.ts'
 import type { GridLimits } from '../grid/geometry.ts'
-import { landscapeLimits, sameHome, sanitizeHome, tilesInView, type HomeDoc, type HomePage, type HomeRules, type HomeTile } from './doc.ts'
+import { landscapeOf, sameHome, sanitizeHome, tilesInView, type HomeDoc, type HomePage, type HomeRules, type HomeTile } from './doc.ts'
 
 export interface HomeOptions {
   /** The document (anything: it is cleaned). Absent: no page. */
@@ -35,7 +35,7 @@ export type HomeEventType = keyof HomeEvents
 export interface Home {
   /** The rules given at creation. */
   readonly rules: HomeRules
-  /** The grid of the current orientation: `rules.limits` in portrait, `landscapeLimits(rules.limits)` in landscape (the same object as long as the orientation does not change). */
+  /** The grid of the current orientation: `rules.limits` in portrait, `landscapeOf(rules)` in landscape (`rules.landscape`, else `rules.limits` seen sideways; the same object as long as the orientation does not change). */
   readonly limits: GridLimits
   readonly doc: HomeDoc
   /** Replaces the document (cleaned) and brings `home.pages` along. */
@@ -70,7 +70,7 @@ interface Held { app: string; role: string; embed: AppEmbed; page: string; activ
 
 export function createHome(o: HomeOptions): Home {
   const rules = o.rules
-  const sideways = landscapeLimits(rules.limits)
+  const sideways = landscapeOf(rules)
   let doc = sanitizeHome(o.doc, rules)
   let landscape = o.landscape === true
   let apps: Apps<any> | null = null
@@ -188,7 +188,7 @@ export function createHome(o: HomeOptions): Home {
     },
     tiles(page) {
       const p = pageNow(page)
-      return p ? tilesInView(p, landscape) : []
+      return p ? tilesInView(p, landscape, rules) : []
     },
     embedOf(page, role) {
       for (const h of held.values()) if (h.page === page && h.role === role) return h.embed
@@ -202,7 +202,7 @@ export function createHome(o: HomeOptions): Home {
     activate(page, tile) {
       if (destroyed) return false
       const p = doc.pages.find((x) => x.id === page)
-      const t = p ? tilesInView(p, landscape).find((x) => x.id === tile) : undefined
+      const t = p ? tilesInView(p, landscape, rules).find((x) => x.id === tile) : undefined
       if (!p || !t) return false
       if (t.type === 'app') {
         if (!apps || !apps.get(t.ref)) return false

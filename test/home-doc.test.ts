@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { landscapeLimits, sanitizeHome, tilesInView } from '../src/home/index.ts'
+import type { GridLimits } from '../src/grid/geometry.ts'
+import { landscapeLimits, landscapeOf, sanitizeHome, tilesInView } from '../src/home/index.ts'
 import { ids, limits, rules, tile } from './home-fixtures.ts'
 
 test('never throws, whatever it is given', () => {
@@ -127,6 +128,42 @@ test('tilesInView: portrait, own landscape, or the portrait layout transposed (s
   assert.equal(tilesInView(a, true), auto)
   assert.equal(tilesInView(b, true), b.landscape)
   assert.equal(tilesInView(b, false), b.tiles)
+})
+
+test('rules.landscape: the landscape grid is the one given; an automatic page is shown brought into it, and kept as it is', () => {
+  // on a landscape screen `tall` may be 2 x 1 at most, where the portrait range seen sideways allows 4 x 1
+  const own: GridLimits = { columns: 6, rows: 4, sizeOf: (id) => (id.startsWith('tall') ? { min: { w: 1, h: 1 }, max: { w: 2, h: 1 } } : undefined) }
+  const given = rules({ landscape: own })
+  const plain = rules()
+  assert.equal(landscapeOf(given), own)
+  assert.equal(landscapeOf(plain).columns, 6)
+  assert.deepEqual(landscapeOf(plain).sizeOf!('tall1'), { min: { w: 1, h: 1 }, max: { w: 4, h: 1 } })
+  assert.equal(landscapeOf(plain), landscapeOf(plain))                   // the same object for the same rules
+  const raw = [
+    { id: 'a', tiles: [{ id: 'tall1', col: 0, row: 0, width: 1, height: 4 }, { id: 'o', col: 2, row: 0, width: 1, height: 1 }] },
+    { id: 'b', tiles: [], landscape: [{ id: 'tall1', col: 0, row: 0, width: 4, height: 1 }] },
+  ]
+  const doc = sanitizeHome(raw, given)
+  // a layout of its own is cleaned with the grid given, the portrait one with the portrait grid
+  assert.deepEqual(doc.pages[1]!.landscape, [tile('tall1', 0, 0, 2, 1)])
+  assert.deepEqual(sanitizeHome(raw, plain).pages[1]!.landscape, [tile('tall1', 0, 0, 4, 1)])
+  const a = doc.pages[0]!
+  assert.deepEqual(a.tiles[0], tile('tall1', 0, 0, 1, 4))
+  // without the rules, or with rules that give no landscape grid: transposed, nothing else
+  const sideways = tilesInView(a, true)
+  assert.deepEqual(sideways, [tile('tall1', 0, 0, 4, 1), tile('o', 0, 2)])
+  assert.equal(tilesInView(a, true, plain), sideways)
+  // with them: each tile brought into that grid; one that fits is the same object, and the array is kept until the page changes
+  const shown = tilesInView(a, true, given)
+  assert.deepEqual(shown, [tile('tall1', 0, 0, 2, 1), tile('o', 0, 2)])
+  assert.equal(shown[1], sideways[1])
+  assert.equal(tilesInView(a, true, given), shown)
+  assert.deepEqual(a.tiles[0], tile('tall1', 0, 0, 1, 4))                // the document is not touched
+  assert.equal(tilesInView(a, false, given), a.tiles)
+  assert.equal(tilesInView(doc.pages[1]!, true, given), doc.pages[1]!.landscape)
+  // the other fields of a tile stay
+  const rich = sanitizeHome([{ id: 'a', tiles: [{ id: 'tall1', type: 'app', ref: 'clock', col: 0, row: 0, width: 1, height: 4, options: { n: 1 } }] }], given)
+  assert.deepEqual(tilesInView(rich.pages[0]!, true, given)[0], tile('tall1', 0, 0, 2, 1, { type: 'app', ref: 'clock', options: { n: 1 } }))
 })
 
 test('page type app: needs a valid app, has no tiles', () => {

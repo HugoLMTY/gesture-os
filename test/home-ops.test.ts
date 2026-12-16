@@ -4,6 +4,7 @@ import {
   movedPage, movedTile, sameHome, sanitizeHome, tilesInView, withAutoLandscape, withOwnLandscape, withPage, withoutPage, withoutTile, withTile,
   type HomeDoc, type HomeKind, type HomePage, type HomeRules, type HomeTile,
 } from '../src/home/index.ts'
+import type { GridLimits } from '../src/grid/geometry.ts'
 import { ids, rules, tile } from './home-fixtures.ts'
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
@@ -51,6 +52,25 @@ test('withoutTile removes it from the portrait layout only', () => {
   assert.deepEqual(ids(out.pages[0]!.tiles), ['y'])
   assert.deepEqual(ids(out.pages[0]!.landscape), ['x', 'y'])
   valid(out)
+})
+
+test('with rules that give a landscape grid: an own layout starts from what the automatic one shows, a moved tile is fitted to that grid', () => {
+  const own: GridLimits = { columns: 6, rows: 4, sizeOf: (id) => (id.startsWith('tall') ? { min: { w: 1, h: 1 }, max: { w: 2, h: 1 } } : undefined) }
+  const given = rules({ landscape: own })
+  const d = doc(page('a', [tile('tall1', 0, 0, 1, 4), tile('o', 2, 0)]), page('b', []))
+  valid(d, given)
+  const made = withOwnLandscape(d, 'a', given)
+  assert.deepEqual(made.pages[0]!.landscape, [tile('tall1', 0, 0, 2, 1), tile('o', 0, 2)])
+  assert.deepEqual(made.pages[0]!.landscape, tilesInView(d.pages[0]!, true, given))
+  assert.equal(made.pages[0]!.tiles, d.pages[0]!.tiles)
+  valid(made, given)
+  // without the rules it starts from the layout transposed, as before
+  assert.deepEqual(withOwnLandscape(d, 'a').pages[0]!.landscape, [tile('tall1', 0, 0, 4, 1), tile('o', 0, 2)])
+  // a tile that arrives on a landscape page takes a size that grid allows
+  const moved = movedTile(withOwnLandscape(d, 'b', given), 'a', 'tall1', 'b', true, given)
+  const arrived = moved.pages[1]!.landscape!.find((t) => t.id === 'tall1')!
+  assert.equal(arrived.width, 2)
+  assert.equal(arrived.height, 1)
 })
 
 test('landscape edits: own layout starts from the transposed one; Auto drops it; the portrait layout is not touched', () => {

@@ -251,7 +251,7 @@ A home screen as data and a controller: pages of tiles (an application icon or a
 |---|---|---|
 | `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds. |
 | `sanitizeHome(raw, rules)` | function → `HomeDoc` | A lenient reader; never throws. |
-| `landscapeLimits(limits)` · `tilesInView(page, landscape)` | functions | The grid seen sideways; the tiles a screen shows. |
+| `landscapeLimits(limits)` · `landscapeOf(rules)` · `tilesInView(page, landscape, rules?)` | functions | The grid seen sideways; the landscape grid of the rules (`rules.landscape`, else the first); the tiles a screen shows. |
 | `withTile` · `withoutTile` · `withPage` · `withoutPage` · `movedPage` · `movedTile` · `withOwnLandscape` · `withAutoLandscape` | functions → `HomeDoc` | Pure operations; a new document, or the same one when nothing can be done. |
 | `sameHome(a, b)` | function → boolean | Same content. |
 | `homeCommands(home, commands, options?)` | function → unregister | `home.next`, `home.prev`, `home.go`, `home.show` (and the choice `home.page`). |

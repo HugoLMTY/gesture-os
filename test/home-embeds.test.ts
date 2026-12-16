@@ -197,3 +197,79 @@ test('under a kiosk profile an application is always in front: the embeds never 
   assert.equal(state(apps, 'sun@backdrop:g'), 'paused')
   home.destroy()
 })
+
+test('embeds: told once per change, after the embeds are in place; not for a change that touches none', async () => {
+  const { apps, def } = rig({ register: false })
+  const home = createHome({ doc: doc(), rules: rules() })
+  const seen: { apps: unknown; runs: string[] }[] = []
+  const runs = () => [['g', 'backdrop'], ['p', 'page'], ['q', 'page']].map(([page, role]) => home.embedOf(page!, role!)?.run ?? '-')
+  home.on('embeds', (e) => { seen.push({ apps: e.apps, runs: runs() }) })
+
+  // the registry is plugged in: told, although it knows no application yet
+  home.setApps(apps)
+  assert.deepEqual(seen, [{ apps, runs: ['-', '-', '-'] }])
+  home.setApps(apps)                                       // the same registry, no embed: nothing to tell
+  assert.equal(seen.length, 1)
+
+  // one registration that makes two embeds is one event, and both are there when it is told
+  apps.register(def('sun'))
+  assert.deepEqual(seen.slice(1), [{ apps, runs: ['sun@backdrop:g', '-', 'sun@page:q'] }])
+  apps.register(def('clock'))
+  assert.deepEqual(seen.slice(2), [{ apps, runs: ['sun@backdrop:g', 'clock@page:p', 'sun@page:q'] }])
+
+  // a page change, an application in front, an orientation: the embeds are the same, nothing is told
+  attachAll(home)
+  await tick()
+  home.pages.go('p')
+  home.setLandscape(true)
+  void apps.open('sun')
+  apps.attach('sun', el('front'))
+  await tick()
+  assert.equal(apps.front(), 'sun')
+  assert.ok(apps.home())
+  home.setDoc({ pages: [...doc().pages, { id: 'extra' }] })
+  assert.equal(seen.length, 3)
+
+  // a document that stops two embeds and replaces a third: one event
+  const next = doc()
+  delete (next.pages[0] as any).backdrop
+  next.pages[1] = { id: 'p', kind: 'app', app: 'sun' } as any
+  next.pages[2] = { id: 'q', kind: 'app', app: 'sun', on: false } as any
+  home.setDoc(next)
+  assert.deepEqual(seen.slice(3), [{ apps, runs: ['-', 'sun@page:p', '-'] }])
+
+  // an embed closed from outside is made again: told with the new one in place
+  const was = home.embedOf('p', 'page')
+  await apps.close('sun@page:p')
+  assert.equal(seen.length, 5)
+  assert.notEqual(home.embedOf('p', 'page'), was)
+  assert.deepEqual(seen.at(-1), { apps, runs: ['-', 'sun@page:p', '-'] })
+
+  // unplugged: told with no registry and no embed
+  home.setApps(null)
+  assert.deepEqual(seen.at(-1), { apps: null, runs: ['-', '-', '-'] })
+  assert.equal(seen.length, 6)
+
+  // destroy stops the embeds without telling anyone
+  home.setApps(apps)
+  const before = seen.length
+  home.destroy()
+  assert.equal(seen.length, before)
+  apps.destroy()
+})
+
+test('embeds: a listener that changes the home again gets its own event, and a throwing listener breaks nothing', () => {
+  const { apps } = rig()
+  const home = createHome({ doc: doc(), rules: rules() })
+  const seen: number[] = []
+  home.on('embeds', () => { throw new Error('mine') })
+  home.on('embeds', () => {
+    seen.push(apps.embeds().length)
+    if (seen.length === 1) home.setDoc({ pages: [{ id: 'p', kind: 'app', app: 'clock' }] })
+  })
+  home.setApps(apps)
+  assert.deepEqual(seen, [3, 1])
+  assert.equal(home.embedOf('p', 'page')!.run, 'clock@page:p')
+  home.destroy()
+  apps.destroy()
+})

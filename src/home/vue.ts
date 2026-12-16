@@ -1,5 +1,7 @@
 // gesture-os/home/vue: Vue 3 composables over createHome. The only file of the home layer that imports 'vue'.
 import { getCurrentScope, inject, onScopeDispose, provide, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
+import type { AppEmbed, Apps } from '../apps/core.ts'
+import type { GridLimits } from '../grid/geometry.ts'
 import type { PageDef } from '../pages/core.ts'
 import { createHome, type Home, type HomeOptions } from './core.ts'
 import type { HomeDoc, HomeTile } from './doc.ts'
@@ -26,8 +28,14 @@ export interface UseHome {
   list: ShallowRef<readonly PageDef[]>
   current: ShallowRef<string | null>
   landscape: ShallowRef<boolean>
+  /** The grid of the current orientation (`home.limits`). */
+  limits: ShallowRef<GridLimits>
+  /** The registry plugged in (`home.apps`). */
+  apps: ShallowRef<Apps<any> | null>
   /** The tiles of a page (default the current one) in the current orientation. Reads the refs above: use it in a template or a computed. */
   tiles(page?: string): HomeTile[]
+  /** The embed made for a page (`home.embedOf`). Follows the `embeds` event: use it in a template or a computed. */
+  embedOf(page: string, role: string): AppEmbed | null
 }
 
 /** Reactive view of the provided home. Must be called in a descendant of the component that called `provideHome`. */
@@ -38,9 +46,13 @@ export function useHome(): UseHome {
   const list = shallowRef<readonly PageDef[]>(home.pages.list)
   const current = shallowRef<string | null>(home.pages.current)
   const landscape = shallowRef(home.landscape)
+  const limits = shallowRef<GridLimits>(home.limits)
+  const apps = shallowRef<Apps<any> | null>(home.apps)
+  const embeds = shallowRef(0)
   const offs = [
     home.on('doc', (e) => { doc.value = e.doc; list.value = home.pages.list }),
-    home.on('view', (e) => { current.value = e.current; landscape.value = e.landscape }),
+    home.on('view', (e) => { current.value = e.current; landscape.value = e.landscape; limits.value = home.limits }),
+    home.on('embeds', (e) => { apps.value = e.apps; embeds.value++ }),
     home.pages.on('list', () => { list.value = home.pages.list }),
   ]
   if (getCurrentScope()) onScopeDispose(() => offs.forEach((off) => off()))
@@ -48,5 +60,9 @@ export function useHome(): UseHome {
     void doc.value; void landscape.value; void current.value   // so a render or a computed that calls it follows them
     return home.tiles(page)
   }
-  return { home, doc, list, current, landscape, tiles }
+  const embedOf = (page: string, role: string): AppEmbed | null => {
+    void embeds.value
+    return home.embedOf(page, role)
+  }
+  return { home, doc, list, current, landscape, limits, apps, tiles, embedOf }
 }

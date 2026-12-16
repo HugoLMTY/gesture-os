@@ -3,7 +3,8 @@
 // changes (`propose`). No DOM, no timer of its own, nothing throws.
 import type { AppEmbed, Apps } from '../apps/core.ts'
 import { createPages, type PageDef, type Pages, type PagesOptions } from '../pages/core.ts'
-import { sameHome, sanitizeHome, tilesInView, type HomeDoc, type HomePage, type HomeRules, type HomeTile } from './doc.ts'
+import type { GridLimits } from '../grid/geometry.ts'
+import { landscapeLimits, sameHome, sanitizeHome, tilesInView, type HomeDoc, type HomePage, type HomeRules, type HomeTile } from './doc.ts'
 
 export interface HomeOptions {
   /** The document (anything: it is cleaned). Absent: no page. */
@@ -26,10 +27,16 @@ export interface HomeEvents {
   tile: { page: string; tile: HomeTile }
   /** The current page or the orientation changed. */
   view: { current: string | null; landscape: boolean }
+  /** An embed was made or stopped, or the registry was replaced (`setApps`): read `embedOf()` and `apps` again. Sent once per change, after it is whole. */
+  embeds: { apps: Apps<any> | null }
 }
 export type HomeEventType = keyof HomeEvents
 
 export interface Home {
+  /** The rules given at creation. */
+  readonly rules: HomeRules
+  /** The grid of the current orientation: `rules.limits` in portrait, `landscapeLimits(rules.limits)` in landscape (the same object as long as the orientation does not change). */
+  readonly limits: GridLimits
   readonly doc: HomeDoc
   /** Replaces the document (cleaned) and brings `home.pages` along. */
   setDoc(doc: unknown): void
@@ -63,11 +70,12 @@ interface Held { app: string; role: string; embed: AppEmbed; page: string; activ
 
 export function createHome(o: HomeOptions): Home {
   const rules = o.rules
+  const sideways = landscapeLimits(rules.limits)
   let doc = sanitizeHome(o.doc, rules)
   let landscape = o.landscape === true
   let apps: Apps<any> | null = null
   let destroyed = false
-  const listeners: { [T in HomeEventType]: Set<(e: never) => void> } = { doc: new Set(), commit: new Set(), tile: new Set(), view: new Set() }
+  const listeners: { [T in HomeEventType]: Set<(e: never) => void> } = { doc: new Set(), commit: new Set(), tile: new Set(), view: new Set(), embeds: new Set() }
   const emit = <T extends HomeEventType>(type: T, e: HomeEvents[T]) => {
     for (const fn of [...listeners[type]]) { try { (fn as (e: HomeEvents[T]) => void)(e) } catch { /* a listener never breaks the home */ } }
   }
@@ -81,6 +89,7 @@ export function createHome(o: HomeOptions): Home {
   let appOffs: (() => void)[] = []
   let syncing = false
   let again = false
+  let dirty = false   // an embed was made or stopped, or the registry changed, since the last `embeds` event
 
   const wanted = (): Map<string, { app: string; role: string; page: string }> => {
     const want = new Map<string, { app: string; role: string; page: string }>()
@@ -96,6 +105,7 @@ export function createHome(o: HomeOptions): Home {
     const h = held.get(key)
     if (!h) return
     held.delete(key)
+    dirty = true
     try { h.embed.stop() } catch { /* already gone */ }
   }
   const sync = () => {
@@ -118,6 +128,7 @@ export function createHome(o: HomeOptions): Home {
           if (!held.has(key)) {
             if (!reg.get(w.app)) continue   // not registered yet: made when the list changes
             held.set(key, { app: w.app, role: w.role, page: w.page, embed: reg.embed(w.app, key, { role: w.role }), active: false })
+            dirty = true
           }
           const h = held.get(key)!
           const on = !front && w.page === pages.current
@@ -125,12 +136,15 @@ export function createHome(o: HomeOptions): Home {
         }
       } while (again)
     } finally { syncing = false }
+    // told once, by the outermost call, when everything is in place
+    if (dirty && !destroyed) { dirty = false; emit('embeds', { apps }) }
   }
 
   const plug = (reg: Apps<any> | null) => {
     for (const off of appOffs) off()
     appOffs = []
     for (const k of [...held.keys()]) stop(k)
+    if (apps !== reg) dirty = true
     apps = reg
     if (reg) appOffs = [reg.on('front', sync), reg.on('list', sync), reg.on('runs', sync)]
     sync()
@@ -152,6 +166,8 @@ export function createHome(o: HomeOptions): Home {
   }
 
   const home: Home = {
+    get rules() { return rules },
+    get limits() { return landscape ? sideways : rules.limits },
     get doc() { return doc },
     setDoc(raw) {
       if (destroyed) return

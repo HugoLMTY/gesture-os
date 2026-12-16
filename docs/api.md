@@ -264,7 +264,7 @@ Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePag
 | Export | |
 |---|---|
 | `provideHome(optionsOrHome)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
-| `useHome()` | `{ home, doc, list, current, landscape, tiles }`: the first is the controller, `tiles(page?)` a function, the rest refs. |
+| `useHome()` | `{ home, doc, list, current, landscape, limits, apps, tiles, embedOf }`: the first is the controller, `tiles(page?)` and `embedOf(page, role)` functions, the rest refs. |
 | `homeKey` | The injection key. |
 
 [Guide](home.md#vue)

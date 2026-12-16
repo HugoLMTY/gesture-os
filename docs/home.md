@@ -105,7 +105,8 @@ A document is stored in **portrait cells**. A landscape screen shows `tilesInVie
   rows swapped, the allowed sizes turned sideways), or
 - the portrait tiles **transposed**, columns and rows swapped, when it does not (*auto*).
 
-`home.setLandscape(true)` switches the view (an `view` event); the document does not change. `withOwnLandscape(doc, page)`
+`home.setLandscape(true)` switches the view (a `view` event); the document does not change. `home.limits` is the grid of
+the orientation shown (`rules.limits`, or `landscapeLimits` of it): what a renderer lays its cells on. `withOwnLandscape(doc, page)`
 gives a page its own landscape layout, starting from the transposed one so nothing jumps; `withAutoLandscape` goes back to
 following the portrait layout. An own layout of `[]` is a layout with no tile.
 
@@ -130,7 +131,12 @@ home.embedOf('main', 'backdrop')?.attach(backdropElement)
 
 Call it after each render (`attach` with the same element does nothing). An embed can be made again behind your back (the
 application was registered later, its run was closed), so read it with `embedOf` rather than keeping it. An application that
-is not registered yet gets its embed when it is.
+is not registered yet gets its embed when it is. The **`embeds`** event says when to read again: an embed was made or
+stopped, or `setApps` replaced the registry. It is sent once per change, when every embed of that change is in place.
+
+```ts
+home.on('embeds', ({ apps }) => render())   // `embedOf()` and `home.apps` are up to date
+```
 
 ## Changing the document
 
@@ -214,8 +220,9 @@ that cannot do anything is not taken. **No binding is added**: put them in the [
 ## Events
 
 `home.on(type, fn)` returns its own undo. `doc` (`{ doc, previous }`), `commit` (`{ doc }`), `tile` (`{ page, tile }`),
-`view` (`{ current, landscape }`: the current page or the orientation changed). The pages' own events (`change`, `drag`,
-`idle`) are on `home.pages`. A throwing listener never breaks the home.
+`view` (`{ current, landscape }`: the current page or the orientation changed), `embeds` (`{ apps }`: an embed was made or
+stopped, or the registry was replaced; not sent when an embed is only paused or resumed, nor by `destroy()`). The pages' own
+events (`change`, `drag`, `idle`) are on `home.pages`. A throwing listener never breaks the home.
 
 ## Snapshot and restore
 
@@ -234,8 +241,9 @@ watch(() => props.doc, (doc) => home.setDoc(doc))
 ```ts
 // a descendant
 import { useHome } from 'gesture-os/home/vue'
-const { home, doc, list, current, landscape, tiles } = useHome()   // all refs but `home` and `tiles`
+const { home, doc, list, current, landscape, limits, apps, tiles, embedOf } = useHome()   // refs, but `home` and the two functions
 // in a template: v-for="t in tiles('main')" (follows the document, the orientation and the page)
+// embedOf('clockpage', 'page') follows the `embeds` event the same way
 ```
 
 `useHome` throws when no `provideHome` is above it.
@@ -252,12 +260,13 @@ A `Pages` given in `pages` is used as is, follows the document, and is **not** d
 | `Home` member | Description |
 | --- | --- |
 | `doc` · `pages` · `landscape` · `apps` | Read-only state. |
+| `rules` · `limits` | The rules given; the grid of the current orientation (`rules.limits`, or `landscapeLimits` of it). |
 | `setDoc(raw)` · `propose(doc)` | Replace the document; ask for a change (`commit`). |
 | `setLandscape(v)` · `tiles(page?)` | The orientation; the tiles of a page (default the current one) in it. |
 | `embedOf(page, role)` · `setApps(apps \| null)` | The embed of a page; plug the registry in or out. |
 | `activate(page, tile)` | Open an application tile, or emit `tile` for a widget. |
 | `snapshot()` · `restore(s)` | `{ v: 1, doc, current }`, and back. |
-| `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`; tear down (embeds, listeners, a `Pages` it made). |
+| `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`, `embeds`; tear down (embeds, listeners, a `Pages` it made). |
 
 Also: `sanitizeHome`, `landscapeLimits`, `tilesInView`, the operations above, `sameHome`, `homeCommands`, and the limits
 `MAX_HOME_PAGES` (24), `MAX_TILE_OPTIONS_BYTES` (4096), `MAX_PAGE_DATA_BYTES` (16384). Vue: `provideHome`, `useHome`, `homeKey`.

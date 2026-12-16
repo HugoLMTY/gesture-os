@@ -18,7 +18,7 @@ const raw = () => ({
 })
 const watch = (home: ReturnType<typeof createHome>) => {
   const log: [string, any][] = []
-  for (const t of ['doc', 'commit', 'tile', 'view'] as const) home.on(t, (e: HomeEvents[typeof t]) => { log.push([t, e]) })
+  for (const t of ['doc', 'commit', 'tile', 'view', 'embeds'] as const) home.on(t, (e: HomeEvents[typeof t]) => { log.push([t, e]) })
   return { log, of: (t: string) => log.filter(([k]) => k === t).map(([, e]) => e) }
 }
 
@@ -30,6 +30,26 @@ test('creates a cleaned document and a Pages controller that follows it', () => 
   assert.equal(home.pages.list[0]!.kind, 'grid')
   assert.equal(createHome({ rules: rules() }).pages.current, null)
   home.destroy()
+})
+
+test('rules and limits: the rules given, and the grid of the current orientation', () => {
+  const given = rules()
+  const home = createHome({ doc: raw(), rules: given })
+  assert.equal(home.rules, given)
+  assert.equal(home.limits, given.limits)
+  home.setLandscape(true)
+  const sideways = home.limits
+  assert.equal(sideways.columns, 6)
+  assert.equal(sideways.rows, 4)
+  assert.deepEqual(sideways.sizeOf!('wide'), { min: { w: 1, h: 2 }, max: { w: 2, h: 4 } })
+  assert.equal(home.limits, sideways)            // the same object while the orientation stays
+  home.setLandscape(false)
+  assert.equal(home.limits, given.limits)
+  home.setLandscape(true)
+  assert.equal(home.limits, sideways)
+  assert.equal(createHome({ rules: given, landscape: true }).limits.columns, 6)
+  home.destroy()
+  assert.equal(home.rules, given)
 })
 
 test('the options of the pages controller reach it (current, idle config)', () => {

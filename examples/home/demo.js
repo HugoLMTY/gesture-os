@@ -108,8 +108,7 @@ function sectionOf(page) {
 
 function drawTiles(page, s) {
   const landscape = home.landscape
-  const cols = landscape ? limits.rows : limits.columns
-  const rows = landscape ? limits.columns : limits.rows
+  const { columns: cols, rows } = home.limits   // the grid of the orientation shown
   s.cells.textContent = ''
   for (const tile of tilesInView(page, landscape)) {
     const box = document.createElement('div')
@@ -160,6 +159,7 @@ function draw() {
 
 home.on('doc', render)
 home.on('view', () => { render() })
+home.on('embeds', render)   // an embed was made or stopped: attach the elements again
 home.pages.on('drag', draw)
 apps.on('front', draw)
 

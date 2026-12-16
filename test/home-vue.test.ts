@@ -77,6 +77,43 @@ test('provideHome creates the controller from options and useHome follows it', a
   assert.equal(home.doc.pages[0]!.id, 'z')
 })
 
+test('useHome follows the grid of the orientation, the registry and the embeds', async () => {
+  const { createApps } = await import('../src/apps/index.ts')
+  const apps = createApps()
+  apps.register({ id: 'clock', name: 'Clock', mount: () => ({ unmount() {} }) })
+  const out: { view?: UseHome; runs: string[] } = { runs: [] }
+  const Child = defineComponent({
+    setup() {
+      out.view = useHome()
+      const run = computed(() => out.view!.embedOf('p', 'page')?.run ?? '-')
+      return () => { out.runs.push(run.value); return h('div') }
+    },
+  })
+  const given = rules()
+  const Parent = defineComponent({ setup() { provideHome({ doc: { pages: [{ id: 'a' }, { id: 'p', kind: 'app', app: 'clock' }] }, rules: given }); return () => h(Child) } })
+  const app = createApp(Parent)
+  app.mount(new El('#app'))
+  const view = out.view!
+  assert.equal(view.limits.value, given.limits)
+  assert.equal(view.apps.value, null)
+  assert.equal(view.embedOf('p', 'page'), null)
+  view.home.setLandscape(true)
+  assert.equal(view.limits.value.columns, 6)
+  assert.equal(view.limits.value, view.home.limits)
+
+  view.home.setApps(apps)
+  assert.equal(view.apps.value, apps)
+  assert.equal(view.embedOf('p', 'page')!.run, 'clock@page:p')
+  await nextTick()
+  assert.equal(out.runs.at(-1), 'clock@page:p')            // the computed followed the event
+  view.home.setApps(null)
+  assert.equal(view.apps.value, null)
+  await nextTick()
+  assert.equal(out.runs.at(-1), '-')
+  app.unmount()
+  apps.destroy()
+})
+
 test('provideHome with a Home you made provides it as is and does not destroy it', () => {
   const mine = createHome({ doc: doc(), rules: rules() })
   const { app, out } = mount(() => provideHome(mine))

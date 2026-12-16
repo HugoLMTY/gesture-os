@@ -18,7 +18,7 @@ test('socket: two clients see each other, with names and meta, and get ids from 
   assert.deepEqual(b.peers(), [{ id: a.self.id, name: 'Pad', kind: 'own', meta: { w: 800 } }])
   assert.notEqual(a.self.id, b.self.id)
   const seen: string[][] = []
-  a.onPeers((p) => seen.push(p.map((x) => x.name)))
+  a.onPeers((p) => seen.push(p.map((x) => x.name).sort()))       // peers come sorted by id, and ids are random
   const c = w.client({ self: { name: 'Phone' } })
   await settle()
   assert.deepEqual(seen, [['Phone', 'TV']])
@@ -216,4 +216,24 @@ test('socket: garbage from the hub is ignored (not JSON, other protocol, env bef
   for (const data of ['nope', '{"gos":2,"k":"welcome"}', '{"gos":1,"k":"env","env":{"v":1,"channel":"x","type":"y","from":"z","body":1,"t":1}}', '{"gos":1,"k":"welcome","self":{},"peers":[]}', 5 as unknown as string]) p.client.fire('message', { data })
   assert.equal(t.status, 'connecting'); assert.equal(got.length, 0)
   t.close()
+})
+
+test('socket: an update() made between the hello and the welcome reaches the hub once welcomed', async () => {
+  const w = createWorld({}, false)
+  const seen = w.client({ self: { name: 'tv' } })
+  w.openPair(w.last())
+  const a = w.client({ self: { name: 'pad' } })
+  const p = w.last()
+  p.open(); p.client.fire('open')                       // the hello left, the hub has not seen the socket yet
+  a.update({ name: 'pad 2', meta: { w: 1 } })           // not welcomed: nothing can be sent now
+  assert.equal(p.client.sent.length, 1)
+  w.hub.accept(p.server)
+  p.server.fire('message', { data: p.client.sent[0] })  // the hub reads the hello: name 'pad'
+  assert.equal(a.status, 'open')
+  assert.deepEqual(seen.peers(), [{ id: a.self.id, name: 'pad 2', kind: 'own', meta: { w: 1 } }])
+  assert.equal(p.client.sent.length, 2)                 // one update, sent at the welcome
+  const b = w.client({ self: { name: 'same' } })        // nothing changed in between: no update
+  w.openPair(w.last())
+  assert.equal(w.last().client.sent.length, 1)
+  for (const t of [seen, a, b]) t.close()
 })

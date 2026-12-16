@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSocketHub, SOCKET_CLOSE, SOCKET_PROTOCOL } from '../src/transport/index.ts'
-import { FakeSocket, createWorld } from './socket-fixtures.ts'
+import { FakeSocket, createWorld, settle } from './socket-fixtures.ts'
 
 /** A raw screen: a server-side socket given to the hub, and what the hub sent to it, parsed. */
 function raw(hub: ReturnType<typeof createSocketHub>, room?: string) {
@@ -39,12 +39,15 @@ test('hub: a socket joins at its hello and gets a welcome with its id, the peers
   assert.deepEqual(a.kinds(), ['welcome', 'peers'])
 })
 
-test('hub: rooms are separate; the server\'s room beats the client\'s; a bad room name is ignored', () => {
+test('hub: rooms are separate; the server\'s room beats the client\'s; a bad room name is refused', () => {
   const hub = createSocketHub()
   const a = raw(hub), b = raw(hub), c = raw(hub, 'kitchen'), d = raw(hub)
   a.hello({ room: 'salon' }); b.hello({ room: 'salon' }); c.hello({ room: 'salon' }); d.hello({ room: 'bad room!' })
   assert.deepEqual(hub.rooms(), [{ room: 'kitchen', peers: 1 }, { room: 'salon', peers: 2 }])
-  assert.deepEqual(d.inbox, [])
+  assert.deepEqual(d.inbox, [{ gos: 1, k: 'refused', reason: 'bad-room' }])     // told, then closed: it is not left waiting for a welcome
+  assert.equal(d.server.closedWith?.code, 1008)
+  const e = raw(hub, 'kitchen'); e.hello({ room: 'bad room!' })                  // the server chose: the client's bad name is not read
+  assert.deepEqual(hub.rooms(), [{ room: 'kitchen', peers: 2 }, { room: 'salon', peers: 2 }])
   a.say(env()); assert.equal(c.inbox.filter((m) => m.k === 'env').length, 0)
   assert.equal(b.inbox.filter((m) => m.k === 'env').length, 1)
   // a wrong room chosen by the server closes that socket, it does not fall back
@@ -192,6 +195,45 @@ test('hub: a socket too far behind (bufferedAmount) is skipped, the others are s
   const a = raw(hub), b = raw(hub), c = raw(hub); a.hello(); b.hello(); c.hello()
   b.server.bufferedAmount = 5000
   a.say(env()); assert.equal(b.inbox.filter((m) => m.k === 'env').length, 0); assert.equal(c.inbox.filter((m) => m.k === 'env').length, 1)
+  const d = raw(hub); d.hello()                        // who is there still reaches the socket that is behind
+  assert.equal(b.inbox.filter((m) => m.k === 'peers').pop().peers.length, 4)
   b.server.bufferedAmount = 0
   a.say(env()); assert.equal(b.inbox.filter((m) => m.k === 'env').length, 1)
+})
+
+test('hub: an update changes only what it gives; a field that is not usable leaves the current one', () => {
+  const hub = createSocketHub()
+  const a = raw(hub), b = raw(hub); a.hello({ name: 'A', meta: { w: 1 } }); b.hello()
+  const seen = () => b.inbox.filter((m) => m.k === 'peers').pop().peers.find((p: any) => p.id === a.id())
+  a.say({ gos: 1, k: 'update', meta: { w: 2 } })
+  assert.deepEqual(seen(), { id: a.id(), name: 'A', kind: 'own', meta: { w: 2 } })
+  a.say({ gos: 1, k: 'update', name: 'A2' })
+  assert.deepEqual(seen(), { id: a.id(), name: 'A2', kind: 'own', meta: { w: 2 } })
+  const before = b.inbox.length
+  a.say({ gos: 1, k: 'update', name: 7, meta: { big: 'y'.repeat(5000) } })
+  a.say({ gos: 1, k: 'update', meta: 'text', id: 'mine', kind: 'bridge' })
+  assert.equal(b.inbox.length, before)                 // nothing changed: nobody is told
+  assert.deepEqual(seen(), { id: a.id(), name: 'A2', kind: 'own', meta: { w: 2 } })
+})
+
+test('hub: the limit is the envelope\'s, as the client measures it: what send() accepts is relayed, what is longer is not', async () => {
+  const w = createWorld({ maxBytes: 400 })
+  const a = w.client(), b = w.client()
+  await settle()
+  assert.equal(a.maxBytes, 400)
+  const got: number[] = []
+  b.on('app:x', (m) => got.push((m.body as string).length))
+  const room = (n: number) => JSON.stringify({ v: 1, channel: 'app:x', type: 't', from: a.self.id, body: 'z'.repeat(n), t: w.clock.now() }).length
+  let n = 200
+  while (room(n) < 400) n++                            // the longest body whose envelope is exactly 400 characters (the fake clock does not move)
+  assert.equal(room(n), 400)
+  assert.equal(a.send({ channel: 'app:x', type: 't', body: 'z'.repeat(n) }), true)
+  assert.equal(a.send({ channel: 'app:x', type: 't', body: 'z'.repeat(n + 1) }), false)
+  assert.deepEqual(got, [n])
+  // a raw client that goes over the limit plus the wrapper is ignored, and stays
+  const r = raw(w.hub); r.hello()
+  r.say(env({ body: 'z'.repeat(500) }))
+  assert.equal(b.status, 'open'); assert.deepEqual(got, [n])
+  assert.equal(r.server.closedWith, undefined)
+  a.close(); b.close()
 })

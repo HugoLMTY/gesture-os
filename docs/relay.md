@@ -51,7 +51,7 @@ import { WebSocketServer } from 'ws'
 import { createSocketHub } from 'gesture-os/transport'
 const hub = createSocketHub({ maxPeers: 8, rate: { messages: 120, perMs: 1000 } })                // 1
 const wss = new WebSocketServer({ port: 9400 })
-wss.on('connection', (ws, req) => hub.accept(ws, { room: new URL(req.url, 'http://x').searchParams.get('room') ?? undefined }))   // 2 (Bun and Deno: the same call with their socket)
+wss.on('connection', (ws, req) => hub.accept(ws, { room: new URL(req.url, 'http://x').searchParams.get('room') ?? undefined }))   // 2
 
 // Page: a normal Transport.
 import { socketTransport } from 'gesture-os/transport'
@@ -60,11 +60,18 @@ link.on('app:pad', (m) => move(m.body))
 link.send({ channel: 'app:pad', type: 'axis', body: { x: 0.2, y: -0.5 } })
 ```
 
+`accept` takes any object with `send`, `close`, `addEventListener` and `readyState` (`SocketLike`): a `ws` socket as above, or a
+standard `WebSocket` on the server side. A server that hands you callbacks instead of such an object needs a few lines that
+give it this shape. Only `ws` on Node was run (the example).
+
+- **Who is in**: every peer of a hub is `own`. `createHandoff` accepts transfers from `own` peers by default, and `presence`
+  lists them: anybody who reaches the port can send a view to your screens and see what the room shares. On a network you do
+  not fully trust, do not use this link, or give `createHandoff` your own `accept`.
 - **Rooms**: screens meet inside a room (`room`, default `default`); the server may decide the room itself with `accept(socket, { room })`, which then wins over the client's.
 - **Ids and peers**: the hub gives each socket an id at its `hello` and tells everybody the list at every arrival, departure and rename; `from` is always the hub's id for the sender, whatever the client writes. After a lost connection the screen comes back with a **new id** and an empty peer list, then the real one.
 - **Not open means not sent**: while `connecting`, `send()` returns false and nothing is queued (a stale stick position is worse than a lost one). Ordering of one sender's messages is kept.
-- **Limits**: a room holds `maxPeers` screens (16); a full room is refused with close code 4001 (the client keeps retrying). A message that is malformed, over `maxBytes` or over `rate` is ignored, the socket stays. A socket whose `bufferedAmount` is over `maxBuffered` is skipped until it catches up. The wire messages, close codes and the version (`gos: 1`) are in [SPEC.md](../SPEC.md).
-- **Not there**: accounts, tokens, TLS (use `wss://` behind your own server if you need it), resume, bridges, and a heartbeat (a silent drop is noticed when the operating system closes the socket; use your server's ping frames, for example `ws`'s, to speed that up). A runnable page is in [`examples/socket/`](../examples/socket/).
+- **Limits**: a room holds `maxPeers` screens (16); a full room is refused with close code 4001 (the client keeps retrying). A message that is malformed, over `maxBytes` or over `rate` is ignored, the socket stays. A socket whose `bufferedAmount` is over `maxBuffered` gets no envelope until it catches up (it is still told who is there). The hub has no limit on the number of rooms or of sockets that have not said hello: cap connections in your server if that matters. The wire messages, close codes and the version (`gos: 1`) are in [SPEC.md](../SPEC.md).
+- **Not there**: accounts, tokens, TLS, resume, bridges, and a heartbeat. A page served over `https` cannot open `ws://` to another machine (the browser refuses it): such a page needs `wss://` from your own server. A silent drop (Wi-Fi out of range, the hub's machine unplugged) is noticed only when the operating system closes the socket, which can take minutes: until then the page still says `open` and the hub still lists the screen. Your server's ping frames (for example `ws`'s) shorten that on the hub's side; nothing does on the page's side yet. A runnable page is in [`examples/socket/`](../examples/socket/).
 
 ### Sending to several chosen peers
 

@@ -316,7 +316,7 @@ The link between screens that every protocol of the library talks through. No DO
 | `broadcastTransport({ name, … })` | function → `Transport` | The tabs and windows of one browser, over BroadcastChannel (hello, heartbeat, bye). |
 | `relayTransport(url, options?)` | function → `RelayTransport` | The client of a [relay](relay.md#the-relay): one event stream down, POST up, reconnection, resume, `bridge`. |
 | `socketTransport(url, options?)` | function → `Transport` | A WebSocket client for a [local socket hub](relay.md#socket-link): `room`, `socket`, `retryMs`, reconnection with a new id. No accounts. |
-| `createSocketHub(options?)` | function → `SocketHub` | The pure server side: `accept(socket, { room? })` → remove, `rooms()`, `close()`; `maxPeers`, `maxBytes`, `rate`. Opens no port. `SocketLike`, `SOCKET_CLOSE`, `SOCKET_PROTOCOL`. |
+| `createSocketHub(options?)` | function → `SocketHub` | The pure server side: `accept(socket, { room? })` → remove, `rooms()`, `close()`; `maxPeers`, `maxBytes`, `rate`, `maxBuffered`. Opens no port, trusts whoever connects. `SocketLike`, `SOCKET_CLOSE`, `SOCKET_PROTOCOL`. |
 | `directTransport(base, options?)` | function → `DirectTransport` | A WebRTC data channel to each peer, introduced through `base`; `route`, `routes`, `onRoute`. [Direct path](relay.md#direct-path) |
 | `createTransportBase(options?)` | function → `TransportBase` | What a transport of your own is built on. |
 | `cleanRecipients(to, selfId?)` · `MAX_RECIPIENTS` | function · const | The clean list behind an array `to` (at most 64), or `null`. [Sending to several](relay.md#sending-to-several-chosen-peers) |

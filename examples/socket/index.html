@@ -22,7 +22,7 @@
     let received = 0
     const draw = () => {
       document.getElementById('me').textContent = `${link.self.name} (${link.status}) in ${room}`
-      document.getElementById('peers').innerHTML = link.peers().map((p) => `<li>${p.name}</li>`).join('')
+      document.getElementById('peers').replaceChildren(...link.peers().map((p) => Object.assign(document.createElement('li'), { textContent: p.name })))   // a name comes from another screen: text, never HTML
       document.getElementById('count').textContent = String(received)
     }
     link.onStatus(draw); link.onPeers(draw)

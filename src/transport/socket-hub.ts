@@ -1,19 +1,19 @@
-// The server side of `socketTransport`, without a server: it is given sockets (`SocketLike`) and opens no port, so it runs in
-// Node (`ws`), Bun, Deno or a test with fake sockets. It gives each socket an id, keeps rooms, announces who is there on every
+// The server side of `socketTransport`, without a server: it is given sockets (`SocketLike`) and opens no port, so it runs with
+// `ws` on Node, any server whose sockets have that shape, or a test with fake sockets. It gives each socket an id, keeps rooms, announces who is there on every
 // arrival and departure, and relays envelopes. No account, no token: whoever reaches your port is in. See SPEC.md ("Socket link").
 import { cleanRecipients, DEFAULT_MAX_BYTES, newPeerId } from './types.ts'
 import type { Peer } from './types.ts'
-import { SOCKET_DEFAULT_ROOM, isSocketRoom, SOCKET_MAX_META, SOCKET_MAX_NAME, SOCKET_CLOSE, SOCKET_PROTOCOL } from './socket.ts'
+import { SOCKET_DEFAULT_ROOM, isSocketRoom, SOCKET_MAX_META, SOCKET_MAX_NAME, SOCKET_CLOSE, SOCKET_PROTOCOL, SOCKET_WRAP } from './socket.ts'
 import type { SocketLike } from './socket.ts'
 
 export interface SocketHubOptions {
   /** Most screens in one room; the next one is refused (`SOCKET_CLOSE.roomFull`). Default 16. */
   maxPeers?: number
-  /** Largest message accepted from a socket, in characters of its text (announced to clients in the `welcome`). Default 256 KiB. */
+  /** Largest envelope accepted from a socket, in characters of its JSON text: what a client's `send()` measures (announced in the `welcome`; a frame may be `SOCKET_WRAP` longer, for what wraps the envelope). Default 256 KiB. */
   maxBytes?: number
   /** Messages a socket may send: `messages` per `perMs` (a bucket that refills steadily; a burst of `messages` is allowed). What exceeds it is ignored. Default `null`: no limit. */
   rate?: { messages: number; perMs: number } | null
-  /** A socket whose `bufferedAmount` is above this (a slow Wi-Fi client) is skipped until it catches up. Default 1 MiB. */
+  /** A socket whose `bufferedAmount` is above this (a slow Wi-Fi client) gets no envelope until it catches up; the peer lists still reach it. Default 1 MiB. */
   maxBuffered?: number
   now?: () => number
   /** Makes a peer id; ids must be unpredictable enough not to be guessed by another screen only if you care (they are not secrets). Default `newPeerId`. */
@@ -59,16 +59,17 @@ export function createSocketHub(o: SocketHubOptions = {}): SocketHub {
   let closed = false
 
   const closeSocket = (s: SocketLike, code: number, reason: string) => { try { if (s.readyState <= OPEN) s.close(code, reason) } catch { /* already gone */ } }
-  const deliver = (m: Member, text: string) => {
+  // `control`: a welcome, a peer list or a refusal. A socket that is behind misses envelopes, never who is there.
+  const deliver = (m: Member, text: string, control = false) => {
     const s = m.socket
     if (m.gone || s.readyState !== OPEN) return
-    if (typeof s.bufferedAmount === 'number' && s.bufferedAmount > maxBuffered) return
+    if (!control && typeof s.bufferedAmount === 'number' && s.bufferedAmount > maxBuffered) return
     try { s.send(text) } catch (err) { console.error(err) }
   }
   const peersOf = (room: string): Peer[] => [...(rooms.get(room)?.values() ?? [])].map((m) => m.peer as Peer)
   const announce = (room: string, except?: Member) => {
     const text = JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'peers', peers: peersOf(room) })
-    for (const m of rooms.get(room)?.values() ?? []) if (m !== except) deliver(m, text)
+    for (const m of rooms.get(room)?.values() ?? []) if (m !== except) deliver(m, text, true)
   }
 
   const drop = (m: Member, closeIt: boolean) => {
@@ -86,18 +87,26 @@ export function createSocketHub(o: SocketHubOptions = {}): SocketHub {
     }
   }
 
-  const sanitize = (msg: Record<string, unknown>): { name: string; meta?: Record<string, unknown> } => {
-    const out: { name: string; meta?: Record<string, unknown> } = { name: typeof msg.name === 'string' ? msg.name.slice(0, SOCKET_MAX_NAME) : 'screen' }
-    if (isRecord(msg.meta)) { try { if (JSON.stringify(msg.meta).length <= SOCKET_MAX_META) out.meta = msg.meta } catch { /* not JSON: dropped */ } }
+  // What a screen says about itself, cleaned. A field that is absent or not usable (a name that is not text, a meta that is not an
+  // object or is too big) leaves `was`: the default name and no meta at a hello, the current ones at an update.
+  const sanitize = (msg: Record<string, unknown>, was?: Peer): { name: string; meta?: Record<string, unknown> } => {
+    const out: { name: string; meta?: Record<string, unknown> } = { name: typeof msg.name === 'string' ? msg.name.slice(0, SOCKET_MAX_NAME) : was?.name ?? 'screen' }
+    const meta = isRecord(msg.meta) && JSON.stringify(msg.meta).length <= SOCKET_MAX_META ? msg.meta : was?.meta
+    if (meta !== undefined) out.meta = meta
     return out
   }
 
   const join = (m: Member, msg: Record<string, unknown>) => {
     const room = m.forced ?? (msg.room === undefined ? SOCKET_DEFAULT_ROOM : msg.room)
-    if (!isSocketRoom(room)) return                         // a bad hello is ignored like any bad message
+    if (!isSocketRoom(room)) {                              // the client waits for a welcome: tell it, do not leave it hanging
+      deliver(m, JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'refused', reason: 'bad-room' }), true)
+      closeSocket(m.socket, 1008, 'bad room')
+      drop(m, false)
+      return
+    }
     let members_ = rooms.get(room)
     if (members_ && members_.size >= maxPeers) {
-      deliver(m, JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'refused', reason: 'room-full' }))
+      deliver(m, JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'refused', reason: 'room-full' }), true)
       closeSocket(m.socket, SOCKET_CLOSE.roomFull, 'room full')
       drop(m, false)
       return
@@ -109,7 +118,7 @@ export function createSocketHub(o: SocketHubOptions = {}): SocketHub {
     m.room = room
     if (!members_) rooms.set(room, (members_ = new Map()))
     members_.set(id, m)
-    deliver(m, JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'welcome', self: m.peer, peers: peersOf(room), maxBytes }))
+    deliver(m, JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'welcome', self: m.peer, peers: peersOf(room), maxBytes }), true)
     announce(room, m)                                     // the newcomer has the list in its welcome
   }
 
@@ -139,7 +148,7 @@ export function createSocketHub(o: SocketHubOptions = {}): SocketHub {
   }
 
   const onMessage = (m: Member, data: unknown) => {
-    if (m.gone || closed || typeof data !== 'string' || data.length > maxBytes) return
+    if (m.gone || closed || typeof data !== 'string' || data.length > maxBytes + SOCKET_WRAP) return
     if (rate) {
       const t = now()
       m.tokens = Math.min(rate.messages, m.tokens + Math.max(0, t - m.last) * rate.messages / rate.perMs)
@@ -160,7 +169,7 @@ export function createSocketHub(o: SocketHubOptions = {}): SocketHub {
     else if (!m.peer || !m.room) return
     else if (msg.k === 'env') relay(m, msg.env)
     else if (msg.k === 'update') {
-      const { name, meta } = sanitize(msg)
+      const { name, meta } = sanitize(msg, m.peer)
       const next: Peer = meta === undefined ? { id: m.peer.id, name, kind: 'own' } : { id: m.peer.id, name, kind: 'own', meta }
       if (JSON.stringify(next) !== JSON.stringify(m.peer)) { m.peer = next; rooms.get(m.room)?.set(next.id, m); announce(m.room) }
     } else if (msg.k === 'bye') drop(m, true)

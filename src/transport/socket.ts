@@ -5,7 +5,7 @@ import { createTransportBase } from './base.ts'
 import { isPeer, newPeerId } from './types.ts'
 import type { Peer, Transport, WireEnvelope } from './types.ts'
 
-/** The part of a WebSocket that is used (the browser's, `ws`'s, Bun's and Deno's all fit): a fake can be injected. */
+/** The part of a WebSocket that is used: the browser's and `ws`'s fit, and a fake can be injected. */
 export interface SocketLike {
   send(data: string): void
   close(code?: number, reason?: string): void
@@ -35,6 +35,8 @@ export const SOCKET_MAX_ROOM = 64
 export const SOCKET_MAX_NAME = 80
 /** Largest `meta` kept by the hub, as JSON text (a bigger one is dropped, the screen is kept). */
 export const SOCKET_MAX_META = 2048
+/** Room a hub leaves in a frame, above its `maxBytes`, for what wraps an envelope (`{"gos":1,"k":"env","env":…}`): an envelope `send()` accepts is never refused for its wrapper. */
+export const SOCKET_WRAP = 64
 export const SOCKET_RETRY_MS: readonly number[] = [500, 1000, 2000, 5000]
 
 /** True for a usable room name: 1 to 64 of letters, digits, `_`, `-`, `.`, `:`. */
@@ -62,7 +64,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /**
  * Joins the hub behind `url` (`ws://192.168.1.20:9400`). Status is `connecting` until the hub's `welcome` (which gives this screen
- * its id and the peers), then `open`. When the socket closes or fails, the peers are emptied, the status goes back to
+ * its id and the peers), then `open` (an `update()` made in between is sent then). When the socket closes or fails, the peers are emptied, the status goes back to
  * `connecting` and a new socket is opened after the next delay of `retryMs`; the screen comes back with a NEW id (there is no resume).
  * While not `open`, `send()` returns false: nothing is queued (a stale controller message is worse than a lost one).
  * `send()` also returns false for a string `to` that is not in `peers()`; ids of an array that are not there are left out.
@@ -90,6 +92,8 @@ export function socketTransport(url: string, opts: SocketTransportOptions = {}):
   let timer: unknown
   let hasTimer = false
   let welcomed = false
+  let said = ''                                   // what the last hello told the hub about this screen
+  const about = (p: Peer): string => JSON.stringify([p.name, p.meta ?? null])
 
   const text = (msg: unknown): string | undefined => { try { return JSON.stringify(msg) } catch { return undefined } }
   const wire = (msg: unknown): boolean => {
@@ -156,6 +160,8 @@ export function socketTransport(url: string, opts: SocketTransportOptions = {}):
       base.setSelfId(m.self.id)
       base.setMaxBytes(typeof m.maxBytes === 'number' && Number.isInteger(m.maxBytes) && m.maxBytes > 0 ? (cap ? Math.min(cap, m.maxBytes) : m.maxBytes) : cap)
       base.setPeers(m.peers.filter(isPeer))
+      const me = base.transport.self              // renamed between the hello and the welcome: the hub has the old name
+      if (about(me) !== said) wire({ gos: SOCKET_PROTOCOL, k: 'update', name: me.name, meta: me.meta })
       base.setStatus('open')
     } else if (!welcomed) {
       return
@@ -175,6 +181,7 @@ export function socketTransport(url: string, opts: SocketTransportOptions = {}):
       s.addEventListener('open', () => {
         if (gen !== generation) return
         const me = base.transport.self
+        said = about(me)
         try { s.send(JSON.stringify({ gos: SOCKET_PROTOCOL, k: 'hello', room, name: me.name, meta: me.meta })) } catch (err) { console.error(err) }
       })
       s.addEventListener('message', (e) => onMessage(gen, e?.data))

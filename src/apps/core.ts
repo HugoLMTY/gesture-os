@@ -37,6 +37,34 @@ export interface AppInstance<S = unknown> {
   unmount(): void
 }
 
+/** The channel of a canvas, structurally (`PlaceChannel` of `gesture-os/presence` fits): this module imports nothing of the presence. */
+export interface PlaceChannelLike<S extends Record<string, unknown> = Record<string, unknown>> {
+  state(): Readonly<Partial<S>>
+  set(patch: Partial<S>): boolean
+  send(type: string, body?: unknown): boolean
+  on(type: 'state', fn: (e: { state: Readonly<Partial<S>>; from: string }) => void): () => void
+  on(type: 'cmd', fn: (e: { from: string; type: string; body: unknown; role: string }) => void): () => void
+  off(): void
+}
+/** The canvas of an application, structurally (`PlaceCanvas` of `gesture-os/presence` fits). */
+export interface PlaceCanvasLike {
+  readonly space: string
+  here(): readonly { id: string; name: string; color: string; self: boolean }[]
+  cursor(c: { x: number; y: number; z?: number; down?: boolean } | null): void
+  channel<S extends Record<string, unknown>>(name: string, o?: { hz?: number }): PlaceChannelLike<S>
+}
+/** The canvas of the application, the same shape as any canvas but with no `show` and no `destroy`: the stage keeps those. */
+export interface AppLive {
+  /** `app:<id>`: the space of its cursors. */
+  readonly space: string
+  /** Who shows this application (me first). The same array until something changes. */
+  here(): readonly { id: string; name: string; color: string; self: boolean }[]
+  /** My pointer on it, in 0..1 of the application's box; `null` when it leaves. */
+  cursor(c: { x: number; y: number; z?: number; down?: boolean } | null): void
+  /** An ephemeral state shared by those who show this application. Closed when the application is unmounted. */
+  channel<S extends Record<string, unknown> = Record<string, unknown>>(name: string, o?: { hz?: number }): PlaceChannelLike<S>
+}
+
 export interface AppContext<S = unknown, X = unknown> {
   readonly app: AppDefinition<S, X>
   readonly run: string
@@ -51,6 +79,8 @@ export interface AppContext<S = unknown, X = unknown> {
   command(name: string, handler: (e: any) => boolean | void, opts?: object): () => void
   home(): void
   close(): void
+  /** The application's shared canvas (who is here, cursors, channels); `null` when the host gave no `places`. */
+  readonly live: AppLive | null
 }
 
 export interface AppRun { run: string; app: string; role: AppRole; state: AppState; frontAt: number; thumbnail: string | null }
@@ -69,6 +99,8 @@ export interface AppsOptions<X = unknown> {
   /** The box of the element of this run (null when none is attached), never the window's. */
   box?: (run: string, el: HTMLElement | null) => AppBox
   now?: () => number
+  /** `createPlaces()` of `gesture-os/presence` (structurally): gives every application its `ctx.live`, the canvas `places.app(id)`. */
+  places?: { app(id: string): PlaceCanvasLike }
 }
 
 export interface AppsSnapshot { v: 1; front: string | null; runs: { app: string; state?: unknown }[] }
@@ -146,6 +178,9 @@ interface Rec {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const sameBox = (a: AppBox | null, b: AppBox) => !!a && a.width === b.width && a.height === b.height && a.landscape === b.landscape
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+/** What a channel asked of an application that is gone gives back: nothing and no effect. */
+const deadChannel = <S extends Record<string, unknown>>(): PlaceChannelLike<S> =>
+  ({ state: () => ({}), set: () => false, send: () => false, on: () => () => undefined, off: () => undefined }) as unknown as PlaceChannelLike<S>
 const RUN_KEY = /^[A-Za-z0-9._:-]{1,64}$/
 
 export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
@@ -209,6 +244,38 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
     let live = true
     const unsubs: (() => void)[] = []
     const saved = r.saved
+    const channels = new Set<PlaceChannelLike>()
+    let canvas: PlaceCanvasLike | null | undefined
+    let liveApi: AppLive | null | undefined
+    const canvasOf = (): PlaceCanvasLike | null => {
+      if (canvas === undefined) canvas = options.places ? (safe(r, 'live', () => options.places!.app(def.id)) ?? null) : null
+      return canvas
+    }
+    const liveOf = (): AppLive | null => {
+      if (liveApi !== undefined) return liveApi
+      const c = canvasOf()
+      if (!c) return (liveApi = null)
+      let from: readonly unknown[] | undefined
+      let mapped: { id: string; name: string; color: string; self: boolean }[] = []
+      liveApi = {
+        space: c.space,
+        here() {
+          if (!live) return []
+          const list = safe(r, 'live', () => c.here()) ?? []
+          if (list !== from) { from = list; mapped = list.map((p) => ({ id: p.id, name: p.name, color: p.color, self: p.self })) }
+          return mapped
+        },
+        cursor(p) { if (live) safe(r, 'live', () => c.cursor(p)) },
+        channel(name, o) {
+          if (!live) return deadChannel()
+          const ch = safe(r, 'live', () => c.channel(name, o))
+          if (!ch) return deadChannel()
+          channels.add(ch as PlaceChannelLike)
+          return ch as never
+        },
+      }
+      return liveApi
+    }
     const ctx: AppContext<unknown, X> = {
       app: def,
       run: r.run,
@@ -228,9 +295,16 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       },
       home: () => { if (live) api.home() },
       close: () => { if (live) void api.close(r.run) },
+      get live() { return live ? liveOf() : null },
     }
     r.ctx = ctx
-    r.killCtx = () => { live = false; for (const u of [...unsubs]) u(); unsubs.length = 0 }
+    r.killCtx = () => {
+      live = false
+      for (const u of [...unsubs]) u()
+      unsubs.length = 0
+      for (const ch of [...channels]) safe(r, 'live', () => ch.off())     // its channels close with it
+      channels.clear()
+    }
     return ctx
   }
 

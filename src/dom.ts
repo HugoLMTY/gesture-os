@@ -1,6 +1,8 @@
 // DOM adapter: maps PointerEvents on an element (plus window keys/blur) to a Gestures instance.
 import type { Gestures } from './gestures.ts'
 import type { Button, Mods, PointerKind } from './types.ts'
+import { attachCanvas } from './presence/dom.ts'
+import type { CanvasLike } from './presence/dom.ts'
 
 export interface AttachOptions {
   preventContextMenu?: boolean    // default true: preventDefault on 'contextmenu' on el
@@ -12,6 +14,8 @@ export interface AttachOptions {
   filter?: (ev: PointerEvent) => boolean  // return false to ignore this pointerdown entirely
   listenCapture?: boolean         // default false: register the pointer listeners in the capture phase ({ capture: true })
   track?: 'element' | 'window'    // default 'element'. 'window': pointermove/up/cancel are listened on the window, only for pointers that went down on el
+  canvas?: CanvasLike             // a presence canvas (`places.canvas(id)`): shown while el is on screen, the pointer over it becomes my cursor. Detached with the rest
+  canvasPoint?: (ev: PointerEvent, box: DOMRect) => { x: number; y: number; z?: number } | null   // the cursor to publish (default: 0..1 of el's box); null: none
 }
 
 const BUTTONS: Record<number, Button> = { 0: 'left', 1: 'middle', 2: 'right' }
@@ -84,9 +88,11 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
   if (win && blurCancels) bindings.push([win, 'blur', onBlur, false])
 
   for (const [target, type, fn, cap] of bindings) target.addEventListener(type, fn as EventListener, { capture: cap })
+  const detachCanvas = opts.canvas ? attachCanvas(el, opts.canvas, { window: win, ...(opts.canvasPoint ? { point: opts.canvasPoint } : {}) }) : null
   return () => {
     for (const [target, type, fn, cap] of bindings) target.removeEventListener(type, fn as EventListener, { capture: cap })
     down.clear()
+    detachCanvas?.()
   }
 }
 

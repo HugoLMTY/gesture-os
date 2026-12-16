@@ -1,7 +1,7 @@
 // Pings: a point of the shared view marked for a few seconds, seen by everyone in the session, gone with its author.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPings, readPingPoint, PING_LIMITS } from '../src/presence/pings.ts'
+import { createPings, readPingPoint, readPingView, PING_LIMITS } from '../src/presence/pings.ts'
 import type { PingOptions, Pings } from '../src/presence/pings.ts'
 import { rig, screen, raw } from './presence-fixtures.ts'
 import type { Rig, Screen } from './presence-fixtures.ts'
@@ -162,4 +162,50 @@ test('pings: when my role may no longer ping my pings go everywhere', () => {
   owner.p.setRole('a', 'observer'); r.flush()
   assert.equal(ka.k.list().length, 0)
   assert.equal(kb.k.list().length, 0)
+})
+
+test('pings: the author\'s view rides with the ping (options.view, or given), to everyone and to a newcomer; a bad view is left out', () => {
+  const r = rig()
+  const a = screen(r, 'a'); r.flush()
+  let pose: readonly number[] | null = [1, 2, 3, 0, 0, 0]
+  const ka = pingsOf(a, { view: () => pose })
+  const b = screen(r, 'b'); const kb = pingsOf(b); r.flush()
+  const p = ka.k.ping({ x: 0, y: 0 })!
+  assert.deepEqual(p.view, [1, 2, 3, 0, 0, 0])
+  r.flush()
+  assert.deepEqual(kb.k.get(p.id)?.view, [1, 2, 3, 0, 0, 0])
+  pose = [9, 9, 9, 1, 1, 1]
+  assert.deepEqual(kb.k.get(p.id)?.view, [1, 2, 3, 0, 0, 0])     // kept as it was when the ping was made
+  r.clock.advance(1000)
+  const q = ka.k.ping({ x: 1, y: 1 }, [4, 5])!                    // a view given wins over the option
+  assert.deepEqual(q.view, [4, 5])
+  r.clock.advance(1000)
+  pose = null
+  const n = ka.k.ping({ x: 2, y: 2 })!
+  assert.equal(n.view, undefined)
+  r.clock.advance(1000)
+  assert.ok(ka.k.ping({ x: 3, y: 3 }, [Number.NaN]))              // a bad view: the ping without it
+  r.flush()
+  assert.deepEqual(kb.k.list().map((k) => k.view ?? null), [[4, 5], null, null])
+  const c = screen(r, 'c'); const kc = pingsOf(c); r.flush()      // a newcomer gets the views too
+  assert.deepEqual(kc.k.list().map((k) => k.view ?? null), [[4, 5], null, null])
+  const boom = pingsOf(screen(r, 'd'), { view: () => { throw new Error('no camera') } })
+  const err = console.error
+  console.error = () => {}
+  try { assert.equal(boom.k.ping({ x: 0, y: 0 })?.view, undefined) } finally { console.error = err }
+})
+
+test('pings: readPingView and a received view are read strictly', () => {
+  assert.deepEqual(readPingView([0, -1.5, 2e3]), [0, -1.5, 2e3])
+  assert.ok(Object.isFrozen(readPingView([1])))
+  assert.equal(readPingView([]), undefined)
+  assert.equal(readPingView(Array(PING_LIMITS.view + 1).fill(0)), undefined)
+  assert.equal(readPingView([1, '2']), undefined)
+  assert.equal(readPingView([1, 2e10]), undefined)
+  assert.equal(readPingView({ 0: 1 }), undefined)
+  const { r, a, kb } = two()
+  raw(a, 'x:ping', { n: 'v1', x: 1, y: 1, h: 1000, v: [1, 2, 3] })
+  raw(a, 'x:ping', { n: 'v2', x: 2, y: 2, h: 1000, v: ['x'] })    // the ping stays, without its view
+  r.flush()
+  assert.deepEqual(kb.k.list().map((k) => k.view ?? null), [[1, 2, 3], null])
 })

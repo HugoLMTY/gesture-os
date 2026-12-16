@@ -145,3 +145,16 @@ test('the options default to a tablet profile and a real clock', () => {
   assert.equal(apps.profile.id, 'tablet')
   assert.deepEqual(apps.runs(), [])
 })
+
+test('the list event follows the registry: a registration, a replacement, a removal', () => {
+  const apps = createApps()
+  const seen: string[][] = []
+  apps.on('list', (l) => seen.push(l.map((d) => d.id)))
+  const offA = apps.register({ id: 'a', name: 'A' })
+  const offB = apps.register({ id: 'b', name: 'B' })
+  apps.register({ id: 'no id' } as never)          // refused: no event
+  offA()
+  offA()                                           // already removed: no event
+  offB()
+  assert.deepEqual(seen, [['a'], ['a', 'b'], ['b'], []])
+})

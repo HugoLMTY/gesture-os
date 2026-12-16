@@ -250,11 +250,12 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     // object having it wins (independently). A clickMs that is not a finite number >= 0 is ignored.
     let holdMs: number | null = cfg().holdMs
     let clickMs: number | undefined
-    let gotHold = false, gotClick = false
+    let gotHold = false, gotClick = false, sticky = false
     for (const res of emitAll('press', ev(r, 'press', t))) {
       if (!res || typeof res !== 'object') continue
       const o = res as PressOverrides
       if (r.inside === null && typeof o.inside === 'function') r.inside = o.inside
+      if (o.sticky === true) sticky = true
       if (!gotHold && o.holdMs !== undefined) { holdMs = o.holdMs; gotHold = true }
       if (!gotClick && 'clickMs' in o) {
         gotClick = true
@@ -263,6 +264,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     }
     if (press !== r) return  // cancelled from inside a handler
     r.p = clickMs === undefined ? { ...r.p, holdMs } : { ...r.p, holdMs, clickMs }
+    if (sticky) r.p = { ...r.p, sticky: true }
     arm(r)
     startProgress(r, t)
   }

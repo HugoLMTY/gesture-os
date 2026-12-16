@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.7.0-rc.1",
+  "version": "0.7.0-rc.2",
   "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
@@ -75,6 +75,10 @@
     "./apps": {
       "types": "./dist/apps/index.d.ts",
       "default": "./dist/apps/index.js"
+    },
+    "./apps/vue": {
+      "types": "./dist/apps/vue.d.ts",
+      "default": "./dist/apps/vue.js"
     },
     "./relay": {
       "types": "./dist/relay/index.d.ts",

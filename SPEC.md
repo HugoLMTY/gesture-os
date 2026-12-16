@@ -67,7 +67,7 @@ export interface GestureEvent {
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
 }
-export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number }
+export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean; sticky?: boolean }
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {
   priority?: number            // higher is asked first. default 0. ties: registration order
@@ -80,7 +80,7 @@ export interface HandlerOptions {
 ## press.ts — pure machine
 ```ts
 export type Phase = 'wait' | 'held' | 'drag' | 'holdDrag' | 'off'
-export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number }
+export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number; sticky?: boolean }
 export type Out =
   | { type: 'held' } | { type: 'dragStart'; held: boolean } | { type: 'dragMove' } | { type: 'dragEnd'; cancelled: boolean }
   | { type: 'tap' } | { type: 'hold' } | { type: 'cancel' }
@@ -95,6 +95,10 @@ export function nextDeadline(p): number | null                  // t0 + holdMs w
 ```
 Rules: holdMs 0 = held immediately at the first tick/move/up (a move beyond tolerance then yields holdDrag);
 holdMs null = never held (a long motionless press released after clickMs emits nothing). Functions never mutate.
+`sticky` (a `press` override, default false; the first object with `sticky: true` sets it): in 'wait', a move never disarms the hold
+and never starts a drag; moving past the tap tolerance still sets noTap. At the deadline the hold fires as usual; with holdMs null the
+press stays in 'wait' until its release or a cancel. In 'held', the tolerance before a holdDrag counts from where 'held' fired (hx, hy):
+holdDragPx when set, else the tap tolerance. `inside` still cancels with reason 'leave'. Without it nothing changes.
 'off' absorbs everything (returns [p, []]).
 
 ## gestures.ts — dispatcher (no DOM)
@@ -777,6 +781,14 @@ Source of truth for `src/apps/`. No DOM access, no framework, no timer; `options
 
 ## Profiles
 `ScreenProfile { id, home, switcher, edit, kiosk, maxAlive, grid { columns, rows }, unit { cells, share }, idleMs }`. `resolveProfile(base, ...layers)`: a fresh complete profile (base = a `PROFILES` name, or a profile completed from `tablet`), then each layer, invalid fields ignored. `checkProfile(layer)`: messages, `[]` when clean. Neither throws.
+
+## Stage, commands, handoff view, Vue
+Files: `src/apps/{dom,commands,handoff,vue}.ts`. Framework-free except `vue.ts`; nothing runs at import time; every registration returns its own undo; nothing throws.
+- `elementBox(run, el)`: `getBoundingClientRect()` width and height (a non-finite or negative number is 0), `landscape` = width >= height; no element, no `getBoundingClientRect` or a throw gives `{ 0, 0, false }`.
+- `createAppStage(host, apps, { role = 'front', window? })`: on every `runs` event (and once at creation) it shows the runs of the role (`apps.runs()` for `front`, else `apps.embeds()` of that role) whose state is not `suspended`: one `div` per run, appended to `host` once and never moved, attributes `data-gos-app` = the run, `data-gos-state` = the state, `inert` unless `active`; for a new child `apps.attach(run, el)` comes after it is in the host. A run that is `suspended` or gone loses its child: `apps.attach(run, null)`, then the child is removed. A `ResizeObserver` (the window's, else the global one; none: no watching) calls `apps.resize(run)` for the child that changed. A pass that changes the core is run again until stable. The undo removes every child, detaches them and disconnects the observer. No style is written. Without a `document`, nothing is done.
+- `appCommands(apps, commands, { prefix = 'app', priority = -100, always = [], choice = false })`: `<prefix>.open` (`args.id`: a string, else not taken), `.close` (`args.run`: a string or absent), `.home`, `.next`, `.prev` (the running front applications in registration order, wrapping; from home the first or the last; fewer than two running and one in front: not taken), `.switcher` (`args.on` boolean, else a toggle). All registered with `{ label, priority }`. A handler answers `false` when `e.trigger` is neither `'run'` nor in `always` and `apps.claimed(e.trigger)`. A request is also not taken when the core emitted `refused` of the same kind (`open`, `close`) during the call, or when `home()` / `setSwitcher()` answer `false`. With `choice` and a host that has `choice()`: `<prefix>.front`, options `['home', ...registered ids]` read at each use, `get` = the front or `home`, `set` = `home()` or `open(id)`; it has the same priority and is not blocked by claims. No default binding.
+- `appView(apps, run)`: `null` unless `run` is in `runs()` or `embeds()`, or is the id of a registered application. `kind` `app:<id>`; `serialize()` = `{ app }` plus `state` = the `snapshot()` entry of a front run when it has one; `hydrate(content)` = `apps.open(app, { state })` (state only when present; `content.app` is not read, the kind routes), never rejects; `preview()` = the kept thumbnail or `null`; `close()` = `apps.close(run)` when the run exists.
+- Vue: `provideApps(optionsOrApps)` (a controller it created is destroyed with the scope), `useApps()` → `{ apps, list, runs, embeds, front, switcher, profile }` (shallow refs, each following its event), `provideAppRun(run)`, `useAppRun(hooks?, { el? })` → `{ run, state, active, context }` (binds `{ ...hooks, unmount: hooks.unmount ?? noop }` at mount, `bind(run, null)` and a last read at scope disposal; `el` is attached while set), `appsKey`, `appRunKey`. Both `use…` throw a readable error when nothing is provided.
 
 # Transport addressing (gesture-os/transport)
 

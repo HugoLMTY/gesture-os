@@ -140,7 +140,8 @@ scene, a backdrop. It returns a handle `{ run, setActive, attach, stop }`.
 A profile with `kiosk: '<id>'` names the **base application** of the screen (a game on a dedicated machine, say).
 
 - It opens as soon as it is registered, it **cannot be closed** (`close` is refused, reason `kiosk`) and it is **never
-  suspended**.
+  suspended**. A profile that becomes a kiosk live (`setProfile`) brings its base to the front when nothing is there; an
+  application that is in front stays, over the base.
 - Another registered application may open over it (`open` is accepted: settings pages, a Wi-Fi screen): the base is
   `paused` and stays mounted.
 - **`home()` closes the application on top** and gives the front back to the base; it returns `false` when the base
@@ -247,21 +248,23 @@ os.run('app.open', { id: 'clock' })
 
 ## Sending an app to another screen
 
-`appView(apps, run)` gives a run in the shape a handoff view has (`kind`, `serialize`, `hydrate`, `preview`, `close`), with
-structural types only: nothing of `gesture-os/handoff` is imported, so the two layers stay apart. It is `null` when
-there is no such run.
+`appView(apps, run)` gives an application in the shape a handoff view has (`kind`, `serialize`, `hydrate`, `preview`,
+`close`), with structural types only: nothing of `gesture-os/handoff` is imported, so the two layers stay apart. `run` is
+a run, or the id of a registered application that is not running. It is `null` when it is neither.
 
 ```ts
 import { appView } from 'gesture-os/apps'
 
-const view = appView(apps, 'counter')
-handoff.register(view!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
+handoff.register(appView(apps, 'counter')!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
 ```
 
-- `serialize()` gives `{ app, state }`: the state is the instance's `snapshot()` (nothing for an embed).
+- **Both screens register the view**: the one that sends it, and the one that receives it (a target only receives the
+  kinds it registered). The receiving screen needs the application registered, not running: `hydrate` opens it.
+- `serialize()` gives `{ app, state }`: the state is the instance's `snapshot()` (nothing for an embed, nothing for an
+  application that is not running).
 - `hydrate(content)` opens the application with that state (`apps.open(app, { state })`). It reads the content leniently and
-  never rejects. A run that is already mounted keeps its own state (the core only gives a state to a fresh start), so
-  the target is normally a run that is suspended: `apps.restore({ v: 1, front: null, runs: [{ app: 'counter' }] })` makes one.
+  never rejects. An application that is already mounted there comes to the front and keeps its own state: the core only
+  gives a state to a run that starts.
 - `preview()` is the thumbnail the core kept (at most 64 KB, the limit of the handoff preview); `close()` closes the run (the
   kiosk base stays).
 
@@ -283,8 +286,7 @@ const { run, state, active, context } = useAppRun({ pause() {}, resume() {}, sna
 
 - `provideApps(optionsOrApps)` returns the controller; one made here is destroyed with the scope, one you pass is yours.
 - `useApps()` gives the registered `list`, the front `runs`, the `embeds`, the `front` id, the `switcher` and the `profile`
-  as refs. The core says nothing when an application is registered on its own, so `list` is read again at every event of
-  the core, and `refresh()` reads it on demand.
+  as refs.
 - `useAppRun(hooks?, { el? })` binds `hooks` as the run's instance when the component is mounted (`apps.bind(run, hooks)`;
   `unmount` is optional) and unbinds it when it goes (`apps.bind(run, null)`: the core keeps what it needs and the run waits
   for its component again). `state` and `active` follow the run, `context` is `apps.context(run)` (state kept, `box()`,
@@ -293,7 +295,8 @@ const { run, state, active, context } = useAppRun({ pause() {}, resume() {}, sna
 
 ## Events
 
-`apps.on(type, fn)` returns its own undo. `runs` (the list changed: states, thumbnails, additions), `front`
+`apps.on(type, fn)` returns its own undo. `list` (the registered applications, after one was registered or removed),
+`runs` (the runs changed: states, thumbnails, additions), `front`
 (`{ front, previous }`), `state` (`{ run, app, state, previous }`), `switcher`, `profile`, `error`
 (`{ run, app, phase, error }`) and `refused` (`{ what, id, reason }`). A throwing listener never breaks the core.
 

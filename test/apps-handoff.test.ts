@@ -43,8 +43,11 @@ test('serialize then hydrate between two controllers: the state travels, JSON in
   const log: unknown[] = []
   const b = createApps()
   b.register(counter(log))
-  b.restore({ v: 1, front: null, runs: [{ app: 'counter' }] })       // the run exists, suspended
-  const view = appView(b, 'counter')!
+  const view = appView(b, 'counter')!                                 // registered there, not running: this is what receives
+  assert.equal(view.kind, 'app:counter')
+  assert.deepEqual(view.serialize(), { app: 'counter' })
+  assert.equal(view.preview(), null)
+  assert.doesNotThrow(() => view.close())
   const done = view.hydrate(content)
   b.attach('counter', el('counter'))
   await done
@@ -76,8 +79,11 @@ test('preview gives the kept thumbnail, close closes the run, the kiosk base sta
   assert.equal(view.preview(), thumb)
   view.close()
   assert.deepEqual(apps.runs().map((r) => r.run), ['other'])
-  assert.equal(appView(apps, 'counter'), null)
+  assert.equal(appView(apps, 'counter')!.preview(), null, 'still registered: a view to receive it, with no run behind')
+  let refusals = 0
+  apps.on('refused', () => { refusals++ })
   assert.doesNotThrow(() => view.close())
+  assert.equal(refusals, 0, 'closing a run that is gone asks nothing of the core')
 
   const k = createApps({ profile: { ...createApps().profile, kiosk: 'base' } })
   k.register({ id: 'base', name: 'b', mount: () => ({ unmount() {} }) })
@@ -93,4 +99,19 @@ test('the view is accepted where a HandoffView is expected (structural, no impor
   assert.equal(asHandoff.kind, 'app:counter')
   const use = (_a: Apps) => undefined
   use(apps)
+})
+
+test('hydrate opens the view\'s own application, whatever the content names, and a mounted one keeps its state', async () => {
+  const log: unknown[] = []
+  const apps = createApps()
+  apps.register(counter(log))
+  apps.register({ id: 'other', name: 'o', mount: () => { log.push('other'); return { unmount() {} } } })
+  const view = appView(apps, 'counter')!
+  const done = view.hydrate({ app: 'other', state: { n: 7 } })
+  apps.attach('counter', el('counter'))
+  await done
+  assert.deepEqual(log, ['mount 7'])
+  assert.equal(apps.front(), 'counter')
+  await view.hydrate({ app: 'counter', state: { n: 99 } })
+  assert.deepEqual(log, ['mount 7'], 'already mounted: it keeps its own state')
 })

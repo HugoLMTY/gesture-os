@@ -37,9 +37,14 @@ test('provideApps creates the controller, useApps follows it, the scope destroys
   assert.equal(String(view.profile.value.id), 'wall')
   assert.deepEqual(view.list.value, [])
   apps.register({ id: 'a', name: 'A', mount: () => ({ unmount() {} }) })
-  apps.register({ id: 'b', name: 'B', mount: () => ({ unmount() {} }) })
+  const offB = apps.register({ id: 'b', name: 'B', mount: () => ({ unmount() {} }) })
+  const late = apps.register({ id: 'late', name: 'Late' })
+  // A registration alone is followed: nothing was opened yet.
+  assert.deepEqual((view.list.value as readonly { id: string }[]).map((d) => d.id), ['a', 'b', 'late'])
+  late()
   void apps.open('a')
   assert.deepEqual((view.list.value as readonly { id: string }[]).map((d) => d.id), ['a', 'b'])
+  void offB
   assert.equal(view.front.value, 'a')
   assert.deepEqual(view.runs.value.map((r) => [r.run, r.state]), [['a', 'starting']])
   apps.attach('a', {} as never)

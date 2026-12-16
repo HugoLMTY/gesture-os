@@ -222,7 +222,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 | `createAppStage(host, apps, options?)` | function → undo | A `div` per run of the role (`data-gos-app`, `data-gos-state`, `inert` unless active), attached to the core and observed for its size. |
 | `elementBox(run, el)` | function → `AppBox` | The box of an element, for `createApps({ box: elementBox })`. |
 | `appCommands(apps, commands, options?)` | function → unregister | `app.open`, `app.close`, `app.home`, `app.next`, `app.prev`, `app.switcher` (and the choice `app.front`); the application first, claims respected. |
-| `appView(apps, run)` | function → `AppViewLike \| null` | A run as a handoff view (`kind` `app:<id>`). |
+| `appView(apps, run)` | function → `AppViewLike \| null` | A run, or a registered application that is not running, as a handoff view (`kind` `app:<id>`). |
 
 Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
 `AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`, `AppStageOptions`,
@@ -233,7 +233,7 @@ Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `App
 | Export | |
 |---|---|
 | `provideApps(optionsOrApps)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
-| `useApps()` | `{ apps, list, runs, embeds, front, switcher, profile, refresh }`, the middle six as refs. |
+| `useApps()` | `{ apps, list, runs, embeds, front, switcher, profile }`, all but `apps` as refs. |
 | `provideAppRun(run)` | Says which run the components below draw. |
 | `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. |
 | `appsKey` · `appRunKey` | The injection keys. |

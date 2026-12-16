@@ -8,7 +8,7 @@ export interface AppViewLike {
   kind: string
   /** `{ app, state }`: the application's id and what its instance gives from `snapshot()` (absent when it has none). */
   serialize(): unknown
-  /** Opens the application in the content, with its state (a run that already has an instance keeps its own). Never rejects. */
+  /** Opens the application with the state of the content (a run that already has an instance keeps its own). Never rejects. */
   hydrate(content: unknown): Promise<void>
   /** The thumbnail kept for the run (a `data:image/…` URL of at most 64 KB), else `null`. */
   preview(): string | null
@@ -18,12 +18,15 @@ export interface AppViewLike {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The view of a run for a handoff, or `null` when there is no such run. */
+/**
+ * The view of a front application or of an embed for a handoff. `run` is a run (`<id>` in front, `<id>@<key>` for an
+ * embed) or the id of a registered application that is not running: a screen registers that one to receive the
+ * application (`hydrate` opens it). `null` when it is neither.
+ */
 export function appView(apps: Apps<any>, run: string): AppViewLike | null {
   const find = (): AppRun | undefined => [...apps.runs(), ...apps.embeds()].find((r) => r.run === run)
-  const first = find()
-  if (!first) return null
-  const app = first.app
+  const app = find()?.app ?? (apps.get(run) ? run : null)
+  if (app === null) return null
   return {
     kind: `app:${app}`,
     serialize() {
@@ -33,11 +36,11 @@ export function appView(apps: Apps<any>, run: string): AppViewLike | null {
       return state === undefined ? { app } : { app, state }
     },
     async hydrate(content) {
-      const id = isRecord(content) && typeof content.app === 'string' && apps.get(content.app) ? content.app : app
+      // The kind already says which application: the `app` of the content is not read.
       const state = isRecord(content) ? content.state : undefined
-      try { await apps.open(id, state === undefined ? undefined : { state }) } catch { /* the core reports it as an event */ }
+      try { await apps.open(app, state === undefined ? undefined : { state }) } catch { /* the core reports it as an event */ }
     },
     preview: () => find()?.thumbnail ?? null,
-    close() { void apps.close(run) },
+    close() { if (find()) void apps.close(run) },
   }
 }

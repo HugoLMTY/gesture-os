@@ -31,7 +31,7 @@ function injectApps(): Apps<any> {
 
 export interface UseApps {
   apps: Apps<any>
-  /** The registered applications (read again at every event of the core and by `refresh()`: the core says nothing of a registration alone). */
+  /** The registered applications. */
   list: ShallowRef<readonly AppDefinition<any, any>[]>
   /** The front runs, the most recent first. */
   runs: ShallowRef<readonly AppRun[]>
@@ -41,8 +41,6 @@ export interface UseApps {
   front: ShallowRef<string | null>
   switcher: ShallowRef<boolean>
   profile: ShallowRef<ScreenProfile>
-  /** Reads the registry again (after a `register` when nothing else changed). */
-  refresh(): void
 }
 
 /** Reactive view of the provided applications. Must be called in a descendant of the component that called `provideApps`. */
@@ -54,15 +52,15 @@ export function useApps(): UseApps {
   const front = shallowRef<string | null>(apps.front())
   const switcher = shallowRef(apps.switcher)
   const profile = shallowRef<ScreenProfile>(apps.profile)
-  const refresh = () => { list.value = apps.list() }
   const offs = [
-    apps.on('runs', (r) => { runs.value = r; embeds.value = apps.embeds(); refresh() }),
+    apps.on('list', (l) => { list.value = l }),
+    apps.on('runs', (r) => { runs.value = r; embeds.value = apps.embeds() }),
     apps.on('front', (e) => { front.value = e.front }),
     apps.on('switcher', (on) => { switcher.value = on }),
-    apps.on('profile', (p) => { profile.value = p; refresh() }),
+    apps.on('profile', (p) => { profile.value = p }),
   ]
   if (getCurrentScope()) onScopeDispose(() => offs.forEach((off) => off()))
-  return { apps, list, runs, embeds, front, switcher, profile, refresh }
+  return { apps, list, runs, embeds, front, switcher, profile }
 }
 
 /** Says which run the components below draw: `useAppRun()` reads it. */

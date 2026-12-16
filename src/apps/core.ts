@@ -73,9 +73,11 @@ export interface AppsOptions<X = unknown> {
 
 export interface AppsSnapshot { v: 1; front: string | null; runs: { app: string; state?: unknown }[] }
 
-export type AppsEventType = 'runs' | 'front' | 'state' | 'switcher' | 'profile' | 'error' | 'refused'
+export type AppsEventType = 'list' | 'runs' | 'front' | 'state' | 'switcher' | 'profile' | 'error' | 'refused'
 /** What each event carries. */
 export interface AppsEvents {
+  /** The registered applications, after one was registered or removed. */
+  list: AppDefinition<any, any>[]
   runs: AppRun[]
   front: { front: string | null; previous: string | null }
   state: { run: string; app: string; state: AppState; previous: AppState }
@@ -388,10 +390,12 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       }
       if (defs.has(def.id)) console.warn(`gesture-os: application "${def.id}" is registered twice; the last registration replaces the previous one`)
       defs.set(def.id, def)
+      emit('list', api.list())
       if (kioskName() === def.id && !recs.has(def.id)) void api.open(def.id)
       return () => {
         if (defs.get(def.id) !== def) return
         defs.delete(def.id)
+        emit('list', api.list())
         for (const r of [...recs.values()]) if (r.app === def.id) drop(r)
         if (frontId && !recs.has(frontId)) setFront(null)
         changed()
@@ -592,8 +596,13 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       profile = resolveProfile(p)
       emit('profile', profile)
       if (!profile.switcher) closeSwitcher()
+      // A kiosk never shows nothing: its base opens when it has no run yet, and takes the front when nothing is there
+      // (a base that was suspended under the previous profile comes back).
       const name = kioskName()
-      if (name && defs.has(name) && !recs.has(name)) void api.open(name)
+      if (name && defs.has(name)) {
+        if (!recs.has(name)) void api.open(name)
+        else if (frontId === null) toBase()
+      }
       enforce()
     },
 

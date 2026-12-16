@@ -12,7 +12,7 @@ export interface VirtualPointerOptions {
 export interface VirtualPointer {
   /** Move the cursor. While up it only updates the position. */
   move(x: number, y: number): void
-  /** Press at the current position (ignored while already down). */
+  /** Press at the current position (ignored while already down; opens a new press if GestureOS ended the last one). */
   down(opts?: { button?: Button; mods?: Partial<Mods> }): void
   /** Release at the current position. */
   up(): void
@@ -29,18 +29,19 @@ export function createVirtualPointer(g: Gestures, opts: VirtualPointerOptions = 
   const kind = opts.kind ?? 'mouse'
   const pointerId = opts.pointerId ?? 9001
   let x = 0, y = 0
-  let isDown = false
+  let held = false   // the virtual button; the press itself may have ended without us (see `down`)
+  const live = (): boolean => held && g.pressed(pointerId)
   let mods: Mods = { ...NO_MODS }
   const stamp = (): { t?: number } => (opts.now ? { t: opts.now() } : {})
 
   return {
     move(nx, ny) {
       x = nx; y = ny
-      if (isDown) g.pointerMove({ pointerId, x, y, mods, ...stamp() })
+      if (live()) g.pointerMove({ pointerId, x, y, mods, ...stamp() })
     },
     down(o = {}) {
-      if (isDown) return
-      isDown = true
+      if (live()) return
+      held = true
       mods = { ...NO_MODS, ...o.mods }
       g.pointerDown({
         pointerId, kind, button: o.button ?? 'left', x, y, mods,
@@ -48,17 +49,19 @@ export function createVirtualPointer(g: Gestures, opts: VirtualPointerOptions = 
       })
     },
     up() {
-      if (!isDown) return
-      isDown = false
+      const was = live()
+      held = false
+      if (!was) return   // the press already ended (leave, escape…): nothing to release
       g.pointerUp({ pointerId, x, y, mods, ...stamp() })
     },
     cancel() {
-      if (!isDown) return
-      isDown = false
+      const was = live()
+      held = false
+      if (!was) return
       g.pointerCancel(pointerId, 'api')
     },
     get x() { return x },
     get y() { return y },
-    get isDown() { return isDown },
+    get isDown() { return live() },
   }
 }

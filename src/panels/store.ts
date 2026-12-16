@@ -45,6 +45,16 @@ export interface PanelDef {
   minWidth?: number | 'content' | ((root: HTMLElement) => number)
   /** 'full': the whole panel stays in the host. `{ grip }`: at least `grip` px of it stay in the host. */
   clamp?: 'full' | { grip: number }
+  /**
+   * `false`: a double tap or Enter on the title bar and `collapseAll` (two quick Escape presses) leave it as it is;
+   * `collapse()` still works. Default true.
+   */
+  collapsible?: boolean
+  /**
+   * The app can open it again once it is closed (a button of a toolbar or a menu), so `hideReopenable` (three quick
+   * Escape presses) may close it. The DOM controller also counts an element marked with `markOpener`. Default false.
+   */
+  reopenable?: boolean
   /** Starting layout of a panel that was never saved. */
   initial?: Partial<PanelLayout>
   meta?: Record<string, unknown>
@@ -99,6 +109,24 @@ export type PanelEventType = 'change' | 'move' | 'resize' | 'show' | 'hide'
 
 export type SaveOutcome = 'saved' | 'offline' | 'nothing'
 
+/** Who folded or closed the panels: the Escape ladder of the DOM controller, or a call. */
+export type PanelDismissSource = 'escape' | 'api'
+export interface DismissOptions {
+  source?: PanelDismissSource
+  /** Only the panels it accepts (the DOM controller: the mounted ones, those on screen). */
+  only?: (id: string) => boolean
+}
+export interface HideReopenableOptions extends DismissOptions {
+  /** More panels the app can open again, on top of `def.reopenable` (the DOM controller adds the marked openers). */
+  reopenable?: (id: string) => boolean
+}
+/** What `collapseAll` or `hideReopenable` changed in one go: `ids` are the panels collapsed or closed. */
+export interface PanelsDismissal {
+  action: 'collapse' | 'hide'
+  ids: string[]
+  source: PanelDismissSource
+}
+
 export interface PanelsEvents {
   /** Something visible changed (layout, order, measured geometry, auto position...). `ids` = affected panels. */
   change: { ids: string[] }
@@ -110,6 +138,11 @@ export interface PanelsEvents {
   refused: PanelRefusal
   /** rearrange() cleared every chosen position. */
   arranged: undefined
+  /**
+   * `collapseAll` collapsed panels, or `hideReopenable` closed some (never emitted when nothing changed). A skin listens
+   * to it to say so in its own words: Mastok's MFloat emits `close` for each closed panel, as its own close button does.
+   */
+  dismissed: PanelsDismissal
 }
 export type PanelsEventType = keyof PanelsEvents
 
@@ -246,6 +279,17 @@ export interface PanelsCore {
   revert(): void
   /** Clears every chosen position: automatic placement again (a draft, like the rest). */
   rearrange(): void
+  /**
+   * Collapses every shown, expanded panel, pinned ones too, except those defined `collapsible: false` (and those `o.only`
+   * refuses). Returns their ids (top of the stack first) and emits `dismissed` when there is any. Two quick Escape
+   * presses call it (DOM controller).
+   */
+  collapseAll(o?: DismissOptions): string[]
+  /**
+   * Closes (hides) every shown panel the app can open again: `def.reopenable`, or `o.reopenable(id)`. Returns their ids
+   * (top of the stack first) and emits `dismissed` when there is any. A third quick Escape press calls it (DOM controller).
+   */
+  hideReopenable(o?: HideReopenableOptions): string[]
   /**
    * Re-reads what automatic placement depends on (`keepOut`, the config, the host box if the DOM controller reports
    * it) and places the automatically placed panels again. A panel the user placed is not moved (it is only clamped
@@ -716,6 +760,23 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     touch()
   }
 
+  /** Collapses or hides, in one change, the shown panels `pick` accepts; top of the stack first. */
+  const dismiss = (action: PanelsDismissal['action'], o: DismissOptions, pick: (e: Entry) => boolean): string[] => {
+    if (destroyed) return []
+    const chosen = [...entries.values()]
+      .filter((e) => e.layout.visible && (!o.only || o.only(e.def.id)) && pick(e))
+      .sort((a, b) => b.order - a.order)
+    if (!chosen.length) return []
+    for (const e of chosen) {
+      if (action === 'collapse') e.layout.collapsed = true
+      else e.layout.visible = false
+    }
+    touch()
+    const ids = chosen.map((e) => e.def.id)
+    emit('dismissed', { action, ids, source: o.source === 'escape' ? 'escape' : 'api' })
+    return ids
+  }
+
   /** Reports refusals of one request. A pointer gesture is `fresh` once per contact with an edge. */
   const report = (e: Entry, kind: PanelRefusalKind, source: PanelRefusalSource, found: Omit<PanelRefusal, 'id' | 'kind' | 'source' | 'fresh'>[]) => {
     const previous = e.contacts[kind]
@@ -1073,6 +1134,12 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       }
       touch()
       emit('arranged', undefined)
+    },
+    collapseAll(o = {}) {
+      return dismiss('collapse', o, (e) => !e.layout.collapsed && e.def.collapsible !== false)
+    },
+    hideReopenable(o = {}) {
+      return dismiss('hide', o, (e) => e.def.reopenable === true || !!o.reopenable?.(e.def.id))
     },
     on(type, fn) {
       let set = listeners.get(type)

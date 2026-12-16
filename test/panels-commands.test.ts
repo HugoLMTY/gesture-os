@@ -116,6 +116,23 @@ test('panels.save, revert, rearrange', async () => {
   assert.equal(a.state.x, null)
 })
 
+test('panels.collapse and panels.close: collapse every panel, close those that can be opened again', () => {
+  const core = createPanelsCore({ autosave: false })
+  const a = core.define({ id: 'a', reopenable: true })
+  const b = core.define({ id: 'b' })
+  const os = createCommands({ mac: false })
+  panelCommands(core, os)
+  assert.equal(os.run('panels.collapse'), true)
+  assert.deepEqual([a.state.collapsed, b.state.collapsed], [true, true])
+  assert.equal(os.run('panels.close'), true)
+  assert.deepEqual([a.state.visible, b.state.visible], [false, true])
+  // A target without them (an older or hand-made one) does not get the two commands.
+  const os2 = createCommands({ mac: false })
+  const { collapseAll: _c, hideReopenable: _h, ...bare } = core
+  panelCommands(bare as never, os2)
+  assert.equal(os2.describe().some((d) => d.name === 'panels.collapse' || d.name === 'panels.close'), false)
+})
+
 test('opacity value: bounds from config, active panel, 1 without one', () => {
   const { core, a, b, c, os } = setup()
   assert.equal(os.get('panel.opacity'), 1)
@@ -164,7 +181,7 @@ test('a custom prefix, bindings by the app, describe, and unregister', () => {
   const names = os.describe().map((d) => d.name)
   assert.deepEqual(names, [
     'win.close', 'win.collapse', 'win.opacity', 'win.open', 'win.pin', 'win.reset', 'win.toggle',
-    'wins.rearrange', 'wins.revert', 'wins.save',
+    'wins.close', 'wins.collapse', 'wins.rearrange', 'wins.revert', 'wins.save',
   ])
   assert.deepEqual(os.describe().find((d) => d.name === 'win.opacity'), { name: 'win.opacity', kind: 'value', label: 'Opacity', triggers: [] })
   assert.equal(os.key({ key: 'l', mods: { ...NO, alt: true } }), true)

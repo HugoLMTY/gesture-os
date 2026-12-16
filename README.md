@@ -127,6 +127,13 @@ Link the screens of one account through your own server, with bridges between ac
 </tr>
 <tr>
 <td valign="top">
+<img src="docs/media/brand/icons/apps.svg" width="40" alt="" /><br/>
+<b><a href="docs/apps.md">Apps</a></b><br/>
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles.
+</td>
+</tr>
+<tr>
+<td valign="top">
 <img src="docs/media/brand/icons/getting-started.svg" width="40" alt="" /><br/>
 <b><a href="docs/getting-started.md">Getting started</a></b><br/>
 Install, wire a canvas, read your first tap and drag in five minutes.
@@ -210,6 +217,7 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` |
 | `gesture-os/grid` | Controlled tile grid and pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, screen profiles | nothing |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |

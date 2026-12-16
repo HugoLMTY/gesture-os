@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Gestures: `GesturesOptions.actor` and `GestureEvent.actor`: the instance stamps its actor on every event it emits (passed through, never interpreted); absent, events have no `actor` field. The command layer copies it into `CommandEvent.actor` (and the `ValueEvent`) for what comes from `createCommands({ gestures })`.
+- Pointer field: `createPointerField({ config, targetAt(x, y, actor), map, kind, now, setTimer, clearTimer, ticker })` (root entry, `src/field.ts`): one `Gestures` and one virtual pointer per actor with distinct pointer ids, created at first contact and destroyed by `remove`, `sync` or `destroy`; `on` registers on every instance, present and future; `move`, `down`, `up`, `cancel`, `sync` (its `down` is the button's state, safe to repeat at every frame: a press opens only when it goes from false to true), `pointers()`, `pressed()` (the targets held, every actor together), `gesturesOf`. `map(x, y)` is the hook of a calibrated surface: `null` is off the surface, the press ends with the reason `leave`. No clock, no timer, no DOM of its own. One press per `Gestures` instance is unchanged.
+- Docs: *Several pointers at once* in the virtual pointer guide, *A participant as an actor* in the presence guide, `examples/field/`.
+
 ## 0.7.0-rc.2 (2026-12-16)
 
 - Apps: the DOM stage, `createAppStage(host, apps, { role, window })`: every run of the role that is not `suspended` gets a `div` child of `host` marked `data-gos-app` and `data-gos-state`, `inert` unless it is `active`, attached to the core (`apps.attach(run, el)`, and `null` when the child goes) and watched with a `ResizeObserver` that calls `apps.resize(run)`, so the box of an application is its own element's, never the window's. `elementBox(run, el)` measures that element (`createApps({ box: elementBox })`). No style is written (the page hides `[data-gos-state="paused"]`); children are never reordered; the undo removes everything.

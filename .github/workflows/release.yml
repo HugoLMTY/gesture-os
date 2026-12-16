@@ -1,14 +1,18 @@
-# Checks every pull request and every push to main. On main, publishes the version in package.json to npm when it is
-# not there yet (npm trusted publishing: no token is stored, the job proves who it is with OIDC), then tags the commit
-# v<version> and makes a GitHub release from that version's CHANGELOG section. A version with a hyphen (0.6.0-rc.1)
-# goes out under the dist-tag `next`, which `^0.5.3` never picks. The very first version of the package is published
-# by hand (README, Publishing): trusted publishing is set on the package's npm page, which needs the package to exist.
+# Checks every pull request and every push to main and to next. On main, publishes the version in package.json to npm
+# when it is not there yet (npm trusted publishing: no token is stored, the job proves who it is with OIDC), then tags
+# the commit v<version> and makes a GitHub release from that version's CHANGELOG section. A version with a hyphen
+# (0.7.0-rc.1) goes out under the dist-tag `next`, which `^0.6.3` never picks.
+# The branch `next` carries the coming minor while main keeps releasing the current one: a push to next publishes only
+# a version with a hyphen (a release candidate), never a plain version (main merged into next must not release it twice,
+# nor release from the wrong branch).
+# The very first version of the package is published by hand (README, Publishing): trusted publishing is set on the
+# package's npm page, which needs the package to exist.
 name: CI and publish
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next]
 
 permissions:
   contents: read
@@ -48,6 +52,16 @@ jobs:
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_NAME" = "next" ]; then
+            case "$version" in
+              *-*) ;;
+              *)
+                echo "$name@$version has no hyphen: the branch next only publishes release candidates."
+                echo "publish=false" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          fi
           if ! out=$(npm view "$name" name 2>&1); then
             if grep -q E404 <<<"$out"; then
               echo "::notice::$name is not on npm yet: publish its first version by hand (README, Publishing)."

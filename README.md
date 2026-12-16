@@ -306,6 +306,11 @@ same checks (typecheck, tests) without publishing. A version with a hyphen (`0.6
 `next`: an app tries it with `npm install gesture-os@next` before the release, and a range like `^0.5.3` never picks it.
 A published version can never be replaced: fix forward with the next one.
 
+The coming minor lives on the branch `next` while main keeps releasing the current one: pull requests for it target
+`next`, whose `package.json` carries a release candidate (`0.7.0-rc.1`). A push to `next` publishes that version under
+the dist-tag `next`, and never a version without a hyphen. Merge main into `next` after each release of main (keep the
+release candidate's version); the minor is released by merging `next` into main with its final version.
+
 The workflow holds no npm token: it is the package's *trusted publisher* (npm, OIDC). The package's very first version is
 published by hand (`npm publish` from a clone of main, with two-factor authentication); then, on the package's npm page,
 *Settings* → *Trusted publishing*: GitHub Actions, owner `HugoLMTY`, repository `gesture-os`, workflow `release.yml`.

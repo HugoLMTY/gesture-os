@@ -36,6 +36,9 @@
 - Apps: screen profiles `PROFILES` (`wall`, `tablet`, `phone`, `kiosk`), `resolveProfile`, `checkProfile`. `profile.kiosk` names the base application: opened on registration, never closed or suspended, other applications open over it (the base is paused and stays mounted), `home()` closes the one on top and gives the front back to the base. docs/apps.md.
 - Virtual pointer, fix: `isDown` stayed true after GestureOS itself ended the press (a move out of `inside` cancels with `leave`, `gestures.cancel('escape')`), so `down()` was ignored until an `up()` and callers had to re-sync with a `cancel()` every frame. `isDown` now follows the real press: it is true only while the button is held and its press is the active one, `down()` opens a new press after such an end, and `up()`, `cancel()` and `move()` send nothing to a press that no longer exists. No change for a press that ends the usual way.
 - Gestures: `pressed(pointerId?)`, whether a press is active (owned by that pointer, when given).
+## 0.6.6 (2026-12-16)
+
+- Transport (tabs): a tab that opens after another one now knows it before it hears from it. `broadcastTransport` answered a new tab's hello after telling its own `onPeers` listeners, so what a listener sent the new tab at once (the presence's own hello) was posted first and reached it from a peer it did not know yet: it was dropped, and with a presence created right after the transport the newer tab never listed the older one (the older one listed both). The hello now goes first. Only the order of two messages changes; no API change.
 
 ## 0.6.5 (2026-12-16)
 

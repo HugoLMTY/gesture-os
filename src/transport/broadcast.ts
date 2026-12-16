@@ -99,9 +99,11 @@ export function broadcastTransport(opts: BroadcastTransportOptions): Transport {
     if (m.k === 'bye') { if (seen.delete(peer.id)) publish(); return }
     const fresh = !seen.has(peer.id)
     seen.set(peer.id, { peer, at: now() })
-    publish()
-    // A tab we did not know has not heard of us either (it just opened): tell it once.
+    // A tab we did not know has not heard of us either (it just opened): tell it once. Before `publish()`: what the listeners
+    // of the peers send to the new tab at once (a presence hello) must reach it after it knows who is speaking, or it is dropped
+    // as coming from a stranger and the new tab never lists this one.
     if (fresh) wire({ gos: 1, k: 'hello', peer: base.transport.self })
+    publish()
   }
 
   if (Ctor) {

@@ -100,6 +100,12 @@ view dropped, no longer followed) and sent nothing afterwards, shared document i
 it now. With an empty audience nothing is sent (`op()` and `extend().send()` return `false`); an audience of more than 64 peers is
 sent in several messages.
 
+## A participant as an actor
+
+A participant is who is there; an actor is whose press it is. They meet by name only: use the participant's `id` as the
+actor of a [pointer field](virtual-pointer.md#several-pointers-at-once) (`field.sync(list.map((p) => ({ actor: p.id, x: p.cursor.x * w, y: p.cursor.y * h, down })))`), or as the `actor` of a `createGestures`. Every gesture
+and command event then says `e.actor` = that id. Presence does not know the field, and the field does not read presence.
+
 ## Shared settings
 
 With `os` (a `createCommands()`), a change made here to a value, toggle or choice is sent as

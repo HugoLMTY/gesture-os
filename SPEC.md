@@ -125,6 +125,9 @@ export interface Gestures {
 }
 export function createGestures(opts?: GesturesOptions): Gestures
 ```
+`GesturesOptions.actor?: string` is stamped on every event of the instance (`GestureEvent.actor`, absent when not given), never interpreted; `createCommands({ gestures })` copies it into `CommandEvent.actor`.
+
+Pointer field (`src/field.ts`, root export): `createPointerField<T>({ config, targetAt(x, y, actor), map(x, y) → {x, y} | null, kind, now, setTimer, clearTimer, ticker })` keeps one `Gestures` (with `actor`) and one `VirtualPointer` (distinct pointer ids) per actor, created at first contact, destroyed by `remove`, `sync` (absent) and `destroy`. `on` registers on every instance, present and future, and returns one unsubscribe. `map` is called at each `move` / `down` / `sync` entry; `null` = off the surface: the press is cancelled with reason `'leave'`, `inside` is false, a `down` there is ignored. `pressed()` is the set of held targets, all actors. `sync(list)` creates, moves, presses (`down: true`) / releases (`down: false`) and removes the absent; a removed actor's press ends with `cancel` (reason `'api'`). No clock, no DOM. One press per instance still.
 Dispatch rules:
 1. ONE active press at a time: the first pointer down (primary). While a press is active, other MOUSE/PEN downs are ignored.
 2. On down: emit 'press' to all matching handlers in priority order. The first handler returning an object with a

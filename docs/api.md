@@ -56,6 +56,14 @@ Types: `Gestures`, `GesturesOptions`, `PointerInput`, `MoveInput`, `CancelReason
 
 Types: `VirtualPointer`, `VirtualPointerOptions`.
 
+### Pointer field · [guide](virtual-pointer.md#several-pointers-at-once)
+
+| Export | Kind | |
+|---|---|---|
+| `createPointerField(options?)` | function → `PointerField<T>` | One `Gestures` and one virtual pointer per actor, shared handlers (`on`), `move` / `down` / `up` / `cancel` / `sync` / `remove`, `pointers()`, `pressed()`, a `map` hook for a calibrated surface. |
+
+Types: `PointerField`, `PointerFieldOptions`, `FieldPointer`. `GesturesOptions.actor` stamps `GestureEvent.actor`; the command layer copies it into `CommandEvent.actor`.
+
 ### Configuration · [guide](configuration.md)
 
 | Export | Kind | |

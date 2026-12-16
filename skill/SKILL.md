@@ -25,6 +25,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
     - On `end` with `e.cancelled` (Escape, blur, lost pointer), remove the rectangle and change nothing.
 12. A progress ring or bar for a long press = a `holdProgress` handler (draw on `start`/`move`, remove on `end`, read `e.progress`/`e.elapsed`), never a local timer or `requestAnimationFrame` loop. Cancelling a press when the pointer leaves its target = return `{ inside }` (e.g. `insideOf(el)`) from a `'press'` handler, not a `pointerleave` listener.
 13. A non-mouse cursor (hand tracking, gamepad, game character) goes through `createVirtualPointer(gestures, ...)` (`move`, `down`, `up`, `cancel`), never by calling handlers directly or faking DOM events.
+    - Several cursors at once (two hands, several players or participants) are `createPointerField({ targetAt, map })`: one instance and one press per actor, handlers registered once with `field.on`, `e.actor` on every event, `field.sync(cursors)` each frame. Never build a second `Gestures` by hand per cursor, and never read `e.actor` as anything but a name you chose. A surface that is not the screen (a projected wall) is `map`, which returns `null` off the surface.
 
 ## Floating panels (`gesture-os/panels`)
 

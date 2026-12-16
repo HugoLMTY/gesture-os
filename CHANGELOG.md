@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.4 (2026-12-16)
 
 - Presence (pings): a ping can carry its author's view. `createPings({ view })` (called at each ping) or `ping(at, view)` gives up to 16 finite numbers whose meaning is the app's, a camera's position and target for instance; every screen gets them as `ping.view`, kept as they were when the ping was made (a newcomer too), so the app may take the author's angle when it goes to the ping. A view that is not one is left out, not the ping. Wire: `v` in the `x:ping` body. `PING_LIMITS.view` (16), `readPingView`. docs/presence.md (*Pings*), SPEC.md.
 

@@ -117,7 +117,7 @@ Send or copy a view to another screen, or drag it across a screen edge onto its 
 <td valign="top">
 <img src="docs/media/brand/icons/presence.svg" width="40" alt="" /><br/>
 <b><a href="docs/presence.md">Presence</a></b><br/>
-Several people on one view: roles, cursors, follow, shared settings, a shared document and a cursor chat.
+Several people on one view: roles, cursors, follow, shared settings, a shared document, a cursor chat and pings.
 </td>
 <td valign="top">
 <img src="docs/media/brand/icons/relay.svg" width="40" alt="" /><br/>

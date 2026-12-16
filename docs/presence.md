@@ -8,7 +8,7 @@
 
 <code>import { createPresence, createShared, createSimulation } from 'gesture-os/presence'</code>
 
-[Quick start](#presence) · [Roles](#roles) · [Audience](#who-is-in-a-session) · [Settings](#shared-settings) · [Simulation](#simulation) · [Shared document](#shared-document) · [Cursor chat](#cursor-chat) · [API](api.md#gesture-ospresence)
+[Quick start](#presence) · [Roles](#roles) · [Audience](#who-is-in-a-session) · [Settings](#shared-settings) · [Simulation](#simulation) · [Shared document](#shared-document) · [Cursor chat](#cursor-chat) · [Pings](#pings) · [API](api.md#gesture-ospresence)
 
 </div>
 
@@ -218,6 +218,39 @@ chat.messages()                                               // everyone's mess
 - **The audience is the presence's** (it rides on `presence.extend`): a bridged screen that was not let in never sees a message.
 
 Drawing the bubbles and the input (a key that opens it at the pointer, Enter, Escape) is the job of a component library.
+
+## Pings
+
+`createPings` (same entry) lets a participant mark a point of the shared view for a few seconds, a "look here": everyone in
+the session sees it, and each screen may bring its own view to it (the app moves its own camera). Nothing is kept.
+
+```ts
+import { createPresence, createPings } from 'gesture-os/presence'
+
+const presence = createPresence({ transport, session: 'board-42' })
+const pings = createPings({ presence })                      // holdMs 8000, perAuthor 3 by default
+
+onKey('!', () => pings.ping())                               // at my cursor, as I last gave it to presence.cursor()
+pings.ping({ x: 0.4, y: 0.2, z: 1.5, space: 'part:wheel' })  // or at a point of my choosing
+pings.on('ping', ({ ping }) => drawMark(ping))               // appeared (mine included) or given again
+pings.on('gone', ({ ping }) => removeMark(ping.id))
+pings.list()                                                 // every live ping, oldest first; also get(id)
+onMarkClick((ping) => camera.lookAt(toWorld(ping.at)))       // centring the view is the app's
+```
+
+- **A point like a cursor.** `ping()` takes where my cursor is now (`presence.self.cursor`, null when the pointer is off the
+  view: no ping), or the point given: `x`, `y`, a `z` for a point in space, and a `space` naming its frame. Each screen
+  places it with its own projection, as it does the cursors, so a ping on a part follows that part.
+- **A few seconds, then gone.** A ping stays `holdMs` (8 s) on every screen, counted from when it was made (a newcomer gets
+  what is left of it), then goes by itself. `remove(id)` takes one of mine away everywhere; a participant who leaves takes
+  theirs with them. Each author keeps at most `perAuthor` (3) live pings, the oldest going first, and my own pings are at
+  least `gapMs` (250 ms) apart (`ping()` returns null otherwise), so a held key does not flood the view.
+- **Who may ping.** Every role by default, like a cursor. `canPing(role)` narrows it, checked for mine and by every receiver
+  with the sender's role as it sees it (`refused`); taking a ping away is always accepted. When my role changes to one that
+  may not ping, my pings go.
+- **The audience is the presence's** (it rides on `presence.extend`).
+
+Drawing the marks, a tray for the ones off screen, and the key or click that makes one, is the job of a component library.
 
 ---
 

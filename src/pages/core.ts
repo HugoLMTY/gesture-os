@@ -78,7 +78,7 @@ const sameDef = (a: PageDef, b: PageDef): boolean =>
 const sameDefs = (a: readonly PageDef[], b: readonly PageDef[]): boolean => a.length === b.length && a.every((p, i) => sameDef(p, b[i]!))
 
 export function createPages(o: PagesOptions = {}): Pages {
-  const config = resolvePagesConfig({ pages: o.config })
+  const config = Object.freeze(resolvePagesConfig({ pages: o.config }))
   const now = o.now ?? (() => Date.now())
   const setT = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
   const clearT = o.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>))
@@ -155,7 +155,7 @@ export function createPages(o: PagesOptions = {}): Pages {
     get current() { return current },
     get index() { return indexOf() },
     get drag() { return drag },
-    get config() { return { ...config } },
+    get config() { return config },
 
     setPages(pages) {
       if (destroyed) return

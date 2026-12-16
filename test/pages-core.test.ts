@@ -201,9 +201,10 @@ test('on returns its own off; destroy stops everything', () => {
   pages.destroy()
 })
 
-test('config is a fresh complete object', () => {
+test('config is one complete, frozen object', () => {
   const { pages } = rig({ config: { dragPx: 20 } })
   assert.equal(pages.config.dragPx, 20)
   assert.equal(pages.config.loop, true)
-  assert.notEqual(pages.config, pages.config)
+  assert.equal(pages.config, pages.config)
+  assert.ok(Object.isFrozen(pages.config))
 })

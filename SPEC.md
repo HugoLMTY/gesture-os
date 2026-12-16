@@ -708,6 +708,27 @@ earlier writes stay.
 10 000 entries per document (tombstones included); 200 entries per message; 256 participants remembered as holding the
 document. Anything invalid or over a limit is ignored, on send (the call returns false) and on receive.
 
+## Cursor chat (`createCursorChat`)
+A short message next to a participant's pointer, nothing kept. One presence message type, `x:chat`, body `{ t, k?, h? }`:
+`t` the text, one line (control characters and line breaks are made spaces, at most 500 code points; '' or only spaces = the
+message is gone); `k: 1` while it is being typed; `h` for a sent message, how many ms it still stays (a positive number,
+capped at 60 000). A sent body without a valid `h` is ignored. Sent to the whole audience while typing (throttled, latest
+wins), on send, on clear, and every half of the stale time while typing; to a newcomer alone when it appears. A receiver drops
+a message being typed after the stale time without news, a sent one when its hold ends, and any message of a participant who
+leaves. A clear (`t: ''`) is always accepted; a message is accepted when the receiver's `canChat` allows the sender's role as
+it sees it (default every role).
+
+## Pings (`createPings`)
+A point of the shared view marked for a few seconds, nothing kept. One presence message type, `x:ping`. A ping: body
+`{ n, x, y, z?, s?, h }`: `n` its name, 1..32 characters of `[A-Za-z0-9_-]`, unique for its author (the ping's id on every
+screen is `<author peer id>#<n>`); `x`, `y` finite numbers (|v| <= 1e9); `z` likewise or absent (not finite: dropped, not the
+ping); `s` the point's `space`, a string of at most 200 characters, or absent; `h` how many ms it still stays (a positive number,
+capped at 60 000). A body without a valid `n`, `x`, `y` or `h` is ignored. Its removal: `{ n, g: 1 }`, always accepted. Sent to
+the whole audience when made or removed, and to a newcomer alone, with what is left of each hold, when it appears. The same `n`
+again replaces the ping (point and hold). A receiver drops a ping when its hold ends and every ping of a participant who leaves,
+keeps at most its own `perAuthor` (default 3) per author (the oldest going), and accepts a ping when its `canPing` allows the
+sender's role as it sees it (default every role).
+
 # Transport addressing (gesture-os/transport)
 
 `Outgoing.to` is absent (every reachable peer), a peer id, or an array of peer ids (`readonly string[]`, at most

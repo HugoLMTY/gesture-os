@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS places demo: three pages</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: #1d2330; color: #e8ecf4 }
+    body { display: grid; grid-template-rows: auto auto 1fr auto }
+    #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; background: #11151d }
+    button { font: inherit; height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: #343c52; color: inherit; cursor: pointer }
+    button[aria-pressed="true"] { background: #3d6be5; color: #fff }
+    .chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 99px; background: #343c52 }
+    .chip i { width: 10px; height: 10px; border-radius: 50% }
+    .chip button { height: 26px; padding: 0 10px; background: #4a5472 }
+    .chip .where { color: #8d99b8; font-size: 12px }
+    #tabs { display: flex; gap: 8px; padding: 8px }
+    #views { position: relative; margin: 0 12px }
+    .view { position: absolute; inset: 0; border: 1px solid #4a5472; border-radius: 12px; overflow: hidden; touch-action: none }
+    .view[hidden] { display: none }
+    .view h2 { margin: 12px; font-size: 16px; font-weight: 500 }
+    .cursor { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none }
+    .cursor span { position: absolute; left: 14px; top: 8px; padding: 1px 6px; border-radius: 99px; background: inherit; color: #fff; font-size: 11px; white-space: nowrap }
+    #log { margin: 8px 12px 12px; color: #8d99b8; white-space: pre-line; min-height: 3.6em }
+  </style>
+</head>
+<body>
+  <div id="bar"><strong id="me"></strong><span id="chips">no other screen</span><button id="stop" hidden>Stop following</button></div>
+  <div id="tabs"></div>
+  <div id="views"></div>
+  <div id="log"></div>
+  <!-- The same wiring with pages: `createPlaces({ presence, pages })` gives every page its canvas. Serve the repository root and open this page in two tabs. -->
+  <script type="module" src="./pages.js"></script>
+</body>
+</html>

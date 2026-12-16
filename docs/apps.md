@@ -293,6 +293,32 @@ const { run, state, active, context } = useAppRun({ pause() {}, resume() {}, sna
   `command`). With `el` (a ref or a getter) the element is attached to the core while it is set, so `ctx.box()` works.
   The run must exist when the component is mounted (the shell opened it).
 
+## Live
+
+An application can be shown on several screens at once. Give `createApps` the places of `gesture-os/presence` and every
+application gets `ctx.live`, its canvas (`places.app(id)`) with no `show` and no `destroy`, which the stage keeps:
+
+```ts
+const places = createPlaces({ presence, apps })          // reads which application is in front
+const apps = createApps({ places })                      // structural: `{ app(id) }` is enough
+
+apps.register({
+  id: 'notes', name: 'Notes',
+  mount(el, ctx) {
+    const live = ctx.live                                 // null without `places`
+    el.onpointermove = (e) => live?.cursor({ x: e.offsetX / el.clientWidth, y: e.offsetY / el.clientHeight })
+    live?.cursor(null)                                    // when the pointer leaves
+    const draft = live?.channel<{ text: string }>('draft')   // closed when the application is unmounted
+    return { unmount() {} }
+  },
+})
+```
+
+`live.space` is `app:<id>`, `live.here()` the screens that have it in front (`{ id, name, color, self }`, me first, the same
+array until something changes), `live.cursor(c)` takes 0..1 of the application's box. Channels follow the rules of
+[Places](presence.md#places) and are closed at unmount; after it, `live` and its channels do nothing. An application writes no
+glue. (`createApps` and `createPlaces` need each other: pass `{ app: (id) => places.app(id) }` when `places` is made second.)
+
 ## Events
 
 `apps.on(type, fn)` returns its own undo. `list` (the registered applications, after one was registered or removed),

@@ -22,7 +22,7 @@ injected clocks. Everything travels on the channel `presence`.
 ```ts
 import { createPresence, broadcastTransport } from 'gesture-os/presence'
 
-const transport = broadcastTransport({ name: 'Studio tab' })          // or relayTransport('/api/gos', { name }) for other devices
+const transport = broadcastTransport({ name: 'Studio tab' })          // or relayTransport('/api/gos', { name }) for other devices, socketTransport(url) on a local network
 const presence = createPresence({ transport, session: 'board-42', name: 'Ada', os })   // `os`: createCommands(), optional
 
 presence.on('participants', (list) => renderAvatars(list))            // { id, name, user?, color, role, owner, self, cursor, following, kind, meta? }[]

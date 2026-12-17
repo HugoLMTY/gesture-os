@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1 (2026-12-17)
+
+Socket link: a WebSocket transport and a pure hub for fast local links. Additive over 0.8.0.
+
+- Transport: `socketTransport(url, { self?, room?, socket?, retryMs?, now?, setTimer?, clearTimer?, maxBytes? })` in `gesture-os/transport`, a WebSocket client for fast local links (a controller sending 30 to 60 messages a second on the home network), built on `createTransportBase`: same envelopes, `send` never throws and returns false while not `open` (nothing is queued), `connecting` then `open` at the hub's `welcome`, and after a loss `connecting` with the peers emptied and a new socket after each delay of `retryMs` (default 500, 1000, 2000, 5000, the last repeated). The screen comes back with a new id (no resume). `close()` says bye and leaves no timer.
+- Transport: `createSocketHub({ maxPeers?, maxBytes?, rate?, maxBuffered?, now?, newId? })`, the pure server side: `accept(socket, { room? })` takes any `SocketLike` (a `ws` socket, a standard `WebSocket`, a fake) and returns the function that removes it, `rooms()`, `close()`. It gives each screen an id, keeps rooms (16 screens by default), announces the peers on every arrival, departure and update, and relays an envelope to one screen, to several or to the room except the sender, in the order sent. It stamps `from` itself; a malformed, oversize or over-rate message is ignored without closing the socket, and a socket that is behind (`maxBuffered`) misses envelopes but not the peer lists. Close codes `SOCKET_CLOSE` (4001 room full, 4002 hub closed, 4003 protocol unsupported). No port, no `node:` import, no dependency. No accounts, no tokens, no resume, no heartbeat: a trusted local network only, where every peer is `own` (SPEC.md *Socket link*, docs/relay.md *Socket link*). Example in `examples/socket/`.
+
 ## 0.8.0 (2026-12-17)
 
 View navigation: every way to move a 3D view or a flat plan with a pointer, one feel for all. Additive over 0.7.0.

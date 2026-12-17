@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
@@ -59,6 +59,10 @@
     "./hands": {
       "types": "./dist/hands/index.d.ts",
       "default": "./dist/hands/index.js"
+    },
+    "./view": {
+      "types": "./dist/view/index.d.ts",
+      "default": "./dist/view/index.js"
     },
     "./transport": {
       "types": "./dist/transport/index.d.ts",

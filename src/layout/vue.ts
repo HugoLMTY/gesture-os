@@ -13,7 +13,7 @@ import {
   type ShallowRef,
   type WatchSource,
 } from 'vue'
-import type { Layout } from './dom.ts'
+import type { Layout, LayoutPlace } from './dom.ts'
 import type { LayoutCore, LayoutView, ObstacleOptions } from './core.ts'
 
 /** Injection key of the provided layout (exported for `app.provide` and tests). */
@@ -115,4 +115,55 @@ export function useLayoutObstacle(
     { flush: 'post', immediate: true },
   )
   if (getCurrentScope()) onScopeDispose(stop)
+}
+
+export interface UseLayoutPlace {
+  /** The element the zone is drawn in while it is out of its window; null while it is at home (or with no place). */
+  el: ShallowRef<HTMLElement | null>
+  out: Ref<boolean>
+  /** A handle may start the zone's grab now. */
+  can: Ref<boolean>
+  /** Starts taking the zone out from a press (`pointerdown` of the handle). False when not taken. */
+  grab(e: { clientX: number; clientY: number; pointerId?: number }): boolean
+  /** Brings the zone back into its window. */
+  home(): boolean
+}
+
+type Placing = Pick<Layout, 'placeOf' | 'grabZone' | 'homeZone'>
+const places = (l: LayoutCore): l is LayoutCore & Placing => typeof (l as Partial<Placing>).placeOf === 'function'
+
+/**
+ * What a renderer needs of a zone that may leave its window (`place` key, `createLayout({ place })`): the element to draw it
+ * in while it is out, whether a handle may grab it, and the two actions. Inert (`el` null, `can` false, actions false) with a
+ * plain core, without the `place` option or for a zone with no `place` key. Unsubscribed with the scope.
+ */
+export function useLayoutPlace(zone: MaybeRefOrGetter<string>): UseLayoutPlace {
+  const layout = injectLayout()
+  const el = shallowRef<HTMLElement | null>(null)
+  const out = shallowRef(false)
+  const can = shallowRef(false)
+  const read = () => {
+    const p = places(layout) ? layout.placeOf(toValue(zone)) : null
+    el.value = p?.el ?? null
+    out.value = p?.out === true
+    can.value = p ? p.can() === true : false
+  }
+  let off: (() => void) | null = null
+  const stop = watch(
+    () => toValue(zone),
+    (id, _old, onCleanup) => {
+      off = null
+      const p = places(layout) ? layout.placeOf(id) : null
+      read()
+      if (p) off = p.on(read)
+      onCleanup(() => { off?.(); off = null })
+    },
+    { immediate: true, flush: 'sync' },
+  )
+  if (getCurrentScope()) onScopeDispose(stop)
+  return {
+    el, out, can,
+    grab: (e) => (places(layout) ? layout.grabZone(toValue(zone), e) : false),
+    home: () => (places(layout) ? layout.homeZone(toValue(zone)) : false),
+  }
 }

@@ -160,6 +160,7 @@ deep).
 | `insets` | the zone counts in [`layout.insets()`](#insets-what-the-zones-cover) (defaults above) |
 | `narrow` | `false` hides the zone on a narrow screen; `{ kind?, items? }` replaces its kind and items there |
 | `fit` | `"end"`: when the items do not fit, the last ones are left out (see [Fit](#dropping-the-items-that-do-not-fit)) |
+| `place` | `"page"` or `"view"` (a dock, rail, strip or launcher): the zone may leave its window and takes that layer once out (see [Zones that leave the application](#zones-that-leave-the-application)); ignored, with a warning, on a sheet or floating panels |
 | `modified` | a condition: the zone shows the "changed" dot (a folded launcher's dot) without marking an item |
 | `detents`, `detent`, `detentMax` | sheets only: the stops, the one it opens at, the cap of a `"content"` stop (see [Sheets](#sheets-with-stops-detents)) |
 
@@ -525,6 +526,7 @@ interface LayoutView {
 | `visible` | hidden zones are listed with `false`, so a renderer can animate them away |
 | `collapsible`, `collapsed` | the toggle and its state |
 | `keepOut`, `owner` | `owner`: the tool that shows a strip |
+| `place`, `out` | the key of the spec (null for a zone that cannot leave, after `narrow`) and whether the zone is out of its window now |
 | `focused`, `toggleFocused` | the navigation focus |
 | `modified`, `badge` | any shown item modified (or the zone's own condition); the badges as one number |
 | `detents`, `detentMax`, `detent` | sheets |
@@ -612,6 +614,29 @@ while it is mounted.
 > [Mastok](https://www.npmjs.com/package/mastok)'s `MLayout` is a complete renderer for this module (glass dock, rail,
 > launcher, sheet with stops, strips, badges, focus ring, hand navigation).
 
+## Zones that leave the application
+
+A dock, rail, strip or launcher with `"place": "page"` (or `"view"`, the layer it takes once out) may be dragged out of the
+application's window by the user. The layout does not move anything: it follows where the zone is, and the renderer draws it.
+
+```ts
+const layout = createLayout(host, spec, { place: ctx.place })   // ctx.place of gesture-os/apps: any (zone) => LayoutPlace
+layout.placeOf('dock')          // LayoutPlace | null: el, out, can(), grab(), home(), on()
+layout.grabZone('dock', event)  // from the handle's pointerdown: { clientX, clientY, pointerId? } -> true when the host took it
+layout.homeZone('dock')         // bring it back
+```
+
+- `LayoutPlace` has the shape of `AppPlace` (`gesture-os/apps`) and is declared here, so the layout imports nothing of the applications.
+- For each zone with a `place` key, `createLayout` reads `place.out`, calls `setZoneOut(zone, out)` and does it again when `place.on` fires.
+  It unsubscribes at `destroy()`. Without the option, or without the key, nothing changes.
+- **`setZoneOut(zone, out)`**: an out zone is no longer in `insets()` or `keepOut()`, its `setZoneRect` / `setZoneCover` are ignored
+  (the DOM layout measures it again as soon as it is back), `room(zone)` is null and `fit` leaves none of its items out. Nothing is told
+  when the value is the same or the zone has no `place`. `out` is not part of `snapshot()`: it is the page's state, not the layout's.
+- A renderer does three things: **draw the zone in `placeOf(id).el`** when it is not null (move the node, or teleport it); **show a handle**
+  on a zone whose `place` is not null and whose `placeOf(id).can()` is true; call **`layout.grabZone(id, event)` at the handle's `pointerdown`**
+  (the zone must be registered with `layout.zone`; `pointerId` lets the host follow that pointer). In Vue, `useLayoutPlace(id)` gives
+  `{ el, out, can, grab, home }`.
+
 ## Writing a renderer
 
 - Draw `view.zones`, nothing else; keep hidden zones in the tree if you animate them.
@@ -621,6 +646,7 @@ while it is mounted.
   `detail` is `0`.
 - Show `armed` (the `activeLabel` is already in `label`), `modified`, `badge` and `focused`; grey out `enabled: false`.
 - Call `layout.refresh()` when the app state changes and `setLang` when the language does.
+- For a zone with `place`, draw it in `placeOf(id).el` while it is out, show a handle and call `grabZone` (see above).
 - With `fit`, report the lengths (`setItemExtents`); with sheets, mark the moving box `data-gos-cover`.
 
 ## API reference
@@ -645,7 +671,7 @@ while it is mounted.
 | `confirmMs` | `3000` | how long a `confirm` item stays armed |
 | `now`, `setTimer`, `clearTimer` | real clock | injected for [tests](testing.md) |
 
-`LayoutOptions` (DOM) adds: `narrow` (fixed flag; default measured), `hostSize` (a size or a function), `press` (press
+`LayoutOptions` (DOM) adds: `place` (`(zone) => LayoutPlace`, see [Zones that leave the application](#zones-that-leave-the-application)), `narrow` (fixed flag; default measured), `hostSize` (a size or a function), `press` (press
 tolerances of the items, see [configuration](configuration.md#press)), `attach` (options of `attach`), `window`, `frame`
 (next-frame scheduler).
 
@@ -666,6 +692,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 | `attachPanels(panels)` | returns detach |
 | `setHostSize(w, h)`, `room(zone)` | |
 | `setZoneRect(zone, rect)`, `setZoneCover(zone, rect)`, `keepOut(host)` | |
+| `setZoneOut(zone, out)` | the zone left its window (`place` key only) |
 | `setObstacle(id, rect, { edge, insets })` | |
 | `setItemExtents(zone, extents, metrics)` | for `fit` |
 | `insets()`, `subscribeInsets(fn)` | |
@@ -681,6 +708,9 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 | `zone(el, zoneId)` | measures the element (and its `data-gos-cover` box); returns cleanup |
 | `item(el, itemId, zoneId?)` | tap, hold and doubleTap on it are emitted (a doubleTap nobody takes falls back to a tap), and drag for the items with `drag: true`; returns cleanup |
 | `trackObstacle(id, el, { edge, insets })` | live obstacle; returns stop |
+| `placeOf(zoneId)` | `LayoutPlace \| null` (null without the `place` option or key) |
+| `grabZone(zoneId, { clientX, clientY, pointerId? })` | takes a zone out of its window; true when the host took it |
+| `homeZone(zoneId)` | brings it back; true when the host did |
 | `measure()` | measure the host and the zones now |
 
 ### Vue (`gesture-os/layout/vue`)
@@ -693,6 +723,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 | `useLayoutZone(zone, elRef)` | registers a zone element while it exists |
 | `useLayoutItem(item, elRef, zone?)` | registers an item element while it exists |
 | `useLayoutObstacle(id, elRef, options?)` | tracks an obstacle while mounted |
+| `useLayoutPlace(zone)` | `{ el, out, can, grab(e), home() }` for a zone that may leave its window; inert without a DOM layout with `place` |
 | `layoutKey` | the injection key |
 
 ### Spec helpers and constants

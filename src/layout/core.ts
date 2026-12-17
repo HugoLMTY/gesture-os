@@ -9,9 +9,9 @@ import type { Box, Rect } from '../panels/geometry.ts'
 import type { Mods } from '../types.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
-  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, parseLayout, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, parseLayout, PLACE_KINDS, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
-import type { Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind } from './spec.ts'
+import type { Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
@@ -61,6 +61,8 @@ export interface ZoneView {
   collapsible: boolean
   collapsed: boolean
   keepOut: boolean
+  place: ZonePlace | null        // the zone may leave its window (`place` of the spec, for a dock, rail, strip or launcher after `narrow`); null: it may not
+  out: boolean                   // ... and it is out now (`setZoneOut`)
   modified: boolean              // any shown item of the zone is modified, or the zone's own `modified` condition holds
   badge: number | null           // the shown items' badges summed (a text badge counts 1); null when none
   detents: Detent[]              // sheets: the stops (shares of the host's height, `'header'`, `'content'`); [] = one free height
@@ -261,6 +263,12 @@ export interface LayoutCore {
 
   /** Links floating panels: panel items light up when visible and toggle them. Returns detach. */
   attachPanels(panels: LayoutPanels): () => void
+  /**
+   * The zone left its window (true) or is back in it (false): only a zone with a `place` key. An out zone no longer counts in
+   * `insets()` or `keepOut()`, its `setZoneRect` / `setZoneCover` are ignored, `room(zone)` is null and `fit` leaves none of
+   * its items out. Nothing is told when the value is the same or the zone has no `place`. Not part of `snapshot()`.
+   */
+  setZoneOut(zone: string, out: boolean): void
   /** The renderer's measure of a zone, relative to the host (null: none). */
   setZoneRect(zone: string, rect: Rect | null): void
   /** Rects of the visible zones that keep panels away, for `createPanels({ keepOut })`. */
@@ -380,6 +388,13 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const overrides: Record<string, Record<string, ItemRef[]>> = {}
   const rects = new Map<string, Rect>()
   const covers = new Map<string, Rect>()
+  const outs = new Set<string>()   // zones that left their window (`setZoneOut`)
+  /** The layer a zone takes when it leaves its window; null when it cannot (no `place` key, or a sheet / panels after `narrow`). */
+  const placeKeyOf = (id: string): ZonePlace | null => {
+    const z = spec.zones[id]
+    return z && z.place !== undefined && PLACE_KINDS.includes(zoneKindOf(spec, id, narrow)) ? z.place : null
+  }
+  const isOut = (id: string): boolean => outs.has(id) && placeKeyOf(id) !== null
   const obstacles = new Map<string, { rect: Rect; edge: Side | null; insets: boolean }>()
   const extents = new Map<string, Map<string, number>>()
   const fitMetrics = new Map<string, Required<FitMetrics>>()
@@ -515,7 +530,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
    * else the whole host). null = unknown (no host size yet, or a zone with no axis).
    */
   const roomOf = (zone: string): number | null => {
-    if (!spec.zones[zone]) return null
+    if (!spec.zones[zone] || isOut(zone)) return null
     const side = sideOf(zone, zoneKindOf(spec, zone, narrow))
     if (side === null) return null
     const vertical = side === 'left' || side === 'right'
@@ -538,7 +553,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       else after = Math.max(after, hostW - r.x)
     }
     for (const other of zoneIds) {
-      if (other === zone) continue
+      if (other === zone || isOut(other)) continue
       const kind = zoneKindOf(spec, other, narrow)
       if (!(spec.zones[other].insets ?? DEFAULT_INSETS[kind])) continue
       const edge = edgeOf(kind, sideOf(other, kind))
@@ -689,7 +704,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const shown = refs === null ? [] : entriesOf(id, refs, st)
       // a tool that is not shown any more is not the active tool any more (one that `fit` leaves out is still, for when it fits)
       if (tools[id] !== undefined && !shown.flatMap(entryItems).some((i) => i.id === tools[id])) delete tools[id]
-      const entries = refs !== null && spec.zones[id].fit === 'end' && FIT_KINDS.includes(kind) ? fitEntries(id, shown) : shown
+      const entries = refs !== null && spec.zones[id].fit === 'end' && FIT_KINDS.includes(kind) && !isOut(id) ? fitEntries(id, shown) : shown
       const here = entries.flatMap(entryItems)
       return { id, z, kind, hidden: refs === null, entries, here }
     })
@@ -711,6 +726,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         collapsible,
         collapsed: collapsible && collapsed[p.id] === true,
         keepOut: p.z.keepOut ?? DEFAULT_KEEP_OUT[p.kind],
+        place: placeKeyOf(p.id),
+        out: isOut(p.id),
         modified: p.here.some((i) => i.modified) || (p.z.modified !== undefined && evalWhen(p.z.modified, st)),
         badge: badgeSum(p.here),
         detents: stops.map((d) => (typeof d === 'object' ? { ...d } : d)),
@@ -765,7 +782,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const out: Rect[] = []
     for (const z of v.zones) {
       const r = rects.get(z.id)
-      if (z.visible && z.keepOut && r && r.width > 0 && r.height > 0) out.push({ ...r })
+      if (z.visible && z.keepOut && !z.out && r && r.width > 0 && r.height > 0) out.push({ ...r })
     }
     return out
   }
@@ -782,7 +799,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const computeInsets = (v: LayoutView): Insets => {
     const out: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
     for (const z of v.zones) {
-      if (!(spec.zones[z.id].insets ?? DEFAULT_INSETS[z.kind])) continue
+      if (z.out || !(spec.zones[z.id].insets ?? DEFAULT_INSETS[z.kind])) continue
       const edge = edgeOf(z.kind, z.side)
       if (edge === null) continue
       // a measured cover counts whether or not the zone is visible: a block that closes keeps covering while it shrinks
@@ -1262,8 +1279,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         notify()
       }
     },
+    setZoneOut(zone, out) {
+      if (destroyed || placeKeyOf(zone) === null || typeof out !== 'boolean') return
+      if (outs.has(zone) === out) return
+      if (out) { outs.add(zone); rects.delete(zone); covers.delete(zone) } else outs.delete(zone)
+      notify()
+    },
     setZoneRect(zone, rect) {
-      if (!spec.zones[zone]) return
+      if (!spec.zones[zone] || isOut(zone)) return
       if (rect === null) { if (!rects.delete(zone)) return }
       else {
         const r: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
@@ -1274,7 +1297,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       notify()   // `hideBelow` follows the zones' boxes, so the view may change too
     },
     setZoneCover(zone, rect) {
-      if (!spec.zones[zone]) return
+      if (!spec.zones[zone] || isOut(zone)) return
       if (rect === null) { if (!covers.delete(zone)) return }
       else {
         const r: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
@@ -1419,7 +1442,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       for (const u of unregister) u()
       unregister.length = 0
       for (const h of armTimers.values()) clearT(h)
-      armTimers.clear(); armed.clear(); subs.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear(); obstacles.clear(); extents.clear(); fitMetrics.clear(); droppedBy.clear()
+      armTimers.clear(); armed.clear(); subs.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear(); outs.clear(); obstacles.clear(); extents.clear(); fitMetrics.clear(); droppedBy.clear()
       offPanels?.()
       offPanels = null
       panels = null

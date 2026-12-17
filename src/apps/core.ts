@@ -90,6 +90,46 @@ export interface AppContext<S = unknown, X = unknown> {
   close(): void
   /** The application's shared canvas (who is here, cursors, channels); `null` when the host gave no `places`. */
   readonly live: AppLive | null
+  /** A zone of the application's layout, as the host places it (see `AppPlace`). The same object for the same name while the run lives. */
+  place(zone: string): AppPlace
+}
+
+/** Client px, as `getBoundingClientRect` and `PointerEvent.clientX / clientY`. */
+export interface AppPlaceGrabOptions {
+  at: { x: number; y: number }
+  /** The box of the zone as the application draws it now. */
+  rect: { x: number; y: number; width: number; height: number }
+  /** A name for the pointer (one grab per pointer). Default 'mouse'. */
+  pointer?: string
+  /** A DOM pointer id: a host that listens to pointers captures it and carries the zone itself until it is released. */
+  pointerId?: number
+  /** Where the zone goes once out. Default 'page'. */
+  layer?: 'page' | 'view'
+}
+export interface AppPlaceGrab { move(point: { x: number; y: number }): void; drop(): boolean; cancel(): void }
+
+/** What the host answers about the zones of a run (see `AppEmbed.setPlacer`). */
+export interface AppPlacer {
+  can(zone: string): boolean
+  grab(zone: string, o: AppPlaceGrabOptions): AppPlaceGrab | null
+  home(zone: string): boolean
+}
+
+/** A zone of the application's layout, as the host places it. */
+export interface AppPlace {
+  readonly zone: string
+  /** The element of the host to draw the zone in while it is out; null while it is in the application's own element. */
+  readonly el: HTMLElement | null
+  /** `el !== null`. */
+  readonly out: boolean
+  /** The host would take this zone out now. False without a host that places zones. */
+  can(): boolean
+  /** Hands a drag of the zone to the host. Null: refused (no host, not allowed, already out). */
+  grab(o: AppPlaceGrabOptions): AppPlaceGrab | null
+  /** Asks the host to put the zone back in. False when it is not out or refused. */
+  home(): boolean
+  /** Called when `el` or the answer of `can()` may have changed. Returns the function that stops. */
+  on(fn: () => void): () => void
 }
 
 export interface AppRun { run: string; app: string; role: AppRole; state: AppState; frontAt: number; thumbnail: string | null }
@@ -107,6 +147,10 @@ export interface AppEmbed {
   suspend(): void
   /** A suspended run mounts again: paused unless it is active. Nothing for a run that is not suspended. */
   wake(): void
+  /** The host gives (or takes back with null) the element where this run draws a zone out of its own element. */
+  place(zone: string, el: HTMLElement | null): void
+  /** The host that answers the run's requests about its zones (null: none). Tells the run even when given the same object again. */
+  setPlacer(placer: AppPlacer | null): void
 }
 
 export interface AppsOptions<X = unknown> {
@@ -214,7 +258,12 @@ interface Rec {
   waiters: ((ok: boolean) => void)[]
   prev: string | null
   want: boolean
+  /** The zones the host places, by name: they belong to the run, not to a mounting. */
+  places: Map<string, PlaceRec>
+  placer: AppPlacer | null
 }
+
+interface PlaceRec { zone: string; el: HTMLElement | null; fns: Set<() => void>; api: AppPlace | null }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const sameBox = (a: AppBox | null, b: AppBox) => !!a && a.width === b.width && a.height === b.height && a.landscape === b.landscape
@@ -223,6 +272,9 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 
 const deadChannel = <S extends Record<string, unknown>>(): PlaceChannelLike<S> =>
   ({ state: () => ({}), set: () => false, send: () => false, on: () => () => undefined, off: () => undefined }) as unknown as PlaceChannelLike<S>
 const RUN_KEY = /^[A-Za-z0-9._:-]{1,64}$/
+const isZoneName = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 64
+/** What `ctx.place` gives for an invalid name, or once the run's context is over: nothing happens. */
+const inertPlace = (zone: string): AppPlace => ({ zone, el: null, out: false, can: () => false, grab: () => null, home: () => false, on: () => () => undefined })
 
 export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
   const now = options.now ?? (() => Date.now())
@@ -245,6 +297,50 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
   const refuse = (what: string, id: string, reason: AppRefusal) => emit('refused', { what, id, reason })
   function safe<T>(r: Rec | null, phase: string, fn: () => T): T | undefined {
     try { return fn() } catch (error) { fail(r, phase, error); return undefined }
+  }
+
+
+  // ---- the zones the host places
+  const tellPlace = (pr: PlaceRec) => { for (const fn of [...pr.fns]) { try { fn() } catch { /* a listener never breaks the core */ } } }
+  const placeRec = (r: Rec, zone: string): PlaceRec => {
+    let pr = r.places.get(zone)
+    if (!pr) { pr = { zone, el: null, fns: new Set(), api: null }; r.places.set(zone, pr) }
+    return pr
+  }
+  const placeOf = (r: Rec, zone: string): AppPlace => {
+    if (!isZoneName(zone)) return inertPlace(String(zone))
+    const pr = placeRec(r, zone)
+    if (pr.api) return pr.api
+    const alive = () => recs.get(r.run) === r && r.places.get(zone) === pr
+    const ask = <T>(fn: (placer: AppPlacer) => T, otherwise: T): T => {
+      const placer = r.placer
+      if (!alive() || r.role === 'front' || !placer) return otherwise
+      try { return fn(placer) } catch { return otherwise }
+    }
+    pr.api = {
+      zone,
+      get el() { return alive() ? pr.el : null },
+      get out() { return alive() && pr.el !== null },
+      can: () => ask((pl) => pl.can(zone) === true, false),
+      grab(o) {
+        if (!alive() || pr.el !== null) return null
+        return ask((pl) => { const g = pl.grab(zone, o); return g && typeof g === 'object' ? g : null }, null)
+      },
+      home: () => (alive() && pr.el !== null ? ask((pl) => pl.home(zone) === true, false) : false),
+      on(fn) {
+        if (typeof fn !== 'function' || !alive()) return () => undefined
+        pr.fns.add(fn)
+        return () => { pr.fns.delete(fn) }
+      },
+    }
+    return pr.api
+  }
+  /** The run is over: its zones come back to nothing and are told once more. */
+  const forgetPlaces = (r: Rec) => {
+    const list = [...r.places.values()]
+    r.places.clear()
+    r.placer = null
+    for (const pr of list) { pr.el = null; tellPlace(pr); pr.fns.clear() }
   }
 
   const toRun = (r: Rec): AppRun => ({ run: r.run, app: r.app, role: r.role, state: r.state, frontAt: r.frontAt, thumbnail: r.thumbnail })
@@ -352,6 +448,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       home: () => { if (live) api.home() },
       close: () => { if (live) void api.close(r.run) },
       get live() { return live ? liveOf() : null },
+      place: (zone) => (live ? placeOf(r, zone) : inertPlace(String(zone))),
     }
     r.ctx = ctx
     r.killCtx = () => {
@@ -383,6 +480,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
     if (recs.get(r.run) !== r) return
     teardown(r, { keep: false, unmount: true })
     recs.delete(r.run)
+    forgetPlaces(r)
     els.delete(r.run)             // a new run of the same name gets its element from the host again
     const w = r.waiters.splice(0)
     for (const fn of w) fn(false)
@@ -499,7 +597,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
   function create(id: string, role: AppRole, key?: string, quiet = false): Rec {
     const r: Rec = {
       run: role === 'front' ? id : `${id}@${key}`, app: id, role, state: 'starting', frontAt: now(), seq: ++seq, thumbnail: null,
-      instance: null, mounting: false, token: 0, saved: undefined, ctx: null, killCtx: null, box: null, waiters: [], prev: null, want: false,
+      instance: null, mounting: false, token: 0, saved: undefined, ctx: null, killCtx: null, box: null, waiters: [], prev: null, want: false, places: new Map(), placer: null,
     }
     recs.set(r.run, r)
     if (!quiet) changed()
@@ -651,7 +749,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
 
     embed(id, key, o) {
       const run = `${id}@${key}`
-      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {}, snapshot: () => undefined, thumbnail: () => null, suspend() {}, wake() {} }
+      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {}, snapshot: () => undefined, thumbnail: () => null, suspend() {}, wake() {}, place() {}, setPlacer() {} }
       if (destroyed) return dead
       const role = o?.role ?? 'page'
       if (!defs.has(id)) { refuse('embed', run, 'unknown'); return dead }
@@ -703,6 +801,21 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
           drop(r)
           els.delete(run)
           changed()
+        },
+        place(zone, el) {
+          if (recs.get(run) !== r || !isZoneName(zone)) return
+          const next = el !== null && typeof el === 'object' ? el : null
+          const had = r.places.get(zone)
+          if (!had && next === null) return
+          const pr = placeRec(r, zone)
+          if (pr.el === next) return
+          pr.el = next
+          tellPlace(pr)
+        },
+        setPlacer(placer) {
+          if (recs.get(run) !== r) return
+          r.placer = placer !== null && typeof placer === 'object' ? placer : null
+          for (const pr of [...r.places.values()]) tellPlace(pr)
         },
       }
     },

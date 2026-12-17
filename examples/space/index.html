@@ -56,6 +56,19 @@
     [data-gos-thumb] .away { background-image: var(--gos-space-thumb); color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .7) }
     [data-gos-thumb] .away svg.i { display: none }
     .pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 999px; background: rgb(38 46 70 / .92); box-shadow: 0 4px 14px rgb(0 0 0 / .5), 0 0 0 1px var(--line); cursor: grab; white-space: nowrap; font-size: 13px; width: max-content }
+    /* A zone of an application, taken out of its window: the page's frame (a handle at the left, the application's content in the body). */
+    .zonebox { display: flex; align-items: center; gap: 2px; padding: 4px 8px 4px 2px; border-radius: 999px; background: rgb(38 46 70 / .96); box-shadow: 0 6px 18px rgb(0 0 0 / .5), 0 0 0 1px var(--line); width: max-content; cursor: grab }
+    .zonebox .zgrip { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; width: 24px; min-height: 40px; color: var(--muted) }
+    .zonebox .zbody { display: flex }
+    [data-gos-kind="zone"][data-gos-grab] { box-shadow: 0 10px 26px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
+    /* While a zone being carried is near enough to go home, it and its window say so. */
+    [data-gos-kind="zone"][data-gos-attach] { box-shadow: 0 10px 26px rgb(0 0 0 / .6), 0 0 0 2px var(--accent) }
+    [data-gos-kind="window"][data-gos-attach] { box-shadow: 0 10px 30px rgb(0 0 0 / .55), 0 0 0 3px var(--accent), 0 0 24px rgb(61 107 229 / .6) }
+    .dock { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: rgb(255 255 255 / .12); width: max-content }
+    .dock button { width: 40px; height: 40px; padding: 0; justify-content: center; background: rgb(255 255 255 / .16) }
+    .dock button.grip { width: 28px; background: transparent; color: rgb(255 255 255 / .75); cursor: grab; touch-action: none }
+    .dock[data-out] { background: transparent; padding: 0 }
+    .dock[data-out] .grip { display: none }
     .pill[data-gos-grab] { box-shadow: 0 8px 20px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
 
     /* The applications. */
@@ -67,8 +80,8 @@
     .counter { background: #2d4f9e }
     .counter .count { font-size: clamp(24px, min(30cqw, 34cqh), 56px); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
     @container (max-height: 130px) { .app { gap: 6px; padding: 8px } .app .note { display: none } }
-    .counter .row { display: flex; gap: 8px }
-    .counter button { background: rgb(255 255 255 / .2); min-width: 44px; justify-content: center }
+    .counter .count { margin-top: auto }
+    .counter .slot { display: flex; justify-content: center; min-height: 48px; margin-top: auto }
     .notes { padding: 0; background: #3a3320; align-items: stretch; justify-content: stretch }
     .notes textarea { flex: 1; width: 100%; resize: none; border: 0; padding: 12px; background: transparent; color: #f5e9c4; font: 14px/1.4 system-ui, sans-serif; outline: none; user-select: text; -webkit-user-select: text }
     .sky { padding: 0; background: #1b1238 }

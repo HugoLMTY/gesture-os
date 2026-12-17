@@ -317,8 +317,10 @@ pointers. It is plain DOM: no key listener, no timer, nothing at import. It does
 **Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
 would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
 (`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
-`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize`), on a window stuck to a target
-`data-gos-magnet`, `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
+`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on a window stuck to a target
+`data-gos-magnet`, on a zone `data-gos-zone` (its name, the `zone` of the element, such as `dock`), `data-gos-owner` (the window it belongs to, or the one it was detached
+from), `data-gos-attach` (written on the zone and on its window while a zone being moved is within `profile.snap` of coming back, as measured above),
+`hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
 thumbnail is known. The body of a window is marked `data-gos-space-body` and is `inert` unless the window is animated. Styles
 written: `position: absolute; left: 0; top: 0`, `width` / `height` (not for a zone or a control without a size), `transform:
 translate3d(x, y, 0)` and `z-index` (the view layer in front of the page layer). Only what changed is written again.
@@ -345,6 +347,14 @@ corner resizes, on a body only raises; the actor of a grab is the pointer id, so
 magnet. `pointercancel` and a lost capture cancel the grab. A double click on a bar maximises (`space.max`). The part under the
 pointer is written on `host` as `data-gos-hover` (`bar`, `edge`, corners) for the cursors.
 
+**`data-gos-handle`** marks a handle the frame draws itself, wherever it sits in the element (the bar is otherwise only the top `bar`
+px of the rectangle). A press (primary button) whose target is inside such an element, within a node of the stage, is a press on the
+**bar of that node's element**, even if another element lies there geometrically: the DOM target decides. Then it is as for a bar: `can('move')`
+is asked first (else the element is raised if that changes something, nothing is emitted), then the grab starts. The handle wins over a
+resize edge. Of `data-gos-handle` and `data-gos-no-grab` the one nearest to the target decides (a no-grab button in a handle does not
+move; a handle in a no-grab body does). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
+Only the stage's own pointers: `connectSpaceField` (the hands) stays geometric. An element with no handle behaves as before.
+
 **What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
 `refused`: a press on a bar that cannot move (maximised, stack) raises the window if that changes something, else does nothing
 (no `preventDefault`, no capture); a press on an edge that cannot be resized (tiled or stack layout, maximised) is a press on the
@@ -357,11 +367,38 @@ widths given to `space.hit`.
 a stack or of a drawer).
 
 **What the stage does not do.** No title, no buttons, no cursor, no animation, no drawer or list of windows, no keyboard, no
-component, no saving of the page (the host applies `commit` with `space.setPage`). A zone is not drawn out of its window yet.
+component, no saving of the page (the host applies `commit` with `space.setPage`).
+
+**Zones.** The stage gives each window's embed the body of its zones (`embed.place(zone, body)`), and a placer per window
+(`embed.setPlacer`) so that an application can start the grab of a zone (`grabZone`). The body of a zone with a `frame` carries
+`data-gos-no-grab`. See *Detaching a zone* below.
+
+## Detaching a zone from its window
+
+A zone belongs to a window (`owner`). An application draws a handle for it (`ctx.place(zone)`, see `apps.md`) and starts the grab with
+`space.grabZone(owner, zone, { at, rect, pointer?, layer? })`; `space.can('detach', id)` says whether the window may give a zone
+(same refusals as `detach`, silent). The grab has `kind: 'detach'` and carries `owner`, `zone`, `detached` and `attach`.
+
+- **Two thresholds.** They measure how far the zone's rectangle sticks out of its window's rectangle (`detachAt(rect, home, pass)`).
+  The zone is held in its window while it sticks out by no more than `profile.pass` (48 px); beyond that it leaves. Once out, during
+  the same grab, it comes back (`detached` false again) when it sticks out by no more than `profile.snap` (16 px). Alt (`free`)
+  never brings it back, nor does the move that has just left. So the distance the pointer travels before the zone leaves depends on
+  where the zone sits in its window. While it is held, nothing is added to `space.resolved`: only `space.grabs()` carries its
+  rectangle, with `detached: false`.
+- **The frame's handle.** The frame of a zone marks its handle `data-gos-handle`, so a press anywhere on it moves the zone (otherwise
+  only the top `bar` px of the zone's rectangle would). A zone wider (or taller) than its window cannot come back by being dragged
+  (it must stick out of the window's rectangle by at most 16 px): it comes back with `space.attach(id)` (the frame's button).
+- **A provisional element.** While it is out (`detached: true`) during the grab, the zone is an element added to what
+  `space.resolved` shows (`page` does not change). After the drop it stays shown until the host answers with `setPage`.
+- **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner (its rectangle sticks out of the window's by no more than `profile.snap`) sets `attach: true` and
+  `to: [owner]`; the drop commits the page without the element, reason `attach`.
+- **Attributes.** `data-gos-grab="detach"`, `data-gos-attach` (zone and window), `data-gos-zone`, `data-gos-owner`.
+- **Profile.** What a window may give follows the profile's `edit` (`wall`: `move`, no detach). `setProfile` emits `layout` when the `id` or the `edit` changes, even if the rectangles are the same, so the stage tells the application's placer again.
+- **Refusals** (`refused`, in this order): `destroyed`, `invalid` (an unknown owner or an id that is not a zone name), `edit` (the
+  profile does not allow it), `unknown`, `hidden`, `invalid` (the zone is already out), `busy`, `full` (no room left).
 
 ## What comes next
 
 - The Mastok components (a window frame, a drawer of windows) on top of the stage.
-- Detaching a zone from its window with the pointer.
 
 [← Home](home.md) &nbsp;·&nbsp; [Docs home](README.md)

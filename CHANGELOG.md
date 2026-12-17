@@ -4,6 +4,12 @@
 
 The spatial scenes (`gesture-os/space`, experimental) are **not in 0.8.0 nor 0.8.1**: so far they were only published under the `next` tag, as 0.8.0-rc.0 and 0.8.0-rc.1 (their two sections are below, under 0.8.0). This branch now holds 0.8.1 and the spatial scenes together; the next prerelease is numbered after 0.8.1.
 
+- Apps: `ctx.place(zone)` gives an `AppPlace` (`el`, `out`, `can()`, `grab()`, `home()`, `on()`) for a zone of the application's layout that may leave its window; the host fills it with `embed.place(zone, el)` and `embed.setPlacer(placer)`; `useAppPlace(zone)` in `gesture-os/apps/vue`. Without a host the place is inert. Additive.
+- Space: `space.grabZone(owner, zone, { at, rect, pointer?, layer? })` takes a zone out of its window (a `detach` grab: held while its rectangle sticks out of its window's by at most `profile.pass` (48 px), out beyond, back within `profile.snap` (16 px)), shown as a provisional element of `space.resolved` until the host answers with `setPage`; an ordinary move of an out zone sticking out of its window by at most `profile.snap` attaches it again (`attach: true`, `commit` reason `attach`); `space.can('detach', id)`. `SpaceGrabState` gains `kind: 'detach'`, `owner`, `zone`, `detached`, `attach`. Additive.
+- Space stage: gives each window's embed the body of its zones (`embed.place`) and a placer (`embed.setPlacer`) that carries the zone with the pointer; writes `data-gos-zone`, `data-gos-owner`, `data-gos-attach` and `data-gos-grab="detach"`. Additive.
+- Layout: the zone key `place` (`"page"` | `"view"`, dock, rail, strip, launcher), `ZoneView.place` and `ZoneView.out`, `setZoneOut(zone, out)` (an out zone leaves `insets()`, `keepOut()` and `room()`), `createLayout({ place })`, `layout.placeOf`, `grabZone`, `homeZone`, the `LayoutPlace` type and `useLayoutPlace(zone)` in `gesture-os/layout/vue`. Nothing changes without the key. Additive.
+- Space stage: `data-gos-handle`, set by a frame on a handle of its own, makes a press anywhere on it a press on the bar of its element (move, hover `bar`, double click maximise; the nearest of it and `data-gos-no-grab` decides; the resize edge loses to it). The hands stay geometric. Additive.
+
 ## 0.8.1 (2026-12-17)
 
 Socket link: a WebSocket transport and a pure hub for fast local links. Additive over 0.8.0.

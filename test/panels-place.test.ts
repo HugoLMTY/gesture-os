@@ -179,7 +179,7 @@ function rig(opts: Partial<PanelsOptions> = {}, def: Record<string, unknown> = {
   // (a panel with no place follows its pointer on its bar, one that may leave on the window: both are fed, only one listens)
   const move = (x: number, y: number) => { bar.dispatch('pointermove', { clientX: x, clientY: y }); win.dispatch('pointermove', { clientX: x, clientY: y }) }
   const up = (x: number, y: number) => { bar.dispatch('pointerup', { clientX: x, clientY: y }); win.dispatch('pointerup', { clientX: x, clientY: y }) }
-  return { panels, panel, unmount, host, win, g, root, bar, button, handle, before, after, page, zoneBody, place, places, down, move, up, advance: (ms: number) => { now += ms } }
+  return { panels, panel, unmount, host, win, frames, g, root, bar, button, handle, before, after, page, zoneBody, place, places, down, move, up, advance: (ms: number) => { now += ms } }
 }
 type Rig = ReturnType<typeof rig>
 
@@ -671,4 +671,119 @@ test('the core carries out in the state, apart from the layout', () => {
 
 test('panelZone is the name of the zone of a panel', () => {
   assert.equal(panelZone('layers'), 'panel:layers')
+})
+
+// ---- reparent: false: the renderer moves the root, the host stays where the panel comes from ----
+
+/** A fake renderer (Vue's Teleport): moves the root into the place's element when it changes, and back. `late`: only at `flush()`. */
+function teleporter(r: Rig, late = false) {
+  const home = r.root.parentNode!
+  const apply = () => { (r.place.el ? r.place.el : home).appendChild(r.root) }
+  r.place.on(() => { if (!late) apply() })
+  return { flush: apply }
+}
+const inHost = (r: Rig, w = 200, h = 100) => {
+  const { x, y } = r.panel.rect
+  assert.ok(x >= 8 && y >= 8 && x + w <= 800 - 8 && y + h <= 600 - 8, `[${x}, ${y}] is inside the host`)
+}
+
+test('reparent: false: the host stays the original parent while a renderer keeps the root in the page', () => {
+  const r = rig({}, {}, { reparent: false })
+  r.zoneBody.clientWidth = 300; r.zoneBody.clientHeight = 200
+  teleporter(r)
+  r.panel.moveTo(560, 450)
+  leave(r)
+  const at = [r.panel.rect.x, r.panel.rect.y]
+  assert.equal(r.root.parentNode, r.zoneBody)
+  r.panels.relayout()
+  r.up(900, 205)
+  r.panels.relayout()
+  assert.deepEqual([r.panel.rect.x, r.panel.rect.y], at, 'measured against the host, not the body of the zone')
+  r.place.set(null)
+  assert.equal(r.root.parentNode, r.host)
+  inHost(r)
+  assert.deepEqual([r.panel.rect.x, r.panel.rect.y], at)
+})
+
+test('reparent: false: back in the host, the panel is brought inside it (the host shrank while it was out)', () => {
+  const r = rig({}, {}, { reparent: false })
+  r.zoneBody.clientWidth = 300; r.zoneBody.clientHeight = 200
+  teleporter(r)
+  r.panel.moveTo(560, 450)
+  leave(r)
+  r.up(900, 205)
+  r.host.clientWidth = 500
+  r.host.clientHeight = 300
+  r.place.set(null)
+  const { x, y } = r.panel.rect
+  assert.ok(x + 200 <= 500 - 8 && y + 100 <= 300 - 8, `[${x}, ${y}] is inside the 500 x 300 host`)
+})
+
+test('reparent: false: given back by the page outside any drag (attach, home), it is inside', () => {
+  const r = rig({}, {}, { reparent: false })
+  r.zoneBody.clientWidth = 300; r.zoneBody.clientHeight = 200
+  teleporter(r)
+  r.panel.moveTo(560, 450)
+  leave(r)
+  const at = [r.panel.rect.x, r.panel.rect.y]
+  r.up(900, 205)
+  assert.equal(r.panel.state.out, true)
+  assert.equal(r.panel.home(), true)
+  assert.equal(r.panel.state.out, false)
+  assert.equal(r.root.parentNode, r.host)
+  inHost(r)
+  assert.deepEqual([r.panel.rect.x, r.panel.rect.y], at, 'where it was when it left')
+})
+
+test('reparent: false: the root is only put back a tick after the place said so', () => {
+  const r = rig({}, {}, { reparent: false })
+  r.zoneBody.clientWidth = 300; r.zoneBody.clientHeight = 200
+  const t = teleporter(r, true)
+  r.panel.moveTo(560, 450)
+  leave(r)
+  t.flush()
+  assert.equal(r.root.parentNode, r.zoneBody)
+  r.up(900, 205)
+  r.host.clientWidth = 500
+  r.place.set(null)   // the root is still in the page
+  assert.equal(r.root.parentNode, r.zoneBody)
+  r.panels.relayout()
+  assert.equal(r.panel.rect.x, 500 - 200 - 8, 'bounded by the host (not by the zone it is still in) while the root is not back')
+  t.flush()
+  while (r.frames.length) r.frames.shift()!()
+  assert.equal(r.root.parentNode, r.host)
+  r.panels.relayout()
+  inHost(r)
+  assert.ok(r.panel.rect.x + 200 <= 500 - 8)
+})
+
+test('reparent: false: a panel mounted already out takes the host of the other panels, and is inside once it is home', () => {
+  const r = rig({ place: null as never })
+  const place = r.place
+  const zoneBody = r.zoneBody
+  zoneBody.clientWidth = 300; zoneBody.clientHeight = 200
+  const panels = createPanels({ autosave: false, window: new FakeEl() as any, frame: (cb) => { r.frames.push(cb); return () => undefined }, place: (z) => (z === place.zone ? place : null) })
+  // another panel, at home, makes the host known
+  const other = new FakeEl('div', { offsetWidth: 100, offsetHeight: 50 })
+  r.host.append(other)
+  const b = panels.define({ id: 'b', width: 100 })
+  const unB = b.mount({ root: other as any })
+  // the renderer already moved the root before the first mount
+  place.set(zoneBody)
+  zoneBody.appendChild(r.root)
+  const a = panels.define({ id: 'a', place: 'page', width: 200 })
+  const unA = a.mount({ root: r.root as any, bar: r.bar as any, reparent: false })
+  assert.equal(a.state.out, true)
+  a.moveTo(560, 450)
+  panels.relayout()
+  assert.ok(b.rect.x + 100 <= 800 - 8 + 0.5 && b.rect.y >= 0)
+  place.on(() => { (place.el ?? r.host).appendChild(r.root) })
+  place.set(null)
+  assert.equal(r.root.parentNode, r.host)
+  panels.relayout()
+  const { x, y } = a.rect
+  assert.ok(x >= 8 && y >= 8 && x + 200 <= 800 - 8 && y + 100 <= 600 - 8, `[${x}, ${y}] is inside the host`)
+  a.moveTo(700, 500)
+  assert.deepEqual([a.rect.x, a.rect.y], [800 - 200 - 8, 600 - 100 - 8], 'held by the host box, not the zone\'s')
+  unA(); unB(); panels.destroy()
 })

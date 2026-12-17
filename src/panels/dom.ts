@@ -354,6 +354,17 @@ interface Ctx {
   origin: { parent: Node; next: Node | null } | null
   /** The element of the page the controller put the root in. */
   into: HTMLElement | null
+  /**
+   * The parent the root has when it is not in an element of the page: the panel's host, whoever moves the root (the controller
+   * or the renderer). Null until the root has been seen there (a panel mounted already out, by a renderer that moved it first).
+   */
+  home: HTMLElement | null
+  /** The last element of the page the place gave: a root still inside it is not at home (a renderer puts it back a tick late). */
+  lastOut: HTMLElement | null
+  /** Where the panel was when it left its host: where it comes back to when the page gives it back outside its own drag. */
+  leftAt: MoveData | null
+  /** The host the ResizeObserver of the mount watches. */
+  watchedHost: HTMLElement | null
   /** The bar / the resize handle had `data-gos-handle` / were in a `data-gos-no-grab` before the controller wrote them. */
   ownHandle: boolean
   ownNoGrab: boolean
@@ -414,9 +425,29 @@ export function createPanels(options: PanelsOptions = {}): Panels {
 
   const resolveHost = (): HTMLElement | null => {
     if (hostEl) return hostEl
-    // A root that is out is in the page's element: the host is where it comes from.
-    for (const ctx of mounts.values()) return (ctx.origin?.parent as HTMLElement | undefined) ?? ctx.root.parentElement
-    return null
+    // A root that is out is in the page's element, wherever it was put (by the controller or by the renderer): the host is
+    // where it comes from, and never follows it. Until a root has been seen at home, the host stays the one of before.
+    for (const ctx of mounts.values()) {
+      const home = homeOfCtx(ctx)
+      if (home) return home
+    }
+    return mounts.size > 0 ? observedHost : null
+  }
+  /** Is the element in (or is it) the page's element the panel is drawn in while it is out? */
+  const inPage = (ctx: Ctx, el: HTMLElement): boolean => {
+    let current: HTMLElement | null = null
+    try { current = ctx.place?.el ?? null } catch { current = null }
+    for (const page of [current, ctx.lastOut]) {
+      if (page && (page === el || (typeof page.contains === 'function' && page.contains(el)))) return true
+    }
+    return false
+  }
+  /** The parent of the panel's root when it is at home; remembered while it is in the page's element. */
+  const homeOfCtx = (ctx: Ctx): HTMLElement | null => {
+    const parent = ctx.root.parentElement
+    if (!ctx.place) return parent
+    if (parent && !inPage(ctx, parent)) ctx.home = parent
+    return ctx.home ?? (ctx.origin?.parent as HTMLElement | undefined) ?? null
   }
 
   /** `visibility: hidden` (on it or an ancestor): it keeps its box but is not there for the eye, so no obstacle. */
@@ -809,6 +840,10 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       reparent: parts.reparent !== false,
       origin: null,
       into: null,
+      home: null,
+      lastOut: null,
+      leftAt: null,
+      watchedHost: null,
       grab: null,
       pointerId: null,
       restore: null,
@@ -888,6 +923,11 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     ctx.measure = () => {
       if (!ctx.alive) return
       const host = resolveHost()
+      if (observer && host && host !== ctx.watchedHost) {   // the host became known (a root that came home late)
+        if (ctx.watchedHost) (observer as { unobserve?: (el: Element) => void }).unobserve?.(ctx.watchedHost)
+        ctx.watchedHost = host
+        observer.observe(host)
+      }
       const box: Box | undefined = host ? { width: host.clientWidth, height: host.clientHeight } : undefined
       // Does the content's own minimum fit in the area? Measured with the floor released, then put back. The width
       // only changes with the content, so it is kept (ctx.intrinsic) and a resize of the root or the host only compares
@@ -973,6 +1013,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       observer = new RO(() => ctx.measure())
       observer.observe(root)
       const host = resolveHost()
+      ctx.watchedHost = host
       if (host) observer.observe(host)
     }
 
@@ -1115,6 +1156,12 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       let el: HTMLElement | null = null
       try { out = place.out === true; el = place.el ?? null } catch { out = false }
       const was = panel.state.out
+      homeOfCtx(ctx)   // the root is at home or about to leave: remember where, before anything moves it
+      if (el) ctx.lastOut = el
+      if (!was && out) {
+        const r = panel.rect
+        ctx.leftAt = { x: panel.state.x ?? r.x, y: panel.state.y ?? r.y, auto: panel.state.auto, behind: !!panel.state.behind }
+      }
       if (out !== was) panel.setStatus({ out })
       if (ctx.reparent) {
         if (out && el) {
@@ -1130,11 +1177,31 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       if (was && !out) {
         const back = ctx.restore
         ctx.restore = null
-        if (back) {
-          if (back.auto) panel.resetPosition()
-          else panel.moveTo(back.x, back.y, { behind: back.behind })
+        // Given back by the page outside this panel's own drag: where it was when it left, kept inside its host. In its own
+        // drag it follows the pointer again, held by the host.
+        const left = ctx.leftAt
+        ctx.leftAt = null
+        const target = back ?? (ctx.pointerId === null ? left : null)
+        const place = () => {
+          if (!target) return
+          if (target.auto) panel.resetPosition()
+          else panel.moveTo(target.x, target.y, { behind: target.behind })
         }
+        observeHost()
         ctx.measure()   // its size is the one of its host again
+        place()
+        // A renderer may put the root back a tick after the place said so: measured again once it is there.
+        const late = root.parentElement
+        if (late && ctx.place && inPage(ctx, late)) {
+          const cancel = frame(() => {
+            cancels.delete(cancel)
+            if (!ctx.alive || panel.state.out) return
+            observeHost()
+            ctx.measure()
+            place()
+          })
+          cancels.add(cancel)
+        }
       }
     }
     /** The root goes back to its own parent, before the sibling it had (if that is still there), else at the end. */

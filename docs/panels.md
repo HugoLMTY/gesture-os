@@ -290,10 +290,16 @@ inspector.home()       // asks the page to put it back; false when it is not out
   and closes the panel even if the page refuses, `show()` does not change where it is. It counts for nothing in the automatic placement,
   `rearrange()` and `canRearrange`, and the host nor the obstacles hold it. Its saved place (x, y) is kept as it was for its return.
 - **Back** (`place.el` is null again, or `home()`): `state.out` is false, the root returns to its own parent (before the sibling it had if it
-  is still there, else at the end) at its saved place, held as usual. Back in the same drag, it follows the pointer again.
+  is still there, else at the end) at its saved place, held as usual. Back in the same drag, it follows the pointer again. Given back
+  outside its own drag (`home()`, a drag of the zone onto its window, a button of the page), it returns to the place it had when it left,
+  brought inside its host (margin included) if the host changed meanwhile.
+- **The host is where the root comes from, whoever moves it.** The host box never follows the root into `outEl`: the controller
+  remembers the parent the root has when it is not in the page's element, with `reparent: true` or `false` alike. A root a renderer
+  puts back a tick after the place said so is measured again once it is there. A panel mounted already out by a renderer that moved the
+  root first has no known home yet: it takes the host of the other panels (or the previous host) until the root is seen at home.
 - **At mount**, a panel whose zone is already out (a page reloaded with its zone) is out from the start. **Unmounting**, `remove(id)` and
   `destroy()` stop listening to the place and never call `home()` (the page keeps its zone); the root is put back in its parent.
-- **`reparent: false`** in `mount`: the controller moves nothing and the renderer draws the root in `outEl` (Vue: a `<Teleport>`).
+- **`reparent: false`** in `mount`: the controller moves nothing and the renderer draws the root in `outEl` (Vue: a `<Teleport>`); the host stays the root's original parent.
 - **Your CSS**: out, the root sits in the page's element, which measures its content: give it `position: relative` there
   (`.panel[data-gos-out] { position: relative }`) and no `top` / `left`; the page's frame hides its own handle when the body has one
   (`:has([data-gos-handle])`).

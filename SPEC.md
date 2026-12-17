@@ -891,6 +891,52 @@ reachable from the sender are skipped without a word; if none is reachable the a
   keeps it only when it lists it, and hands it over with `to` set to itself.
 - Relay: see `POST <base>/send`. Direct: see the Direct path section below.
 
+# Socket link (gesture-os/transport) — wire protocol, version 1
+
+`socketTransport` (client) and `createSocketHub` (server, pure) link the screens of one room over a WebSocket on a trusted local
+network. **No accounts, no tokens, no resume, no bridges**: whoever can reach the server's port is in, and every peer is `own`.
+Never expose it to the internet; for other networks use the relay. The hub opens no port: the app's server hands it each
+accepted socket (`hub.accept(socket, { room? })`), any object with `send`, `close`, `addEventListener` and `readyState`
+(`SocketLike`: a `ws` socket, a standard `WebSocket`). Frames are JSON text; a binary frame, text that is too long,
+anything that is not JSON, or a message the receiver does not know is **ignored**, never answered and never a reason to close
+(the two refused `hello`s below are the exceptions). Every message carries `gos: 1`, the protocol version; there is no other
+version field.
+
+Client to hub (the first message must be `hello`; until then everything else is ignored):
+- `{ gos: 1, k: 'hello', room?, name?, meta? }`: joins `room` (1 to 64 of `A-Za-z0-9_.:-`, default `default`; the room given by the
+  server to `accept` wins over this one). `name` is cut at 80 characters, `meta` is dropped (the screen is kept) above 2048
+  characters of JSON. Whatever `id` or `kind` the client adds is not read. A `hello` with another `gos` number is refused: close 4003.
+  A `hello` whose `room` is not a valid name (and no room from the server) is refused: `refused`, then close 1008. A second
+  `hello` is ignored.
+- `{ gos: 1, k: 'update', name?, meta? }`: this screen's new name and meta, with the limits of `hello`; a field that is absent
+  or not usable (a `name` that is not text, a `meta` that is not an object or is too big) leaves the current one. The peers are
+  told if something changed.
+- `{ gos: 1, k: 'env', env }`: an envelope `{ v: 1, channel, type, body, t, to? }` (`to`: one id, or an array of ids, cleaned like
+  `cleanRecipients`; absent: the whole room except the sender). `env.from` is not read: the hub writes the sender's id. An
+  unknown recipient, or one of another room, is skipped; the hub never answers an error.
+- `{ gos: 1, k: 'bye' }`: leaves; the hub closes the socket (1000).
+
+Hub to client:
+- `{ gos: 1, k: 'welcome', self, peers, maxBytes }`: the screen's id (`self`, a `Peer` with a fresh id; ids are not reused by a
+  reconnection), the room's peers (itself included; the client leaves itself out) and the limit of one message.
+- `{ gos: 1, k: 'peers', peers }`: the whole list, after each arrival, departure or update (not sent to the newcomer, whose
+  `welcome` has it).
+- `{ gos: 1, k: 'env', env }`: an envelope with `from` stamped and, when it was addressed, `to` the recipient's own id.
+- `{ gos: 1, k: 'refused', reason }`, just before a close: `'room-full'` (4001), `'bad-room'` (1008).
+
+Close codes (the 4000 range is the application's): **4001** room full (`maxPeers`; the client retries), **4002** hub closed
+(`hub.close()`; the client retries), **4003** protocol unsupported (the client stops: its status becomes `closed`), 1000 after a `bye`
+or a removal by the server, 1008 when the room is not a valid name (the server's own, or the client's). Ordering: the messages of
+one sender reach each recipient in the order sent. Limits: `maxPeers` (16 per room), `maxBytes` (256 KiB: the length of an
+envelope's JSON text, as the client's `send()` measures it; the hub reads a frame up to `SOCKET_WRAP`, 64, characters longer,
+for what wraps the envelope), `rate` (a bucket of `messages` refilled over `perMs`, per socket, off by default), `maxBuffered`
+(a socket whose `bufferedAmount` is above it gets no envelope until it catches up, 1 MiB; `welcome`, `peers` and `refused` are
+always sent). There is no heartbeat and no timer in the hub: a socket that never says `hello` stays until it closes, so the
+app's server sets its own ping and connection limits. Client: after any loss the peers are emptied, status `connecting`, a new
+socket after `retryMs[min(n, last)]` (the counter starts again at each `welcome`); `send` is false unless `open`, or for a string
+`to` that is not in `peers()` (ids of an array that are not there are dropped; none left: false). An `update()` made between
+the `hello` and the `welcome` is sent at the `welcome`.
+
 # Relay (gesture-os/relay) — wire protocol
 
 The relay links the screens (tabs, windows, devices) of one account across networks. It is a piece an app adds to its

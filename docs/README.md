@@ -213,6 +213,7 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
 | A page where application windows are placed freely and anchored (experimental) | [Space](space.md) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
+| Move a 3D view with mouse, trackpad and fingers, one feel | [View](view.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |
 | Send a view to another tab, window or device | [Handoff](handoff.md) |

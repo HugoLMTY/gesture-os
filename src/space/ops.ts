@@ -197,14 +197,18 @@ export interface SpaceBudget {
  */
 export function spaceBudget(resolved: SpaceResolved, profile: SpaceProfile): SpaceBudget {
   const out: SpaceBudget = { animated: [], frozen: [], unmounted: [] }
-  const windows = (resolved && Array.isArray(resolved.elements) ? resolved.elements : []).filter((p) => p.element.kind === 'window')
-  const byFront = (a: { order: number }, b: { order: number }) => b.order - a.order
+  const prof = isRecord(profile) ? profile : SPACE_PROFILES.desktop
+  const cap = (v: unknown, fallback: number) => (finite(v) ? Math.max(0, v) : fallback)
+  const windows = (isRecord(resolved) && Array.isArray(resolved.elements) ? resolved.elements : [])
+    .filter((p) => isRecord(p) && isRecord(p.element) && p.element.kind === 'window' && typeof p.id === 'string')
+  const byFront = (a: { order: number }, b: { order: number }) => (finite(b.order) ? b.order : 0) - (finite(a.order) ? a.order : 0)
   const ordered = [...windows.filter((p) => p.shown).sort(byFront), ...windows.filter((p) => !p.shown).sort(byFront)]
-  const animated = Math.min(profile.animated, profile.mounted)
+  const mounted = cap(prof.mounted, SPACE_PROFILES.desktop.mounted)
+  const animated = Math.min(cap(prof.animated, SPACE_PROFILES.desktop.animated), mounted)
   let shown = 0
   for (const p of ordered) {
     if (p.shown && shown < animated) { out.animated.push(p.id); shown++ }
-    else if (out.animated.length + out.frozen.length < profile.mounted) out.frozen.push(p.id)
+    else if (out.animated.length + out.frozen.length < mounted) out.frozen.push(p.id)
     else out.unmounted.push(p.id)
   }
   return out

@@ -3,8 +3,8 @@
 import { avoidZones, clampPosition } from '../panels/geometry.ts'
 import type { Box, Rect } from '../panels/geometry.ts'
 import {
-  fallbackAnchor, finite, hasOwnLayout, isRecord, sizesOf,
-  type SpaceAnchor, type SpaceElement, type SpaceLayer, type SpacePage, type SpaceProfile, type SpaceRules, type SpaceSide, type SpaceAlign,
+  MAX_SPACE_COORD, MAX_SPACE_SIZE, SPACE_PROFILES, fallbackAnchor, finite, hasOwnLayout, isRecord, resolveSpaceProfile, sizesOf,
+  type SpaceAnchor, type SpaceCorner, type SpaceElement, type SpaceLayer, type SpacePage, type SpaceProfile, type SpaceRules, type SpaceSide, type SpaceAlign,
 } from './model.ts'
 
 export interface SpacePlaced {
@@ -29,6 +29,83 @@ export interface SpaceResolved {
 
 const round = (n: number) => Math.round(n) + 0
 
+// ---- hostile input
+// These functions run at every frame on whatever the host holds, so none of them may throw: a page that did not go through
+// `sanitizeSpace` is read defensively. The checks are light (direct field tests, no allocation for a valid element).
+
+const CORNER_NAMES = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right'])
+const SIDE_NAMES = new Set(['left', 'right', 'top', 'bottom'])
+const ALIGN_NAMES = new Set(['start', 'center', 'end'])
+const KIND_NAMES = new Set(['window', 'zone', 'control'])
+const VIEW_LIMIT = 10_000_000
+const within = (v: unknown, max: number): v is number => finite(v) && Math.abs(v) <= max
+const num = (v: unknown, fallback = 0): number => (finite(v) ? v : fallback)
+/** A size read from anything: a finite number from 0 to 10 000, else 0. */
+const sizeNum = (v: unknown): number => (finite(v) ? Math.min(Math.max(v, 0), MAX_SPACE_SIZE) : 0)
+
+/** Is this a well-formed anchor (the fields `anchorRect` reads, in range)? */
+function validAnchor(at: unknown): at is SpaceAnchor {
+  if (!isRecord(at)) return false
+  if (at.to === 'page' || at.to === 'view') {
+    return typeof at.corner === 'string' && CORNER_NAMES.has(at.corner) && within(at.x, MAX_SPACE_COORD) && within(at.y, MAX_SPACE_COORD)
+  }
+  if (at.to === 'element') {
+    return typeof at.id === 'string' && typeof at.side === 'string' && SIDE_NAMES.has(at.side) && typeof at.align === 'string' && ALIGN_NAMES.has(at.align)
+      && within(at.gap, MAX_SPACE_COORD) && within(at.offset, MAX_SPACE_COORD)
+  }
+  return false
+}
+
+/**
+ * An element readable by `resolve` and `adapt`: the element itself when it is fine, a patched copy when a field is not
+ * (an invalid anchor becomes the fallback, a size that is not a finite number becomes 0, a missing text becomes ''),
+ * `null` when it cannot be read (not an object, no string id, unknown kind).
+ */
+function readable(e: unknown, margin: number): SpaceElement | null {
+  if (!isRecord(e) || typeof e.id !== 'string' || typeof e.kind !== 'string' || !KIND_NAMES.has(e.kind)) return null
+  let patch: Record<string, unknown> | null = null
+  const set = (k: string, v: unknown) => { (patch ??= {})[k] = v }
+  if (!validAnchor(e.at)) set('at', fallbackAnchor(margin))
+  if (e.kind === 'window') {
+    if (typeof e.app !== 'string') set('app', '')
+    if (e.width !== sizeNum(e.width)) set('width', sizeNum(e.width))
+    if (e.height !== sizeNum(e.height)) set('height', sizeNum(e.height))
+  } else {
+    if (e.kind === 'zone' && typeof e.owner !== 'string') set('owner', '')
+    for (const k of ['width', 'height'] as const) {
+      const v = e[k]
+      if (v === null) continue
+      if (v === undefined) set(k, null)
+      else if (v !== sizeNum(v)) set(k, sizeNum(v))
+    }
+  }
+  return (patch ? Object.assign({}, e, patch) : e) as unknown as SpaceElement
+}
+
+/** The profile as a complete one: itself when it is, else what `resolveSpaceProfile` makes of it. */
+function profileRead(p: unknown): SpaceProfile {
+  if (isRecord(p) && typeof p.id === 'string' && (p.windows === 'free' || p.windows === 'tiled' || p.windows === 'stack')
+    && finite(p.columns) && finite(p.margin) && finite(p.gap) && finite(p.snap) && finite(p.pass) && finite(p.animated) && finite(p.mounted)
+    && isRecord(p.sizes) && isRecord(p.sizes.min)) return p as unknown as SpaceProfile
+  const base = resolveSpaceProfile(isRecord(p) ? (p as Partial<SpaceProfile>) : null)
+  return typeof (p as { id?: unknown } | null)?.id === 'string' ? { ...base, id: (p as { id: string }).id } : base
+}
+
+/** A rectangle of finite numbers (whatever is not is 0). */
+const rectRead = (r: unknown): Rect => {
+  const b = isRecord(r) ? r : {}
+  return {
+    x: Math.min(Math.max(num(b.x), -VIEW_LIMIT), VIEW_LIMIT),
+    y: Math.min(Math.max(num(b.y), -VIEW_LIMIT), VIEW_LIMIT),
+    width: Math.min(Math.max(num(b.width), 0), VIEW_LIMIT),
+    height: Math.min(Math.max(num(b.height), 0), VIEW_LIMIT),
+  }
+}
+const boxRead = (b: unknown): Box => {
+  const r = rectRead(b)
+  return { width: r.width, height: r.height }
+}
+
 // ---- anchors
 
 /**
@@ -39,6 +116,9 @@ const round = (n: number) => Math.round(n) + 0
  * `top` and `bottom`). `null` when the target has no rectangle. Not clamped, not rounded.
  */
 export function anchorRect(at: SpaceAnchor, size: Box, view: Box, rectOf: (id: string) => Rect | undefined): Rect | null {
+  if (!validAnchor(at)) return null
+  size = boxRead(size)
+  view = boxRead(view)
   if (at.to === 'page' || at.to === 'view') {
     return {
       x: at.corner.endsWith('left') ? at.x : view.width - size.width - at.x,
@@ -47,8 +127,10 @@ export function anchorRect(at: SpaceAnchor, size: Box, view: Box, rectOf: (id: s
       height: size.height,
     }
   }
-  const t = rectOf(at.id)
-  if (!t) return null
+  let found: Rect | undefined
+  try { found = typeof rectOf === 'function' ? rectOf(at.id) : undefined } catch { found = undefined }
+  if (!isRecord(found)) return null
+  const t = rectRead(found)
   const along = (start: number, extent: number, own: number) =>
     (at.align === 'start' ? start : at.align === 'end' ? start + extent - own : start + (extent - own) / 2) + at.offset
   switch (at.side) {
@@ -64,11 +146,14 @@ export function anchorRect(at: SpaceAnchor, size: Box, view: Box, rectOf: (id: s
  * keeps its distance to its nearest edges when the view changes size.
  */
 export function nearestAnchor(rect: Rect, view: Box, to: SpaceLayer): SpaceAnchor {
+  rect = rectRead(rect)
+  view = boxRead(view)
+  to = to === 'view' ? 'view' : 'page'
   const right = rect.x + rect.width / 2 > view.width / 2
   const bottom = rect.y + rect.height / 2 > view.height / 2
   return {
     to,
-    corner: `${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}`,
+    corner: `${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}` as SpaceCorner,
     x: round(right ? view.width - rect.x - rect.width : rect.x),
     y: round(bottom ? view.height - rect.y - rect.height : rect.y),
   }
@@ -86,10 +171,7 @@ const cloneElement = (e: SpaceElement): SpaceElement => {
   return { ...e, at }
 }
 
-const viewOf = (view: Box): Box => ({
-  width: view && finite(view.width) ? Math.max(0, view.width) : 0,
-  height: view && finite(view.height) ? Math.max(0, view.height) : 0,
-})
+const viewOf = (view: Box): Box => boxRead(view)
 
 /**
  * The layout a screen profile gives a list of elements. `free`: a copy, as it is. `tiled`: the windows, in their order,
@@ -99,7 +181,12 @@ const viewOf = (view: Box): Box => ({
  * keep their anchor (a zone anchored to its window follows it). A new list; the input is never written.
  */
 export function adapt(elements: readonly SpaceElement[], view: Box, profile: SpaceProfile, _o: { rules?: SpaceRules } = {}): SpaceElement[] {
-  const list = (Array.isArray(elements) ? elements : []).filter((e): e is SpaceElement => isRecord(e)).map(cloneElement)
+  profile = profileRead(profile)
+  const list: SpaceElement[] = []
+  for (const raw of Array.isArray(elements) ? elements : []) {
+    const e = readable(raw, profile.margin)
+    if (e) list.push(cloneElement(e))
+  }
   const v = viewOf(view)
   if (profile.windows === 'stack') {
     for (const e of list) if (e.kind === 'window') {
@@ -141,18 +228,23 @@ export function adapt(elements: readonly SpaceElement[], view: Box, profile: Spa
  * is not shown is `hidden: 'owner'`; controls stay shown. An anchor to an absent element or in a loop falls back to the
  * page's top left. Never throws; a view with no size puts every rectangle at 0, 0 with no size.
  */
-export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, o: { sizes?: Readonly<Record<string, Box>>; rules?: SpaceRules } = {}): SpaceResolved {
+export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts: { sizes?: Readonly<Record<string, Box>>; rules?: SpaceRules } = {}): SpaceResolved {
+  profile = profileRead(profile)
+  const o = isRecord(opts) ? opts : {}
   const own = hasOwnLayout(page, profile.id)
-  const source = Array.isArray(page?.elements) ? page.elements : []
+  const source = isRecord(page) && Array.isArray(page.elements) ? page.elements : []
   const list = own ? page.layouts![profile.id]! : adapt(source, view, profile, { rules: o.rules })
   const v = viewOf(view)
   const empty = v.width <= 0 || v.height <= 0
   const margin = profile.margin
-  const sizes = isRecord(o.sizes) ? o.sizes : {}
+  const sizes: Readonly<Record<string, Box>> = isRecord(o.sizes) ? o.sizes : {}
 
   const byId = new Map<string, SpaceElement>()
   const elements: SpaceElement[] = []
-  for (const e of list) if (isRecord(e) && typeof e.id === 'string' && !byId.has(e.id)) { byId.set(e.id, e); elements.push(e) }
+  for (const raw of list) {
+    const e = readable(raw, margin)
+    if (e && !byId.has(e.id)) { byId.set(e.id, e); elements.push(e) }
+  }
 
   const windows = elements.filter((e) => e.kind === 'window')
   const maxId = [...windows].reverse().find((w) => w.kind === 'window' && w.max === true)?.id
@@ -170,7 +262,7 @@ export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, o: { 
     if (e.kind === 'window') return { width: e.width, height: e.height }
     if (e.width !== null && e.height !== null) return { width: e.width, height: e.height }
     const known = sizes[e.id]
-    if (known && finite(known.width) && finite(known.height)) return { width: e.width ?? known.width, height: e.height ?? known.height }
+    if (isRecord(known) && finite(known.width) && finite(known.height)) return { width: e.width ?? sizeNum(known.width), height: e.height ?? sizeNum(known.height) }
     unsized.add(e.id)
     return { width: e.width ?? 0, height: e.height ?? 0 }
   }
@@ -237,10 +329,14 @@ export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, o: { 
  * Rectangles with no size are not in the way.
  */
 export function separate(rect: Rect, others: readonly Rect[], view: Box, o: { gap?: number; margin?: number } = {}): Rect {
-  const gap = o.gap ?? 8
-  const margin = o.margin ?? 8
+  const opt: Record<string, unknown> = isRecord(o) ? o : {}
+  const gap = Math.max(0, num(opt.gap, 8))
+  const margin = Math.max(0, num(opt.margin, 8))
+  rect = rectRead(rect)
+  view = boxRead(view)
   const size: Box = { width: rect.width, height: rect.height }
-  const zones: Rect[] = others
+  const zones: Rect[] = (Array.isArray(others) ? others : [])
+    .map(rectRead)
     .filter((r) => r.width > 0 && r.height > 0)
     .map((r) => ({ x: r.x - gap, y: r.y - gap, width: r.width + 2 * gap, height: r.height + 2 * gap }))
   const p = avoidZones({ x: rect.x, y: rect.y }, size, zones, (q) => clampPosition(q, view, size, margin))
@@ -252,6 +348,9 @@ export function separate(rect: Rect, others: readonly Rect[], view: Box, o: { ga
  * the four sides) it is held inside `home` (`detached: false`); past that it is let go as it is (`detached: true`).
  */
 export function detachAt(rect: Rect, home: Rect, pass: number): { detached: boolean; rect: Rect } {
+  rect = rectRead(rect)
+  home = rectRead(home)
+  pass = Math.max(0, num(pass))
   const over = Math.max(
     home.x - rect.x,
     rect.x + rect.width - (home.x + home.width),
@@ -280,12 +379,20 @@ export interface SpaceMagnet {
  * A target is never the element itself: the caller leaves it out.
  */
 export function magnet(rect: Rect, targets: readonly { id: string; rect: Rect }[], view: Box, o: { layer: SpaceLayer; snap: number; gap: number; margin: number }): SpaceMagnet {
-  const { layer, snap, gap, margin } = o
+  const opt: Record<string, unknown> = isRecord(o) ? o : {}
+  const layer: SpaceLayer = opt.layer === 'view' ? 'view' : 'page'
+  const snap = Math.max(0, num(opt.snap, 16))
+  const gap = num(opt.gap, 8)
+  const margin = Math.max(0, num(opt.margin, 8))
+  rect = rectRead(rect)
+  view = boxRead(view)
+  const known: { id: string; rect: Rect }[] = []
+  for (const t of Array.isArray(targets) ? targets : []) if (isRecord(t) && typeof t.id === 'string') known.push({ id: t.id, rect: rectRead(t.rect) })
   const right = rect.x + rect.width
   const bottom = rect.y + rect.height
   let best: { d: number; id: string; side: SpaceSide; t: Rect } | null = null
   const offer = (d: number, id: string, side: SpaceSide, t: Rect) => { if (d <= snap && (!best || d < best.d)) best = { d, id, side, t } }
-  for (const { id, rect: t } of targets) {
+  for (const { id, rect: t } of known) {
     const alongY = rect.y < t.y + t.height + snap && bottom > t.y - snap
     const alongX = rect.x < t.x + t.width + snap && right > t.x - snap
     if (alongY) {

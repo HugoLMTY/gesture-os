@@ -31,6 +31,11 @@
   stacked.
 - Everything is pure: `sanitizeSpace` cleans any JSON, `resolve` turns a page into rectangles on a view, the operations
   give a new page (or the same one when nothing changes). Nothing throws and no function writes into its input.
+- `resolve`, `adapt`, `anchorRect`, `nearestAnchor`, `separate`, `detachAt`, `magnet` and `spaceBudget` also accept a page
+  that did not go through `sanitizeSpace` (they run at every frame, so they only make light checks): an element that cannot
+  be read (not an object, no string `id`, unknown `kind`) is ignored, an invalid anchor is replaced by the fallback anchor,
+  a size that is not a finite number is 0, a partial profile is completed. `anchorRect` gives `null` for an invalid anchor.
+  Cleaning with `sanitizeSpace` is still what makes a page valid; this only guarantees that nothing throws.
 
 ## The JSON of a page
 

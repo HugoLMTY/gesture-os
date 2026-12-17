@@ -248,8 +248,9 @@ export interface SpaceBudget {
  * What may run. Windows only, from the front one to the back, the shown ones first: the first `profile.animated` shown
  * ones are `animated`; the following ones (shown or not) are `frozen` up to `profile.mounted` windows mounted in all;
  * the rest are `unmounted`. A hidden window is never `animated`. With `o.gl` (does this application draw with WebGL?), a
- * WebGL window that would be mounted beyond `profile.contexts` WebGL windows mounted is `unmounted` instead: the windows
- * in front keep their context. The other windows keep their place. Without `o.gl` nothing changes.
+ * WebGL window past `profile.contexts` WebGL windows mounted is `unmounted` and takes no `animated` nor `mounted` place:
+ * the windows in front keep their context and the following windows fill the places up to the ceilings. Without `o.gl`
+ * nothing changes.
  */
 export function spaceBudget(resolved: SpaceResolved, profile: SpaceProfile, o: { gl?: (app: string) => boolean } = {}): SpaceBudget {
   const out: SpaceBudget = { animated: [], frozen: [], unmounted: [] }
@@ -268,14 +269,17 @@ export function spaceBudget(resolved: SpaceResolved, profile: SpaceProfile, o: {
   let kept = 0
   let live = 0
   for (const p of ordered) {
+    // A WebGL window past the ceiling of contexts is not mounted, and it takes no `animated` nor `mounted` place: the windows behind it fill them.
+    if (isGl((p.element as { app?: unknown }).app)) {
+      if (live >= contexts) { out.unmounted.push(p.id); continue }
+    }
     let slot: 'animated' | 'frozen' | 'unmounted'
     if (p.shown && shown < animated) { slot = 'animated'; shown++ }
     else if (kept < mounted) slot = 'frozen'
     else slot = 'unmounted'
     if (slot !== 'unmounted') {
       kept++
-      // As before, then: beyond the ceiling of live WebGL contexts the window is not mounted. The slot it had is not given to another.
-      if (isGl((p.element as { app?: unknown }).app)) { if (live < contexts) live++; else slot = 'unmounted' }
+      if (isGl((p.element as { app?: unknown }).app)) live++
     }
     out[slot].push(p.id)
   }

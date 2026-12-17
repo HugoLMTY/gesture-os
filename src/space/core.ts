@@ -47,7 +47,7 @@ export interface SpaceGrabState {
   kind: 'move' | 'resize'
   /** Where the element would go if it were dropped now. */
   rect: Rect
-  /** `profile.resize` for a resize (`ghost`: the element itself does not move until the drop), `live` for a move. */
+  /** `profile.resize` for a resize, `live` for a move. `ghost`: the element itself does not move until the drop (the rectangle is only here). `frozen`: the rectangle follows the pointer as in `live`, and the renderer does not redraw the application until the end. */
   mode: 'live' | 'frozen' | 'ghost'
   /** What the magnet holds: element ids, `view` for an edge of the view. */
   to: readonly string[]
@@ -562,7 +562,8 @@ export function createSpace(o: SpaceOptions = {}): Space {
         if (destroyed || grabsBy.get(g.pointer) !== g) return false
         const result = dropPage(g)
         endGrab(g)
-        if (result) kept[g.id] = result.rect
+        // A reorder in a tiled layout keeps nothing: the window goes back to its slot until the host answers with the new order.
+        if (result && !g.tiled) kept[g.id] = result.rect
         refresh()
         tellGrabs()
         if (!result) return false
@@ -677,7 +678,9 @@ export function createSpace(o: SpaceOptions = {}): Space {
     get apps() { return apps },
     setApps(reg) {
       if (destroyed) return
-      plug(reg && typeof reg === 'object' ? reg : null)
+      const next = reg && typeof reg === 'object' ? reg : null
+      if (next === apps) return      // the same registry (or none again): nothing to do, no window is remounted
+      plug(next)
     },
     measure(id, box) {
       if (destroyed || typeof id !== 'string') return

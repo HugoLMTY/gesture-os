@@ -523,6 +523,20 @@ test('tiled: dragging a window over another reorders them', () => {
   assert.deepEqual(ids(c.page.elements), ['b', 'a', 'c'])
 })
 
+test('tiled: a silent host leaves the window in its slot after the drop, an applying host puts it in the target slot', () => {
+  const { space, w } = make(page([win('a'), win('b'), win('c')]), { profile: 'tablet' })
+  const a0 = space.rectOf('a')!
+  const b0 = space.rectOf('b')!
+  const g = space.grab('a', { at: { x: a0.x + 10, y: a0.y + 10 } })!
+  g.move({ x: b0.x + 50, y: b0.y + 50 })
+  assert.equal(g.drop(), true)
+  assert.deepEqual(space.rectOf('a'), a0)
+  assert.deepEqual(space.rectOf('b'), b0)
+  apply(space, w)
+  assert.deepEqual(space.rectOf('a'), b0)
+  assert.deepEqual(space.rectOf('b'), a0)
+})
+
 test('tiled: dropping on its own place proposes nothing', () => {
   const { space, w } = make(page([win('a'), win('b')]), { profile: 'tablet' })
   const g = space.grab('a', { at: { x: 20, y: 20 } })!

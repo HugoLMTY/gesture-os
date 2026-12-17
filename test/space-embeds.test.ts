@@ -104,6 +104,28 @@ test('thumbnailOf and the thumbnail event follow the embed', () => {
   assert.deepEqual(seen, [])
 })
 
+test('setApps with the registry the space already has does nothing: no remount, no event, same embeds', () => {
+  const { apps, a, space } = setup(wins(3))
+  const elOf = (id: string) => ({ name: id } as unknown as HTMLElement)
+  for (let i = 0; i < 3; i++) space.embedOf(`w${i}`)!.attach(elOf(`w${i}`))
+  assert.equal(a.probe.calls.filter((c) => c === 'mount').length, 3)
+  const before = [0, 1, 2].map((i) => space.embedOf(`w${i}`))
+  let events = 0
+  space.on('embeds', () => { events++ })
+  const calls = a.probe.calls.length
+  space.setApps(apps)
+  assert.equal(a.probe.calls.length, calls)
+  assert.equal(a.probe.calls.filter((c) => c === 'unmount').length, 0)
+  assert.equal(a.probe.calls.filter((c) => c === 'mount').length, 3)
+  assert.equal(events, 0)
+  assert.deepEqual([0, 1, 2].map((i) => space.embedOf(`w${i}`)), before)
+  const bare = createSpace({ page: wins(1), view })
+  let n = 0
+  bare.on('embeds', () => { n++ })
+  bare.setApps(null)
+  assert.equal(n, 0)
+})
+
 test('setApps(null) stops every embed, destroy stops them and nothing throws afterwards', () => {
   const { space, apps } = setup(wins(2))
   assert.ok(apps.embeds().length > 0)

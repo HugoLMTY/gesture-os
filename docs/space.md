@@ -200,8 +200,8 @@ const { animated, frozen, unmounted } = spaceBudget(resolved, profile, { gl })  
 Windows only, from the front to the back, the shown ones first: the first `profile.animated` shown windows are `animated`; the
 following ones are `frozen` up to `profile.mounted` windows mounted in all; the rest are `unmounted` (the renderer shows a
 thumbnail). A hidden window is never `animated`. `gl(app)` (`rules.glOf`, else the `gl` flag of the application) says which windows hold a
-WebGL context: past `profile.contexts` of them, mounted or not, the next ones are `unmounted`, and the slot they would have taken is
-not given to another window.
+WebGL context: past `profile.contexts` of them, mounted or not, the next ones are `unmounted` and take no `animated` nor `mounted`
+place, so the windows behind them fill the places up to the ceilings.
 
 ## In the home: `rules.kinds`
 
@@ -249,8 +249,9 @@ to give back at the next `createSpace({ states })`). An application registered l
 **Grabs.** `grab(id, { at, pointer?, kind?, edge? })` starts a move (or a resize with `kind: 'resize'` and an `edge`) and returns
 `{ move(point, { free? }), drop(), cancel() }`, or `null` after a `refused` event. One grab per pointer, several pointers at once, one
 at a time per element (`busy`). A move follows the profile (free: clamped by the margin, then the magnet unless `free`; tiled:
-only the order of the windows; stack: refused), a resize is free layouts only (`frozen` and `ghost` profiles do not move the element
-until the drop). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`).
+only the order of the windows; stack: refused), a resize is free layouts only (only the `ghost` profile leaves the element where it is until the drop, the rectangle being
+in the state of the grab alone; with `frozen` the rectangle follows the pointer as with `live`, and `mode: 'frozen'` in the state of
+the grab tells the renderer not to redraw the application until the end). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`).
 
 **Intentions.** `raise`, `max(id, on?)`, `pin(id, layer)`, `moveTo`, `resizeTo`, `open(app, { id?, at?, size?, options? })`,
 `close`, `detach(owner, zone, rect)`, `attach(zoneId)`, `ownLayout()`, `autoLayout()`: each returns a boolean or an id and proposes
@@ -260,7 +261,8 @@ a tiled automatic layout, and `moveTo`, `resizeTo` and `pin` on any automatic la
 `ownLayout()` first).
 
 **The kept rectangle.** After a drop, and after `moveTo` / `resizeTo`, the element stays where it was dropped until the host
-answers: the next `setPage` forgets it (even with the same page). A host that refuses a proposal calls `space.setPage(space.page)`
+answers: the next `setPage` forgets it (even with the same page). This does not hold for a reorder in a tiled layout: nothing is
+kept there, and the window goes back to its slot until the host answers with the new order. A host that refuses a proposal calls `space.setPage(space.page)`
 so the element goes back.
 
 **In the home, with a pointer field.**

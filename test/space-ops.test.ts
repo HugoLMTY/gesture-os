@@ -220,11 +220,18 @@ test('spaceBudget with gl: a WebGL window beyond the contexts is unmounted, the 
   assert.deepEqual(spaceBudget(placedOf(p), SPACE_PROFILES.desktop, { gl }), { animated: ['d', 'c', 'b', 'a'], frozen: [], unmounted: [] })
 })
 
-test('spaceBudget with gl: frozen windows count, the slot of a cut window is not given to another, a throwing gl is "no"', () => {
+test('spaceBudget with gl: frozen windows count, a cut window takes no place, a throwing gl is "no"', () => {
   const p = page([win('a', { app: 'gl' }), win('b', { app: 'gl' }), win('c', { app: 'gl' }), win('d', { app: 'x' })])
   const profile = resolveSpaceProfile('desktop', { animated: 1, mounted: 3, contexts: 1 })
   assert.deepEqual(spaceBudget(placedOf(p), profile, { gl: (a) => a === 'gl' }), { animated: ['d'], frozen: ['c'], unmounted: ['b', 'a'] })
   assert.deepEqual(spaceBudget(placedOf(p), profile, { gl: () => { throw new Error('x') } }), { animated: ['d'], frozen: ['c', 'b'], unmounted: ['a'] })
+})
+
+test('spaceBudget with gl: a cut WebGL window gives back its places, the windows behind fill them', () => {
+  const p = page(Array.from({ length: 6 }, (_, i) => win(`w${i}`, { app: i >= 3 ? 'gl' : 'plain' })))
+  const profile = resolveSpaceProfile('desktop', { animated: 2, mounted: 4, contexts: 1 })
+  assert.deepEqual(spaceBudget(placedOf(p), profile, { gl: (a) => a === 'gl' }), { animated: ['w5', 'w2'], frozen: ['w1', 'w0'], unmounted: ['w4', 'w3'] })
+  assert.deepEqual(spaceBudget(placedOf(p), profile), { animated: ['w5', 'w4'], frozen: ['w3', 'w2'], unmounted: ['w1', 'w0'] })
 })
 
 test('reordered: a window takes a place among the windows, the others keep theirs', () => {

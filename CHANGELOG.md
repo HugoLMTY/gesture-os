@@ -1,9 +1,67 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 (2026-12-17)
+
+Socket link: a WebSocket transport and a pure hub for fast local links. Additive over 0.8.0.
 
 - Transport: `socketTransport(url, { self?, room?, socket?, retryMs?, now?, setTimer?, clearTimer?, maxBytes? })` in `gesture-os/transport`, a WebSocket client for fast local links (a controller sending 30 to 60 messages a second on the home network), built on `createTransportBase`: same envelopes, `send` never throws and returns false while not `open` (nothing is queued), `connecting` then `open` at the hub's `welcome`, and after a loss `connecting` with the peers emptied and a new socket after each delay of `retryMs` (default 500, 1000, 2000, 5000, the last repeated). The screen comes back with a new id (no resume). `close()` says bye and leaves no timer.
 - Transport: `createSocketHub({ maxPeers?, maxBytes?, rate?, maxBuffered?, now?, newId? })`, the pure server side: `accept(socket, { room? })` takes any `SocketLike` (a `ws` socket, a standard `WebSocket`, a fake) and returns the function that removes it, `rooms()`, `close()`. It gives each screen an id, keeps rooms (16 screens by default), announces the peers on every arrival, departure and update, and relays an envelope to one screen, to several or to the room except the sender, in the order sent. It stamps `from` itself; a malformed, oversize or over-rate message is ignored without closing the socket, and a socket that is behind (`maxBuffered`) misses envelopes but not the peer lists. Close codes `SOCKET_CLOSE` (4001 room full, 4002 hub closed, 4003 protocol unsupported). No port, no `node:` import, no dependency. No accounts, no tokens, no resume, no heartbeat: a trusted local network only, where every peer is `own` (SPEC.md *Socket link*, docs/relay.md *Socket link*). Example in `examples/socket/`.
+
+## 0.8.0 (2026-12-17)
+
+View navigation: every way to move a 3D view or a flat plan with a pointer, one feel for all. Additive over 0.7.0.
+
+- View (`gesture-os/view`): every way to move a 3D view with a pointer, one feel for all. `createViewNav(el, camera, options)` with a renderer-free camera adapter (`pose`, `setPose`, `ray`, `anchor`, `stop`): drag to rotate about the point pressed or pan with it under the pointer (left, right, middle, Shift, `swap()`), two fingers that hold the scene, three-finger pan, wheel zoom anchored under the pointer or at the app's pivot, trackpad pinch and scroll, Shift + wheel elevation, Safari trackpad rotation. `createPlaneNav(el, { get, set }, options)` gives flat plans (schematics, maps) the same feel: one pointer pans, two fingers zoom about their centre, the wheel zooms about the pointer. The view follows exactly during a gesture; a release coasts (`inertiaMs`), a wheel notch eases (`wheelMs`). `allow` vetoes, `cancel` stops without coasting. Config key `view` (`resolveViewConfig`, `checkViewConfig`); pure geometry (`orbit`, `zoomAbout`, `panToKeep`, `twoFingerPose`, `pivotInBubble`…). Additive.
+
+## 0.7.0 (2026-12-17)
+
+The application layer: pages, applications and a home screen, plus presence by places. Everything of 0.7.0-rc.1 to rc.6 below, unchanged; additive over 0.6.6.
+
+- Pages (`gesture-os/pages`): a list of pages with a current one, idle return, a draggable track, page commands, live configuration (rc.1, rc.5).
+- Apps (`gesture-os/apps`, `gesture-os/apps/vue`): application definitions, runs, embeds, screen profiles, the DOM stage, app commands, handoff views, live `update`, claims events (rc.1, rc.2, rc.5).
+- Home (`gesture-os/home`): a home screen as data and a controller composing pages, apps and grid (rc.3).
+- Presence: places and canvases (`createPlaces`, `attachCanvas`, `attach(el, gestures, { canvas })`), following that brings the place, channels, canvas sub-spaces (rc.4, rc.5).
+- Gestures: actors, a pointer field for several pointers, `sticky` presses, a shared hold gauge (rc.2, rc.3).
+- Package: ships `docs/` without its media (rc.6).
+
+## 0.7.0-rc.6 (2026-12-17)
+
+- Package: `docs/` ships without `docs/media/` (videos and screenshots): 0.7.0-rc.5 weighed 37 MB, this one about 0.5 MB.
+
+## 0.7.0-rc.5 (2026-12-17)
+
+- Presence: a sub-space for a canvas's cursor. `canvas.cursor(c, { sub })` publishes in `${canvas.space}/${sub}` (the object aimed at, `p:42`); a `sub` is 1 to 32 characters with no space or control character, an invalid one is ignored (the cursor goes to the canvas alone, `console.warn` outside production), never thrown. New `canvas.owns(space)` and free function `spaceWithin(space, root)`: true for the space and anything under `space + '/'`. `cursor(null)`, `show(false)` and `destroy` clear a cursor that sits on a sub-space; `here()`, `together` and `at` are those of the canvas (a place never names a sub). `AppLive.cursor` takes the same option and has `owns`.
+- Apps: `apps.update(id, patch)` changes `name`, `icon`, `color` and `claims` of a registered application live (in place; `null` removes `icon`, `color`, `claims`; never `id`, `mount`, `keepAlive`), with the events `update` (`{ id, app, changed }`) then `list`; refused (`false`, `refused` `update`) for an unknown id, an invalid value or a definition that cannot be written. `AppPatch` type.
+- Apps: `apps.claims()` and the event `claims` (`{ claims }`) when the set of triggers claimed by the front application and the active `page` embeds changes (front, state, `update`, register, removal).
+- Apps: `bind(run, null)` now takes the instance's `snapshot()` before dropping it (it was lost), and `ctx.state` is read live. `useAppRunOrNull(hooks?, { el? })` (`gesture-os/apps/vue`): `null` and nothing bound outside an application; `useAppRun` is unchanged and still throws.
+- Pages: `pages.configure(patch)` changes the configuration live (invalid values and unknown keys ignored, the idle timer restarts, `config` event `{ config, changed }`, `pages.config` a new frozen object only when something changed). New key `idleInApp` (default `false`), `PagesOptions.apps` / `pages.setApps(apps | null)` (structural `PagesApps`): with applications given, the idle return waits while one is in front and starts again when it leaves; `idleInApp: true` goes back anyway. Without `apps` nothing changes. `createHome` wires the pages it creates to its applications (a `Pages` you give is left alone).
+- Package: `docs` is in `files` (the guides and their media, 59 files, now ship with the package).
+- Tests: `presence-places-sub`, `apps-update-claims`, `pages-configure`, `apps-vue` and `pages-config` additions.
+- Not breaking: everything is additive; the `PagesConfig` defaults gain `idleInApp: false`.
+
+## 0.7.0-rc.4 (2026-12-16)
+
+- Presence: `createPlaces({ presence, pages?, apps?, follow?, hz? })` (`gesture-os/presence`, `src/presence/places.ts`): who shows which surface. One primitive, the canvas, with a stable id and the same shape for three kinds: `places.canvas(id)` (declared by the app: `show`, or `attach`), `places.page(id)` and `places.app(id)` (driven by `pages.current` and `apps.front()`). `here()` (me first, the same array until something changes), `cursor(c)` (`presence.cursor` with the canvas's `space`, `canvas:<id>` / `page:<id>` / `app:<id>`; a `null` clears my cursor only on that canvas, hiding a canvas clears it), events `here`, `shown`, `bring`. It needs neither `pages` nor `apps`. Places-wide `place()`, `placeOf(id)`, `together(id)`, `here()`, `space()`, `cursor()`, event `place`. A screen shows at most 16 canvases. Rides on `presence.extend('x:place')`; the core, `shared.ts`, the relay and the transport are unchanged, no clock of its own.
+- Presence: following brings the place: the followed person's page and application are applied (`pages.go`, `apps.open` / `apps.home`) and a declared canvas they are on and I do not show gets `bring`; going elsewhere myself (a page or application change the follow did not cause, or a `show` after which I no longer show their canvas; while a `bring` is being honoured, only showing another canvas counts) stops the follow. `follow: false` leaves it to the app.
+- Presence: channels, `canvas.channel(name)` for those who show a canvas, `places.channel(name, { scope: 'place' | 'session' })`: an ephemeral state merged per key (`set`, deltas at most `hz` a second, the last value always sent, 64 keys), commands (`send`, delivered and never kept), the whole state to a newcomer from the present screen with the smallest id, emptied when the surface goes. One `x:ch:<name>` per name. Only `full` may `set` and `send`; sender and receivers both check.
+- Presence: `attachCanvas(el, canvas, { point, watch, window })` (`gesture-os/presence`): the canvas is shown while the element is on screen (`IntersectionObserver` when there is one) and the pointer over it becomes my cursor (0..1 of the box by default); passive listeners, no `preventDefault`.
+- Attach: `AttachOptions.canvas` and `canvasPoint`: `attach(el, gestures, { canvas })` wires `attachCanvas` and detaches it with the rest. The main entry imports only the structural adapter, not the presence.
+- Apps: `AppsOptions.places` (structural, `{ app(id) }`) and `AppContext.live` (`AppLive`: `space`, `here`, `cursor`, `channel`, closed at unmount), `null` without `places`. Not breaking.
+- Docs: *Places* in the presence guide, the `canvas` option of `attach`, *Live* in the apps guide, `examples/places/`.
+- From `main`: everything up to 0.6.6 (0.6.5, resize a collapsed panel; 0.6.6, a tab that opens later knows the older tab).
+
+## 0.7.0-rc.3 (2026-12-16)
+
+- Home: new module `gesture-os/home` (and `gesture-os/home/vue`), a home screen as data and a controller that composes pages, apps and grid and draws nothing. A `HomeDoc` (`{ v: 1, pages }`) holds pages of kind `grid` (tiles of type `app` or `widget`, a `landscape` layout of their own, an optional `backdrop` application) or `app` (an application shown full screen); another kind of page is declared in `rules.kinds` (`HomeKind { sanitize?, take?, put? }`) or the page is dropped.
+- Home: `sanitizeHome(raw, rules)` reads any value into a valid document and never throws (page ids, `maxPages`, tiles through `sanitizeGrid` with `rules.limits` and, for `landscape`, `landscapeOf(rules)`; `knows`, `uniqueRef`, `options` of at most 4 KB). `tilesInView(page, landscape)`: the page's own landscape layout, else the portrait one transposed.
+- Home: `rules.landscape` gives the grid of a landscape screen when it is not `rules.limits` seen sideways (`landscapeLimits(limits)`, the default), for a bound that follows the screen and not the grid. `landscapeOf(rules)` is the grid in use: it cleans an own landscape layout, sizes a tile `movedTile` brings to a landscape view, and is `home.limits` on a landscape screen. With it, an automatic page is shown with its transposed tiles brought into that grid (`home.tiles()`, `tilesInView(page, true, rules)`, `withOwnLandscape(doc, page, rules)`); the document keeps them as they are.
+- Home: pure operations that return a new document, or the same one when nothing can be done: `withTile`, `withoutTile`, `withPage`, `withoutPage`, `movedPage`, `movedTile` (to the first free place, between grid pages, or through the `take` / `put` hooks of a declared kind), `withOwnLandscape`, `withAutoLandscape`, `sameHome`. An edit made in the landscape view goes to the page's own landscape layout when it has one, else to the portrait layout, transposed back: the page stays automatic until `withOwnLandscape`.
+- Home: `createHome({ doc, rules, apps, landscape, pages })` is controlled: `setDoc` replaces the document and keeps `home.pages` in step, `propose` cleans and emits `commit` without changing anything, `activate` opens an application tile or emits `tile` for a widget, `setApps` plugs the registry in or out, `snapshot` / `restore`, events `doc`, `commit`, `tile`, `view`. A `Pages` you give is reused and not destroyed by `destroy()`. `home.rules` is the rules given and `home.limits` the grid of the orientation shown (`rules.limits`, or `landscapeOf(rules)`), for a renderer.
+- Home: each shown `app` page gets an embed `apps.embed(app, 'page:<id>', { role: 'page' })` and each `backdrop` one with the role `backdrop`; an embed is active on the current page while no application is in front, and is stopped when its page goes, is hidden or changes application, and at `destroy()`. `home.embedOf(page, role)` gives the embed so the host can attach its element, and the `embeds` event (`{ apps }`) says when to read it again: an embed was made or stopped, or `setApps` replaced the registry (once per change, when every embed is in place).
+- Home: `homeCommands(home, commands, { prefix, choice })` registers `home.next`, `home.prev`, `home.go` (through `pageCommands`) and `home.show` (`apps.home()`); Vue `provideHome` / `useHome` (`home`, `doc`, `list`, `current`, `landscape`, `limits`, `apps`, `tiles(page?)`, `embedOf(page, role)`). Guide in `docs/home.md`, demo in `examples/home/`.
+- Gestures: `GesturesOptions.actor` and `GestureEvent.actor`: the instance stamps its actor on every event it emits (passed through, never interpreted); absent, events have no `actor` field. The command layer copies it into `CommandEvent.actor` (and the `ValueEvent`) for what comes from `createCommands({ gestures })`.
+- Pointer field: `createPointerField({ config, targetAt(x, y, actor), map, kind, now, setTimer, clearTimer, ticker })` (root entry, `src/field.ts`): one `Gestures` and one virtual pointer per actor with distinct pointer ids, created at first contact and destroyed by `remove`, `sync` or `destroy`; `on` registers on every instance, present and future; `move`, `down`, `up`, `cancel`, `sync` (its `down` is the button's state, safe to repeat at every frame: a press opens only when it goes from false to true), `pointers()`, `pressed()` (the targets held, every actor together), `gesturesOf`. `map(x, y)` is the hook of a calibrated surface: `null` is off the surface, the press ends with the reason `leave`. No clock, no timer, no DOM of its own. One press per `Gestures` instance is unchanged.
+- Docs: *Several pointers at once* in the virtual pointer guide, *A participant as an actor* in the presence guide, `examples/field/`.
 
 ## 0.7.0-rc.2 (2026-12-16)
 
@@ -28,6 +86,17 @@
 - Apps: screen profiles `PROFILES` (`wall`, `tablet`, `phone`, `kiosk`), `resolveProfile`, `checkProfile`. `profile.kiosk` names the base application: opened on registration, never closed or suspended, other applications open over it (the base is paused and stays mounted), `home()` closes the one on top and gives the front back to the base. docs/apps.md.
 - Virtual pointer, fix: `isDown` stayed true after GestureOS itself ended the press (a move out of `inside` cancels with `leave`, `gestures.cancel('escape')`), so `down()` was ignored until an `up()` and callers had to re-sync with a `cancel()` every frame. `isDown` now follows the real press: it is true only while the button is held and its press is the active one, `down()` opens a new press after such an end, and `up()`, `cancel()` and `move()` send nothing to a press that no longer exists. No change for a press that ends the usual way.
 - Gestures: `pressed(pointerId?)`, whether a press is active (owned by that pointer, when given).
+## 0.6.6 (2026-12-16)
+
+- Transport (tabs): a tab that opens after another one now knows it before it hears from it. `broadcastTransport` answered a new tab's hello after telling its own `onPeers` listeners, so what a listener sent the new tab at once (the presence's own hello) was posted first and reached it from a peer it did not know yet: it was dropped, and with a presence created right after the transport the newer tab never listed the older one (the older one listed both). The hello now goes first. Only the order of two messages changes; no API change.
+
+## 0.6.5 (2026-12-16)
+
+- Panels: a collapsed panel can be resized, in width only. The grip's drag and left / right arrows now work on a panel reduced to its title bar (a phone's narrow screen: make it narrower without opening it); the pointer's vertical travel and up / down are ignored, `state.height` is kept and comes back on expand, and the usual minimum width applies. A pinned panel and `resize: 'none'` still refuse. A skin that hides its grip when collapsed (`v-if="!state.collapsed"`, `display: none` on `[data-gos-collapsed]`) should keep it. docs/panels.md (*Sizes*).
+
+## 0.6.4 (2026-12-16)
+
+- Presence (pings): a ping can carry its author's view. `createPings({ view })` (called at each ping) or `ping(at, view)` gives up to 16 finite numbers whose meaning is the app's, a camera's position and target for instance; every screen gets them as `ping.view`, kept as they were when the ping was made (a newcomer too), so the app may take the author's angle when it goes to the ping. A view that is not one is left out, not the ping. Wire: `v` in the `x:ping` body. `PING_LIMITS.view` (16), `readPingView`. docs/presence.md (*Pings*), SPEC.md.
 
 ## 0.6.3 (2026-12-16)
 

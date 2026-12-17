@@ -16,6 +16,9 @@ export interface GesturesOptions {
    *  Default: requestAnimationFrame when present, else setTimeout 16 ms. The time it passes is ignored: the
    *  events use the same clock as the rest of the kit. Only used while a holdProgress handler is listening. */
   ticker?: (cb: (t: number) => void) => () => void
+  /** Who this instance acts for. Stamped on every event it emits (`e.actor`), passed through, never interpreted.
+   *  The command layer reads it back into `CommandEvent.actor`. Absent: events carry no `actor` field. */
+  actor?: string
 }
 export interface PointerInput {
   pointerId: number; kind: PointerKind; button: Button
@@ -123,12 +126,14 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
   const ev = (r: Pick<Active, 'pointerId' | 'kind' | 'button' | 'p' | 'data' | 'target' | 'native'>,
     type: GestureType, t: number, extra: Partial<GestureEvent> = {}, fingers?: number): GestureEvent => {
     const p = r.p
-    return {
+    const e: GestureEvent = {
       type, pointerId: r.pointerId, kind: r.kind, button: r.button, mods: { ...mods },
       x: p.x, y: p.y, x0: p.x0, y0: p.y0, dx: p.x - p.x0, dy: p.y - p.y0, t, t0: p.t0,
       fingers: fingers ?? (r.kind === 'touch' ? Math.max(1, touches.size) : 1),
       target: r.target, native: r.native, data: r.data, ...extra,
     }
+    if (opts.actor !== undefined) e.actor = opts.actor
+    return e
   }
 
   // ---- the active press ----

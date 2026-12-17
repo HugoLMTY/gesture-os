@@ -4,9 +4,9 @@
 
 # API reference
 
-**Every export of gesture-os 0.7.0-rc.1, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.8.1, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
 </div>
 
@@ -37,7 +37,7 @@ The core: press machine, gestures, DOM adapter, config, selection rectangle, vir
 | Export | Kind | |
 |---|---|---|
 | `createGestures(options?)` | function → `Gestures` | One press, many readings (`tap`, `hold`, `holdDrag`, `drag`, `doubleTap`, `multiTap`, `holdProgress`…), one taker each. |
-| `attach(el, gestures, options?)` | function → detach | Wires an element's pointer, key and blur events to a `Gestures`. |
+| `attach(el, gestures, options?)` | function → detach | Wires an element's pointer, key and blur events to a `Gestures`; `options.canvas` also shows a presence canvas while the element is on screen and publishes the pointer as my cursor ([Places](presence.md#places)). |
 | `insideOf(el, pad?)` | function | An `inside` test for a press, read live from the element's box. |
 | `createGauge(opts)` | function | A pure 0..1 hold gauge shared by several holders (`hold`, `release`, `read`, `on('full' \| 'empty')`), no timer. |
 | `DEFAULT_PRESS` | const | Press timings and tolerances (`tapPx` 5, `holdMs` 300, `doubleMs` 320…). |
@@ -55,6 +55,14 @@ Types: `Gestures`, `GesturesOptions`, `PointerInput`, `MoveInput`, `CancelReason
 | `createVirtualPointer(gestures, options?)` | function → `VirtualPointer` | A pointer driven by code: a character, a gamepad, a hand, gaze. |
 
 Types: `VirtualPointer`, `VirtualPointerOptions`.
+
+### Pointer field · [guide](virtual-pointer.md#several-pointers-at-once)
+
+| Export | Kind | |
+|---|---|---|
+| `createPointerField(options?)` | function → `PointerField<T>` | One `Gestures` and one virtual pointer per actor, shared handlers (`on`), `move` / `down` / `up` / `cancel` / `sync` / `remove`, `pointers()`, `pressed()`, a `map` hook for a calibrated surface. |
+
+Types: `PointerField`, `PointerFieldOptions`, `FieldPointer`. `GesturesOptions.actor` stamps `GestureEvent.actor`; the command layer copies it into `CommandEvent.actor`.
 
 ### Configuration · [guide](configuration.md)
 
@@ -192,13 +200,13 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 
 | Export | Kind | |
 |---|---|---|
-| `createPages(options?)` | function → `Pages` | The headless controller: list, current page, idle timer, track drag, events. |
+| `createPages(options?)` | function → `Pages` | The headless controller: list, current page, idle timer, track drag, live `configure` / `setApps`, events. |
 | `attachPager(el, pages, options?)` | function → detach | Pointer drags on an element move the track. |
 | `pageCommands(pages, commands, options?)` | function → unregister | `pages.next`, `pages.prev`, `pages.go` (and the choice `pages.page`). |
 | `resolvePagesConfig(...layers)` · `checkPagesConfig(layer)` · `DEFAULT_PAGES` | config | Reads `layer.pages`. |
 | `PAGER_NO_DRAG` | const | The selector of what a pager never starts from. |
 
-Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `PageDef`, `PageWhy`, `PagesConfig`,
+Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `PagesApps`, `PageDef`, `PageWhy`, `PagesConfig`,
 `PagerOptions`, `PageCommandsHost`, `PageCommandsOptions`.
 
 ### `gesture-os/pages/vue`
@@ -217,7 +225,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 | Export | Kind | |
 |---|---|---|
-| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
+| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `claims`, `update`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
 | `PROFILES` · `resolveProfile(base, ...layers)` · `checkProfile(layer)` | const, functions | The `wall`, `tablet`, `phone` and `kiosk` screen profiles; a complete fresh profile; readable problems (never throws). |
 | `isAppId(v)` · `APP_ID` · `MAX_THUMBNAIL` | function, consts | The shape of an application id; the thumbnail size limit (64 KB). |
 | `createAppStage(host, apps, options?)` | function → undo | A `div` per run of the role (`data-gos-app`, `data-gos-state`, `inert` unless active), attached to the core and observed for its size. |
@@ -227,7 +235,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
 `AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`, `AppStageOptions`,
-`AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`.
+`AppPatch`, `AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`, `AppLive`, `PlaceCanvasLike`, `PlaceChannelLike`.
 
 ### `gesture-os/apps/vue`
 
@@ -236,12 +244,39 @@ Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `App
 | `provideApps(optionsOrApps)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
 | `useApps()` | `{ apps, list, runs, embeds, front, switcher, profile }`, all but `apps` as refs. |
 | `provideAppRun(run)` | Says which run the components below draw. |
-| `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. |
+| `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. Throws outside an application. |
+| `useAppRunOrNull(hooks?, { el? })` | The same, `null` (nothing bound) when there is no application above. |
 | `appsKey` · `appRunKey` | The injection keys. |
 
 [Guide](apps.md#vue)
 
 [Guide](apps.md)
+
+## `gesture-os/home`
+
+A home screen as data and a controller: pages of tiles (an application icon or a widget), pages that are an application, a backdrop behind the tiles, one document for portrait and landscape. Composes pages, apps and grid; draws nothing. [Guide](home.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds. |
+| `sanitizeHome(raw, rules)` | function → `HomeDoc` | A lenient reader; never throws. |
+| `landscapeLimits(limits)` · `landscapeOf(rules)` · `tilesInView(page, landscape, rules?)` | functions | The grid seen sideways; the landscape grid of the rules (`rules.landscape`, else the first); the tiles a screen shows. |
+| `withTile` · `withoutTile` · `withPage` · `withoutPage` · `movedPage` · `movedTile` · `withOwnLandscape` · `withAutoLandscape` | functions → `HomeDoc` | Pure operations; a new document, or the same one when nothing can be done. |
+| `sameHome(a, b)` | function → boolean | Same content. |
+| `homeCommands(home, commands, options?)` | function → unregister | `home.next`, `home.prev`, `home.go`, `home.show` (and the choice `home.page`). |
+| `MAX_HOME_PAGES` · `MAX_TILE_OPTIONS_BYTES` · `MAX_PAGE_DATA_BYTES` | consts | 24, 4096, 16384. |
+
+Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePage`, `HomeTile`, `HomeRules`, `HomeKind`, `HomeCommandsOptions`.
+
+### `gesture-os/home/vue`
+
+| Export | |
+|---|---|
+| `provideHome(optionsOrHome)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
+| `useHome()` | `{ home, doc, list, current, landscape, limits, apps, tiles, embedOf }`: the first is the controller, `tiles(page?)` and `embedOf(page, role)` functions, the rest refs. |
+| `homeKey` | The injection key. |
+
+[Guide](home.md#vue)
 
 ## `gesture-os/layout`
 
@@ -324,6 +359,17 @@ Types: `Hands`, `HandsOptions`, `RecognizerName`, `ViewUse`, `WallUse`, `FinderU
 `RolesOptions`, `PoseRead`, `ViewReaderOptions`, `ViewHandMeta`, `ViewActor`, `Pt`, `GestureMode`, `GestureCmd`,
 `HandView`, `GestureStatus`, `AimPose`, `HoldKind`, `WallGesture`, `HandDrag`, `GestureState`, `GestureContext`.
 
+## `gesture-os/view`
+
+Pointer navigation for 3D views and flat plans, one feel for all. [Guide](view.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createViewNav(el, camera, options?)` | function → `ViewNav` | Rotate, pan, two/three fingers, wheel, trackpad and Safari rotation for a 3D view (renderer-free camera adapter). |
+| `createPlaneNav(el, plane, options?)` | function → `PlaneNav` | Pan, pinch and wheel zoom for a 2D plan (`{ x, y, k }`). |
+| `resolveViewConfig(...layers)` · `checkViewConfig(v)` · `DEFAULT_VIEW` | function, value | The `view` config key. |
+| `orbit`, `polarOf`, `zoomAbout`, `panToKeep`, `axisTarget`, `rayAtDepth`, `yawAbout`, `planeHit`, `pickPlane`, `facingPlane`, `twoFingerPose`, `similarity`, `bubbleOf`, `pivotInBubble`, `rotateAbout` | function | Pure geometry on `[x, y, z]`. |
+
 ## `gesture-os/transport`
 
 The link between screens that every protocol of the library talks through. No DOM at import time, no network of its own. [Guide](relay.md#transports)
@@ -381,15 +427,19 @@ Several people on one view: participants, roles, cursors, follow, shared setting
 | `createShared(options)` | function → `Shared` | A replicated key/value document of JSON values (last writer wins per key, state transfer, repair). [Shared document](presence.md#shared-document) |
 | `createCursorChat({ presence, … })` | function → `CursorChat` | A short message next to each pointer, live while typed, held a few seconds once sent (`type`, `send`, `clear`, `messages`). [Cursor chat](presence.md#cursor-chat) |
 | `createPings({ presence, … })` | function → `Pings` | A point of the view marked for a few seconds, seen by everyone (`ping`, `remove`, `list`, events `ping`, `gone`). [Pings](presence.md#pings) |
+| `createPlaces({ presence, pages?, apps?, follow?, hz? })` | function → `Places` | Who shows which page, application or canvas the app declares (`canvas`, `page`, `app`, `place`, `placeOf`, `together`, `here`, `space`, `cursor`, `channel`; a canvas: `cursor(c, { sub })`, `owns`), the follow that brings the place, ephemeral channels per canvas. [Places](presence.md#places) |
+| `spaceWithin(space, root)` | function → boolean | True for `root` and any `root + '/…'`: what a canvas owns (`canvas.owns`). |
+| `attachCanvas(el, canvas, options?)` | function → detach | Shows a canvas while the element is on screen and publishes the pointer over it as my cursor (`attach(el, g, { canvas })` is the shortcut). |
 | `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
 | `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
-| `PING_LIMITS` · `readPingPoint` | const · function | The pings' limits and how a point is read. |
+| `PING_LIMITS` · `readPingPoint` · `readPingView` | const · function | The pings' limits, how a point and an author's view are read. |
+| `PLACE_LIMITS` | const | The places' limits (16 canvases a screen, 64 keys a state). |
 
 Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`, `Role`, `ExtensionMessage`,
 `PresenceExtension`, `Shared`, `SharedOptions`, `SharedEvents`, `SharedChange`, `SharedSnapshot`, `Simulation`,
-`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`, `CursorChat`, `ChatOptions`, `ChatEvents`, `ChatMessage`, `Pings`,
+`SimulationOptions`, `SimParticipant`, `SimStep`, `SimAction`, `Places`, `PlacesOptions`, `Place`, `PlaceCanvas`, `PlaceChannel`, `PlacePages`, `PlaceApps`, `CanvasLike`, `AttachCanvasOptions`, `CursorChat`, `ChatOptions`, `ChatEvents`, `ChatMessage`, `Pings`,
 `PingOptions`, `PingEvents`, `Ping`, `PingPoint`.
 
 ## `gesture-os/relay`

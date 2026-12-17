@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS places demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: #1d2330; color: #e8ecf4 }
+    body { display: grid; grid-template-rows: auto auto 1fr auto }
+    #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; background: #11151d }
+    button { font: inherit; height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: #343c52; color: inherit; cursor: pointer }
+    button[aria-pressed="true"] { background: #3d6be5; color: #fff }
+    .chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 99px; background: #343c52 }
+    .chip i { width: 10px; height: 10px; border-radius: 50% }
+    .chip button { height: 26px; padding: 0 10px; background: #4a5472 }
+    .chip .where { color: #8d99b8; font-size: 12px }
+    #tabs { display: flex; gap: 8px; padding: 8px }
+    #views { position: relative; margin: 0 12px }
+    .view { position: absolute; inset: 0; border: 1px solid #4a5472; border-radius: 12px; background: #2a3142; overflow: hidden; touch-action: none }
+    .view[hidden] { display: none }
+    .view h2 { margin: 12px; font-size: 16px; color: #8d99b8; font-weight: 500 }
+    .cursor { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none; transition: left .06s linear, top .06s linear }
+    .cursor.down { transform: scale(1.6) }
+    .cursor span { position: absolute; left: 14px; top: 8px; padding: 1px 6px; border-radius: 99px; background: inherit; color: #fff; font-size: 11px; white-space: nowrap }
+    #trial { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; gap: 12px; justify-items: center; text-align: center }
+    #count { font-size: 64px; font-variant-numeric: tabular-nums }
+    #log { margin: 8px 12px 12px; color: #8d99b8; white-space: pre-line; min-height: 3.6em }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <strong id="me"></strong>
+    <span id="chips">no other screen</span>
+    <button id="stop" hidden>Stop following</button>
+  </div>
+  <div id="tabs">
+    <button id="tab-view3d" aria-pressed="true">3D view</button>
+    <button id="tab-bench" aria-pressed="false">Bench</button>
+  </div>
+  <div id="views">
+    <section class="view" id="view3d"><h2>3D view (cursors are drawn only when both tabs show it)</h2></section>
+    <section class="view" id="bench" hidden>
+      <h2>Bench (a shared counter, a channel of this canvas)</h2>
+      <div id="trial"><div id="count">0</div><button id="inc">+1</button></div>
+    </section>
+  </div>
+  <div id="log"></div>
+  <!-- Run `npm run build`, then serve the repository root (e.g. `npx serve .`) and open /examples/places/ in two tabs.
+       The variant with three pages is /examples/places/pages.html. -->
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

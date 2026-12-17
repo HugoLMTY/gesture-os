@@ -119,7 +119,9 @@ stateDiagram-v2
 1. **`mount(el, ctx)`**: the core calls it when the run has an element. Use it for a plain DOM application.
 2. **No `mount`, `bind(run, instance)`**: the host draws the application itself (a framework component, a
    three.js scene) and gives the instance back. `apps.context(run)` gives it the same `ctx` (state, box, commands).
-   `bind(run, null)` says the host dropped it. `attach` is still how the host tells the core which element the run
+   `bind(run, null)` says the host dropped it: the core takes the instance's `snapshot()` first (when it has one), so
+   what the instance knew is in `ctx.state` and in `apps.snapshot()` when it comes back. `ctx.state` is read live: a
+   context taken before the run had any state sees it when it arrives. `attach` is still how the host tells the core which element the run
    lives in, so `ctx.box()` works.
 
 Both end in the same `active` run.
@@ -163,6 +165,26 @@ stateDiagram-v2
 `apps.claimed(trigger)` is `true` when the active front application, or an active `page` embed, lists the trigger in
 its `claims`. Ask it from a binding's `when`, or before you run a global shortcut, so that an application's own keys
 win while it is in front.
+
+`apps.claims()` lists the triggers claimed now (sorted, the same array until the set changes), and the `claims` event
+(`{ claims }`) fires when that set changes: another application came to the front, an active `page` embed started or
+stopped, or `apps.update` changed some `claims`. Use it to refresh a hint line or a rebinding.
+
+## Changing an application live
+
+`apps.update(id, patch)` changes the display fields of a registered application: `name`, `icon`, `color` and `claims`
+(`null` removes `icon`, `color` or `claims`; `id`, `mount` and `keepAlive` are not patchable). The definition object you
+registered is changed in place, so `apps.get(id)` and `ctx.app` show it at once. It emits `update` (`{ id, app, changed }`,
+the fields that really changed) and then `list`, so `useApps().list` follows. It answers `false` (and emits `refused`
+`update`) for an unknown id, an invalid value or a definition that cannot be written (a frozen object); a patch that
+changes nothing answers `true` and says nothing.
+
+```ts
+apps.update('notes', { name: 'Notes (2)', icon: 'file-text' })
+apps.on('update', ({ id, changed }) => ...)
+```
+
+An application no longer needs a getter for a name that changes.
 
 ## Screen profiles
 
@@ -292,13 +314,44 @@ const { run, state, active, context } = useAppRun({ pause() {}, resume() {}, sna
   for its component again). `state` and `active` follow the run, `context` is `apps.context(run)` (state kept, `box()`,
   `command`). With `el` (a ref or a getter) the element is attached to the core while it is set, so `ctx.box()` works.
   The run must exist when the component is mounted (the shell opened it).
+- `useAppRun` throws when no `provideApps` / `provideAppRun` is above it. A component that can also be drawn outside an
+  application uses **`useAppRunOrNull(hooks?, { el? })`**: the same, but `null` (and nothing bound) when there is no
+  application above it. `useAppRun` keeps its type, so a component that is always inside one is not forced to test.
+
+## Live
+
+An application can be shown on several screens at once. Give `createApps` the places of `gesture-os/presence` and every
+application gets `ctx.live`, its canvas (`places.app(id)`) with no `show` and no `destroy`, which the stage keeps:
+
+```ts
+const places = createPlaces({ presence, apps })          // reads which application is in front
+const apps = createApps({ places })                      // structural: `{ app(id) }` is enough
+
+apps.register({
+  id: 'notes', name: 'Notes',
+  mount(el, ctx) {
+    const live = ctx.live                                 // null without `places`
+    el.onpointermove = (e) => live?.cursor({ x: e.offsetX / el.clientWidth, y: e.offsetY / el.clientHeight })
+    live?.cursor(null)                                    // when the pointer leaves
+    live?.cursor({ x: 0.5, y: 0.5 }, { sub: 'n:42' })     // aimed at a part: published in 'app:notes/n:42' (`live.owns(space)` tells it is ours)
+    const draft = live?.channel<{ text: string }>('draft')   // closed when the application is unmounted
+    return { unmount() {} }
+  },
+})
+```
+
+`live.space` is `app:<id>`, `live.here()` the screens that have it in front (`{ id, name, color, self }`, me first, the same
+array until something changes), `live.cursor(c)` takes 0..1 of the application's box. Channels follow the rules of
+[Places](presence.md#places) and are closed at unmount; after it, `live` and its channels do nothing. An application writes no
+glue. (`createApps` and `createPlaces` need each other: pass `{ app: (id) => places.app(id) }` when `places` is made second.)
 
 ## Events
 
 `apps.on(type, fn)` returns its own undo. `list` (the registered applications, after one was registered or removed),
 `runs` (the runs changed: states, thumbnails, additions), `front`
 (`{ front, previous }`), `state` (`{ run, app, state, previous }`), `switcher`, `profile`, `error`
-(`{ run, app, phase, error }`) and `refused` (`{ what, id, reason }`). A throwing listener never breaks the core.
+(`{ run, app, phase, error }`), `refused` (`{ what, id, reason }`), `update` (`{ id, app, changed }`) and `claims`
+(`{ claims }`). A throwing listener never breaks the core.
 
 ## API reference
 

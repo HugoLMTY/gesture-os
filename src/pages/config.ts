@@ -5,6 +5,7 @@ export interface PagesConfig {
   loop: boolean              // true: next() after the last page goes back to the first (and prev() the other way). A drag never loops.
   idleMs: number | null      // null or 0: never. Else: after this long without touch(), go to idlePage
   idlePage: string | null    // null: the first page shown
+  idleInApp: boolean         // false: with `apps` given to the pages, the idle return waits while an application is in front. true: it goes back anyway.
   dragPx: number             // 12: movement along the axis before a press becomes a page drag (px)
   dragShare: number          // 0.12: share of a page the drag must pass to change page (0..1)
   flickSpeed: number         // 0.5: pages per second; a faster release changes page whatever the distance
@@ -15,6 +16,7 @@ export const DEFAULT_PAGES: PagesConfig = Object.freeze({
   loop: true,
   idleMs: null,
   idlePage: null,
+  idleInApp: false,
   dragPx: 12,
   dragShare: 0.12,
   flickSpeed: 0.5,
@@ -32,7 +34,7 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 function validValue(k: string, v: unknown): boolean {
   switch (k) {
-    case 'loop': return typeof v === 'boolean'
+    case 'loop': case 'idleInApp': return typeof v === 'boolean'
     case 'idleMs': return v === null || (finite(v) && v >= 0)
     case 'idlePage': return v === null || (typeof v === 'string' && v !== '')
     default: return finite(v) && v >= 0 && (!UNIT.includes(k) || v <= 1)
@@ -40,7 +42,7 @@ function validValue(k: string, v: unknown): boolean {
 }
 function expected(k: string): string {
   switch (k) {
-    case 'loop': return 'a boolean'
+    case 'loop': case 'idleInApp': return 'a boolean'
     case 'idleMs': return 'a finite number >= 0 or null'
     case 'idlePage': return 'a non-empty string or null'
     default: return UNIT.includes(k) ? 'a finite number between 0 and 1' : 'a finite number >= 0'

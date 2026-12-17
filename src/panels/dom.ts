@@ -579,7 +579,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         const { panel } = ctx
         if (e.phase === 'start') {
           const s = panel.state
-          if (s.pinned || s.collapsed || (panel.def.resize ?? 'x') === 'none') return false
+          if (s.pinned || (panel.def.resize ?? 'x') === 'none') return false
           const r = panel.rect
           e.data[RESIZE] = {
             startW: r.width,
@@ -593,7 +593,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         const d = e.data[RESIZE] as ResizeData
         if (e.phase === 'move' || e.phase === 'start') {
           // Height follows only once the pointer really left the horizontal, and only for 'xy' panels.
-          if (panel.def.resize === 'xy' && Math.abs(e.dy) >= core.config.resizeHeightPx) d.touched = true
+          // A collapsed panel (its title bar alone) is resized in width only: its stored height is left as it is.
+          if (panel.def.resize === 'xy' && !panel.state.collapsed && Math.abs(e.dy) >= core.config.resizeHeightPx) d.touched = true
           panel.resizeTo(d.startW + e.dx, d.touched ? d.startH + e.dy : undefined, { source: 'pointer', minWidth: d.minW })
         } else if (e.cancelled) {
           panel.resetSize()
@@ -715,7 +716,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       const host = resolveHost()
       const box: Box | undefined = host ? { width: host.clientWidth, height: host.clientHeight } : undefined
       // Does the content's own minimum fit in the area? Measured with the floor released, then put back.
-      if (host && panel.state.width !== null && !panel.state.collapsed && host.clientWidth > 0) {
+      if (host && panel.state.width !== null && host.clientWidth > 0) {
         const st = root.style
         const prev = { w: st.width, min: st.minWidth, max: st.maxWidth }
         st.minWidth = '0'
@@ -827,8 +828,9 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       const onKey = (ev: KeyboardEvent) => {
         const delta = ARROWS[ev.key]
         const s = panel.state
-        const xy = panel.def.resize === 'xy'
-        if (!delta || s.pinned || s.collapsed || (panel.def.resize ?? 'x') === 'none') return
+        // Collapsed: the width only (the stored height stays, the title bar has no height to give).
+        const xy = panel.def.resize === 'xy' && !s.collapsed
+        if (!delta || s.pinned || (panel.def.resize ?? 'x') === 'none') return
         ev.preventDefault()
         // Left/right change the width; up/down the height, for 'xy' panels only.
         if (!delta[0] && !xy) return

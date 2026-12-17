@@ -37,6 +37,36 @@ export interface AppInstance<S = unknown> {
   unmount(): void
 }
 
+/** The channel of a canvas, structurally (`PlaceChannel` of `gesture-os/presence` fits): this module imports nothing of the presence. */
+export interface PlaceChannelLike<S extends Record<string, unknown> = Record<string, unknown>> {
+  state(): Readonly<Partial<S>>
+  set(patch: Partial<S>): boolean
+  send(type: string, body?: unknown): boolean
+  on(type: 'state', fn: (e: { state: Readonly<Partial<S>>; from: string }) => void): () => void
+  on(type: 'cmd', fn: (e: { from: string; type: string; body: unknown; role: string }) => void): () => void
+  off(): void
+}
+/** The canvas of an application, structurally (`PlaceCanvas` of `gesture-os/presence` fits). */
+export interface PlaceCanvasLike {
+  readonly space: string
+  here(): readonly { id: string; name: string; color: string; self: boolean }[]
+  cursor(c: { x: number; y: number; z?: number; down?: boolean } | null, o?: { sub?: string }): void
+  channel<S extends Record<string, unknown>>(name: string, o?: { hz?: number }): PlaceChannelLike<S>
+}
+/** The canvas of the application, the same shape as any canvas but with no `show` and no `destroy`: the stage keeps those. */
+export interface AppLive {
+  /** `app:<id>`: the space of its cursors. */
+  readonly space: string
+  /** Who shows this application (me first). The same array until something changes. */
+  here(): readonly { id: string; name: string; color: string; self: boolean }[]
+  /** My pointer on it, in 0..1 of the application's box; `null` when it leaves. `sub` names the object aimed at (`app:<id>/<sub>`). */
+  cursor(c: { x: number; y: number; z?: number; down?: boolean } | null, o?: { sub?: string }): void
+  /** True for `space` and any `space + '/…'`: what a cursor of this application can carry. */
+  owns(space: string): boolean
+  /** An ephemeral state shared by those who show this application. Closed when the application is unmounted. */
+  channel<S extends Record<string, unknown> = Record<string, unknown>>(name: string, o?: { hz?: number }): PlaceChannelLike<S>
+}
+
 export interface AppContext<S = unknown, X = unknown> {
   readonly app: AppDefinition<S, X>
   readonly run: string
@@ -51,6 +81,8 @@ export interface AppContext<S = unknown, X = unknown> {
   command(name: string, handler: (e: any) => boolean | void, opts?: object): () => void
   home(): void
   close(): void
+  /** The application's shared canvas (who is here, cursors, channels); `null` when the host gave no `places`. */
+  readonly live: AppLive | null
 }
 
 export interface AppRun { run: string; app: string; role: AppRole; state: AppState; frontAt: number; thumbnail: string | null }
@@ -69,11 +101,13 @@ export interface AppsOptions<X = unknown> {
   /** The box of the element of this run (null when none is attached), never the window's. */
   box?: (run: string, el: HTMLElement | null) => AppBox
   now?: () => number
+  /** `createPlaces()` of `gesture-os/presence` (structurally): gives every application its `ctx.live`, the canvas `places.app(id)`. */
+  places?: { app(id: string): PlaceCanvasLike }
 }
 
 export interface AppsSnapshot { v: 1; front: string | null; runs: { app: string; state?: unknown }[] }
 
-export type AppsEventType = 'list' | 'runs' | 'front' | 'state' | 'switcher' | 'profile' | 'error' | 'refused'
+export type AppsEventType = 'list' | 'runs' | 'front' | 'state' | 'switcher' | 'profile' | 'error' | 'refused' | 'update' | 'claims'
 /** What each event carries. */
 export interface AppsEvents {
   /** The registered applications, after one was registered or removed. */
@@ -85,12 +119,30 @@ export interface AppsEvents {
   profile: ScreenProfile
   error: { run: string | null; app: string | null; phase: string; error: unknown }
   refused: { what: string; id: string; reason: AppRefusal }
+  /** `update(id, patch)` changed a registered application: `changed` lists the fields that really did. */
+  update: { id: string; app: AppDefinition<any, any>; changed: (keyof AppPatch)[] }
+  /** The set of triggers claimed by the application in front (and the active `page` embeds) changed. Sorted, no duplicates. */
+  claims: { claims: readonly string[] }
+}
+/** What `apps.update` may change: display fields and `claims`. `null` removes `icon`, `color` or `claims`. Never `id` or `mount`. */
+export interface AppPatch {
+  name?: string
+  icon?: string | null
+  color?: string | null
+  claims?: readonly string[] | null
 }
 /** Why a request was not done. */
 export type AppRefusal = 'unknown' | 'invalid' | 'kiosk' | 'switcher' | 'role' | 'state' | 'front' | 'mount' | 'version' | 'destroyed'
 
 export interface Apps<X = unknown> {
   register(def: AppDefinition<any, X>): () => void
+  /**
+   * Changes at once the name, icon, color or claims of a registered application (the definition object is changed in place,
+   * so `get(id)` and `ctx.app` see it), then emits `update` and `list`. `false` for an unknown id, a patch with an invalid value
+   * or a definition that cannot be written (refused, nothing changed); `true` when it was valid, even if nothing changed
+   * (then nothing is emitted). `id`, `mount` and `keepAlive` are not patchable.
+   */
+  update(id: string, patch: AppPatch): boolean
   get(id: string): AppDefinition<any, X> | null
   list(): AppDefinition<any, X>[]
   /** The applications that fill the screen (role `front`), the most recent first. */
@@ -108,6 +160,8 @@ export interface Apps<X = unknown> {
   context(run: string): AppContext<unknown, X> | null
   resize(run?: string): void
   claimed(trigger: string): boolean
+  /** The triggers claimed now, sorted: what `claimed` answers `true` for. The same array until the set changes. */
+  claims(): readonly string[]
   readonly switcher: boolean
   setSwitcher(open: boolean): boolean
   readonly profile: ScreenProfile
@@ -146,6 +200,9 @@ interface Rec {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const sameBox = (a: AppBox | null, b: AppBox) => !!a && a.width === b.width && a.height === b.height && a.landscape === b.landscape
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+/** What a channel asked of an application that is gone gives back: nothing and no effect. */
+const deadChannel = <S extends Record<string, unknown>>(): PlaceChannelLike<S> =>
+  ({ state: () => ({}), set: () => false, send: () => false, on: () => () => undefined, off: () => undefined }) as unknown as PlaceChannelLike<S>
 const RUN_KEY = /^[A-Za-z0-9._:-]{1,64}$/
 
 export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
@@ -174,7 +231,21 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
   const toRun = (r: Rec): AppRun => ({ run: r.run, app: r.app, role: r.role, state: r.state, frontAt: r.frontAt, thumbnail: r.thumbnail })
   const byRecency = (a: Rec, b: Rec) => b.frontAt - a.frontAt || b.seq - a.seq
   const runsNow = () => [...recs.values()].filter((r) => r.role === 'front').sort(byRecency).map(toRun)
-  const changed = () => emit('runs', runsNow())
+  const takesNow = (r: Rec | undefined) => !!r && r.state === 'active' && !!defs.get(r.app)?.claims?.length
+  let claimsNow: readonly string[] = Object.freeze([])
+  /** Tells `claims` when what the front application and the active page embeds take has changed. */
+  function checkClaims(): void {
+    if (destroyed) return
+    const set = new Set<string>()
+    const front = frontId ? recs.get(frontId) : undefined
+    if (takesNow(front)) for (const t of defs.get(front!.app)!.claims!) if (typeof t === 'string') set.add(t)
+    for (const r of recs.values()) if (r.role === 'page' && takesNow(r)) for (const t of defs.get(r.app)!.claims!) if (typeof t === 'string') set.add(t)
+    const next = [...set].sort()
+    if (next.length === claimsNow.length && next.every((t, i) => t === claimsNow[i])) return
+    claimsNow = Object.freeze(next)
+    emit('claims', { claims: claimsNow })
+  }
+  const changed = () => { emit('runs', runsNow()); checkClaims() }
   const kioskName = () => profile.kiosk
   const isBase = (r: Rec) => r.role === 'front' && kioskName() !== null && r.app === kioskName()
   const isOverlay = (r: Rec) => r.role === 'front' && kioskName() !== null && r.app !== kioskName()
@@ -191,6 +262,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
     const previous = frontId
     frontId = id
     emit('front', { front: id, previous })
+    checkClaims()
   }
 
   // ---- the element's box
@@ -208,12 +280,44 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
     const def = defs.get(r.app)!
     let live = true
     const unsubs: (() => void)[] = []
-    const saved = r.saved
+    const channels = new Set<PlaceChannelLike>()
+    let canvas: PlaceCanvasLike | null | undefined
+    let liveApi: AppLive | null | undefined
+    const canvasOf = (): PlaceCanvasLike | null => {
+      if (canvas === undefined) canvas = options.places ? (safe(r, 'live', () => options.places!.app(def.id)) ?? null) : null
+      return canvas
+    }
+    const liveOf = (): AppLive | null => {
+      if (liveApi !== undefined) return liveApi
+      const c = canvasOf()
+      if (!c) return (liveApi = null)
+      let from: readonly unknown[] | undefined
+      let mapped: { id: string; name: string; color: string; self: boolean }[] = []
+      liveApi = {
+        space: c.space,
+        here() {
+          if (!live) return []
+          const list = safe(r, 'live', () => c.here()) ?? []
+          if (list !== from) { from = list; mapped = list.map((p) => ({ id: p.id, name: p.name, color: p.color, self: p.self })) }
+          return mapped
+        },
+        cursor(p, o) { if (live) safe(r, 'live', () => c.cursor(p, o)) },
+        owns: (sp) => typeof sp === 'string' && (sp === c.space || (sp.startsWith(c.space) && sp.charCodeAt(c.space.length) === 47)),
+        channel(name, o) {
+          if (!live) return deadChannel()
+          const ch = safe(r, 'live', () => c.channel(name, o))
+          if (!ch) return deadChannel()
+          channels.add(ch as PlaceChannelLike)
+          return ch as never
+        },
+      }
+      return liveApi
+    }
     const ctx: AppContext<unknown, X> = {
       app: def,
       run: r.run,
       role: r.role,
-      state: saved,
+      get state() { return r.saved },
       get profile() { return profile },
       get services() { return options.services as X },
       box: () => boxOf(r),
@@ -228,9 +332,16 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       },
       home: () => { if (live) api.home() },
       close: () => { if (live) void api.close(r.run) },
+      get live() { return live ? liveOf() : null },
     }
     r.ctx = ctx
-    r.killCtx = () => { live = false; for (const u of [...unsubs]) u(); unsubs.length = 0 }
+    r.killCtx = () => {
+      live = false
+      for (const u of [...unsubs]) u()
+      unsubs.length = 0
+      for (const ch of [...channels]) safe(r, 'live', () => ch.off())     // its channels close with it
+      channels.clear()
+    }
     return ctx
   }
 
@@ -391,6 +502,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       if (defs.has(def.id)) console.warn(`gesture-os: application "${def.id}" is registered twice; the last registration replaces the previous one`)
       defs.set(def.id, def)
       emit('list', api.list())
+      checkClaims()
       if (kioskName() === def.id && !recs.has(def.id)) void api.open(def.id)
       return () => {
         if (defs.get(def.id) !== def) return
@@ -400,6 +512,42 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
         if (frontId && !recs.has(frontId)) setFront(null)
         changed()
       }
+    },
+    update(id, patch) {
+      if (destroyed) return false
+      const def = typeof id === 'string' ? defs.get(id) : undefined
+      if (!def) { refuse('update', String(id), 'unknown'); return false }
+      if (!isRecord(patch)) { refuse('update', id, 'invalid'); return false }
+      const str = (v: unknown) => typeof v === 'string'
+      const next: Partial<Record<keyof AppPatch, unknown>> = {}
+      for (const k of ['name', 'icon', 'color', 'claims'] as const) {
+        if (!Object.prototype.hasOwnProperty.call(patch, k) || patch[k] === undefined) continue
+        const v = patch[k]
+        const ok = k === 'name' ? str(v) && v !== ''
+          : k === 'claims' ? v === null || (Array.isArray(v) && v.every(str))
+          : v === null || str(v)
+        if (!ok) { refuse('update', id, 'invalid'); return false }
+        next[k] = k === 'claims' && Array.isArray(v) ? [...v] : v
+      }
+      const was = def as unknown as Record<string, unknown>
+      const sameList = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((t, i) => t === b[i])
+      const diff = (Object.keys(next) as (keyof AppPatch)[]).filter((k) => {
+        const v = next[k]
+        if (k === 'claims') return v === null ? was.claims !== undefined : !sameList(was.claims, v)
+        return v === null ? was[k] !== undefined : was[k] !== v
+      })
+      if (diff.length === 0) return true
+      const old = diff.map((k) => [k, was[k]] as const)
+      try {
+        for (const k of diff) { if (next[k] === null) delete was[k]; else was[k] = next[k] }
+      } catch {
+        try { for (const [k, v] of old) { if (v === undefined) delete was[k]; else was[k] = v } } catch { /* a definition that cannot be written */ }
+        refuse('update', id, 'invalid'); return false
+      }
+      emit('update', { id, app: def, changed: diff })
+      emit('list', api.list())
+      checkClaims()
+      return true
     },
     get: (id) => defs.get(id) ?? null,
     list: () => [...defs.values()],
@@ -545,6 +693,9 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       if (typeof defs.get(r.app)?.mount === 'function') { refuse('bind', run, 'mount'); return }
       if (instance === null || instance === undefined) {
         if (!r.instance) return
+        // The host drops the instance without unmounting it, but what it keeps is not lost: the next `ctx.state` has it.
+        const inst = r.instance
+        if (typeof inst.snapshot === 'function') { const s = safe(r, 'snapshot', () => inst.snapshot!()); if (s !== undefined) r.saved = s }
         teardown(r, { keep: false, unmount: false })
         setState(r, frontId === r.run || (r.role !== 'front' && r.want) ? 'starting' : 'suspended')
         return
@@ -575,6 +726,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       }
     },
 
+    claims: () => claimsNow,
     claimed(trigger) {
       const takes = (r: Rec | undefined) => !!r && r.state === 'active' && !!defs.get(r.app)?.claims?.includes(trigger)
       if (takes(frontId ? recs.get(frontId) : undefined)) return true

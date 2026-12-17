@@ -374,14 +374,14 @@ export function createSpace(o: SpaceOptions = {}): Space {
   const free = (): boolean => profile.windows === 'free' || hasOwnLayout(page, profile.id)
 
   /** Brings `resolved` and `budget` up to date; tells what changed; keeps the embeds in step. */
-  function refresh(): void {
+  function refresh(force = false): void {
     const next = compute()
     const layoutChanged = !sameResolved(resolved, next)
     if (layoutChanged) resolved = next
     const nextBudget = budgetOf(resolved)
     const budgetChanged = !sameBudget(budget, nextBudget)
     if (budgetChanged) budget = nextBudget
-    if (layoutChanged) emit('layout', { resolved })
+    if (layoutChanged || force) emit('layout', { resolved })
     if (budgetChanged) emit('budget', { budget })
     syncEmbeds()
   }
@@ -868,6 +868,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     get profile() { return profile },
     setProfile(p) {
       if (destroyed) return
+      const before = profile
       profile = profileOf(p, profile)
       eff = rulesNow()
       kept = bag<Rect>()
@@ -875,7 +876,8 @@ export function createSpace(o: SpaceOptions = {}): Space {
       lingering.clear()
       grabsBy.clear()
       for (const id of [...seeded]) unseed(id)
-      refresh()
+      // What a window may give or take (`can`) follows the profile's `edit`: `layout` is told even when the rectangles are the same, so a renderer asks again.
+      refresh(before.id !== profile.id || before.edit !== profile.edit)
       if (had) tellGrabs()
     },
     get view() { return view },

@@ -379,6 +379,7 @@ A zone belongs to a window (`owner`). An application draws a handle for it (`ctx
 - **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner sets `attach: true` and
   `to: [owner]`; the drop commits the page without the element, reason `attach`.
 - **Attributes.** `data-gos-grab="detach"`, `data-gos-attach` (zone and window), `data-gos-zone`, `data-gos-owner`.
+- **Profile.** What a window may give follows the profile's `edit` (`wall`: `move`, no detach). `setProfile` emits `layout` when the `id` or the `edit` changes, even if the rectangles are the same, so the stage tells the application's placer again.
 - **Refusals** (`refused`, in this order): `destroyed`, `invalid` (an unknown owner or an id that is not a zone name), `edit` (the
   profile does not allow it), `unknown`, `hidden`, `invalid` (the zone is already out), `busy`, `full` (no room left).
 

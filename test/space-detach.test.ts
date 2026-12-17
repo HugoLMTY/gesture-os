@@ -397,3 +397,18 @@ test('a tiled profile may carry a zone out too', () => {
   assert.equal(one(space).detached, true)
   assert.ok(space.rectOf('z-1'))
 })
+
+test('a change of profile that changes what a window may give emits layout even when the rectangles are the same', () => {
+  const { space, w } = make(page([win('a')]), { profile: 'desktop' })
+  assert.equal(space.can('detach', 'a'), true)
+  w.clear()
+  space.setProfile('wall')
+  assert.equal(space.can('detach', 'a'), false)
+  assert.equal(w.of('layout').length, 1, 'a renderer asks can() again')
+  w.clear()
+  space.setProfile('wall')
+  assert.equal(w.of('layout').length, 0, 'the same profile: nothing')
+  space.setProfile('desktop')
+  assert.equal(space.can('detach', 'a'), true)
+  assert.equal(w.of('layout').length, 1)
+})

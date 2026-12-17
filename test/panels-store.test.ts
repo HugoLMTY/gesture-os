@@ -64,7 +64,7 @@ test('def.initial applies to a never-saved panel and counts as the saved baselin
 test('state exposes layout, order, auto and flags; setStatus updates the flags', () => {
   const core = make()
   const p = core.define({ id: 'a' })
-  assert.deepEqual(p.state, { ...defaultLayout(), order: 1, auto: true, canGrow: { right: true, bottom: true }, dragging: false, resizing: false, ready: false })
+  assert.deepEqual(p.state, { ...defaultLayout(), order: 1, auto: true, canGrow: { right: true, bottom: true }, dragging: false, resizing: false, ready: false, out: false })
   p.setStatus({ dragging: true, ready: true })
   assert.equal(p.state.dragging, true)
   assert.equal(p.state.ready, true)

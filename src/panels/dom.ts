@@ -7,6 +7,7 @@ import { isEditable } from '../keys.ts'
 import type { GestureEvent, PressConfig } from '../types.ts'
 import {
   createPanelsCore,
+  panelZone,
   type PanelCore,
   type PanelDef,
   type DismissOptions,
@@ -19,6 +20,32 @@ import type { Box } from './geometry.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
+
+/**
+ * The place of a zone of a page, by its name: the shape of `AppPlace` of `gesture-os/apps` (pass `ctx.place`), declared here
+ * so that the panels import nothing of the applications. A panel with `def.place` is the zone `panelZone(id)`.
+ */
+export interface PanelPlace {
+  readonly zone: string
+  /** The element of the page the panel is drawn in while it is out; null while it is in its host. */
+  readonly el: HTMLElement | null
+  /** `el !== null`. */
+  readonly out: boolean
+  /** The page would take the panel out now. */
+  can(): boolean
+  /** Hands a drag to the page (points and rectangle in client px). Null: refused. */
+  grab(o: {
+    at: { x: number; y: number }
+    rect: { x: number; y: number; width: number; height: number }
+    pointer?: string
+    pointerId?: number
+    layer?: 'page' | 'view'
+  }): { move(p: { x: number; y: number }): void; drop(): boolean; cancel(): void } | null
+  /** Asks the page to put the panel back in its window. */
+  home(): boolean
+  /** Called when `el`, `out` or `can()` may have changed. Returns the function that stops. */
+  on(fn: () => void): () => void
+}
 
 export interface PanelsOptions extends PanelsCoreOptions {
   /** Press tolerances of the private Gestures instance. Ignored when `gestures` is given. */
@@ -39,6 +66,8 @@ export interface PanelsOptions extends PanelsCoreOptions {
    * Default true; the config's `escapeMs: null` turns it off everywhere.
    */
   escape?: boolean | ((ev: KeyboardEvent) => boolean)
+  /** `ctx.place` of `gesture-os/apps`: the place of a zone by its name. Without it no panel leaves its host (see `def.place`). */
+  place?: (zone: string) => PanelPlace | null
 }
 
 export interface PanelMountParts {
@@ -50,6 +79,11 @@ export interface PanelMountParts {
   resize?: HTMLElement
   /** Scrolling content element; only used to measure the 'content' minimum width. */
   content?: HTMLElement
+  /**
+   * A panel that leaves its host (`def.place`): the controller moves `root` into `outEl` while the panel is out and puts it back
+   * in its own parent when it comes in. `false`: the renderer does it (Vue: a `<Teleport>`). Default true.
+   */
+  reparent?: boolean
 }
 
 export interface UnmountOptions {
@@ -68,6 +102,10 @@ export interface PanelMount {
 
 export interface Panel extends PanelCore {
   mount(parts: PanelMountParts): PanelMount
+  /** Asks the page to put the panel back in its window (`place.home()`). False when it is not out or the page refuses. */
+  home(): boolean
+  /** The element of the page the root is drawn in while the panel is out (`place.el`); null otherwise. */
+  readonly outEl: HTMLElement | null
 }
 
 export interface Panels {
@@ -276,6 +314,8 @@ const ARROWS: Record<string, [number, number] | undefined> = {
 const ARIA_KEYS = 'ArrowLeft ArrowRight ArrowUp ArrowDown'
 const OWNER = '__gosPanel'
 
+interface MoveData { x: number; y: number; auto: boolean; behind: boolean }
+
 interface Ctx {
   panel: Panel
   root: HTMLElement
@@ -306,6 +346,37 @@ interface Ctx {
   barTeardown: (() => void) | null
   handleTeardown: (() => void) | null
   rootTeardown: (() => void) | null
+  /** The place of the panel in the page (`def.place` with `options.place`), else null. */
+  place: PanelPlace | null
+  /** The controller moves the root into the page's element while the panel is out (the mount's `reparent`). */
+  reparent: boolean
+  /** Where the root was before the controller moved it into `into`. */
+  origin: { parent: Node; next: Node | null } | null
+  /** The element of the page the controller put the root in. */
+  into: HTMLElement | null
+  /**
+   * The parent the root has when it is not in an element of the page: the panel's host, whoever moves the root (the controller
+   * or the renderer). Null until the root has been seen there (a panel mounted already out, by a renderer that moved it first).
+   */
+  home: HTMLElement | null
+  /** The last element of the page the place gave: a root still inside it is not at home (a renderer puts it back a tick late). */
+  lastOut: HTMLElement | null
+  /** Where the panel was when it left its host: where it comes back to when the page gives it back outside its own drag. */
+  leftAt: MoveData | null
+  /** The host the ResizeObserver of the mount watches. */
+  watchedHost: HTMLElement | null
+  /** The bar / the resize handle had `data-gos-handle` / were in a `data-gos-no-grab` before the controller wrote them. */
+  ownHandle: boolean
+  ownNoGrab: boolean
+  /** The grab of the page held by the drag in progress. */
+  grab: { move(p: { x: number; y: number }): void; drop(): boolean; cancel(): void } | null
+  /** The pointer of the drag in progress. */
+  pointerId: number | null
+  /** Where a cancelled drag puts the panel back, once the page lets it come in (the place was still out when it was cancelled). */
+  restore: MoveData | null
+  /** Reads the place: out or not, in which element. */
+  sync: () => void
+  offPlace: (() => void) | null
   observe: () => void
   measure: () => void
   apply: () => void
@@ -354,8 +425,29 @@ export function createPanels(options: PanelsOptions = {}): Panels {
 
   const resolveHost = (): HTMLElement | null => {
     if (hostEl) return hostEl
-    for (const ctx of mounts.values()) return ctx.root.parentElement
-    return null
+    // A root that is out is in the page's element, wherever it was put (by the controller or by the renderer): the host is
+    // where it comes from, and never follows it. Until a root has been seen at home, the host stays the one of before.
+    for (const ctx of mounts.values()) {
+      const home = homeOfCtx(ctx)
+      if (home) return home
+    }
+    return mounts.size > 0 ? observedHost : null
+  }
+  /** Is the element in (or is it) the page's element the panel is drawn in while it is out? */
+  const inPage = (ctx: Ctx, el: HTMLElement): boolean => {
+    let current: HTMLElement | null = null
+    try { current = ctx.place?.el ?? null } catch { current = null }
+    for (const page of [current, ctx.lastOut]) {
+      if (page && (page === el || (typeof page.contains === 'function' && page.contains(el)))) return true
+    }
+    return false
+  }
+  /** The parent of the panel's root when it is at home; remembered while it is in the page's element. */
+  const homeOfCtx = (ctx: Ctx): HTMLElement | null => {
+    const parent = ctx.root.parentElement
+    if (!ctx.place) return parent
+    if (parent && !inPage(ctx, parent)) ctx.home = parent
+    return ctx.home ?? (ctx.origin?.parent as HTMLElement | undefined) ?? null
   }
 
   /** `visibility: hidden` (on it or an ancestor): it keeps its box but is not there for the eye, so no obstacle. */
@@ -458,8 +550,11 @@ export function createPanels(options: PanelsOptions = {}): Panels {
   const reopenable = (id: string): boolean => core.get(id)?.def.reopenable === true || hasOpener(id)
   const onScreen = (o: DismissOptions) => (id: string) => mounts.has(id) && (!o.only || o.only(id))
   const collapseAll = (o: DismissOptions = {}): string[] => core.collapseAll({ ...o, only: onScreen(o) })
-  const hideReopenable = (o: HideReopenableOptions = {}): string[] =>
-    core.hideReopenable({ ...o, only: onScreen(o), reopenable: (id) => hasOpener(id) || !!o.reopenable?.(id) })
+  const hideReopenable = (o: HideReopenableOptions = {}): string[] => {
+    const ids = core.hideReopenable({ ...o, only: onScreen(o), reopenable: (id) => hasOpener(id) || !!o.reopenable?.(id) })
+    for (const id of ids) homeOf(id)   // a panel that was out goes home (the page may refuse: it is closed all the same)
+    return ids
+  }
   const escape = options.escape ?? true
   let escapes = 0
   let lastEscape = -Infinity
@@ -532,6 +627,34 @@ export function createPanels(options: PanelsOptions = {}): Panels {
 
   // Gesture handlers (registered once per panels; each press is matched to its panel by its target).
 
+  /** The client rectangle of the host's box (its inside), for a panel whose rectangle is in host coordinates. */
+  const hostClientOrigin = (): { x: number; y: number } => {
+    const host = resolveHost()
+    const r = host?.getBoundingClientRect?.() as { left?: number; top?: number } | undefined
+    return { x: (r?.left ?? 0) + (host?.clientLeft || 0), y: (r?.top ?? 0) + (host?.clientTop || 0) }
+  }
+  /** Does the rectangle the pointer asks for (host coordinates, not held back) stick out of the host's box? */
+  const wantedSticksOut = (ctx: Ctx, x: number, y: number): boolean => {
+    const host = resolveHost()
+    if (!host || !(host.clientWidth > 0) || !(host.clientHeight > 0)) return false
+    const size = ctx.panel.rect
+    return x < 0 || y < 0 || x + size.width > host.clientWidth || y + size.height > host.clientHeight
+  }
+  /** Asks the page to take the panel: the wanted rectangle and the pointer in client px, and no `pointerId` (the panel keeps the pointer). */
+  const grabFor = (ctx: Ctx, e: GestureEvent, x: number, y: number): Ctx['grab'] => {
+    const o = hostClientOrigin()
+    const { width, height } = ctx.panel.rect
+    try {
+      const g = ctx.place!.grab({
+        at: { x: e.x, y: e.y },
+        rect: { x: o.x + x, y: o.y + y, width, height },
+        pointer: `panel:${e.pointerId}`,
+        layer: ctx.panel.def.place as 'page' | 'view',
+      })
+      return g && typeof g === 'object' ? g : null
+    } catch { return null }
+  }
+
   const offs: (() => void)[] = []
   const HANDLER = { priority: 10 }
   offs.push(
@@ -547,7 +670,6 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     ),
   )
 
-  interface MoveData { x: number; y: number; auto: boolean; behind: boolean }
   const MOVE = '__gosMove'
   offs.push(
     g.on(
@@ -557,27 +679,58 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         if (!ctx) return false
         const { panel } = ctx
         if (e.phase === 'start') {
-          if (panel.state.pinned) return false
+          // Pinned, or out (then the page's stage moves it, by the bar's `data-gos-handle`): not here.
+          if (panel.state.pinned || panel.state.out) return false
           const r = panel.rect
           e.data[MOVE] = { x: panel.state.x ?? r.x, y: panel.state.y ?? r.y, auto: panel.state.auto, behind: !!panel.state.behind } satisfies MoveData
           e.data[MOVE + 'Start'] = { x: r.x, y: r.y }
+          e.data[MOVE + 'Tried'] = false
+          ctx.pointerId = e.pointerId
+          ctx.restore = null
           panel.setStatus({ dragging: true })
         }
         const start = e.data[MOVE + 'Start'] as { x: number; y: number }
         const origin = e.data[MOVE] as MoveData
         // The move that crosses the threshold only starts the drag: apply it right away.
         if (e.phase === 'move' || e.phase === 'start') {
-          // Not clamped here: moveTo clamps (same result) and reports what the edge refused.
-          panel.moveTo(start.x + e.dx, start.y + e.dy, { source: 'pointer' })
+          let grabbed = false
+          // A panel that may leave its host: the first move whose wanted rectangle sticks out of the host hands the drag to the page.
+          if (ctx.place && !ctx.grab && e.data[MOVE + 'Tried'] !== true) {
+            if (wantedSticksOut(ctx, start.x + e.dx, start.y + e.dy)) {
+              e.data[MOVE + 'Tried'] = true   // asked once: refused (or not allowed) once, refused for this drag
+              let can = false
+              try { can = ctx.place.can() === true } catch { can = false }
+              if (can) ctx.grab = grabFor(ctx, e, start.x + e.dx, start.y + e.dy)
+              grabbed = ctx.grab !== null
+            }
+          }
+          if (ctx.grab && !grabbed) { try { ctx.grab.move({ x: e.x, y: e.y }) } catch { /* the page's problem */ } }
+          // Not clamped here: moveTo clamps (same result) and reports what the edge refused. Out, the page carries it.
+          if (!panel.state.out) panel.moveTo(start.x + e.dx, start.y + e.dy, { source: 'pointer' })
         } else if (e.cancelled) {
           // Escape, blur or a lost pointer: the panel goes back where it was.
-          if (origin.auto) panel.resetPosition()
+          if (ctx.grab) {
+            const grab = ctx.grab
+            ctx.grab = null
+            try { grab.cancel() } catch { /* the page's problem */ }
+            ctx.sync()
+          }
+          if (panel.state.out) ctx.restore = origin   // the page has not given it back yet: it will be put there as it comes in
+          else if (origin.auto) panel.resetPosition()
           else panel.moveTo(origin.x, origin.y, { behind: origin.behind })
         } else {
-          const r = panel.rect
-          panel.moveTo(r.x, r.y, { snap: true })
+          if (ctx.grab) {
+            const grab = ctx.grab
+            ctx.grab = null
+            try { grab.drop() } catch { /* the page's problem */ }
+            ctx.sync()
+          }
+          if (!panel.state.out) {
+            const r = panel.rect
+            panel.moveTo(r.x, r.y, { snap: true })
+          }
         }
-        if (e.phase === 'end') panel.setStatus({ dragging: false })
+        if (e.phase === 'end') { ctx.pointerId = null; panel.setStatus({ dragging: false }) }
         return true
       },
       { ...HANDLER, id: 'panel.move', label: 'Move a panel by its title bar', when: { button: 'left' } },
@@ -681,12 +834,34 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       barTeardown: null,
       handleTeardown: null,
       rootTeardown: null,
+      ownHandle: false,
+      ownNoGrab: false,
+      place: null,
+      reparent: parts.reparent !== false,
+      origin: null,
+      into: null,
+      home: null,
+      lastOut: null,
+      leftAt: null,
+      watchedHost: null,
+      grab: null,
+      pointerId: null,
+      restore: null,
+      sync: () => undefined,
+      offPlace: null,
       observe: () => undefined,
       measure: () => undefined,
       apply: () => undefined,
     }
     mounts.set(id, ctx)
     syncEscape()
+    // A panel that may leave its host: its place in the page, by its zone name. Without `options.place`, `def.place` or an answer, nothing changes.
+    if (typeof options.place === 'function' && (panel.def.place === 'page' || panel.def.place === 'view')) {
+      try {
+        const p = options.place(panelZone(id))
+        if (p && typeof p === 'object') ctx.place = p
+      } catch { /* a place that throws is not there */ }
+    }
 
     const setAttr = (el: HTMLElement, name: string, value: string | null, key = `a:${name}`) => {
       if (ctx.written.get(key) === value) return
@@ -708,26 +883,28 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       const r = panel.rect
       const { def } = panel
       // A hidden panel keeps its last place: its root may still be fading out (an automatic panel has no place any more).
-      if (s.visible || !ctx.written.has('s:transform')) setStyle('transform', `translate3d(${r.x}px, ${r.y}px, 0)`)
+      // Out, the page places it: no transform, no z-index (the page's element stacks it).
+      if (s.out) setStyle('transform', '')
+      else if (s.visible || !ctx.written.has('s:transform')) setStyle('transform', `translate3d(${r.x}px, ${r.y}px, 0)`)
       if (s.width !== null) {
         // A width saved elsewhere (other font, grown content) never makes the content scroll sideways.
         // Never wider than the area, even when its content would like to be: `min-width` beats `max-width`, so the
         // min-content floor is released (capMin, measured) when it would not fit.
         setStyle('width', `${s.width}px`)
         setStyle('minWidth', ctx.capMin ? '0' : 'min-content')
-        setStyle('maxWidth', `calc(100% - ${core.config.margin * 2}px)`)
+        setStyle('maxWidth', s.out ? '' : `calc(100% - ${core.config.margin * 2}px)`)
       } else if (def.fit) {
         const max = typeof def.fit === 'object' ? def.fit.max : 720
         setStyle('width', 'max-content')
         setStyle('minWidth', def.width !== undefined ? `${def.width}px` : '')
-        setStyle('maxWidth', `min(${max}px, calc(100% - ${core.config.margin * 2}px))`)
+        setStyle('maxWidth', s.out ? `${max}px` : `min(${max}px, calc(100% - ${core.config.margin * 2}px))`)
       } else {
         setStyle('width', def.width !== undefined ? `${def.width}px` : '')
         setStyle('minWidth', '')
         setStyle('maxWidth', '')
       }
       setStyle('height', s.height !== null && !s.collapsed ? `${s.height}px` : '')
-      setStyle('zIndex', String(core.config.zBase + s.order))
+      setStyle('zIndex', s.out ? '' : String(core.config.zBase + s.order))
       setStyle('opacity', String(s.opacity))
       flag('ready', s.ready)
       flag('animate', ctx.animate)
@@ -736,12 +913,21 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       flag('collapsed', s.collapsed)
       flag('pinned', s.pinned)
       flag('visible', s.visible)
+      flag('out', s.out)
+      // Out, the stage of the page moves it by its bar; its resize handle must not (a press in the bar would move the zone).
+      if (ctx.bar && !ctx.ownHandle) setAttr(ctx.bar, 'data-gos-handle', s.out ? '' : null, 'a:handle')
+      if (ctx.handle && ctx.bar && !ctx.ownNoGrab && ctx.handle !== ctx.bar && ctx.bar.contains(ctx.handle)) setAttr(ctx.handle, 'data-gos-no-grab', s.out ? '' : null, 'a:nograb')
       if (ctx.bar && ctx.written.has('own:aria')) setAttr(ctx.bar, 'aria-keyshortcuts', s.pinned ? null : ARIA_KEYS, 'a:aria')
     }
 
     ctx.measure = () => {
       if (!ctx.alive) return
       const host = resolveHost()
+      if (observer && host && host !== ctx.watchedHost) {   // the host became known (a root that came home late)
+        if (ctx.watchedHost) (observer as { unobserve?: (el: Element) => void }).unobserve?.(ctx.watchedHost)
+        ctx.watchedHost = host
+        observer.observe(host)
+      }
       const box: Box | undefined = host ? { width: host.clientWidth, height: host.clientHeight } : undefined
       // Does the content's own minimum fit in the area? Measured with the floor released, then put back. The width
       // only changes with the content, so it is kept (ctx.intrinsic) and a resize of the root or the host only compares
@@ -827,6 +1013,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       observer = new RO(() => ctx.measure())
       observer.observe(root)
       const host = resolveHost()
+      ctx.watchedHost = host
       if (host) observer.observe(host)
     }
 
@@ -835,10 +1022,14 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       ctx.barTeardown = null
       ctx.written.delete('a:aria')
       ctx.written.delete('own:aria')
+      ctx.written.delete('a:handle')
       ctx.bar = el
+      ctx.ownHandle = !!el && el.hasAttribute('data-gos-handle')
       if (!el) return
       const detach = attach(el, g, {
         window: win,
+        // A panel that may leave its host follows its pointer on the window: once out, the page's stage takes the pointer.
+        ...(ctx.place ? { track: 'window' as const } : {}),
         filter: (ev) => {
           const t = ev.target as Element | null
           const hit = t && typeof t.closest === 'function' ? t.closest(NO_DRAG_SELECTOR) : null
@@ -855,7 +1046,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
           return
         }
         const delta = ARROWS[ev.key]
-        if (!delta || panel.state.pinned) return
+        if (!delta || panel.state.pinned || panel.state.out) return
         ev.preventDefault()
         const step = cfg.keyStep * (ev.shiftKey ? cfg.keyFastFactor : 1)
         panel.moveBy(delta[0] * step, delta[1] * step, { source: 'key' })
@@ -877,6 +1068,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       ctx.apply()
       ctx.barTeardown = () => {
         detach()
+        if (!ctx.ownHandle && ctx.written.get('a:handle') === '') el.removeAttribute('data-gos-handle')
+        ctx.written.delete('a:handle')
         el.removeEventListener('keydown', onKey as EventListener)
         el.style.touchAction = prev.touchAction
         el.style.userSelect = prev.userSelect
@@ -893,6 +1086,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       ctx.handleTeardown?.()
       ctx.handleTeardown = null
       ctx.handle = el
+      ctx.ownNoGrab = !!el && (typeof el.closest === 'function' ? el.closest('[data-gos-no-grab]') !== null : el.hasAttribute('data-gos-no-grab'))
       if (!el) return
       const detach = attach(el, g, { window: win })
       const onKey = (ev: KeyboardEvent) => {
@@ -915,6 +1109,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       el.style.userSelect = 'none'
       ctx.handleTeardown = () => {
         detach()
+        if (!ctx.ownNoGrab && ctx.written.get('a:nograb') === '') el.removeAttribute('data-gos-no-grab')
+        ctx.written.delete('a:nograb')
         el.removeEventListener('keydown', onKey as EventListener)
         el.style.touchAction = prev.touchAction
         el.style.userSelect = prev.userSelect
@@ -923,7 +1119,8 @@ export function createPanels(options: PanelsOptions = {}): Panels {
 
     const onRootDown = (ev: Event) => {
       panel.bringToFront()
-      if (isolate) ev.stopPropagation()
+      // Out, the press must reach the stage of the page (the bar is a handle of its zone).
+      if (isolate && !panel.state.out) ev.stopPropagation()
     }
     root.addEventListener('pointerdown', onRootDown)
     // The end of a gesture measures once (nothing is during it); a panel that collapses or shows again changes what
@@ -951,8 +1148,83 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       }
     })
 
+    /** Follows the place: out or not, and in which element; moves the root there (and back) unless the renderer does. */
+    ctx.sync = () => {
+      const place = ctx.place
+      if (!ctx.alive || !place) return
+      let out = false
+      let el: HTMLElement | null = null
+      try { out = place.out === true; el = place.el ?? null } catch { out = false }
+      const was = panel.state.out
+      homeOfCtx(ctx)   // the root is at home or about to leave: remember where, before anything moves it
+      if (el) ctx.lastOut = el
+      if (!was && out) {
+        const r = panel.rect
+        ctx.leftAt = { x: panel.state.x ?? r.x, y: panel.state.y ?? r.y, auto: panel.state.auto, behind: !!panel.state.behind }
+      }
+      if (out !== was) panel.setStatus({ out })
+      if (ctx.reparent) {
+        if (out && el) {
+          if (root.parentNode !== el) {
+            if (!ctx.origin) ctx.origin = { parent: root.parentNode as Node, next: root.nextSibling }
+            el.appendChild(root)
+            ctx.into = el
+            // A browser lets go of the pointer an element held when it is moved: the bar takes it again.
+            if (ctx.pointerId !== null) { try { ctx.bar?.setPointerCapture(ctx.pointerId) } catch { /* not capturable */ } }
+          }
+        } else if (!out) putBack()
+      }
+      if (was && !out) {
+        const back = ctx.restore
+        ctx.restore = null
+        // Given back by the page outside this panel's own drag: where it was when it left, kept inside its host. In its own
+        // drag it follows the pointer again, held by the host.
+        const left = ctx.leftAt
+        ctx.leftAt = null
+        const target = back ?? (ctx.pointerId === null ? left : null)
+        const place = () => {
+          if (!target) return
+          if (target.auto) panel.resetPosition()
+          else panel.moveTo(target.x, target.y, { behind: target.behind })
+        }
+        observeHost()
+        ctx.measure()   // its size is the one of its host again
+        place()
+        // A renderer may put the root back a tick after the place said so: measured again once it is there.
+        const late = root.parentElement
+        if (late && ctx.place && inPage(ctx, late)) {
+          const cancel = frame(() => {
+            cancels.delete(cancel)
+            if (!ctx.alive || panel.state.out) return
+            observeHost()
+            ctx.measure()
+            place()
+          })
+          cancels.add(cancel)
+        }
+      }
+    }
+    /** The root goes back to its own parent, before the sibling it had (if that is still there), else at the end. */
+    const putBack = () => {
+      const o = ctx.origin
+      const into = ctx.into
+      ctx.origin = null
+      ctx.into = null
+      if (!o || !into || root.parentNode !== into) return
+      const next = o.next
+      if (next && next.parentNode === o.parent) o.parent.insertBefore(root, next)
+      else o.parent.appendChild(root)
+    }
+    if (ctx.place) {
+      try {
+        const off = ctx.place.on(() => ctx.sync())
+        if (typeof off === 'function') ctx.offPlace = off
+      } catch { /* no subscription: the place is read at mount and at the end of a drag */ }
+    }
+
     setBar(parts.bar ?? null)
     setHandle(parts.resize ?? null)
+    ctx.sync()   // a page that kept its zone (a reload): the panel is out from the start
     // The first panel may be what makes the host known: the obstacles are measured against it before the panel is placed.
     if (tracked.size) {
       observeHost()
@@ -966,6 +1238,9 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     const unmount = ((o?: UnmountOptions) => {
       if (!ctx.alive) return
       ctx.alive = false
+      ctx.offPlace?.()
+      ctx.offPlace = null
+      if (ctx.grab) { try { ctx.grab.cancel() } catch { /* the page's problem */ } ctx.grab = null }
       for (const c of [...cancels]) c()
       cancels.clear()
       observer?.disconnect()
@@ -975,10 +1250,12 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       ctx.handleTeardown?.()
       root.removeEventListener('pointerdown', onRootDown)
       offChange()
+      // Back in its own parent (the page keeps its zone: no `home()`), unless it is leaving with a transition of its own.
+      if (!o?.keepStyles) putBack()
       if (mounts.get(id) === ctx) {
         mounts.delete(id)
         syncEscape()
-        panel.setStatus({ ready: false, dragging: false, resizing: false })
+        panel.setStatus({ ready: false, dragging: false, resizing: false, out: false })
         core.forgetGeometry(id)
       }
       if (o?.keepStyles) {
@@ -987,7 +1264,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
         root.removeAttribute('data-gos-resizing')
         return
       }
-      for (const name of ['ready', 'animate', 'dragging', 'resizing', 'collapsed', 'pinned', 'visible']) {
+      for (const name of ['ready', 'animate', 'dragging', 'resizing', 'collapsed', 'pinned', 'visible', 'out']) {
         root.removeAttribute(`data-gos-${name}`)
       }
       for (const prop of ['transform', 'width', 'minWidth', 'maxWidth', 'height', 'zIndex', 'opacity'] as const) {
@@ -1012,11 +1289,31 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     return unmount
   }
 
+  /** Asks the page to put a panel that is out back in its window. */
+  const homeOf = (id: string): boolean => {
+    const ctx = mounts.get(id)
+    if (!ctx?.place || !ctx.panel.state.out) return false
+    let ok = false
+    try { ok = ctx.place.home() === true } catch { ok = false }
+    ctx.sync()
+    return ok
+  }
+  const outElOf = (id: string): HTMLElement | null => {
+    const ctx = mounts.get(id)
+    if (!ctx?.place || !ctx.panel.state.out) return null
+    try { return ctx.place.el ?? null } catch { return null }
+  }
+
   const wrap = (api: PanelCore): Panel => {
     let w = wrappers.get(api)
     if (!w) {
       const created = Object.create(api, {
         mount: { value: (parts: PanelMountParts) => mountPanel(created as Panel, parts), enumerable: true },
+        home: { value: () => homeOf(api.id), enumerable: true },
+        outEl: { get: () => outElOf(api.id), enumerable: true },
+        // A panel that is out goes home first (the page may refuse: it is closed all the same).
+        hide: { value: () => { homeOf(api.id); api.hide() }, enumerable: true },
+        toggle: { value: () => { if (api.state.visible) created.hide(); else api.show() }, enumerable: true },
       }) as Panel
       wrappers.set(api, (w = created))
     }

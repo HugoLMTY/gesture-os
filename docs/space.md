@@ -352,7 +352,7 @@ px of the rectangle). A press (primary button) whose target is inside such an el
 **bar of that node's element**, even if another element lies there geometrically: the DOM target decides. Then it is as for a bar: `can('move')`
 is asked first (else the element is raised if that changes something, nothing is emitted), then the grab starts. The handle wins over a
 resize edge. Of `data-gos-handle` and `data-gos-no-grab` the one nearest to the target decides (a no-grab button in a handle does not
-move; a handle in a no-grab body does). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
+move; a handle in a no-grab body does). A native control met first on the way up (`button`, `a`, `input`, `select`, `textarea`) or a `[data-gos-no-drag]` is no press on the handle either (the list of the panels' bar). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
 Only the stage's own pointers: `connectSpaceField` (the hands) stays geometric. An element with no handle behaves as before.
 
 **What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
@@ -385,6 +385,7 @@ A zone belongs to a window (`owner`). An application draws a handle for it (`ctx
   never brings it back, nor does the move that has just left. So the distance the pointer travels before the zone leaves depends on
   where the zone sits in its window. While it is held, nothing is added to `space.resolved`: only `space.grabs()` carries its
   rectangle, with `detached: false`.
+- **A panel is a zone.** A floating panel of [`gesture-os/panels`](panels.md#leaving-the-host) with `place` is the zone `panel:<id>` of its window: it hands its drag to `ctx.place` and, once out, its bar carries `data-gos-handle`, so the stage moves the zone by it.
 - **The frame's handle.** The frame of a zone marks its handle `data-gos-handle`, so a press anywhere on it moves the zone (otherwise
   only the top `bar` px of the zone's rectangle would). A zone wider (or taller) than its window cannot come back by being dragged
   (it must stick out of the window's rectangle by at most 16 px): it comes back with `space.attach(id)` (the frame's button).
@@ -392,6 +393,7 @@ A zone belongs to a window (`owner`). An application draws a handle for it (`ctx
   `space.resolved` shows (`page` does not change). After the drop it stays shown until the host answers with `setPage`.
 - **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner (its rectangle sticks out of the window's by no more than `profile.snap`) sets `attach: true` and
   `to: [owner]`; the drop commits the page without the element, reason `attach`.
+- **Its size changes, its top left corner stays.** A zone out of its window has the size of its content (`space.measure(id, box)`); when that size changes (a panel that folds, a dock whose content grows) the corner where its handle is does not move on screen: the anchor is worked out again for the rectangle that has the new size at the same corner (kept inside the page as usual), and proposed as a `commit` with reason `resize` and the zone's id, for a host that has no history to keep for it. A host that refuses it leaves the anchor as it was (the zone then keeps the edge its anchor is on). The first measure of a zone, a zone held by a grab or dropped and not yet answered, windows and page controls (a control anchored at the bottom grows upwards) and a change of the view are unchanged.
 - **Attributes.** `data-gos-grab="detach"`, `data-gos-attach` (zone and window), `data-gos-zone`, `data-gos-owner`.
 - **Profile.** What a window may give follows the profile's `edit` (`wall`: `move`, no detach). `setProfile` emits `layout` when the `id` or the `edit` changes, even if the rectangles are the same, so the stage tells the application's placer again.
 - **Refusals** (`refused`, in this order): `destroyed`, `invalid` (an unknown owner or an id that is not a zone name), `edit` (the

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createApp, effectScope, nextTick, ref } from 'vue'
+import { createApp, effectScope, nextTick, ref, toRaw } from 'vue'
 import { createPanels } from '../src/panels/index.ts'
 import { panelsKey, usePanel, usePanels } from '../src/panels/vue.ts'
 
@@ -162,4 +162,37 @@ test('a root that goes away keeps its place and look (a leave transition runs); 
 
   scope.stop() // component disposed: the element is on its way out, it is left alone
   assert.equal(r3.style.transform, 'translate3d(8px, 8px, 0)')
+})
+
+test('usePanel gives outEl and mounts with reparent: false: the root is left to a Teleport', async () => {
+  const listeners = new Set<() => void>()
+  const page = new El()
+  const place = {
+    zone: 'panel:p', el: null as El | null, get out() { return this.el !== null }, can: () => true, grab: () => null, home: () => true,
+    on: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } },
+  }
+  const panels = createPanels({ autosave: false, window: new El() as never, gestures: undefined, place: () => place as never })
+  const app = createApp({})
+  app.provide(panelsKey, panels)
+  const scope = effectScope()
+  const run = <T,>(fn: () => T): T => scope.run(() => app.runWithContext(fn))!
+  const host = new El()
+  const root = ref<El | null>(host.child(new El()))
+  const { state, outEl } = run(() => usePanel({ id: 'p', width: 200, place: 'page' }, { root: root as never }))
+  await nextTick()
+  assert.equal(outEl.value, null)
+  assert.equal(state.value.out, false)
+  place.el = page
+  for (const fn of [...listeners]) fn()
+  assert.equal(state.value.out, true)
+  assert.equal(outEl.value, page)
+  assert.equal(root.value!.attrs.has('data-gos-out'), true)
+  assert.equal(toRaw(root.value!.parentElement), host, 'the controller did not move the root')
+  place.el = null
+  for (const fn of [...listeners]) fn()
+  assert.equal(state.value.out, false)
+  assert.equal(outEl.value, null)
+  assert.equal(root.value!.attrs.has('data-gos-out'), false)
+  scope.stop()
+  panels.destroy()
 })

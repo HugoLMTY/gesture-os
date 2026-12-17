@@ -3,6 +3,7 @@
 // (`commit` -> `setPage`, kept in localStorage) and the look (the frame of a window, the drawer of the phone).
 import { createApps, elementBox } from '../../dist/apps/index.js'
 import { createPointerField } from '../../dist/index.js'
+import { createPanels } from '../../dist/panels/index.js'
 import {
   createSpace, createSpaceStage, connectSpaceField, spaceTargetAt, hasOwnLayout, SPACE_PROFILES,
 } from '../../dist/space/index.js'
@@ -33,6 +34,7 @@ const LUCIDE = {
   move: '<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/>',
   'chevron-up': '<path d="m18 15-6-6-6 6"/>',
   'grip-vertical': '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+  'panel-top': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/>',
   'rotate-cw': '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
 }
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${LUCIDE[name]}</svg>`
@@ -97,7 +99,34 @@ apps.register({
     dock.querySelector('.grip').addEventListener('pointerdown', onGrip)
     arrange()
     draw()
-    return { snapshot: () => ({ n }), unmount() { offPlace(); dock.remove(); el.textContent = '' } }
+
+    // A floating panel of this window: pulled by its bar past the edge of the window, it becomes an element of the page (the zone
+    // "panel:inspector"), where it goes on working; pulled back over the window it comes home. `createPanels({ place })` is all it needs.
+    const panels = createPanels({ place: ctx.place, autosave: false })
+    if (ctx.state?.panels) panels.restore(ctx.state.panels)
+    const inspector = panels.define({ id: 'inspector', width: 188, place: 'page', defaultPosition: { anchor: 'top-left', x: 10, y: 10 } })
+    const panel = document.createElement('section')
+    panel.className = 'inspector'
+    panel.innerHTML =
+      `<header class="ibar">${icon('panel-top')}<span class="ititle">Inspector</span><span class="istate"></span></header>` +
+      `<div class="ibody"><p class="iline">Counter window</p><p class="iline iwhere"></p><button type="button" class="icount"></button></div>`
+    el.append(panel)
+    let taps = 0
+    const tapButton = panel.querySelector('.icount')
+    const drawTaps = () => { tapButton.textContent = `Pressed ${taps}`; tapButton.setAttribute('aria-label', `Pressed ${taps} times, press to count`) }
+    tapButton.addEventListener('click', () => { taps += 1; drawTaps() })
+    drawTaps()
+    const where = panel.querySelector('.iwhere')
+    const istate = panel.querySelector('.istate')
+    const drawWhere = (s) => { where.textContent = s.out ? 'On the page' : 'In the window'; istate.textContent = s.out ? 'out' : '' }
+    drawWhere(inspector.state)
+    inspector.on('change', drawWhere)
+    const unmountPanel = inspector.mount({ root: panel, bar: panel.querySelector('.ibar') })
+
+    return {
+      snapshot: () => ({ n, panels: panels.snapshot() }),
+      unmount() { offPlace(); unmountPanel(); panels.destroy(); panel.remove(); dock.remove(); el.textContent = '' },
+    }
   },
 })
 

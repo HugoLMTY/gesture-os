@@ -69,6 +69,26 @@
     .dock button.grip { width: 28px; background: transparent; color: rgb(255 255 255 / .75); cursor: grab; touch-action: none }
     .dock[data-out] { background: transparent; padding: 0 }
     .dock[data-out] .grip { display: none }
+    /* A frame whose body holds a panel that is out of its window (the bar of a panel carries data-gos-handle): the panel is the frame. */
+    .zonebox:has([data-gos-handle]) { padding: 0; background: none; box-shadow: none; border-radius: 12px; cursor: auto }
+    .zonebox:has([data-gos-handle]) .zgrip { display: none }
+    [data-gos-kind="zone"][data-gos-grab] .inspector { box-shadow: 0 12px 30px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
+    [data-gos-kind="zone"][data-gos-attach] .inspector { box-shadow: 0 12px 30px rgb(0 0 0 / .6), 0 0 0 2px var(--accent) }
+    /* The panel of the Counter window ("Inspector"): data-gos-* from gesture-os/panels. In the window it is placed by transform; out, it sits in the page's element. */
+    .inspector { position: absolute; left: 0; top: 0; z-index: 5; width: 188px; border-radius: 12px; background: var(--bar); color: var(--text); box-shadow: 0 8px 22px rgb(0 0 0 / .5), 0 0 0 1px var(--line); text-align: left; font-size: 13px; overflow: hidden }
+    .inspector:not([data-gos-ready]) { visibility: hidden }
+    .inspector:not([data-gos-visible]) { display: none }
+    .inspector[data-gos-animate]:not([data-gos-dragging]):not([data-gos-out]) { transition: transform .2s }
+    .inspector[data-gos-out] { position: relative; left: auto; top: auto }
+    .inspector[data-gos-dragging] { box-shadow: 0 12px 30px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
+    .inspector[data-gos-collapsed] .ibody { display: none }
+    .ibar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; cursor: grab; background: rgb(255 255 255 / .06); touch-action: none }
+    .ibar:focus-visible { outline: 2px solid #fff; outline-offset: -2px }
+    .ibar .ititle { flex: 1; font-weight: 600 }
+    .ibar .istate { font-size: 11px; color: var(--muted) }
+    .ibody { display: grid; gap: 4px; padding: 8px 10px 10px }
+    .iline { margin: 0; color: var(--muted); font-size: 12px }
+    .icount { justify-content: center; margin-top: 4px }
     .pill[data-gos-grab] { box-shadow: 0 8px 20px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
 
     /* The applications. */

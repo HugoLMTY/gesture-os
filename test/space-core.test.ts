@@ -916,3 +916,23 @@ test('can: false after destroy, and silent', () => {
   for (const word of WORDS) assert.equal(space.can(word, 'a'), false)
   assert.equal(w.of('refused').length, 0)
 })
+
+test('setActive emits budget once per real change and never for the same value', () => {
+  const s = createSpace({ page: page([win('a')]), view: { width: 1000, height: 800 } })
+  const seen: boolean[] = []
+  s.on('budget', () => seen.push(s.active))
+  s.setActive(true)
+  assert.deepEqual(seen, [])
+  s.setActive(false)
+  s.setActive(false)
+  assert.deepEqual(seen, [false])
+  assert.equal(s.mountOf('a'), 'frozen')
+  s.setActive(true)
+  assert.deepEqual(seen, [false, true])
+  assert.equal(s.mountOf('a'), 'animated')
+  s.setActive('yes' as never)
+  assert.equal(seen.length, 2)
+  s.destroy()
+  s.setActive(false)
+  assert.equal(seen.length, 2)
+})

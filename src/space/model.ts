@@ -98,6 +98,36 @@ export const MAX_SPACE_SIZE = 10_000
 /** Positions, gaps and offsets are bounded to ± this many px. */
 export const MAX_SPACE_COORD = 100_000
 
+// ---- reserved margins
+
+/** Bands of the view, in px, that the host keeps for itself (a control bar, a drawer handle, a status bar). */
+export interface SpaceInsets { top: number; right: number; bottom: number; left: number }
+/** The smallest width and height left to the automatic layouts once the reserved margins are taken. */
+export const MIN_INSET_ZONE = 64
+
+/**
+ * Reserved margins made valid: each side a finite number from 0 up, rounded to the px (else 0), always the four sides.
+ * With a `view`, the margins that leave less than 64 px of width or of height are reduced in proportion to leave 64 px
+ * (a view smaller than that keeps no margin on that axis): never a negative zone. Never throws.
+ */
+export function sanitizeInsets(raw?: unknown, view?: Box): SpaceInsets {
+  const o: Record<string, unknown> = isRecord(raw) ? raw : {}
+  const side = (k: string): number => { const v = o[k]; return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(Math.round(v), MAX_SPACE_COORD) : 0 }
+  let top = side('top'), right = side('right'), bottom = side('bottom'), left = side('left')
+  if (isRecord(view) && finite(view.width) && finite(view.height)) {
+    const fit = (a: number, b: number, length: number): [number, number] => {
+      const allowed = Math.max(0, Math.floor(length) - MIN_INSET_ZONE)
+      const sum = a + b
+      if (sum <= allowed) return [a, b]
+      const k = allowed / sum
+      return [Math.floor(a * k), Math.floor(b * k)]
+    }
+    ;[left, right] = fit(left, right, view.width)
+    ;[top, bottom] = fit(top, bottom, view.height)
+  }
+  return { top: top + 0, right: right + 0, bottom: bottom + 0, left: left + 0 }
+}
+
 // ---- shared helpers (also used by geometry.ts, ops.ts and kind.ts)
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

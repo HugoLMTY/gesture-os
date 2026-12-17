@@ -152,13 +152,22 @@ const { elements, auto } = resolve(page, { width: 1280, height: 800 }, SPACE_PRO
 
 The list is `page.layouts[profile.id]` when there is one (`auto: false`), else `adapt(page.elements, ...)` (`auto: true`). Targets
 are placed before what hangs from them; rectangles are whole px; what is anchored to the page or the view is brought into the
-view with `margin` (a window too large is reduced, never under its `min`). A `max` window is the whole view and the other
+view with `margin` (a window too large is reduced, never under its `min`). A `max` window is the whole zone (the view minus the reserved margins, see below) and the other
 windows are `hidden: 'max'`; on a `stack` profile only the front window is shown (`hidden: 'stack'`); a zone of a window that
 is not shown is `hidden: 'owner'`. A zone or control with no size is `unsized` and 0 × 0 until you give it one in `sizes` (measured).
 
 `adapt(elements, view, profile)`: `free` copies; `tiled` puts the windows, in order, on `columns` columns and `ceil(n / columns)`
-rows of equal cells in the view minus the margins (one window takes the whole room); `stack` gives every window the whole view.
+rows of equal cells in the zone minus the margins (one window takes the whole room); `stack` gives every window the whole zone.
 Zones and controls keep their anchor.
+
+**Reserved margins: `insets`.** `resolve(…, { insets })` and `adapt(…, { insets })` take bands off the view that the host keeps for
+itself (a control bar, the handle of a drawer, a status bar): `{ top, right, bottom, left }` in px, each optional. The rest is the
+*zone*. They shrink what is automatic and nothing else: the `tiled` and `stack` layouts and the rectangle of a `max` window, in every
+profile; the profile's `margin` applies inside the zone. In a `free` layout windows are placed and bounded as before, and zones and
+controls too (a control can sit in the reserved band: that is what the band is for). `sanitizeInsets(raw, view?)` cleans them: four sides,
+each a finite number from 0 up rounded to the px, else 0; given the `view`, margins that would leave less than 64 px of width or of
+height (`MIN_INSET_ZONE`) are reduced in proportion to leave 64 px (a view smaller than that keeps none on that axis), so the zone is
+never negative. No `insets`, or all 0: nothing changes.
 
 ## Dragging: separate, detach, magnet
 
@@ -235,8 +244,18 @@ host.on('change', (page) => space.setPage(page))       // and gives it back
 
 Controlled, like the home: `space.page` is what the host gave (`setPage`, cleaned and frozen); every change the controller wants
 is a `commit { page, reason, id }` that changes nothing here. The host applies it (or not) and calls `setPage`. Nothing throws,
-nothing has a timer, no DOM. The view (`setView`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
+nothing has a timer, no DOM. The view (`setView`), the reserved margins (`setInsets`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
 registry of applications (`setApps`) are set from outside. `measure(id, box)` gives the size of a zone or a control that has none.
+
+**Reserved margins.** `createSpace({ insets })`, `space.insets` (the cleaned margins, a frozen object with the four sides; the
+view-dependent reduction of `sanitizeInsets` is applied when the layout is computed, not here) and `space.setInsets(insets)`: nothing
+when they are the same, else the layout is computed again and `layout` is emitted, exactly as for `setView` (a grab in progress goes
+on and its rectangle is not touched; it is the host's to cancel it if it wants). They are not part of `snapshot()`: they are the
+host's screen, not a state of the page.
+
+**Active.** `setActive(on)` changes `mountOf` (an animated window is `frozen` while the space is not active). When `active` really
+changes it emits `budget` (after the embeds are in step), so a renderer that follows `budget` updates `data-gos-mount` and `inert`;
+the same value again emits nothing.
 
 **What the renderer reads.** `space.resolved` (the same object until something changes; it follows the grabs), `rectOf(id)`,
 `mountOf(id)` (`animated`, `frozen`, `unmounted`, `null`: from the budget, `frozen` for everything when the page is not active),
@@ -296,17 +315,17 @@ The stage draws `space.resolved` in `host` (a positioned element with a size, `t
 pointers. It is plain DOM: no key listener, no timer, nothing at import. It does not destroy the space or the registry.
 
 **Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
-would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-space-kind`
-(`window`, `zone`, `control`), `data-gos-space-layer` (`page` / `view`), on a window `data-gos-space-mount` (`animated`, `frozen`,
-`unmounted`) and `data-gos-space-max`, on what is being moved `data-gos-space-grab`, on a window stuck to a target
-`data-gos-space-magnet`, `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
+would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
+(`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
+`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize`), on a window stuck to a target
+`data-gos-magnet`, `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
 thumbnail is known. The body of a window is marked `data-gos-space-body` and is `inert` unless the window is animated. Styles
 written: `position: absolute; left: 0; top: 0`, `width` / `height` (not for a zone or a control without a size), `transform:
 translate3d(x, y, 0)` and `z-index` (the view layer in front of the page layer). Only what changed is written again.
 
 ```css
 .stage { position: relative; overflow: hidden; touch-action: none }
-[data-gos-space-kind="window"] { box-sizing: border-box }
+[data-gos-kind="window"] { box-sizing: border-box }
 [data-gos-space][hidden] { display: none }
 ```
 

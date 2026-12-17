@@ -10,12 +10,12 @@
 export {
   SPACE_PROFILES, resolveSpaceProfile, checkSpaceProfile, spaceProfileFor,
   emptySpace, sanitizeSpace, sameSpace, layoutOf, hasOwnLayout,
-  sizesOf, clampWindowSize, parseAnchor, fallbackAnchor, closesLoop,
+  sizesOf, clampWindowSize, sanitizeInsets, MIN_INSET_ZONE, parseAnchor, fallbackAnchor, closesLoop,
   MAX_SPACE_ELEMENTS, MAX_SPACE_ELEMENTS_LIMIT, MAX_SPACE_BYTES, MAX_SPACE_LAYOUTS, MAX_SPACE_OPTIONS_BYTES, MAX_SPACE_SIZE, MAX_SPACE_COORD,
 } from './model.ts'
 export type {
   SpaceCorner, SpaceSide, SpaceAlign, SpaceLayer, SpaceAnchor, SpaceWindow, SpaceZone, SpaceControl, SpaceElement,
-  SpacePage, SpaceSizes, SpaceProfile, SpaceRules,
+  SpacePage, SpaceInsets, SpaceSizes, SpaceProfile, SpaceRules,
 } from './model.ts'
 export * from './geometry.ts'
 export * from './ops.ts'

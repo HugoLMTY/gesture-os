@@ -13,10 +13,10 @@ import {
 } from './ops.ts'
 import type { SpaceBudget } from './ops.ts'
 import {
-  MAX_SPACE_LAYOUTS, SPACE_PROFILES, clampWindowSize, finite, hasOwnLayout, isElementId, isRecord, layoutOf, resolveSpaceProfile,
+  MAX_SPACE_LAYOUTS, SPACE_PROFILES, clampWindowSize, finite, hasOwnLayout, isElementId, isRecord, layoutOf, resolveSpaceProfile, sanitizeInsets,
   sameElements, sameSpace, sanitizeSpace, sizesOf,
 } from './model.ts'
-import type { SpaceElement, SpaceLayer, SpacePage, SpaceProfile, SpaceRules } from './model.ts'
+import type { SpaceElement, SpaceInsets, SpaceLayer, SpacePage, SpaceProfile, SpaceRules } from './model.ts'
 
 export type SpaceEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 export type SpaceMount = 'animated' | 'frozen' | 'unmounted'
@@ -31,6 +31,8 @@ export interface SpaceOptions {
   profile?: SpaceProfile | keyof typeof SPACE_PROFILES
   /** The box of the view. Default 0 x 0 (nothing is placed until `setView`). */
   view?: Box
+  /** Bands of the view kept by the host (a control bar, a drawer handle): the automatic layouts and a maximised window do not use them. Default none. */
+  insets?: Partial<SpaceInsets>
   /** The applications: windows are embeds of them (role `window`). Can be given later (`setApps`). */
   apps?: Apps<any> | null
   /** Prefix of the embed keys, so that two pages never share a run: the key of a window is `<key>.<element id>`. `[A-Za-z0-9._:-]{1,31}`, default `space`. */
@@ -95,6 +97,10 @@ export interface Space {
   setProfile(profile: SpaceProfile | keyof typeof SPACE_PROFILES): void
   readonly view: Box
   setView(view: Box): void
+  /** The reserved margins as the controller holds them (cleaned, the four sides, frozen). */
+  readonly insets: Readonly<SpaceInsets>
+  /** Nothing when they are the same; else the layout is computed again and `layout` is emitted, as for `setView` (a grab in progress goes on). Not part of `snapshot()`. */
+  setInsets(insets: Partial<SpaceInsets>): void
   readonly active: boolean
   setActive(on: boolean): void
   readonly apps: Apps<any> | null
@@ -118,6 +124,13 @@ export interface Space {
   grabs(): readonly SpaceGrabState[]
   /** Cancels the grab of this pointer, or every grab. */
   cancel(pointer?: string): void
+
+  /**
+   * What a press may do now, without emitting `refused` and without changing anything. `move` and `resize` answer what
+   * `grab(id, { kind })` would say (for `resize`, any edge), `raise` what `raise(id)` would say and that it would change
+   * something (false when the element is already in front), `max` what `max(id)` would say. Unknown id: false.
+   */
+  can(what: 'move' | 'resize' | 'raise' | 'max', id: string): boolean
 
   raise(id: string): boolean
   /** `on` absent: toggles. */
@@ -259,6 +272,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
 
   let profile = profileOf(opt.profile ?? rules.profile)
   let view: Box = isBox(opt.view) ? Object.freeze({ width: Math.max(0, opt.view.width), height: Math.max(0, opt.view.height) }) : ZERO_VIEW
+  let insetsRaw: SpaceInsets = Object.freeze(sanitizeInsets(opt.insets))
   let apps: Apps<any> | null = null
   let active = opt.active !== false
   let destroyed = false
@@ -299,7 +313,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     for (const g of grabsBy.values()) if (g.mode !== 'ghost') out[g.id] = g.rect
     return out
   }
-  const compute = (): SpaceResolved => freezeResolved(resolve(page, view, profile, { sizes: measured, rules: eff, rects: liveRects() }))
+  const compute = (): SpaceResolved => freezeResolved(resolve(page, view, profile, { sizes: measured, rules: eff, rects: liveRects(), insets: insetsRaw }))
   const budgetOf = (r: SpaceResolved): SpaceBudget => freezeBudget(spaceBudget(r, profile, { gl: (app) => { try { return eff.glOf!(app) === true } catch { return false } } }))
 
   let resolved: SpaceResolved = compute()
@@ -538,7 +552,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
   function resizeResult(id: string, rect: Rect, layer: SpaceLayer): { page: SpacePage; reason: SpaceCommitReason; rect: Rect } | null {
     const edit = ownList()
     let next = resizedElement(page, id, { width: rect.width, height: rect.height }, { ...edit, rules: eff })
-    const check = resolve(next, view, profile, { sizes: measured, rules: eff })
+    const check = resolve(next, view, profile, { sizes: measured, rules: eff, insets: insetsRaw })
     const now = check.elements.find((p) => p.id === id)
     if (!now || !sameRect(now.rect, rect)) next = movedElement(next, id, nearestAnchor(rect, view, layer), edit)
     return next === page ? null : { page: next, reason: 'resize', rect }
@@ -608,6 +622,44 @@ export function createSpace(o: SpaceOptions = {}): Space {
     return true
   }
 
+  // The rules of the intentions, once: each answers why it would refuse (`null`: it would not). The intention emits the
+  // refusal, `can` does not.
+  const grabRefusal = (id: string, kind: 'move' | 'resize', pointer: string | undefined, edge: SpaceEdge | undefined | 'any'): SpaceRefusal | null => {
+    if (destroyed) return 'destroyed'
+    const p = typeof id === 'string' ? placed(id) : undefined
+    if (!p) return 'unknown'
+    if (!p.shown) return 'hidden'
+    if (profile.edit === 'none') return 'edit'
+    const e = p.element
+    if (e.kind === 'window' && e.max === true) return 'max'
+    if (heldByOther(id, pointer)) return 'busy'
+    if (kind === 'move') {
+      if (!free() && (profile.windows !== 'tiled' || e.kind !== 'window')) return 'profile'
+    } else {
+      if (!free()) return 'profile'
+      if (!sized(e) || (edge !== 'any' && !EDGES.includes(edge as SpaceEdge))) return 'invalid'
+    }
+    return null
+  }
+  const raiseRefusal = (id: string): SpaceRefusal | null => {
+    if (destroyed) return 'destroyed'
+    const p = typeof id === 'string' ? placed(id) : undefined
+    if (!p) return 'unknown'
+    if (profile.edit === 'none' && profile.windows !== 'stack') return 'edit'
+    if (p.hidden === 'max' || p.hidden === 'owner') return 'hidden'
+    if (!hasOwnLayout(page, profile.id) && profile.windows === 'tiled') return 'profile'
+    if (heldByOther(id)) return 'busy'
+    return null
+  }
+  const maxRefusal = (id: string, on?: boolean): SpaceRefusal | null => {
+    if (destroyed) return 'destroyed'
+    if (profile.edit === 'none') return 'edit'
+    const p = typeof id === 'string' ? placed(id) : undefined
+    if (!p) return 'unknown'
+    if (p.element.kind !== 'window' || (on !== undefined && typeof on !== 'boolean')) return 'invalid'
+    return null
+  }
+
   /** Puts an element at a rectangle as a drop does (no magnet): the page proposed, or `null`. */
   function placeAt(p: SpacePlaced, rect: Rect): { page: SpacePage; rect: Rect } | null {
     const edit = ownList()
@@ -669,11 +721,20 @@ export function createSpace(o: SpaceOptions = {}): Space {
       view = Object.freeze(next)
       refresh()
     },
+    get insets() { return insetsRaw },
+    setInsets(v) {
+      if (destroyed || !isRecord(v)) return
+      const next = sanitizeInsets(v)
+      if (next.top === insetsRaw.top && next.right === insetsRaw.right && next.bottom === insetsRaw.bottom && next.left === insetsRaw.left) return
+      insetsRaw = Object.freeze(next)
+      refresh()
+    },
     get active() { return active },
     setActive(on) {
       if (destroyed || typeof on !== 'boolean' || on === active) return
       active = on
       syncEmbeds()
+      emit('budget', { budget })
     },
     get apps() { return apps },
     setApps(reg) {
@@ -743,25 +804,11 @@ export function createSpace(o: SpaceOptions = {}): Space {
       const pointer = g.pointer === undefined ? 'mouse' : g.pointer
       const kind = g.kind === undefined ? 'move' : g.kind
       if (typeof pointer !== 'string' || pointer === '' || (kind !== 'move' && kind !== 'resize')) { refuse(what, id, 'invalid'); return null }
-      const p = known(what, id)
-      if (!p || !settleHidden(what, p)) return null
-      if (!allowed(what, id, 'move')) return null
-      const e = p.element
-      if (e.kind === 'window' && e.max === true) { refuse(what, id, 'max'); return null }
-      if (heldByOther(id, pointer)) { refuse(what, id, 'busy'); return null }
-      const isFree = free()
-      let edge: SpaceEdge | null = null
-      let tiled = false
-      if (kind === 'move') {
-        if (!isFree) {
-          if (profile.windows !== 'tiled' || e.kind !== 'window') { refuse(what, id, 'profile'); return null }
-          tiled = true
-        }
-      } else {
-        if (!isFree) { refuse(what, id, 'profile'); return null }
-        if (!sized(e) || !EDGES.includes(g.edge as SpaceEdge)) { refuse(what, id, 'invalid'); return null }
-        edge = g.edge as SpaceEdge
-      }
+      const why = grabRefusal(id, kind, pointer, g.edge)
+      if (why) { refuse(what, id, why); return null }
+      const p = placed(id) as SpacePlaced
+      const edge: SpaceEdge | null = kind === 'resize' ? g.edge as SpaceEdge : null
+      const tiled = kind === 'move' && !free()
       // A new grab of this pointer replaces its previous one: that one's live rectangle must not be where this one starts.
       const prior = grabsBy.get(pointer)
       if (prior) { endGrab(prior); refresh() }
@@ -783,15 +830,21 @@ export function createSpace(o: SpaceOptions = {}): Space {
       cancelAll(typeof pointer === 'string' ? pointer : undefined)
     },
 
+    can(what, id) {
+      try {
+        if (what === 'move' || what === 'resize') return grabRefusal(id, what, undefined, 'any') === null
+        if (what === 'raise') return raiseRefusal(id) === null && raised(page, id, ownList()) !== page
+        if (what === 'max') {
+          if (maxRefusal(id) !== null) return false
+          return withMax(page, id, ((placed(id) as SpacePlaced).element as { max?: boolean }).max !== true, ownList()) !== page
+        }
+      } catch { /* wrong arguments */ }
+      return false
+    },
     raise(id) {
       const what = 'raise'
-      if (destroyed) { refuse(what, id, 'destroyed'); return false }
-      const p = known(what, id)
-      if (!p) return false
-      if (profile.edit === 'none' && profile.windows !== 'stack') { refuse(what, id, 'edit'); return false }
-      if (p.hidden === 'max' || p.hidden === 'owner') { refuse(what, id, 'hidden'); return false }
-      if (!hasOwnLayout(page, profile.id) && profile.windows === 'tiled') { refuse(what, id, 'profile'); return false }
-      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      const why = raiseRefusal(id)
+      if (why) { refuse(what, id, why); return false }
       const next = raised(page, id, ownList())
       if (next === page) return false
       commit(next, 'raise', id)
@@ -799,11 +852,10 @@ export function createSpace(o: SpaceOptions = {}): Space {
     },
     max(id, on) {
       const what = 'max'
-      if (!allowed(what, id, 'move')) return false
-      const p = known(what, id)
-      if (!p) return false
-      if (p.element.kind !== 'window' || (on !== undefined && typeof on !== 'boolean')) { refuse(what, id, 'invalid'); return false }
-      const want = on === undefined ? p.element.max !== true : on
+      const why = maxRefusal(id, on)
+      if (why) { refuse(what, id, why); return false }
+      const p = placed(id) as SpacePlaced
+      const want = on === undefined ? (p.element as { max?: boolean }).max !== true : on
       const next = withMax(page, id, want, ownList())
       if (next === page) return false
       commit(next, 'max', id)

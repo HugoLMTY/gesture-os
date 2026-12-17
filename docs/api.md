@@ -282,11 +282,12 @@ Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePag
 
 > **Experimental**: the API may change before 0.8.0.
 
-Free pages as data: windows of applications, zones of layout and controls of the page placed in pixels and anchored to the page, the view or another element. The model is pure; `createSpace` is the controller (no DOM, no timer). [Guide](space.md)
+Free pages as data: windows of applications, zones of layout and controls of the page placed in pixels and anchored to the page, the view or another element. The model is pure; `createSpace` is the controller (no DOM, no timer); `createSpaceStage` draws it. [Guide](space.md)
 
 | Export | Kind | |
 |---|---|---|
 | `sanitizeSpace(raw, rules?)` · `emptySpace()` · `sameSpace(a, b)` | functions → `SpacePage` / boolean | A lenient reader (never throws, idempotent); an empty page; deep equality. |
+| `sanitizeInsets(raw?, view?)` · `SpaceInsets` | function → `SpaceInsets` | Reserved margins made valid (four whole sides ≥ 0; with a view, never under 64 px of zone). `resolve` / `adapt` / `createSpace` take them as `insets`. |
 | `layoutOf(page, profileId)` · `hasOwnLayout(page, profileId)` | functions | The list of a screen profile (its own, else `elements`). |
 | `SPACE_PROFILES` · `resolveSpaceProfile(base?, ...layers)` · `checkSpaceProfile(layer)` · `spaceProfileFor(screenProfileId)` | const, functions | `desktop`, `tablet`, `phone`, `wall` (no `kiosk`); a fresh profile; messages; the profile of a screen profile. |
 | `resolve(page, view, profile, o?)` · `adapt(elements, view, profile)` | functions → `SpaceResolved` / elements | Rectangles on a view (`shown`, `hidden`, `layer`, `unsized`); the automatic layout of a profile. |
@@ -295,14 +296,15 @@ Free pages as data: windows of applications, zones of layout and controls of the
 | `withElement` · `withoutElement` · `movedElement` · `resizedElement` · `raised` · `withMax` · `withPin` · `withOwnLayout` · `withAutoLayout` | functions → `SpacePage` | Pure operations; a new page, or the same one when nothing changes. |
 | `spaceBudget(resolved, profile, { gl? })` | function → `{ animated, frozen, unmounted }` | What may run, from the front window to the back; `profile.contexts` bounds the GL windows. |
 | `reordered(page, id, index)` · `newWindow(page, app, o?)` | functions | Another place among its kind; a new window in front. |
-| `createSpace(options?)` | function → `Space` | The controller: the page (controlled: `setPage` / `commit`), view, profile, rectangles, window embeds, `mountOf`, `embedOf`, `thumbnailOf`, `hit`, grabs, intentions (`raise`, `max`, `pin`, `moveTo`, `resizeTo`, `open`, `close`, `detach`, `attach`, `ownLayout`, `autoLayout`), `snapshot`, `on`, `destroy`. |
+| `createSpace(options?)` | function → `Space` | The controller: the page (controlled: `setPage` / `commit`), view, reserved margins (`insets`, `setInsets`), profile, rectangles, window embeds, `mountOf`, `embedOf`, `thumbnailOf`, `hit`, grabs, `can` (a silent query: what a press may do now), intentions (`raise`, `max`, `pin`, `moveTo`, `resizeTo`, `open`, `close`, `detach`, `attach`, `ownLayout`, `autoLayout`), `snapshot`, `on`, `destroy`. |
 | `connectSpace(space, home, pageId)` | function → undo | Keeps a space and a home page of kind `space` in step. |
 | `spaceTargetAt(space, o?)` · `connectSpaceField(space, field)` | functions | A pointer field moves, resizes, raises and maximises the windows. |
+| `createSpaceStage(host, space, o?)` | function → undo | Draws the resolved elements as `div`s of `host`, attaches the window embeds, observes sizes, drives the grabs from the pointers. Options `frame`, `update`, `bar`, `edge`, `pointers`, `observe`, `window`. [Guide](space.md#drawing-it-createspacestage) |
 | `spaceKind({ rules?, cell? })` | function → `HomeKind` | The hooks for `rules.kinds.space` of `gesture-os/home`. |
 | `sizesOf(app, rules?)` · `clampWindowSize` · `parseAnchor` · `fallbackAnchor` · `closesLoop` | functions | Helpers the operations use. |
 | `MAX_SPACE_ELEMENTS` (64) · `MAX_SPACE_ELEMENTS_LIMIT` (256) · `MAX_SPACE_BYTES` (16384) · `MAX_SPACE_LAYOUTS` (8) · `MAX_SPACE_OPTIONS_BYTES` (4096) · `MAX_SPACE_SIZE` (10000) · `MAX_SPACE_COORD` (100000) | consts | Limits. |
 
-Types: `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceEditOptions`.
+Types: `SpaceStageOptions`, `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceEditOptions`.
 
 ## `gesture-os/layout`
 

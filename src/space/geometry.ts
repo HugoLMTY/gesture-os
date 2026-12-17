@@ -3,8 +3,8 @@
 import { avoidZones, clampPosition } from '../panels/geometry.ts'
 import type { Box, Rect } from '../panels/geometry.ts'
 import {
-  MAX_SPACE_COORD, MAX_SPACE_SIZE, SPACE_PROFILES, fallbackAnchor, finite, hasOwnLayout, isRecord, resolveSpaceProfile, sizesOf,
-  type SpaceAnchor, type SpaceCorner, type SpaceElement, type SpaceLayer, type SpacePage, type SpaceProfile, type SpaceRules, type SpaceSide, type SpaceAlign,
+  MAX_SPACE_COORD, MAX_SPACE_SIZE, SPACE_PROFILES, fallbackAnchor, finite, hasOwnLayout, isRecord, resolveSpaceProfile, sanitizeInsets, sizesOf,
+  type SpaceAnchor, type SpaceCorner, type SpaceInsets, type SpaceElement, type SpaceLayer, type SpacePage, type SpaceProfile, type SpaceRules, type SpaceSide, type SpaceAlign,
 } from './model.ts'
 
 export interface SpacePlaced {
@@ -173,24 +173,32 @@ const cloneElement = (e: SpaceElement): SpaceElement => {
 
 const viewOf = (view: Box): Box => boxRead(view)
 
+/** The part of the view the automatic layouts and a maximised window use: the view minus the reserved margins. */
+function zoneOf(view: Box, insets: unknown): Rect {
+  const v = viewOf(view)
+  const i = sanitizeInsets(insets, v)
+  return { x: i.left, y: i.top, width: Math.max(0, v.width - i.left - i.right), height: Math.max(0, v.height - i.top - i.bottom) }
+}
+
 /**
  * The layout a screen profile gives a list of elements. `free`: a copy, as it is. `tiled`: the windows, in their order,
  * fill a grid of `columns` columns (fewer when there are fewer windows) and `ceil(n / columns)` rows of equal cells in
  * the view minus the margins, `gap` apart, each anchored to the page's top left corner; a single window takes the
  * whole room. `stack`: every window is the size of the view, anchored to the page's top left corner. Zones and controls
- * keep their anchor (a zone anchored to its window follows it). A new list; the input is never written.
+ * keep their anchor (a zone anchored to its window follows it). `o.insets` (reserved margins, see `sanitizeInsets`) takes
+ * bands off the view first: `tiled` and `stack` use what is left, and the profile's margin applies inside it. A new list; the input is never written.
  */
-export function adapt(elements: readonly SpaceElement[], view: Box, profile: SpaceProfile, _o: { rules?: SpaceRules } = {}): SpaceElement[] {
+export function adapt(elements: readonly SpaceElement[], view: Box, profile: SpaceProfile, o: { rules?: SpaceRules; insets?: Partial<SpaceInsets> } = {}): SpaceElement[] {
   profile = profileRead(profile)
   const list: SpaceElement[] = []
   for (const raw of Array.isArray(elements) ? elements : []) {
     const e = readable(raw, profile.margin)
     if (e) list.push(cloneElement(e))
   }
-  const v = viewOf(view)
+  const v = zoneOf(view, isRecord(o) ? o.insets : undefined)
   if (profile.windows === 'stack') {
     for (const e of list) if (e.kind === 'window') {
-      e.at = { to: 'page', corner: 'top-left', x: 0, y: 0 }
+      e.at = { to: 'page', corner: 'top-left', x: round(v.x), y: round(v.y) }
       e.width = Math.max(1, round(v.width))
       e.height = Math.max(1, round(v.height))
     }
@@ -208,7 +216,7 @@ export function adapt(elements: readonly SpaceElement[], view: Box, profile: Spa
   const ch = Math.max(1, Math.floor((Math.max(0, v.height - 2 * m) - gap * (rows - 1)) / rows))
   windows.forEach((w, i) => {
     if (w.kind !== 'window') return
-    w.at = { to: 'page', corner: 'top-left', x: m + (i % cols) * (cw + gap), y: m + Math.floor(i / cols) * (ch + gap) }
+    w.at = { to: 'page', corner: 'top-left', x: v.x + m + (i % cols) * (cw + gap), y: v.y + m + Math.floor(i / cols) * (ch + gap) }
     w.width = cw
     w.height = ch
   })
@@ -223,19 +231,20 @@ export function adapt(elements: readonly SpaceElement[], view: Box, profile: Spa
  * where it changes nothing). Targets are placed before what is anchored to them. A size is its own, else `o.sizes[id]`,
  * else 0 x 0 and `unsized`. What is anchored to the page or the view is brought into the view with the profile's `margin`;
  * a window larger than the view minus the margins is reduced to fit, never under its `min`; what is anchored to
- * another element follows it. A `max` window is the whole view and hides the other windows (`hidden: 'max'`); on a `stack`
- * profile only the front window is shown, as large as the view (`hidden: 'stack'` for the others); a zone whose window
+ * another element follows it. A `max` window is the whole view (minus `o.insets`) and hides the other windows (`hidden: 'max'`); on a `stack`
+ * profile only the front window is shown, as large as the zone (`hidden: 'stack'` for the others); a zone whose window
  * is not shown is `hidden: 'owner'`; controls stay shown. An anchor to an absent element or in a loop falls back to the
  * page's top left. `o.rects` gives the rectangle of some elements as it is (rounded, not brought into the view: what a drag holds
- * now), and what is anchored to them follows; a `max` window and the front window of a stack keep the whole view. Never throws; a view with no size puts every rectangle at 0, 0 with no size.
+ * now), and what is anchored to them follows; a `max` window and the front window of a stack keep the whole zone (the view minus `o.insets`, the reserved margins: they take bands off the automatic layouts and off a maximised window, nothing else). Never throws; a view with no size puts every rectangle at 0, 0 with no size.
  */
-export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts: { sizes?: Readonly<Record<string, Box>>; rules?: SpaceRules; rects?: Readonly<Record<string, Rect>> } = {}): SpaceResolved {
+export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts: { sizes?: Readonly<Record<string, Box>>; rules?: SpaceRules; rects?: Readonly<Record<string, Rect>>; insets?: Partial<SpaceInsets> } = {}): SpaceResolved {
   profile = profileRead(profile)
   const o = isRecord(opts) ? opts : {}
   const own = hasOwnLayout(page, profile.id)
   const source = isRecord(page) && Array.isArray(page.elements) ? page.elements : []
-  const list = own ? page.layouts![profile.id]! : adapt(source, view, profile, { rules: o.rules })
+  const list = own ? page.layouts![profile.id]! : adapt(source, view, profile, { rules: o.rules, insets: o.insets })
   const v = viewOf(view)
+  const zone = zoneOf(view, o.insets)
   const empty = v.width <= 0 || v.height <= 0
   const margin = profile.margin
   const sizes: Readonly<Record<string, Box>> = isRecord(o.sizes) ? o.sizes : {}
@@ -299,7 +308,7 @@ export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts:
     }
     const live = Object.prototype.hasOwnProperty.call(given, e.id) ? given[e.id] : undefined
     if (isRecord(live) && finite(live.x) && finite(live.y) && finite(live.width) && finite(live.height)) rect = rectRead(live)
-    if (e.id === frontId) rect = { x: 0, y: 0, width: v.width, height: v.height }
+    if (e.id === frontId) rect = { x: zone.x, y: zone.y, width: zone.width, height: zone.height }
     rects.set(e.id, empty ? { x: 0, y: 0, width: 0, height: 0 } : { x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height) })
     layers.set(e.id, layer)
     state.set(e.id, 2)

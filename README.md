@@ -235,7 +235,7 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun` | `vue` |
 | `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
 | `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` |
-| `gesture-os/space` | *Experimental.* Free pages: windows, zones and controls anchored in pixels; pure model and geometry, the `space` kind for the home | nothing |
+| `gesture-os/space` | *Experimental.* Free pages: windows, zones and controls anchored in pixels; model, controller, DOM stage (`createSpaceStage`), the `space` kind for the home | nothing |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |

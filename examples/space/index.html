@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS space demo</title>
+  <style>
+    :root { --bg: #12161f; --panel: #1a2030; --bar: #232b3f; --line: rgb(255 255 255 / .12); --text: #e8ecf4; --muted: #8d99b8; --accent: #3d6be5 }
+    * { box-sizing: border-box }
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: var(--text); background: var(--bg); overflow: hidden }
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+    svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+
+    /* The toolbar. */
+    #toolbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; background: rgb(255 255 255 / .04); border-bottom: 1px solid rgb(255 255 255 / .08) }
+    #toolbar strong { margin-right: 4px }
+    .group { display: flex; gap: 4px; align-items: center }
+    .group > span { color: var(--muted); font-size: 12px; margin-right: 2px }
+    button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer }
+    button:hover { background: rgb(255 255 255 / .14) }
+    button[aria-pressed="true"] { background: var(--accent); color: #fff }
+    button:disabled { opacity: .4; cursor: default }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+
+    /* The screen: its size follows the profile. */
+    #stage-wrap { display: flex; align-items: center; justify-content: center; padding: 12px; min-height: 0; overflow: auto }
+    #screen { position: relative; overflow: hidden; border-radius: 16px; background: #0b0e14; box-shadow: 0 0 0 2px var(--line); flex: none; user-select: none; -webkit-user-select: none }
+    #screen[data-profile="desktop"], #screen[data-profile="wall"] { width: 100%; height: 100% }
+    #screen[data-profile="tablet"] { width: 1024px; height: 768px }
+    #screen[data-profile="phone"] { width: 390px; height: 760px }
+    #space { position: absolute; inset: 0; touch-action: none; overflow: hidden }
+    #space[data-gos-hover="bar"] { cursor: grab }
+    #space[data-gos-hover="n"], #space[data-gos-hover="s"] { cursor: ns-resize }
+    #space[data-gos-hover="e"], #space[data-gos-hover="w"] { cursor: ew-resize }
+    #space[data-gos-hover="ne"], #space[data-gos-hover="sw"] { cursor: nesw-resize }
+    #space[data-gos-hover="nw"], #space[data-gos-hover="se"] { cursor: nwse-resize }
+
+    /* The nodes the stage makes: it writes only the geometry and the data-gos-* attributes; the look is here. */
+    [data-gos-space][hidden] { display: none }
+    [data-gos-kind="window"] { border-radius: 12px; overflow: hidden; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / .45), 0 0 0 1px var(--line); transition: box-shadow .15s }
+    [data-gos-kind="window"][data-front] { box-shadow: 0 10px 30px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .45) }
+    [data-gos-kind="window"][data-gos-grab] { box-shadow: 0 16px 40px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
+    [data-gos-kind="window"][data-gos-magnet] { box-shadow: 0 10px 30px rgb(0 0 0 / .55), 0 0 0 2px var(--accent) }
+    [data-gos-kind="window"][data-gos-mount="frozen"] .body { opacity: .55; filter: saturate(.5) }
+    [data-gos-kind="window"][data-gos-mount="unmounted"] .body { visibility: hidden }
+    .bar { position: absolute; left: 0; right: 0; top: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; background: var(--bar); border-bottom: 1px solid var(--line); cursor: grab; white-space: nowrap }
+    .bar .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600 }
+    .bar .chip { font-size: 11px; color: var(--muted); padding: 2px 8px; border-radius: 999px; background: rgb(255 255 255 / .06) }
+    .bar button { width: 28px; height: 28px; padding: 0; justify-content: center; background: transparent }
+    .bar button:hover { background: rgb(255 255 255 / .14) }
+    .bar button[data-act="close"]:hover { background: #c0392b }
+    .body { position: absolute; left: 0; right: 0; top: 36px; bottom: 0; overflow: hidden }
+    .away { position: absolute; left: 0; right: 0; top: 36px; bottom: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); background: #141927 center / cover no-repeat }
+    .away svg.i { width: 40px; height: 40px; stroke-width: 1.5 }
+    [data-gos-mount="unmounted"] .away { display: flex }
+    [data-gos-thumb] .away { background-image: var(--gos-space-thumb); color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .7) }
+    [data-gos-thumb] .away svg.i { display: none }
+    .pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 999px; background: rgb(38 46 70 / .92); box-shadow: 0 4px 14px rgb(0 0 0 / .5), 0 0 0 1px var(--line); cursor: grab; white-space: nowrap; font-size: 13px; width: max-content }
+    .pill[data-gos-grab] { box-shadow: 0 8px 20px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
+
+    /* The applications. */
+    .app { container-type: size; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; text-align: center }
+    .clock { background: #1e7a5e }
+    /* The size follows the window (container units): eight characters of monospace are about 4.8 em wide, so 18cqw leaves room at every size. */
+    .clock .time { font: 600 clamp(16px, min(18cqw, 30cqh), 44px) ui-monospace, monospace; white-space: nowrap; max-width: 100% }
+    .clock .note, .counter .note { font-size: 12px; opacity: .8; min-height: 16px }
+    .counter { background: #2d4f9e }
+    .counter .count { font-size: clamp(24px, min(30cqw, 34cqh), 56px); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+    @container (max-height: 130px) { .app { gap: 6px; padding: 8px } .app .note { display: none } }
+    .counter .row { display: flex; gap: 8px }
+    .counter button { background: rgb(255 255 255 / .2); min-width: 44px; justify-content: center }
+    .notes { padding: 0; background: #3a3320; align-items: stretch; justify-content: stretch }
+    .notes textarea { flex: 1; width: 100%; resize: none; border: 0; padding: 12px; background: transparent; color: #f5e9c4; font: 14px/1.4 system-ui, sans-serif; outline: none; user-select: text; -webkit-user-select: text }
+    .sky { padding: 0; background: #1b1238 }
+    .sky canvas { width: 100%; height: 100%; display: block }
+
+    /* The phone's drawer: an overlay at the bottom, opened by its handle. It takes no room. */
+    #drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 500; max-height: 60%; display: flex; flex-direction: column; opacity: 0; pointer-events: none; transform: translateY(calc(100% - 28px)); transition: transform .25s, opacity .2s; background: rgb(26 32 48 / .96); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; backdrop-filter: blur(8px) }
+    #screen[data-profile="phone"] #drawer { opacity: 1; pointer-events: auto }
+    #drawer[data-open] { transform: none }
+    #drawer-handle { flex: none; height: 28px; width: 100%; border-radius: 16px 16px 0 0; background: transparent; justify-content: center; padding: 0; color: var(--muted) }
+    #drawer-handle svg.i { transition: transform .25s }
+    #drawer[data-open] #drawer-handle svg.i { transform: rotate(180deg) }
+    #drawer ul { list-style: none; margin: 0; padding: 4px 8px 12px; overflow: auto }
+    #drawer li button { width: 100%; height: 48px; border-radius: 12px; background: transparent; justify-content: flex-start; padding: 0 12px }
+    #drawer li button[aria-current="true"] { background: rgb(255 255 255 / .1) }
+    #drawer li small { margin-left: auto; color: var(--muted) }
+
+    /* The second hand's cursor. */
+    #ghost { position: absolute; left: 0; top: 0; z-index: 1000; pointer-events: none; color: #f0965e; opacity: 0; transition: opacity .2s; will-change: transform }
+    #ghost[data-on] { opacity: 1 }
+    #ghost svg.i { width: 28px; height: 28px; fill: currentColor; stroke: #12161f }
+    #ghost small { position: absolute; left: 22px; top: 22px; padding: 1px 7px; border-radius: 999px; background: #f0965e; color: #12161f; font-size: 11px; white-space: nowrap }
+
+    #status { padding: 6px 12px; border-top: 1px solid rgb(255 255 255 / .08); color: var(--muted); font: 12px ui-monospace, monospace; min-height: 28px; white-space: pre-wrap }
+    #status em { color: #f0965e; font-style: normal }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important }
+    }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <strong>Space</strong>
+    <div class="group" id="profiles" role="group" aria-label="Screen profile"></div>
+    <div class="group" id="opens" role="group" aria-label="Open an application"><span>Open</span></div>
+    <div class="group" id="layout" role="group" aria-label="Layout"></div>
+    <div class="group" id="actions"></div>
+  </div>
+  <div id="stage-wrap">
+    <div id="screen" data-profile="desktop">
+      <div id="space"></div>
+      <div id="drawer">
+        <button id="drawer-handle" type="button" aria-expanded="false" aria-label="Windows"></button>
+        <ul id="drawer-list"></ul>
+      </div>
+      <div id="ghost"></div>
+    </div>
+  </div>
+  <div id="status"></div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

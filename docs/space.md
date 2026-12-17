@@ -4,11 +4,11 @@
 
 # Space
 
-**A free page: a plan where windows of applications, zones of layout taken out of them and controls of the page are placed in pixels and anchored. The model and its controller: you draw it.**
+**A free page: a plan where windows of applications, zones of layout taken out of them and controls of the page are placed in pixels and anchored. The model, its controller and a DOM stage.**
 
-<code>import { sanitizeSpace, resolve } from 'gesture-os/space'</code>
+<code>import { createSpace, createSpaceStage } from 'gesture-os/space'</code>
 
-[Concept](#concept) · [The JSON of a page](#the-json-of-a-page) · [Anchors](#anchors) · [Profiles](#profiles) · [Cleaning](#cleaning) · [Resolving](#resolving-a-layout) · [Dragging](#dragging-separate-detach-magnet) · [Operations](#operations) · [Budget](#what-may-run-spacebudget) · [In the home](#in-the-home-rulekinds) · [The controller](#the-controller-createspace) · [What comes next](#what-comes-next)
+[Concept](#concept) · [The JSON of a page](#the-json-of-a-page) · [Anchors](#anchors) · [Profiles](#profiles) · [Cleaning](#cleaning) · [Resolving](#resolving-a-layout) · [Dragging](#dragging-separate-detach-magnet) · [Operations](#operations) · [Budget](#what-may-run-spacebudget) · [In the home](#in-the-home-rulekinds) · [The controller](#the-controller-createspace) · [Drawing it](#drawing-it-createspacestage) · [What comes next](#what-comes-next)
 
 </div>
 
@@ -16,7 +16,10 @@
 
 > [!WARNING]
 > **Experimental.** `gesture-os/space` is new: its API may change before 0.8.0. It is the data, the geometry and a
-> controller (`createSpace`): no DOM, no component. The rendering comes next (see [What comes next](#what-comes-next)).
+> controller (`createSpace`) and a DOM stage (`createSpaceStage`). No component: those come next (see [What comes next](#what-comes-next)).
+
+> Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/space/` (four applications as
+> windows, the four screen profiles, a page kept in `localStorage`, a second hand that drags a window while you drag another).
 
 ## Concept
 
@@ -149,13 +152,22 @@ const { elements, auto } = resolve(page, { width: 1280, height: 800 }, SPACE_PRO
 
 The list is `page.layouts[profile.id]` when there is one (`auto: false`), else `adapt(page.elements, ...)` (`auto: true`). Targets
 are placed before what hangs from them; rectangles are whole px; what is anchored to the page or the view is brought into the
-view with `margin` (a window too large is reduced, never under its `min`). A `max` window is the whole view and the other
+view with `margin` (a window too large is reduced, never under its `min`). A `max` window is the whole zone (the view minus the reserved margins, see below) and the other
 windows are `hidden: 'max'`; on a `stack` profile only the front window is shown (`hidden: 'stack'`); a zone of a window that
 is not shown is `hidden: 'owner'`. A zone or control with no size is `unsized` and 0 × 0 until you give it one in `sizes` (measured).
 
 `adapt(elements, view, profile)`: `free` copies; `tiled` puts the windows, in order, on `columns` columns and `ceil(n / columns)`
-rows of equal cells in the view minus the margins (one window takes the whole room); `stack` gives every window the whole view.
+rows of equal cells in the zone minus the margins (one window takes the whole room); `stack` gives every window the whole zone.
 Zones and controls keep their anchor.
+
+**Reserved margins: `insets`.** `resolve(…, { insets })` and `adapt(…, { insets })` take bands off the view that the host keeps for
+itself (a control bar, the handle of a drawer, a status bar): `{ top, right, bottom, left }` in px, each optional. The rest is the
+*zone*. They shrink what is automatic and nothing else: the `tiled` and `stack` layouts and the rectangle of a `max` window, in every
+profile; the profile's `margin` applies inside the zone. In a `free` layout windows are placed and bounded as before, and zones and
+controls too (a control can sit in the reserved band: that is what the band is for). `sanitizeInsets(raw, view?)` cleans them: four sides,
+each a finite number from 0 up rounded to the px, else 0; given the `view`, margins that would leave less than 64 px of width or of
+height (`MIN_INSET_ZONE`) are reduced in proportion to leave 64 px (a view smaller than that keeps none on that axis), so the zone is
+never negative. No `insets`, or all 0: nothing changes.
 
 ## Dragging: separate, detach, magnet
 
@@ -232,8 +244,18 @@ host.on('change', (page) => space.setPage(page))       // and gives it back
 
 Controlled, like the home: `space.page` is what the host gave (`setPage`, cleaned and frozen); every change the controller wants
 is a `commit { page, reason, id }` that changes nothing here. The host applies it (or not) and calls `setPage`. Nothing throws,
-nothing has a timer, no DOM. The view (`setView`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
+nothing has a timer, no DOM. The view (`setView`), the reserved margins (`setInsets`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
 registry of applications (`setApps`) are set from outside. `measure(id, box)` gives the size of a zone or a control that has none.
+
+**Reserved margins.** `createSpace({ insets })`, `space.insets` (the cleaned margins, a frozen object with the four sides; the
+view-dependent reduction of `sanitizeInsets` is applied when the layout is computed, not here) and `space.setInsets(insets)`: nothing
+when they are the same, else the layout is computed again and `layout` is emitted, exactly as for `setView` (a grab in progress goes
+on and its rectangle is not touched; it is the host's to cancel it if it wants). They are not part of `snapshot()`: they are the
+host's screen, not a state of the page.
+
+**Active.** `setActive(on)` changes `mountOf` (an animated window is `frozen` while the space is not active). When `active` really
+changes it emits `budget` (after the embeds are in step), so a renderer that follows `budget` updates `data-gos-mount` and `inert`;
+the same value again emits nothing.
 
 **What the renderer reads.** `space.resolved` (the same object until something changes; it follows the grabs), `rectOf(id)`,
 `mountOf(id)` (`animated`, `frozen`, `unmounted`, `null`: from the budget, `frozen` for everything when the page is not active),
@@ -260,6 +282,12 @@ at most one page. A refusal is a `refused { what, id, reason }` event with a rea
 a tiled automatic layout, and `moveTo`, `resizeTo` and `pin` on any automatic layout, are refused with `profile` (take
 `ownLayout()` first).
 
+**`can(what, id)`** asks silently what a press may do now: `'move'` and `'resize'` (any edge) answer what `grab` would say,
+`'raise'` what `raise` would say and that it would change something (false for the front window), `'max'` what `max(id)` would
+say. It shares the rules of the intentions, emits nothing (no `refused`), changes nothing, answers `false` for an unknown id,
+wrong arguments or a destroyed space, and never throws. A host that drives presses by itself (the stage does) asks `can` first,
+so a plain press is never a refusal: `refused` answers an explicit intention.
+
 **The kept rectangle.** After a drop, and after `moveTo` / `resizeTo`, the element stays where it was dropped until the host
 answers: the next `setPage` forgets it (even with the same page). This does not hold for a reorder in a tiled layout: nothing is
 kept there, and the window goes back to its slot until the host answers with the new order. A host that refuses a proposal calls `space.setPage(space.page)`
@@ -277,8 +305,63 @@ connectSpaceField(space, field)                                 // drag on a bar
 event is the pointer of the grab, so two actors move two windows at once), `tap` and `doubleTap`. A drag that starts on a body is
 left to the application. Both functions return what undoes them.
 
+## Drawing it: `createSpaceStage`
+
+```ts
+const stage = createSpaceStage(host, space, { frame, update })   // returns the undo
+```
+
+The stage draws `space.resolved` in `host` (a positioned element with a size, `touch-action: none`) and drives the grabs from its
+pointers. It is plain DOM: no key listener, no timer, nothing at import. It does not destroy the space or the registry.
+
+**Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
+would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
+(`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
+`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize`), on a window stuck to a target
+`data-gos-magnet`, `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
+thumbnail is known. The body of a window is marked `data-gos-space-body` and is `inert` unless the window is animated. Styles
+written: `position: absolute; left: 0; top: 0`, `width` / `height` (not for a zone or a control without a size), `transform:
+translate3d(x, y, 0)` and `z-index` (the view layer in front of the page layer). Only what changed is written again.
+
+```css
+.stage { position: relative; overflow: hidden; touch-action: none }
+[data-gos-kind="window"] { box-sizing: border-box }
+[data-gos-space][hidden] { display: none }
+```
+
+**`frame(node, placed, space)`** is called once per node: draw the bar, title and buttons in it and return the element that
+receives the application (a window) or the content (a zone, a control); default `node`. A button inside the frame that must not
+start a grab carries `data-gos-no-grab`. **`update(node, placed, space)`** runs at every pass for every element, after the
+attributes: update a title, a chip, an icon. Both are yours; the stage draws nothing else.
+
+**Embeds.** A window whose mount is `animated` or `frozen` has its embed attached to its body (`embed.attach(body)`), once; an
+`unmounted` window is detached (`attach(null)`) and attached again when it comes back. `resize` of the application follows the
+body's size through one shared `ResizeObserver`, held back while a window is being resized in `frozen` mode and sent once after.
+The observer also measures the zones and controls without a size (`space.measure`) and follows `host` (`space.setView`, unless
+`observe: false`).
+
+**Pointers** (unless `pointers: false`), on `host`, with pointer capture: a press on a bar moves (`space.grab`), on an edge or
+corner resizes, on a body only raises; the actor of a grab is the pointer id, so two pointers move two windows. Alt skips the
+magnet. `pointercancel` and a lost capture cancel the grab. A double click on a bar maximises (`space.max`). The part under the
+pointer is written on `host` as `data-gos-hover` (`bar`, `edge`, corners) for the cursors.
+
+**What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
+`refused`: a press on a bar that cannot move (maximised, stack) raises the window if that changes something, else does nothing
+(no `preventDefault`, no capture); a press on an edge that cannot be resized (tiled or stack layout, maximised) is a press on the
+bar when it is within `bar` px of the window's top (a tile's top corner still starts its reorder), else on the body; a body press
+raises only when `can('raise')`; a double click on a bar maximises or restores only when `can('max')`. `data-gos-hover` follows
+the same answers: an edge only where a resize is possible, `bar` only where a move is. `bar` and `edge` (36 and 10 px) are the
+widths given to `space.hit`.
+
+**Thumbnail.** `space.thumbnailOf(id)` becomes `--gos-space-thumb` on the node: show it on a window that is not mounted (a card of
+a stack or of a drawer).
+
+**What the stage does not do.** No title, no buttons, no cursor, no animation, no drawer or list of windows, no keyboard, no
+component, no saving of the page (the host applies `commit` with `space.setPage`). A zone is not drawn out of its window yet.
+
 ## What comes next
 
-- The rendering, in the UI library built on top.
+- The Mastok components (a window frame, a drawer of windows) on top of the stage.
+- Detaching a zone from its window with the pointer.
 
 [← Home](home.md) &nbsp;·&nbsp; [Docs home](README.md)

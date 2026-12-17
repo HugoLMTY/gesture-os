@@ -57,10 +57,22 @@ export interface PanelDef {
   reopenable?: boolean
   /** Starting layout of a panel that was never saved. */
   initial?: Partial<PanelLayout>
+  /**
+   * The panel may leave its host (a window of a page): the layer it takes once out. Needs `createPanels({ place })`.
+   * Without it, or without a place for the panel, nothing changes.
+   */
+  place?: 'page' | 'view'
   meta?: Record<string, unknown>
 }
 
-export interface PanelStatus { dragging: boolean; resizing: boolean; ready: boolean }
+/** The name of the zone of a panel in the page: what `createPanels({ place })` is asked for. */
+export const panelZone = (id: string): string => `panel:${id}`
+
+/**
+ * `out`: the panel is drawn outside its host (an element of the page). Never saved: not in the layout, the store or `snapshot()`.
+ * While it is out the host no longer holds it (clamp, obstacles) and it takes no part in the automatic placement.
+ */
+export interface PanelStatus { dragging: boolean; resizing: boolean; ready: boolean; out: boolean }
 
 /** Can the panel still get bigger in this direction (host edge, `maxSize`)? Geometry only: pinned / collapsed do not count. */
 export interface PanelCanGrow { right: boolean; bottom: boolean }
@@ -430,7 +442,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       const cfg = getConfig()
       const order = [...entries.values()]
       const requests = order
-        .filter((e) => e.layout.visible && isAuto(e) && measured(e.def.id))
+        .filter((e) => e.layout.visible && !e.status.out && isAuto(e) && measured(e.def.id))
         .map((e, i) => ({ e, i }))
         .sort((a, b) => (a.e.def.arrangeOrder ?? 0) - (b.e.def.arrangeOrder ?? 0) || a.i - b.i)
         .map(({ e }) => {
@@ -453,7 +465,9 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   const rectOf = (e: Entry): Rect => {
     const size = sizeOf(e)
     let pos: Point
-    if (!isAuto(e) && e.layout.x !== null && e.layout.y !== null) {
+    // Out of its host: the place it has there is kept as it is (the host holds nothing of it), for its return.
+    if (e.status.out) pos = { x: e.layout.x ?? 0, y: e.layout.y ?? 0 }
+    else if (!isAuto(e) && e.layout.x !== null && e.layout.y !== null) {
       // The chosen place, clamped into the host and out of the obstacles (only as displayed: the draft keeps the place);
       // left behind obstacles by a drag, it stays there.
       const chosen = clampFor(e, { x: e.layout.x, y: e.layout.y }, size)
@@ -490,8 +504,9 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
   }
 
   /** Largest width / height the panel may get at its place (the limits `resizeTo` applies). */
-  const maxSizeAt = (r: Rect): Box => {
+  const maxSizeAt = (r: Rect, out = false): Box => {
     const c = getConfig()
+    if (out) return { width: c.maxSize, height: c.maxSize }   // the host and the obstacles do not hold a panel that is out
     const room = obstacleRoom(r)
     return {
       width: Math.min(room.width, hostKnown() ? Math.min(c.maxSize, Math.round(host!.width - r.x - c.margin), Math.max(1, Math.round(host!.width - c.margin * 2))) : c.maxSize),
@@ -501,7 +516,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
 
   const stateOf = (e: Entry): PanelState => {
     const r = rectOf(e)
-    const max = maxSizeAt(r)
+    const max = maxSizeAt(r, e.status.out)
     return {
       ...pickLayout(e.layout),
       ...e.status,
@@ -844,6 +859,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
       get rect() { return rectOf(e) },
       moveTo(x, y, o) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return
+        if (e.status.out) return   // out, the page places it: the place kept here is for its return
         const at = rectOf(e)
         const limit = api.clamp({ x, y })
         const size = sizeOf(e)
@@ -878,6 +894,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         if (!Number.isFinite(width) || (height !== undefined && !Number.isFinite(height))) return
         const c = cfg()
         const r = rectOf(e)
+        const out = e.status.out   // out: only the definition's and the config's sizes hold it (no host, no obstacle, no freezing of its place)
         const found: Omit<PanelRefusal, 'id' | 'kind' | 'source' | 'fresh'>[] = []
         const sizeRefusal = (edge: PanelEdge, current: number, asked: number, final: number, stopped = false) => {
           const wanted = Math.round(asked)
@@ -889,7 +906,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         }
         const patch: Partial<PanelLayout> = {}
         // An automatically placed panel is frozen where it is displayed before it is resized.
-        if (isAuto(e) && measured(e.def.id)) {
+        if (!out && isAuto(e) && measured(e.def.id)) {
           patch.x = Math.round(r.x)
           patch.y = Math.round(r.y)
         }
@@ -897,22 +914,22 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         const py = patch.y ?? r.y
         const minW = Math.max(c.minWidth, typeof e.def.minWidth === 'number' ? e.def.minWidth : 0, o?.minWidth ?? 0)
         let w = clampWidth(width, { minWidth: minW, maxSize: c.maxSize })
-        if (hostKnown()) {
+        if (hostKnown() && !out) {
           w = Math.max(minW, Math.min(w, Math.round(host!.width - px - c.margin)))
           // Never wider than the area itself (a measured 'content' minimum may be larger than a small screen).
           w = Math.min(w, Math.max(1, Math.round(host!.width - c.margin * 2)))
         }
         // An obstacle to the right or below stops the panel's side, as the host's edge does (never under the minimum).
         const at = { x: px, y: py, width: r.width, height: r.height }
-        const roomX = obstacleRoom(at, height === undefined ? r.height : Math.max(r.height, Math.round(height))).width
+        const roomX = out ? Infinity : obstacleRoom(at, height === undefined ? r.height : Math.max(r.height, Math.round(height))).width
         const stoppedX = w > roomX && roomX >= minW
         if (stoppedX) w = roomX
         patch.width = w
         sizeRefusal('right', e.layout.width ?? r.width, width, w, stoppedX)
         if (height !== undefined) {
           let h = clampHeight(height, c)
-          if (hostKnown()) h = Math.max(c.minHeight, Math.min(h, Math.round(host!.height - py - c.margin)))
-          const roomY = obstacleRoom(at, r.height, Math.max(r.width, w)).height
+          if (hostKnown() && !out) h = Math.max(c.minHeight, Math.min(h, Math.round(host!.height - py - c.margin)))
+          const roomY = out ? Infinity : obstacleRoom(at, r.height, Math.max(r.width, w)).height
           const stoppedY = h > roomY && roomY >= c.minHeight
           if (stoppedY) h = roomY
           patch.height = h
@@ -996,7 +1013,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
         existing.api.update(def)
         return existing.api
       }
-      const e = { def: { ...def }, order: entries.size + 1, status: { dragging: false, resizing: false, ready: false }, listeners: new Map(), contacts: { move: new Set(), resize: new Set(), grow: new Set() }, last: null } as unknown as Entry
+      const e = { def: { ...def }, order: entries.size + 1, status: { dragging: false, resizing: false, ready: false, out: false }, listeners: new Map(), contacts: { move: new Set(), resize: new Set(), grow: new Set() }, last: null } as unknown as Entry
       // Never saved: default < def.initial; a saved entry (possibly loaded before the definition) wins.
       e.layout = { ...defaultLayout(), ...def.initial, ...savedMap.get(def.id) }
       e.lastLayout = pickLayout(e.layout)
@@ -1069,7 +1086,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     get config() { return getConfig() },
     get dirty() { return isDirty() },
     get canRearrange() {
-      for (const e of entries.values()) if (e.layout.x !== null || e.layout.y !== null) return true
+      for (const e of entries.values()) if (!e.status.out && (e.layout.x !== null || e.layout.y !== null)) return true
       return false
     },
     ready,
@@ -1129,6 +1146,7 @@ export function createPanelsCore(options: PanelsCoreOptions = {}): PanelsCore {
     },
     rearrange() {
       for (const e of entries.values()) {
+        if (e.status.out) continue   // out, it keeps the place it will come back to
         e.layout.x = null
         e.layout.y = null
       }

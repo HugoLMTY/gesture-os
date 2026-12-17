@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Space (`gesture-os/space`, **experimental**: the API may change before 0.8.0): the model of a free page, the `space` kind of page for `gesture-os/home`. Windows of applications, zones of layout taken out of them and controls of the page, placed in pixels and anchored to the page, the view or another element. Pure, no DOM, no controller: `sanitizeSpace` (never throws, idempotent, 16 KB), `resolve` / `adapt` (free, tiled, stack; `max` windows; hidden zones), `anchorRect`, `nearestAnchor`, `separate`, `detachAt`, `magnet`, the pure operations (`withElement`, `withoutElement`, `movedElement`, `resizedElement`, `raised`, `withMax`, `withPin`, `withOwnLayout`, `withAutoLayout`), `spaceBudget`, `SPACE_PROFILES` (`desktop`, `tablet`, `phone`, `wall`) with `resolveSpaceProfile` / `checkSpaceProfile` / `spaceProfileFor`, and `spaceKind()` (`sanitize`, `take`, `put`) so `movedTile` moves an application between a grid page and a free page. Guide: `docs/space.md`.
+- Apps: a `desktop` screen profile in `PROFILES` (`home`, `switcher`, `edit`, `maxAlive` 4, grid 8 × 6, unit 64 / 0.75). Additive.
+
 ## 0.7.0 (2026-12-17)
 
 The application layer: pages, applications and a home screen, plus presence by places. Everything of 0.7.0-rc.1 to rc.6 below, unchanged; additive over 0.6.6.

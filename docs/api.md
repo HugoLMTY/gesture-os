@@ -6,7 +6,7 @@
 
 **Every export of gesture-os 0.7.0, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
 </div>
 
@@ -277,6 +277,28 @@ Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePag
 | `homeKey` | The injection key. |
 
 [Guide](home.md#vue)
+
+## `gesture-os/space`
+
+> **Experimental**: the API may change before 0.8.0.
+
+Free pages as data: windows of applications, zones of layout and controls of the page placed in pixels and anchored to the page, the view or another element. Pure: no DOM, no controller. [Guide](space.md)
+
+| Export | Kind | |
+|---|---|---|
+| `sanitizeSpace(raw, rules?)` · `emptySpace()` · `sameSpace(a, b)` | functions → `SpacePage` / boolean | A lenient reader (never throws, idempotent); an empty page; deep equality. |
+| `layoutOf(page, profileId)` · `hasOwnLayout(page, profileId)` | functions | The list of a screen profile (its own, else `elements`). |
+| `SPACE_PROFILES` · `resolveSpaceProfile(base?, ...layers)` · `checkSpaceProfile(layer)` · `spaceProfileFor(screenProfileId)` | const, functions | `desktop`, `tablet`, `phone`, `wall` (no `kiosk`); a fresh profile; messages; the profile of a screen profile. |
+| `resolve(page, view, profile, o?)` · `adapt(elements, view, profile)` | functions → `SpaceResolved` / elements | Rectangles on a view (`shown`, `hidden`, `layer`, `unsized`); the automatic layout of a profile. |
+| `anchorRect(at, size, view, rectOf)` · `nearestAnchor(rect, view, layer)` | functions | An anchor to a rectangle and back. |
+| `separate(rect, others, view, o?)` · `detachAt(rect, home, pass)` · `magnet(rect, targets, view, o)` | functions | Dragging: no overlap, the stop before a zone leaves its window, the magnet. |
+| `withElement` · `withoutElement` · `movedElement` · `resizedElement` · `raised` · `withMax` · `withPin` · `withOwnLayout` · `withAutoLayout` | functions → `SpacePage` | Pure operations; a new page, or the same one when nothing changes. |
+| `spaceBudget(resolved, profile)` | function → `{ animated, frozen, unmounted }` | What may run, from the front window to the back. |
+| `spaceKind({ rules?, cell? })` | function → `HomeKind` | The hooks for `rules.kinds.space` of `gesture-os/home`. |
+| `sizesOf(app, rules?)` · `clampWindowSize` · `parseAnchor` · `fallbackAnchor` · `closesLoop` | functions | Helpers the operations use. |
+| `MAX_SPACE_ELEMENTS` (64) · `MAX_SPACE_ELEMENTS_LIMIT` (256) · `MAX_SPACE_BYTES` (16384) · `MAX_SPACE_LAYOUTS` (8) · `MAX_SPACE_OPTIONS_BYTES` (4096) · `MAX_SPACE_SIZE` (10000) · `MAX_SPACE_COORD` (100000) | consts | Limits. |
+
+Types: `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceEditOptions`.
 
 ## `gesture-os/layout`
 

@@ -65,6 +65,7 @@ flowchart LR
 | `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun`, `useAppRunOrNull` | `vue` ^3.5 |
 | `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
 | `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` ^3.5 |
+| `gesture-os/space` | *Experimental.* Free pages: windows, zones and controls anchored in pixels; pure model, geometry and the `space` kind for the home | nothing |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -159,6 +160,13 @@ A home screen as data: pages of tiles, app pages, backdrops, portrait and landsc
 </tr>
 <tr>
 <td valign="top">
+<img src="media/brand/icons/space.svg" width="40" alt="" /><br/>
+<b><a href="space.md">Space</a></b> <sup>experimental</sup><br/>
+Free pages as data: windows, zones and controls placed in pixels and anchored; resolution, magnet, profiles.
+</td>
+</tr>
+<tr>
+<td valign="top">
 <img src="media/brand/icons/relay.svg" width="40" alt="" /><br/>
 <b><a href="relay.md">Relay</a></b><br/>
 Link the screens of one account through your own server; bridges between accounts; a direct path.
@@ -203,6 +211,7 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
 | A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
 | Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
+| A page where application windows are placed freely and anchored (experimental) | [Space](space.md) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

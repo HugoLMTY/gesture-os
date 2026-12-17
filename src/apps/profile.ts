@@ -20,7 +20,7 @@ export interface ScreenProfile {
   idleMs: number | null
 }
 
-export type ProfileName = 'wall' | 'tablet' | 'phone' | 'kiosk'
+export type ProfileName = 'desktop' | 'wall' | 'tablet' | 'phone' | 'kiosk'
 
 const freeze = (p: ScreenProfile): ScreenProfile => {
   Object.freeze(p.grid)
@@ -28,7 +28,8 @@ const freeze = (p: ScreenProfile): ScreenProfile => {
   return Object.freeze(p)
 }
 
-export const PROFILES: { readonly wall: ScreenProfile; readonly tablet: ScreenProfile; readonly phone: ScreenProfile; readonly kiosk: ScreenProfile } = Object.freeze({
+export const PROFILES: { readonly desktop: ScreenProfile; readonly wall: ScreenProfile; readonly tablet: ScreenProfile; readonly phone: ScreenProfile; readonly kiosk: ScreenProfile } = Object.freeze({
+  desktop: freeze({ id: 'desktop', home: true, switcher: true, edit: true, kiosk: null, maxAlive: 4, grid: { columns: 8, rows: 6 }, unit: { cells: 64, share: 0.75 }, idleMs: null }),
   wall: freeze({ id: 'wall', home: true, switcher: true, edit: false, kiosk: null, maxAlive: 3, grid: { columns: 6, rows: 12 }, unit: { cells: 54, share: 0.85 }, idleMs: null }),
   tablet: freeze({ id: 'tablet', home: true, switcher: true, edit: true, kiosk: null, maxAlive: 3, grid: { columns: 6, rows: 8 }, unit: { cells: 48, share: 0.75 }, idleMs: null }),
   phone: freeze({ id: 'phone', home: true, switcher: true, edit: true, kiosk: null, maxAlive: 2, grid: { columns: 4, rows: 6 }, unit: { cells: 24, share: 0.5 }, idleMs: null }),

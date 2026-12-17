@@ -225,7 +225,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 | Export | Kind | |
 |---|---|---|
-| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed` (`{ role, state }`; the handle has `snapshot`, `thumbnail`, `suspend`, `wake`), `attach`, `bind`, `context`, `resize`, `claimed`, `claims`, `update`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
+| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed` (`{ role, state }`; the handle has `snapshot`, `thumbnail`, `suspend`, `wake`, `place(zone, el)`, `setPlacer(placer)`), `attach`, `bind`, `context` (`AppContext.place(zone)` → `AppPlace`: `el`, `out`, `can()`, `grab(o)`, `home()`, `on(fn)`), `resize`, `claimed`, `claims`, `update`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
 | `PROFILES` · `resolveProfile(base, ...layers)` · `checkProfile(layer)` | const, functions | The `wall`, `tablet`, `phone` and `kiosk` screen profiles; a complete fresh profile; readable problems (never throws). |
 | `isAppId(v)` · `APP_ID` · `MAX_THUMBNAIL` | function, consts | The shape of an application id; the thumbnail size limit (64 KB). |
 | `createAppStage(host, apps, options?)` | function → undo | A `div` per run of the role (`data-gos-app`, `data-gos-state`, `inert` unless active), attached to the core and observed for its size. |
@@ -235,7 +235,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
 `AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`, `AppStageOptions`,
-`AppPatch`, `AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`, `AppLive`, `PlaceCanvasLike`, `PlaceChannelLike`.
+`AppPlace`, `AppPlaceGrab`, `AppPlaceGrabOptions`, `AppPlacer`, `AppPatch`, `AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`, `AppLive`, `PlaceCanvasLike`, `PlaceChannelLike`.
 
 ### `gesture-os/apps/vue`
 
@@ -246,6 +246,7 @@ Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `App
 | `provideAppRun(run)` | Says which run the components below draw. |
 | `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. Throws outside an application. |
 | `useAppRunOrNull(hooks?, { el? })` | The same, `null` (nothing bound) when there is no application above. |
+| `useAppPlace(zone)` | `{ el, out, can, grab, home }` for a zone of the application's layout that may leave its window; inert outside an application. |
 | `appsKey` · `appRunKey` | The injection keys. |
 
 [Guide](apps.md#vue)
@@ -296,7 +297,7 @@ Free pages as data: windows of applications, zones of layout and controls of the
 | `withElement` · `withoutElement` · `movedElement` · `resizedElement` · `raised` · `withMax` · `withPin` · `withOwnLayout` · `withAutoLayout` | functions → `SpacePage` | Pure operations; a new page, or the same one when nothing changes. |
 | `spaceBudget(resolved, profile, { gl? })` | function → `{ animated, frozen, unmounted }` | What may run, from the front window to the back; `profile.contexts` bounds the GL windows. |
 | `reordered(page, id, index)` · `newWindow(page, app, o?)` | functions | Another place among its kind; a new window in front. |
-| `createSpace(options?)` | function → `Space` | The controller: the page (controlled: `setPage` / `commit`), view, reserved margins (`insets`, `setInsets`), profile, rectangles, window embeds, `mountOf`, `embedOf`, `thumbnailOf`, `hit`, grabs, `can` (a silent query: what a press may do now), intentions (`raise`, `max`, `pin`, `moveTo`, `resizeTo`, `open`, `close`, `detach`, `attach`, `ownLayout`, `autoLayout`), `snapshot`, `on`, `destroy`. |
+| `createSpace(options?)` | function → `Space` | The controller: the page (controlled: `setPage` / `commit`), view, reserved margins (`insets`, `setInsets`), profile, rectangles, window embeds, `mountOf`, `embedOf`, `thumbnailOf`, `hit`, grabs, `can` (a silent query: what a press may do now), intentions (`raise`, `max`, `pin`, `moveTo`, `resizeTo`, `open`, `close`, `detach`, `attach`, `grabZone(owner, zone, { at, rect, pointer?, layer? })` (a zone out of its window with the pointer; `can('detach', id)`), `ownLayout`, `autoLayout`), `snapshot`, `on`, `destroy`. |
 | `connectSpace(space, home, pageId)` | function → undo | Keeps a space and a home page of kind `space` in step. |
 | `spaceTargetAt(space, o?)` · `connectSpaceField(space, field)` | functions | A pointer field moves, resizes, raises and maximises the windows. |
 | `createSpaceStage(host, space, o?)` | function → undo | Draws the resolved elements as `div`s of `host`, attaches the window embeds, observes sizes, drives the grabs from the pointers. Options `frame`, `update`, `bar`, `edge`, `pointers`, `observe`, `window`. [Guide](space.md#drawing-it-createspacestage) |
@@ -304,7 +305,7 @@ Free pages as data: windows of applications, zones of layout and controls of the
 | `sizesOf(app, rules?)` · `clampWindowSize` · `parseAnchor` · `fallbackAnchor` · `closesLoop` | functions | Helpers the operations use. |
 | `MAX_SPACE_ELEMENTS` (64) · `MAX_SPACE_ELEMENTS_LIMIT` (256) · `MAX_SPACE_BYTES` (16384) · `MAX_SPACE_LAYOUTS` (8) · `MAX_SPACE_OPTIONS_BYTES` (4096) · `MAX_SPACE_SIZE` (10000) · `MAX_SPACE_COORD` (100000) | consts | Limits. |
 
-Types: `SpaceStageOptions`, `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceEditOptions`.
+Types: `SpaceStageOptions`, `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceGrabState`, `SpaceGrab`, `SpaceEditOptions`.
 
 ## `gesture-os/layout`
 
@@ -316,16 +317,17 @@ Docks, rails, strips, launchers, sheets, described in JSON. [Guide](layout.md)
 | `createLayoutCore(spec, options?)` | function → `LayoutCore` | No DOM: what to show, emit order, navigation, room, insets. |
 | `checkLayout(json, { bindings })` · `parseLayout(json)` · `LayoutError` | spec | Check without throwing; normalize or throw every error. |
 | `layout.emit(item, 'drag', input)` | method | The continuous `drag` gesture of an item with `drag: true` (`phase`, `dx`, `dy`, `cancelled`, `id`). [The drag stream](layout.md#the-drag-stream) |
+| `layout.placeOf(zone)` · `layout.grabZone(zone, e)` · `layout.homeZone(zone)` · `core.setZoneOut(zone, out)` | methods | Zones that leave the application (key `place`, option `createLayout({ place })`). [Guide](layout.md#zones-that-leave-the-application) |
 | `layoutKeepOut(() => layout)` | function | `keepOut` for `createPanels`, whatever is created first. |
 | `layoutCommands(layout, commands)` | function → unregister | The six `layout:*` navigation commands. |
 | `LAYOUT_BINDINGS` · `LAYOUT_NAV_BINDINGS` · `LAYOUT_KEY_BINDINGS` | const | Default navigation bindings (hands, keys, both). |
 | `zoneKindOf` · `zoneItemsOf` · `idsOf` · `idProblem` · `conditionProblem` · `canonicalKey` · `isDetentLargestOf` | function | Spec helpers. |
-| `ZONE_KINDS` · `SIDES` · `ITEM_TYPES` · `ITEM_TINTS` · `ZONE_FITS` · `FIT_KINDS` · `WINDOW_KINDS` | const | Allowed values. |
+| `ZONE_KINDS` · `SIDES` · `ITEM_TYPES` · `ITEM_TINTS` · `ZONE_FITS` · `FIT_KINDS` · `ZONE_PLACES` · `PLACE_KINDS` · `WINDOW_KINDS` | const | Allowed values. |
 | `DEFAULT_SIDE` · `DEFAULT_KEEP_OUT` · `DEFAULT_INSETS` · `DEFAULT_NARROW` · `DEFAULT_DETENT_MAX` · `MAX_DETENTS` · `FIT_SPARE` | const | Defaults. |
 | `SEPARATOR` · `ZONE_TOGGLE` · `NO_INSETS` · `ID_PATTERN` · `ICON_PATTERN` · `POINTER_GESTURES` · `WINDOW_GESTURES` · `DETENT_FIELDS` | const | Markers and patterns. |
 
 Types: `Layout`, `LayoutOptions`, `HostSize`, `LayoutCore`, `LayoutCoreOptions`, `LayoutSpec`, `ZoneSpec`, `ZoneNarrow`,
-`ZoneFit`, `ItemSpec`, `ItemRef`, `ItemType`, `ItemTint`, `ZoneKind`, `Side`, `LayoutText`, `Condition`, `Detent`,
+`ZoneFit`, `ZonePlace`, `LayoutPlace`, `ItemSpec`, `ItemRef`, `ItemType`, `ItemTint`, `ZoneKind`, `Side`, `LayoutText`, `Condition`, `Detent`,
 `DetentLargestOf`, `LayoutView`, `ZoneView`, `ItemView`, `EntryView`, `LayoutEvent`, `LayoutGesture`, `LayoutHandler`,
 `LayoutHandlerOptions`, `EmitInput`, `LayoutPanels`, `LayoutSnapshot`, `Insets`, `ObstacleOptions`, `FitMetrics`,
 `LayoutCheck`, `CheckLayoutOptions`, `LayoutNavigation`.
@@ -337,6 +339,7 @@ Types: `Layout`, `LayoutOptions`, `HostSize`, `LayoutCore`, `LayoutCoreOptions`,
 | `provideLayout(layout)` · `useLayout()` | Provide a layout; read it and its view (a shallow ref). |
 | `watchLayoutState(source, layout?)` | Calls `refresh()` when the app state changes. |
 | `useLayoutZone(zone, elRef)` · `useLayoutItem(item, elRef, zone?)` · `useLayoutObstacle(id, elRef, options?)` | Register elements while they live. |
+| `useLayoutPlace(zone)` | `{ el, out, can, grab(e), home() }` for a zone that may leave its window; inert without a DOM layout with `place`. |
 | `layoutKey` | The injection key. |
 
 [Guide](layout.md#vue)

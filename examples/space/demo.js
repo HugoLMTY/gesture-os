@@ -32,6 +32,8 @@ const LUCIDE = {
   'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   move: '<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/>',
   'chevron-up': '<path d="m18 15-6-6-6 6"/>',
+  'grip-vertical': '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+  'rotate-cw': '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
 }
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${LUCIDE[name]}</svg>`
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -61,13 +63,41 @@ apps.register({
   sizes: { min: { width: 180, height: 140 }, initial: { width: 300, height: 220 } },
   mount(el, ctx) {
     let n = ctx.state?.n ?? 0
-    el.innerHTML = `<div class="app counter"><div class="count"></div><div class="row"><button type="button" data-d="-1" aria-label="Minus one">${icon('minus')}</button><button type="button" data-d="1" aria-label="Plus one">${icon('plus')}</button></div><div class="note">${ctx.state?.n !== undefined ? 'restored' : ''}</div></div>`
+    // The buttons are a zone of the application's layout, "dock": drawn in the window, or, once the user drags its handle out
+    // of the window, in the element the page gives (`ctx.place('dock')`). The application moves the same node between the two.
+    el.innerHTML = `<div class="app counter"><div class="count"></div><div class="note">${ctx.state?.n !== undefined ? 'restored' : ''}</div><div class="slot"></div></div>`
     const out = el.querySelector('.count')
+    const slot = el.querySelector('.slot')
+    const dock = document.createElement('div')
+    dock.className = 'dock'
+    dock.innerHTML =
+      `<button type="button" class="grip" aria-label="Drag the buttons out of the window" title="Drag out of the window">${icon('grip-vertical')}</button>` +
+      `<button type="button" data-d="-1" aria-label="Minus one">${icon('minus')}</button>` +
+      `<button type="button" data-d="1" aria-label="Plus one">${icon('plus')}</button>` +
+      `<button type="button" data-d="0" aria-label="Back to zero">${icon('rotate-cw')}</button>`
+    slot.append(dock)
     const draw = () => { out.textContent = String(n) }
-    const onClick = (e) => { const b = e.target.closest('button'); if (b) { n += Number(b.dataset.d); draw(); save() } }
-    el.addEventListener('click', onClick)
+    const onClick = (e) => { const b = e.target.closest('button[data-d]'); if (b) { const d = Number(b.dataset.d); n = d === 0 ? 0 : n + d; draw(); save() } }
+    dock.addEventListener('click', onClick)
+    const place = ctx.place('dock')
+    const arrange = () => {
+      const target = place.el ?? slot
+      if (dock.parentNode !== target) target.append(dock)
+      dock.toggleAttribute('data-out', place.out)
+      const grip = dock.querySelector('.grip')
+      grip.disabled = !place.out && !place.can()
+    }
+    const offPlace = place.on(arrange)
+    // A press on the handle hands the zone to the page, which carries it with this pointer (it also brings it back, nearer than 16 px).
+    const onGrip = (e) => {
+      if (e.button !== 0 || place.out || !place.can()) return
+      e.stopPropagation()
+      place.grab({ at: { x: e.clientX, y: e.clientY }, rect: (() => { const r = dock.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height } })(), pointerId: e.pointerId })
+    }
+    dock.querySelector('.grip').addEventListener('pointerdown', onGrip)
+    arrange()
     draw()
-    return { snapshot: () => ({ n }), unmount() { el.removeEventListener('click', onClick); el.textContent = '' } }
+    return { snapshot: () => ({ n }), unmount() { offPlace(); dock.remove(); el.textContent = '' } }
   },
 })
 
@@ -217,6 +247,12 @@ const stage = createSpaceStage(host, space, {
       node.className = 'pill'
       node.innerHTML = `${icon('layers')}<span class="label"></span>`
       return node
+    }
+    if (e.kind === 'zone') {
+      // A zone taken out of its window: the page draws a frame (a handle to move it, and the highlight while it can go home) and gives the body to the application.
+      node.className = 'zonebox'
+      node.innerHTML = `<span class="zgrip" title="Drag; within 16 px of its window it goes home (Alt: never)">${icon('grip-vertical')}</span><div class="zbody"></div>`
+      return node.querySelector('.zbody')
     }
     if (e.kind !== 'window') return node
     const app = apps.get(e.app)

@@ -812,7 +812,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     layoutOf(page, profile.id).some((e) => e.kind === 'zone' && e.owner === owner && e.zone === zone)
     || [...lingering.values()].some((e) => e.owner === owner && e.zone === zone)
   /** No room for one more element: the layout, the zones proposed, and the `detach` grabs of the other pointers count. `pointer`: the one that replaces its own. */
-  const roomLeft = (pointer: string | 0): boolean => {
+  const isFull = (pointer: string | 0): boolean => {
     const list = layoutOf(page, profile.id)
     const max = finite(eff.maxElements) && eff.maxElements >= 0 ? Math.min(Math.floor(eff.maxElements), 256) : 64
     const ids = new Set(list.map((e) => e.id))
@@ -1010,7 +1010,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (why) { refuse(what, owner, why); return null }
       if (zoneOut(owner, zone)) { refuse(what, owner, 'invalid'); return null }
       for (const g of grabsBy.values()) if (g.kind === 'detach' && g.owner === owner && g.zone === zone && g.pointer !== pointer) { refuse(what, owner, 'busy'); return null }
-      if (roomLeft(pointer)) { refuse(what, owner, 'full'); return null }
+      if (isFull(pointer)) { refuse(what, owner, 'full'); return null }
       // A new grab of this pointer replaces its previous one.
       const prior = grabsBy.get(pointer)
       if (prior) { endGrab(prior); refresh() }
@@ -1035,7 +1035,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     can(what, id) {
       try {
         if (what === 'move' || what === 'resize') return grabRefusal(id, what, undefined, 'any') === null
-        if (what === 'detach') return ownerRefusal(id, true) === null && !roomLeft(0)
+        if (what === 'detach') return ownerRefusal(id, true) === null && !isFull(0)
         if (what === 'raise') return raiseRefusal(id) === null && raised(page, id, ownList()) !== page
         if (what === 'max') {
           if (maxRefusal(id) !== null) return false
@@ -1161,7 +1161,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (why) { refuse(what, String(owner), why); return null }
       if (!isZoneName(zone) || !isRect(rect)) { refuse(what, String(owner), 'invalid'); return null }
       if (zoneOut(owner, zone)) { refuse(what, owner, 'invalid'); return null }
-      if (roomLeft(0)) { refuse(what, owner, 'full'); return null }
+      if (isFull(0)) { refuse(what, owner, 'full'); return null }
       const id = freeZoneId([])
       const box = { x: round(rect.x), y: round(rect.y), width: Math.max(1, round(rect.width)), height: Math.max(1, round(rect.height)) }
       const next = withElement(page, { id, kind: 'zone', owner, zone, width: box.width, height: box.height, at: nearestAnchor(box, view, 'page') }, { ...ownList(), rules: eff })

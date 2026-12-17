@@ -318,8 +318,8 @@ pointers. It is plain DOM: no key listener, no timer, nothing at import. It does
 would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
 (`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
 `unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on a window stuck to a target
-`data-gos-magnet`, on a zone `data-gos-zone` (its id), `data-gos-owner` (the window it belongs to, or the one it was detached
-from), `data-gos-attach` (written on the zone and on its window while a zone being moved is within `profile.snap` of coming back),
+`data-gos-magnet`, on a zone `data-gos-zone` (its name, the `zone` of the element, such as `dock`), `data-gos-owner` (the window it belongs to, or the one it was detached
+from), `data-gos-attach` (written on the zone and on its window while a zone being moved is within `profile.snap` of coming back, as measured above),
 `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
 thumbnail is known. The body of a window is marked `data-gos-space-body` and is `inert` unless the window is animated. Styles
 written: `position: absolute; left: 0; top: 0`, `width` / `height` (not for a zone or a control without a size), `transform:
@@ -371,12 +371,15 @@ A zone belongs to a window (`owner`). An application draws a handle for it (`ctx
 `space.grabZone(owner, zone, { at, rect, pointer?, layer? })`; `space.can('detach', id)` says whether the window may give a zone
 (same refusals as `detach`, silent). The grab has `kind: 'detach'` and carries `owner`, `zone`, `detached` and `attach`.
 
-- **Two thresholds.** The zone stays in its window while it is within `profile.pass` (48 px) of its place: it is held there. Beyond
-  (49 px and more) it leaves. Once out, it comes back (`detached` false again) within `profile.snap` (16 px) of the place; Alt (`free`)
-  never brings it back, nor does the move that has just left.
-- **A provisional element.** While it is held, the zone is an element added to what `space.resolved` shows (`page` does not change).
-  After the drop it stays shown until the host answers with `setPage`.
-- **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner sets `attach: true` and
+- **Two thresholds.** They measure how far the zone's rectangle sticks out of its window's rectangle (`detachAt(rect, home, pass)`).
+  The zone is held in its window while it sticks out by no more than `profile.pass` (48 px); beyond that it leaves. Once out, during
+  the same grab, it comes back (`detached` false again) when it sticks out by no more than `profile.snap` (16 px). Alt (`free`)
+  never brings it back, nor does the move that has just left. So the distance the pointer travels before the zone leaves depends on
+  where the zone sits in its window. While it is held, nothing is added to `space.resolved`: only `space.grabs()` carries its
+  rectangle, with `detached: false`.
+- **A provisional element.** While it is out (`detached: true`) during the grab, the zone is an element added to what
+  `space.resolved` shows (`page` does not change). After the drop it stays shown until the host answers with `setPage`.
+- **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner (its rectangle sticks out of the window's by no more than `profile.snap`) sets `attach: true` and
   `to: [owner]`; the drop commits the page without the element, reason `attach`.
 - **Attributes.** `data-gos-grab="detach"`, `data-gos-attach` (zone and window), `data-gos-zone`, `data-gos-owner`.
 - **Profile.** What a window may give follows the profile's `edit` (`wall`: `move`, no detach). `setProfile` emits `layout` when the `id` or the `edit` changes, even if the rectangles are the same, so the stage tells the application's placer again.

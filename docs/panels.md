@@ -226,6 +226,16 @@ function that unmarks it.
 - **Never wider than the host.** A stored width is capped with `max-width: calc(100% - 2 × margin)`, a resize and
   `minWidth` are capped by the host, and the `min-width: min-content` floor is released as soon as the content's own
   minimum does not fit. Write headers so their text does not count in `min-content` (`min-width: 0` and an ellipsis).
+- **The content's minimum width is measured once, not at every resize.** The `min-content` width of a panel with a chosen
+  width (which decides whether the floor is released) and the `'content'` minimum are kept per panel. A change of the
+  content (a `MutationObserver` on the root, an image `load` inside it, `update()` with another bar or content, a panel
+  collapsed or shown again) only drops them, it measures nothing by itself: the next measure is the one of the next
+  `ResizeObserver` callback, so a panel whose content changes at every frame (a clock) costs no layout as long as its
+  size does not change. During a move or a resize the kept widths stay (a width missing is measured once and kept, so
+  at most one measure per gesture) and a content change only marks them to be dropped when the gesture ends, which
+  measures once. `panels.relayout()` drops and measures again, which is how an app says "measure again" after a font or
+  a stylesheet arrives. Without a `MutationObserver` (a test, server rendering) nothing is kept: it is measured at every
+  callback.
 - **`minWidth: 'content'`** measures the smallest width at which nothing overflows (`contentMinWidth`: about ten
   measurements in one frame, nothing painted).
 - **`resize: 'x'`** changes the width only; **`'xy'`** also the height once the pointer has travelled

@@ -352,7 +352,7 @@ px of the rectangle). A press (primary button) whose target is inside such an el
 **bar of that node's element**, even if another element lies there geometrically: the DOM target decides. Then it is as for a bar: `can('move')`
 is asked first (else the element is raised if that changes something, nothing is emitted), then the grab starts. The handle wins over a
 resize edge. Of `data-gos-handle` and `data-gos-no-grab` the one nearest to the target decides (a no-grab button in a handle does not
-move; a handle in a no-grab body does). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
+move; a handle in a no-grab body does). A native control met first on the way up (`button`, `a`, `input`, `select`, `textarea`) or a `[data-gos-no-drag]` is no press on the handle either (the list of the panels' bar). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
 Only the stage's own pointers: `connectSpaceField` (the hands) stays geometric. An element with no handle behaves as before.
 
 **What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
@@ -385,6 +385,7 @@ A zone belongs to a window (`owner`). An application draws a handle for it (`ctx
   never brings it back, nor does the move that has just left. So the distance the pointer travels before the zone leaves depends on
   where the zone sits in its window. While it is held, nothing is added to `space.resolved`: only `space.grabs()` carries its
   rectangle, with `detached: false`.
+- **A panel is a zone.** A floating panel of [`gesture-os/panels`](panels.md#leaving-the-host) with `place` is the zone `panel:<id>` of its window: it hands its drag to `ctx.place` and, once out, its bar carries `data-gos-handle`, so the stage moves the zone by it.
 - **The frame's handle.** The frame of a zone marks its handle `data-gos-handle`, so a press anywhere on it moves the zone (otherwise
   only the top `bar` px of the zone's rectangle would). A zone wider (or taller) than its window cannot come back by being dragged
   (it must stick out of the window's rectangle by at most 16 px): it comes back with `space.attach(id)` (the frame's button).

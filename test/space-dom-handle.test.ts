@@ -24,6 +24,7 @@ class FakeEl {
   style = { setProperty: (n: string, v: string) => { this.props.set(n, v) }, removeProperty: (n: string) => { this.props.delete(n) } }
   tag: string
   constructor(tag = 'div', doc?: unknown) { this.tag = tag; this.ownerDocument = doc }
+  get tagName() { return this.tag.toUpperCase() }
   setAttribute(n: string, v: string) { this.attrs.set(n, v) }
   getAttribute(n: string) { return this.attrs.get(n) ?? null }
   removeAttribute(n: string) { this.attrs.delete(n) }
@@ -150,6 +151,38 @@ test('the nearest of data-gos-handle and data-gos-no-grab wins', () => {
   handles.get('a')!.setAttribute('data-gos-no-grab', '')
   down(r, 100, 120, inners.get('a'))
   assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), 'move', 'a handle in a no-grab body')
+  off()
+})
+
+test('a native control (or a data-gos-no-drag) in a handle is no press on the handle', () => {
+  for (const tag of ['button', 'a', 'input', 'select', 'textarea']) {
+    const r = rig(page([win('a')]))
+    const { off, handles, inners } = start(r, { y: 100, h: 50 })
+    inners.get('a')!.tag = tag
+    const ev = down(r, 100, 120, inners.get('a'))
+    assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), null, tag)
+    assert.equal(ev.defaultPrevented, false, tag)
+    assert.equal(r.host.captured.size, 0, tag)
+    // the handle itself still moves it
+    down(r, 100, 120, handles.get('a'))
+    assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), 'move', tag)
+    off()
+  }
+  const r = rig(page([win('a')]))
+  const { off, inners } = start(r, { y: 100, h: 50 }, ['data-gos-no-drag'])
+  down(r, 100, 120, inners.get('a'))
+  assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), null, 'data-gos-no-drag')
+  off()
+})
+
+test('a control only counts when it comes before the handle on the way up', () => {
+  const r = rig(page([win('a')]))
+  const { off, handles, inners } = start(r, { y: 100, h: 50 })
+  // a handle inside a button: the handle is met first, it moves
+  handles.get('a')!.tag = 'button'
+  inners.get('a')!.setAttribute('data-gos-handle', '')
+  down(r, 100, 120, inners.get('a'))
+  assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), 'move')
   off()
 })
 

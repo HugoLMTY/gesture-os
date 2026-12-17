@@ -47,6 +47,8 @@ interface Node_ {
   style: Map<string, string | null>
 }
 
+/** The native controls a press on which is never a press on a handle (the same list as `NO_DRAG_SELECTOR` of `gesture-os/panels`, which this entry does not import), with `[data-gos-no-drag]`. */
+const NO_DRAG_TAGS = new Set(['button', 'a', 'input', 'select', 'textarea'])
 const cssUrl = (s: string): string => `url("${s.replace(/[\\"\n\r]/g, (c) => (c === '"' ? '%22' : c === '\\' ? '%5C' : ''))}")`
 
 /**
@@ -331,6 +333,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     }
     // A press whose target is inside an element marked `data-gos-handle` (itself or an ancestor, within a node of the scene) is a
     // press on the bar of that node's element, wherever it is in its rectangle; the nearest of handle and no-grab decides.
+    // A native control met first (a button, a link, a field: the list of the panels' `NO_DRAG_SELECTOR`) or an element marked `data-gos-no-drag` is no press on the handle.
     const handleOf = (e: Event): string | null => {
       try {
         const host_ = hostEl as unknown as Element
@@ -338,6 +341,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
           if (marked === null) {
             if (t.getAttribute?.('data-gos-handle') != null) marked = true
             else if (t.getAttribute?.('data-gos-no-grab') != null) return null
+            else if (NO_DRAG_TAGS.has(String(t.tagName ?? '').toLowerCase()) || t.getAttribute?.('data-gos-no-drag') != null) return null
           }
           for (const n of nodes.values()) if (n.el === (t as unknown)) return marked ? n.id : null
         }

@@ -251,7 +251,7 @@ const stage = createSpaceStage(host, space, {
     if (e.kind === 'zone') {
       // A zone taken out of its window: the page draws a frame (a handle to move it, and the highlight while it can go home) and gives the body to the application.
       node.className = 'zonebox'
-      node.innerHTML = `<span class="zgrip" title="Drag; within 16 px of its window it goes home (Alt: never)">${icon('grip-vertical')}</span><div class="zbody"></div>`
+      node.innerHTML = `<span class="zgrip" data-gos-handle title="Drag; within 16 px of its window it goes home (Alt: never)">${icon('grip-vertical')}</span><div class="zbody"></div>`
       return node.querySelector('.zbody')
     }
     if (e.kind !== 'window') return node

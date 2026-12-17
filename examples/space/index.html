@@ -58,7 +58,7 @@
     .pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 999px; background: rgb(38 46 70 / .92); box-shadow: 0 4px 14px rgb(0 0 0 / .5), 0 0 0 1px var(--line); cursor: grab; white-space: nowrap; font-size: 13px; width: max-content }
     /* A zone of an application, taken out of its window: the page's frame (a handle at the left, the application's content in the body). */
     .zonebox { display: flex; align-items: center; gap: 2px; padding: 4px 8px 4px 2px; border-radius: 999px; background: rgb(38 46 70 / .96); box-shadow: 0 6px 18px rgb(0 0 0 / .5), 0 0 0 1px var(--line); width: max-content; cursor: grab }
-    .zonebox .zgrip { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 40px; color: var(--muted) }
+    .zonebox .zgrip { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; width: 24px; min-height: 40px; color: var(--muted) }
     .zonebox .zbody { display: flex }
     [data-gos-kind="zone"][data-gos-grab] { box-shadow: 0 10px 26px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
     /* While a zone being carried is near enough to go home, it and its window say so. */

@@ -329,6 +329,21 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       const t = e.target as (Element & { closest?: (s: string) => Element | null }) | null
       try { return !!t?.closest?.('[data-gos-no-grab]') } catch { return false }
     }
+    // A press whose target is inside an element marked `data-gos-handle` (itself or an ancestor, within a node of the scene) is a
+    // press on the bar of that node's element, wherever it is in its rectangle; the nearest of handle and no-grab decides.
+    const handleOf = (e: Event): string | null => {
+      try {
+        const host_ = hostEl as unknown as Element
+        for (let t = e.target as Element | null | undefined, marked: boolean | null = null; t && t !== host_; t = t.parentNode as Element | null) {
+          if (marked === null) {
+            if (t.getAttribute?.('data-gos-handle') != null) marked = true
+            else if (t.getAttribute?.('data-gos-no-grab') != null) return null
+          }
+          for (const n of nodes.values()) if (n.el === (t as unknown)) return marked ? n.id : null
+        }
+      } catch { /* a target that is not an element */ }
+      return null
+    }
     const hitOf = (point: { x: number; y: number }): SpaceHit | null => { try { return space.hit(point, hitOptions) } catch { return null } }
     const end = (e: PointerEvent) => {
       try { if (hostEl.hasPointerCapture?.(e.pointerId)) hostEl.releasePointerCapture(e.pointerId) } catch { /* gone */ }
@@ -346,8 +361,9 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     on('pointerdown', (e: PointerEvent) => {
       if (dead || e.button !== 0) return
       const point = pointOf(e)
-      const hit = hitOf(point)
-      if (!hit || noGrab(e)) return
+      const handle = handleOf(e)
+      const hit: SpaceHit | null = handle !== null ? { id: handle, part: 'bar' } : hitOf(point)
+      if (!hit || (handle === null && noGrab(e))) return
       let part: 'bar' | 'body' | SpaceEdge = hit.part
       if (part !== 'bar' && part !== 'body' && !space.can('resize', hit.id)) {
         // A press on a border that cannot be resized is a press on the bar when it is within the bar of the top (a tile's top
@@ -371,6 +387,8 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       const h = held.get(e.pointerId)
       if (h) { h.grab.move(pointOf(e), { free: e.altKey === true }); return }
       if (held.size > 0 || e.buttons) return
+      const handle = handleOf(e)
+      if (handle !== null) { hoverNow(hoverOf({ id: handle, part: 'bar' })); return }
       const hit = hitOf(pointOf(e))
       hoverNow(!noGrab(e) ? hoverOf(hit) : null)
     })
@@ -395,8 +413,10 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     on('lostpointercapture', (e: PointerEvent) => { if (e.target !== hostEl && hostEl.hasPointerCapture?.(e.pointerId)) return; cancel(e) })
     on('pointerleave', () => { if (held.size === 0) hoverNow(null) })
     on('dblclick', (e: MouseEvent) => {
-      if (dead || noGrab(e)) return
-      const hit = hitOf(pointOf(e))
+      if (dead) return
+      const handle = handleOf(e)
+      if (handle === null && noGrab(e)) return
+      const hit: SpaceHit | null = handle !== null ? { id: handle, part: 'bar' } : hitOf(pointOf(e))
       if (hit && hit.part === 'bar' && space.can('max', hit.id)) space.max(hit.id)
     })
   }

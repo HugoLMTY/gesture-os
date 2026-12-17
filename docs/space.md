@@ -347,6 +347,14 @@ corner resizes, on a body only raises; the actor of a grab is the pointer id, so
 magnet. `pointercancel` and a lost capture cancel the grab. A double click on a bar maximises (`space.max`). The part under the
 pointer is written on `host` as `data-gos-hover` (`bar`, `edge`, corners) for the cursors.
 
+**`data-gos-handle`** marks a handle the frame draws itself, wherever it sits in the element (the bar is otherwise only the top `bar`
+px of the rectangle). A press (primary button) whose target is inside such an element, within a node of the stage, is a press on the
+**bar of that node's element**, even if another element lies there geometrically: the DOM target decides. Then it is as for a bar: `can('move')`
+is asked first (else the element is raised if that changes something, nothing is emitted), then the grab starts. The handle wins over a
+resize edge. Of `data-gos-handle` and `data-gos-no-grab` the one nearest to the target decides (a no-grab button in a handle does not
+move; a handle in a no-grab body does). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
+Only the stage's own pointers: `connectSpaceField` (the hands) stays geometric. An element with no handle behaves as before.
+
 **What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
 `refused`: a press on a bar that cannot move (maximised, stack) raises the window if that changes something, else does nothing
 (no `preventDefault`, no capture); a press on an edge that cannot be resized (tiled or stack layout, maximised) is a press on the
@@ -377,6 +385,9 @@ A zone belongs to a window (`owner`). An application draws a handle for it (`ctx
   never brings it back, nor does the move that has just left. So the distance the pointer travels before the zone leaves depends on
   where the zone sits in its window. While it is held, nothing is added to `space.resolved`: only `space.grabs()` carries its
   rectangle, with `detached: false`.
+- **The frame's handle.** The frame of a zone marks its handle `data-gos-handle`, so a press anywhere on it moves the zone (otherwise
+  only the top `bar` px of the zone's rectangle would). A zone wider (or taller) than its window cannot come back by being dragged
+  (it must stick out of the window's rectangle by at most 16 px): it comes back with `space.attach(id)` (the frame's button).
 - **A provisional element.** While it is out (`detached: true`) during the grab, the zone is an element added to what
   `space.resolved` shows (`page` does not change). After the drop it stays shown until the host answers with `setPage`.
 - **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner (its rectangle sticks out of the window's by no more than `profile.snap`) sets `attach: true` and

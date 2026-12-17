@@ -93,3 +93,25 @@ Under `view` in `gesture-os.config.json` (`resolveViewConfig(app, user)`, `check
 Pure functions on `[x, y, z]` triplets, usable on their own: `orbit`, `polarOf`, `zoomAbout`, `panToKeep`, `axisTarget`,
 `rayAtDepth`, `yawAbout`, `planeHit`, `pickPlane`, `facingPlane`, `twoFingerPose`, `similarity`, `bubbleOf`,
 `pivotInBubble`, `rotateAbout`.
+
+## Flat plans: `createPlaneNav`
+
+The same feel for a 2D view (a schematic, a map, a canvas). The app owns the transform `{ x, y, k }`
+(screen = world × k + (x, y), in the element's pixels) and gives `get` / `set`:
+
+```ts
+import { createPlaneNav } from 'gesture-os/view'
+
+const nav = createPlaneNav(svg, { get: () => view, set: (v) => Object.assign(view, v) }, {
+  config: () => ({ padScroll: 'zoom' }),
+  allow: (s) => !(s.kind === 'drag' && draggingACard),  // the app may keep a press for itself
+  minK: () => 0.1, maxK: () => 6,
+})
+```
+
+One pointer pans (the point pressed stays under it, past the click tolerance) and coasts when released; two fingers keep
+the point under their centre and zoom with their spread, and the finger left after a pinch carries on panning; the wheel
+zooms about the pointer (same `wheelStep`, `pinchGain`, `wheelMs` easing as the 3D view), Shift + wheel pans sideways and
+`padScroll: 'pan'` makes a trackpad scroll pan. `zoomBy(factor, x, y)` zooms at once (buttons, keys). `allow`, `cancel`,
+`stop`, `busy`, `active`, `destroy` as in `createViewNav`. Taps, double taps and selection boxes stay the app's own
+(GestureOS presses, `marquee`).

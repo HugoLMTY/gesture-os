@@ -3,3 +3,4 @@
 export * from './math.ts'
 export * from './config.ts'
 export * from './nav.ts'
+export * from './plane.ts'

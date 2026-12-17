@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0-rc.1 (2026-12-17)
 
 - Space stage: `createSpaceStage(host, space, { frame, update, bar, edge, pointers, observe, window })` draws a space in the DOM: one node per element, created once and never moved, `data-gos-space` / `data-gos-kind` / `data-gos-layer` / `data-gos-mount` … attributes, `transform` and `z-index` written only on change, window embeds attached to their body (detached when unmounted), one `ResizeObserver` (view, application `resize` held while a frozen grab lasts, zones and controls measured), pointers on the host (bar moves, edge resizes, body raises, double click maximises, `data-gos-no-grab`, several pointers, cancel). No key listener, no timer. Example: `examples/space/`. Additive.
 - Space: `space.can('move' | 'resize' | 'raise' | 'max', id)`, a silent query (no `refused`, no change) that shares the rules of `grab`, `raise` and `max`. The stage asks it before every press, so a plain press (a body press on a tiled layout, a bar press on a maximised window or a stack, a double click on a maximised bar) no longer emits `refused`, and `data-gos-hover` names an edge or the bar only where a resize or a move is possible. Additive.

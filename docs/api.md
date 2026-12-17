@@ -4,7 +4,7 @@
 
 # API reference
 
-**Every export of gesture-os 0.7.0, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.8.0, by entry point, with a link to the guide that explains it.**
 
 [`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
@@ -358,6 +358,17 @@ Types: `Hands`, `HandsOptions`, `RecognizerName`, `ViewUse`, `WallUse`, `FinderU
 `MediaPipeDetectorOptions`, `TasksVision`, `BindHandsOptions`, `HandRange`, `PhoneHand`, `PhoneHands`, `Roles`,
 `RolesOptions`, `PoseRead`, `ViewReaderOptions`, `ViewHandMeta`, `ViewActor`, `Pt`, `GestureMode`, `GestureCmd`,
 `HandView`, `GestureStatus`, `AimPose`, `HoldKind`, `WallGesture`, `HandDrag`, `GestureState`, `GestureContext`.
+
+## `gesture-os/view`
+
+Pointer navigation for 3D views and flat plans, one feel for all. [Guide](view.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createViewNav(el, camera, options?)` | function → `ViewNav` | Rotate, pan, two/three fingers, wheel, trackpad and Safari rotation for a 3D view (renderer-free camera adapter). |
+| `createPlaneNav(el, plane, options?)` | function → `PlaneNav` | Pan, pinch and wheel zoom for a 2D plan (`{ x, y, k }`). |
+| `resolveViewConfig(...layers)` · `checkViewConfig(v)` · `DEFAULT_VIEW` | function, value | The `view` config key. |
+| `orbit`, `polarOf`, `zoomAbout`, `panToKeep`, `axisTarget`, `rayAtDepth`, `yawAbout`, `planeHit`, `pickPlane`, `facingPlane`, `twoFingerPose`, `similarity`, `bubbleOf`, `pivotInBubble`, `rotateAbout` | function | Pure geometry on `[x, y, z]`. |
 
 ## `gesture-os/transport`
 

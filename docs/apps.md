@@ -294,6 +294,27 @@ handoff.register(appView(apps, 'counter')!)   // kind 'app:counter'; serialize()
 - `preview()` is the thumbnail the core kept (at most 64 KB, the limit of the handoff preview); `close()` closes the run (the
   kiosk base stays).
 
+## Places: a zone of the application's layout
+
+An application can draw things for a zone of the layout it belongs to (a dock, a rail, a strip, a launcher), for instance the handle
+that drags the zone out of its window. `ctx.place(zone)` gives an `AppPlace` for that zone name; the stage (or any host) fills it.
+
+```ts
+const place = ctx.place('dock')
+place.el                      // the host's element while the zone is out, null while it is in the application's own element
+place.out                     // el !== null
+place.can()                   // would the host take the zone out now (a placer is there, the layout allows it)
+const g = place.grab({ at: { x, y }, rect: { x, y, width, height }, pointer?, pointerId?, layer? })   // null when refused
+g?.move({ x, y }); g?.drop(); g?.cancel()
+place.home()                  // ask the host to bring the zone back; false when it is not out or refused
+place.on(() => {})            // told when el or can() may have changed; returns the function that stops
+```
+
+- Host side: `embed.place(zone, el)` gives the element of a zone (`null` takes it back); `embed.setPlacer(placer)` gives the
+  functions `can`, `grab` and `home` (`AppPlacer`); a new placer notifies every place of the run.
+- Without a host (no placer, `role: 'front'`, a dead run) the place is inert: `el` is null, `can()` is false, `grab` gives null.
+- Nothing throws and nothing is kept after the run stops. Vue: `useAppPlace(zone)` gives `{ el, out, can, grab, home }` (refs and functions), inert outside an application.
+
 ## Vue
 
 `gesture-os/apps/vue` is the only file of this layer that imports `vue`.

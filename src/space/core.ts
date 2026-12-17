@@ -5,7 +5,7 @@
 import type { AppEmbed, Apps } from '../apps/core.ts'
 import { clampPosition } from '../panels/geometry.ts'
 import type { Box, Point, Rect } from '../panels/geometry.ts'
-import { anchorRect, magnet, nearestAnchor, resolve, separate } from './geometry.ts'
+import { anchorRect, detachAt, magnet, nearestAnchor, resolve, separate } from './geometry.ts'
 import type { SpaceResolved, SpacePlaced } from './geometry.ts'
 import {
   movedElement, newWindow, raised, reordered, resizedElement, spaceBudget, withAutoLayout, withElement, withMax, withOwnLayout, withPin,
@@ -16,7 +16,7 @@ import {
   MAX_SPACE_LAYOUTS, SPACE_PROFILES, clampWindowSize, finite, hasOwnLayout, isElementId, isRecord, layoutOf, resolveSpaceProfile, sanitizeInsets,
   sameElements, sameSpace, sanitizeSpace, sizesOf,
 } from './model.ts'
-import type { SpaceElement, SpaceInsets, SpaceLayer, SpacePage, SpaceProfile, SpaceRules } from './model.ts'
+import type { SpaceElement, SpaceInsets, SpaceLayer, SpacePage, SpaceProfile, SpaceRules, SpaceZone } from './model.ts'
 
 export type SpaceEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 export type SpaceMount = 'animated' | 'frozen' | 'unmounted'
@@ -45,8 +45,9 @@ export interface SpaceOptions {
 
 export interface SpaceGrabState {
   pointer: string
+  /** The element held; for a `detach` grab, the id the zone will have once out (reserved when the grab starts). */
   id: string
-  kind: 'move' | 'resize'
+  kind: 'move' | 'resize' | 'detach'
   /** Where the element would go if it were dropped now. */
   rect: Rect
   /** `profile.resize` for a resize, `live` for a move. `ghost`: the element itself does not move until the drop (the rectangle is only here). `frozen`: the rectangle follows the pointer as in `live`, and the renderer does not redraw the application until the end. */
@@ -55,10 +56,17 @@ export interface SpaceGrabState {
   to: readonly string[]
   /** Tiled layout: the place the window would take. */
   index?: number
+  /** A `detach` grab, or the move of a zone that is already out: the window the zone belongs to and its name. */
+  owner?: string
+  zone?: string
+  /** A `detach` grab: the zone is out of its window now (it is in `space.resolved`). */
+  detached?: boolean
+  /** Dropping now would put the zone back into its window (`to` is `[owner]`). */
+  attach?: boolean
 }
 export interface SpaceGrab {
   readonly id: string
-  readonly kind: 'move' | 'resize'
+  readonly kind: 'move' | 'resize' | 'detach'
   /** The pointer is there now. `free: true` skips the magnet (Alt). */
   move(point: Point, o?: { free?: boolean }): void
   /** Proposes the change (`commit`) and ends the grab. `false`: nothing was proposed (it did not move, or the page refused). */
@@ -128,9 +136,11 @@ export interface Space {
   /**
    * What a press may do now, without emitting `refused` and without changing anything. `move` and `resize` answer what
    * `grab(id, { kind })` would say (for `resize`, any edge), `raise` what `raise(id)` would say and that it would change
-   * something (false when the element is already in front), `max` what `max(id)` would say. Unknown id: false.
+   * something (false when the element is already in front), `max` what `max(id)` would say. `detach` (`id` is a window) what
+   * `grabZone` would say about the window alone: the profile edits fully, the window is in the layout, shown, and there is room
+   * for one more element. Unknown id: false.
    */
-  can(what: 'move' | 'resize' | 'raise' | 'max', id: string): boolean
+  can(what: 'move' | 'resize' | 'raise' | 'max' | 'detach', id: string): boolean
 
   raise(id: string): boolean
   /** `on` absent: toggles. */
@@ -144,6 +154,14 @@ export interface Space {
   detach(owner: string, zone: string, rect: Rect): string | null
   /** A detached zone goes back into its window. */
   attach(id: string): boolean
+  /**
+   * Starts carrying a zone that is still in its window (points and rectangles in px of the page, as `grab`). It stays in its
+   * window, held inside it, until the rectangle goes more than `profile.pass` px past it; then it is out (`detached`, an element
+   * of `resolved`, not of `page`) and follows the pointer like any element, the magnet included, until it comes back within
+   * `profile.snap` px of its window (and the move is not `free`). `drop()` proposes the page with the zone (reason `detach`) when it is
+   * out, and nothing when it is not. `null` with a `refused` event: `destroyed`, `invalid`, `edit`, `unknown`, `hidden`, `busy`, `full`.
+   */
+  grabZone(owner: string, zone: string, o: { at: Point; rect: Rect; pointer?: string; layer?: SpaceLayer }): SpaceGrab | null
   /** The layout of this profile becomes its own (what is on screen now) / automatic again. */
   ownLayout(): boolean
   autoLayout(): boolean
@@ -164,6 +182,7 @@ const ZERO_VIEW: Box = Object.freeze({ width: 0, height: 0 })
 
 const isPoint = (p: unknown): p is Point => isRecord(p) && finite(p.x) && finite(p.y)
 const isBox = (b: unknown): b is Box => isRecord(b) && finite(b.width) && finite(b.height)
+const isZoneName = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 64
 const isRect = (r: unknown): r is Rect => isRecord(r) && finite(r.x) && finite(r.y) && finite(r.width) && finite(r.height)
 const round = (n: number) => Math.round(n) + 0
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
@@ -248,7 +267,7 @@ function resizedRect(rect: Rect, edge: SpaceEdge, dx: number, dy: number, view: 
 interface Grab {
   pointer: string
   id: string
-  kind: 'move' | 'resize'
+  kind: 'move' | 'resize' | 'detach'
   edge: SpaceEdge | null
   layer: SpaceLayer
   at: Point
@@ -260,6 +279,13 @@ interface Grab {
   index?: number
   /** The window is placed in a tiled layout: the grab reorders. */
   tiled: boolean
+  /** A zone: its window and its name (a `detach` grab, or the move of a zone that is out). */
+  owner?: string
+  zone?: string
+  /** A `detach` grab: the zone is out of its window now. */
+  detached: boolean
+  /** Dropping now would put the zone back in its window. */
+  attach: boolean
   api: SpaceGrab
 }
 
@@ -280,6 +306,10 @@ export function createSpace(o: SpaceOptions = {}): Space {
   /** The rectangles kept since a drop, until the host answers with `setPage`. */
   let kept = bag<Rect>()
   const grabsBy = new Map<string, Grab>()
+  /** Zones dropped out of their window, proposed to the host and not yet answered by `setPage`: they stay in `resolved`. */
+  const lingering = new Map<string, SpaceZone>()
+  /** The measures given by the controller (not by the stage) to the zones it took out. */
+  const seeded = new Set<string>()
   const states = new Map<string, unknown>()
   const held = new Map<string, Held>()
 
@@ -313,7 +343,28 @@ export function createSpace(o: SpaceOptions = {}): Space {
     for (const g of grabsBy.values()) if (g.mode !== 'ghost') out[g.id] = g.rect
     return out
   }
-  const compute = (): SpaceResolved => freezeResolved(resolve(page, view, profile, { sizes: measured, rules: eff, rects: liveRects(), insets: insetsRaw }))
+  /** The zones taken out of their window and not on the page (yet): carried now, or dropped and not answered. */
+  const provisional = (): SpaceZone[] => {
+    const out = [...lingering.values()]
+    for (const g of grabsBy.values()) {
+      if (g.kind === 'detach' && g.detached) out.push({ id: g.id, kind: 'zone', owner: g.owner!, zone: g.zone!, width: null, height: null, at: nearestAnchor(g.rect, view, g.layer) })
+    }
+    return out
+  }
+  /** The page with the provisional zones added, as `resolved` shows it; `page` itself when there are none. */
+  const shownPage = (): SpacePage => {
+    const extra = provisional()
+    let next = page
+    for (const z of extra) next = withElement(next, z, { layout: profile.id, rules: eff })
+    return next
+  }
+  const seed = (id: string, rect: Rect): void => {
+    if (id in measured) return
+    measured[id] = { width: Math.max(1, round(rect.width)), height: Math.max(1, round(rect.height)) }
+    seeded.add(id)
+  }
+  const unseed = (id: string): void => { if (seeded.delete(id)) delete measured[id] }
+  const compute = (): SpaceResolved => freezeResolved(resolve(shownPage(), view, profile, { sizes: measured, rules: eff, rects: liveRects(), insets: insetsRaw }))
   const budgetOf = (r: SpaceResolved): SpaceBudget => freezeBudget(spaceBudget(r, profile, { gl: (app) => { try { return eff.glOf!(app) === true } catch { return false } } }))
 
   let resolved: SpaceResolved = compute()
@@ -444,6 +495,9 @@ export function createSpace(o: SpaceOptions = {}): Space {
     [...grabsBy.values()].map((g) => {
       const s: SpaceGrabState = { pointer: g.pointer, id: g.id, kind: g.kind, rect: { ...g.rect }, mode: g.mode, to: [...g.to] }
       if (g.index !== undefined) s.index = g.index
+      if (g.owner !== undefined) { s.owner = g.owner; s.zone = g.zone }
+      if (g.kind === 'detach') s.detached = g.detached
+      if (g.attach) s.attach = true
       return s
     })
   const tellGrabs = () => emit('grab', { grabs: grabStates() })
@@ -490,7 +544,56 @@ export function createSpace(o: SpaceOptions = {}): Space {
     return at >= 0 ? at : Math.max(own, 0)
   }
 
+  /** The rectangle of the window a zone belongs to, as it is now (else the last one known). */
+  const homeOf = (g: Grab, last: Rect): Rect => placed(g.owner!)?.rect ?? last
+
+  /** A `detach` grab: held inside its window until it goes `profile.pass` px past it, then a free zone until it is back within `profile.snap`. */
+  function moveDetach(g: Grab, point: Point, free_: boolean): void {
+    const home = homeOf(g, g.rect0)
+    const raw: Rect = { x: g.rect0.x + (point.x - g.at.x), y: g.rect0.y + (point.y - g.at.y), width: g.rect0.width, height: g.rect0.height }
+    let justOut = false
+    if (!g.detached) {
+      const held = detachAt(raw, home, profile.pass)
+      if (!held.detached) { g.rect = { x: round(held.rect.x), y: round(held.rect.y), width: held.rect.width, height: held.rect.height }; g.to = []; g.anchor = null; return }
+      g.detached = true
+      justOut = true
+      seed(g.id, g.rect0)
+    }
+    const rect = carried(g, point)
+    if (!justOut && !free_) {
+      const back = detachAt(rect, home, profile.snap)
+      if (!back.detached) {
+        g.detached = false
+        unseed(g.id)
+        g.rect = { x: round(back.rect.x), y: round(back.rect.y), width: back.rect.width, height: back.rect.height }
+        g.to = []
+        g.anchor = null
+        return
+      }
+    }
+    placeFree(g, rect, free_)
+  }
+
+  /** The magnet (or the nearest anchor with `free`) for a rectangle carried by `g`. */
+  function placeFree(g: Grab, rect: Rect, free_: boolean): void {
+    if (!free_) {
+      const skip = dependents(g.id)
+      skip.add(g.id)
+      for (const other of grabsBy.values()) skip.add(other.id)
+      const targets = resolved.elements.filter((p) => p.shown && !skip.has(p.id) && p.rect.width > 0 && p.rect.height > 0).map((p) => ({ id: p.id, rect: p.rect }))
+      const m = magnet(rect, targets, view, { layer: g.layer, snap: profile.snap, gap: profile.gap, margin: profile.margin })
+      g.rect = m.rect
+      g.to = m.to
+      g.anchor = m.at
+    } else {
+      g.rect = rect
+      g.to = []
+      g.anchor = nearestAnchor(rect, view, g.layer)
+    }
+  }
+
   function moveGrab(g: Grab, point: Point, free_: boolean): void {
+    if (g.kind === 'detach') { moveDetach(g, point, free_); return }
     if (g.kind === 'move') {
       let rect = carried(g, point)
       if (g.tiled) {
@@ -498,6 +601,12 @@ export function createSpace(o: SpaceOptions = {}): Space {
         g.to = []
         g.index = slotIndex(g)
         return
+      }
+      // A zone that is out comes back when it is carried over its window (with `Alt`, never).
+      if (g.owner !== undefined) {
+        const own = placed(g.owner)
+        g.attach = !free_ && profile.edit === 'full' && !!own && own.shown && !detachAt(rect, own.rect, profile.snap).detached
+        if (g.attach) { g.rect = rect; g.to = [g.owner]; g.anchor = null; return }
       }
       if (!free_) {
         const skip = dependents(g.id)
@@ -522,10 +631,21 @@ export function createSpace(o: SpaceOptions = {}): Space {
   }
 
   /** The page as it would be with `g` dropped; `null` when it changes nothing. */
-  function dropPage(g: Grab): { page: SpacePage; reason: SpaceCommitReason; rect: Rect } | null {
+  function dropPage(g: Grab): { page: SpacePage; reason: SpaceCommitReason; rect: Rect; zone?: SpaceZone } | null {
     const edit = ownList()
     const moved = g.rect.x !== g.rect0.x || g.rect.y !== g.rect0.y
+    if (g.kind === 'detach') {
+      if (!g.detached) return null
+      const at = g.anchor ?? nearestAnchor(g.rect, view, g.layer)
+      const zone: SpaceZone = { id: g.id, kind: 'zone', owner: g.owner!, zone: g.zone!, width: null, height: null, at }
+      const next = withElement(page, zone, { ...edit, rules: eff })
+      return next === page ? null : { page: next, reason: 'detach', rect: g.rect, zone }
+    }
     if (g.kind === 'move') {
+      if (g.attach && g.owner !== undefined) {
+        const next = withoutElement(page, g.id, { ...edit, rects: rectsOfResolved(), view })
+        return next === page ? null : { page: next, reason: 'attach', rect: g.rect }
+      }
       if (g.tiled) {
         const next = g.index === undefined ? page : reordered(page, g.id, g.index, edit)
         return next === page ? null : { page: next, reason: 'reorder', rect: g.rect }
@@ -559,7 +679,9 @@ export function createSpace(o: SpaceOptions = {}): Space {
   }
 
   function endGrab(g: Grab): void {
-    if (grabsBy.get(g.pointer) === g) grabsBy.delete(g.pointer)
+    if (grabsBy.get(g.pointer) !== g) return
+    grabsBy.delete(g.pointer)
+    if (g.kind === 'detach' && !lingering.has(g.id)) unseed(g.id)
   }
 
   function makeGrab(g: Grab): SpaceGrab {
@@ -575,6 +697,8 @@ export function createSpace(o: SpaceOptions = {}): Space {
       drop() {
         if (destroyed || grabsBy.get(g.pointer) !== g) return false
         const result = dropPage(g)
+        // A zone dropped out stays in `resolved` where it was dropped until the host answers with `setPage`.
+        if (result && g.kind === 'detach' && result.zone) lingering.set(g.id, result.zone)
         endGrab(g)
         // A reorder in a tiled layout keeps nothing: the window goes back to its slot until the host answers with the new order.
         if (result && !g.tiled) kept[g.id] = result.rect
@@ -673,6 +797,39 @@ export function createSpace(o: SpaceOptions = {}): Space {
     return next === page ? null : { page: next, rect }
   }
 
+  // The rules of `detach` and `grabZone`, once.
+  /** Why the window `owner` cannot give a zone (`null`: it can): the profile, the window in the layout, shown when `shown`. */
+  const ownerRefusal = (owner: unknown, shown: boolean): SpaceRefusal | null => {
+    if (destroyed) return 'destroyed'
+    if (profile.edit !== 'full') return 'edit'
+    const list = layoutOf(page, profile.id)
+    if (typeof owner !== 'string' || !list.some((e) => e.kind === 'window' && e.id === owner)) return 'unknown'
+    if (shown && placed(owner)?.shown !== true) return 'hidden'
+    return null
+  }
+  /** This zone of this window is already out of it in the layout, or about to be (proposed, not answered). */
+  const zoneOut = (owner: string, zone: string): boolean =>
+    layoutOf(page, profile.id).some((e) => e.kind === 'zone' && e.owner === owner && e.zone === zone)
+    || [...lingering.values()].some((e) => e.owner === owner && e.zone === zone)
+  /** No room for one more element: the layout, the zones proposed, and the `detach` grabs of the other pointers count. `pointer`: the one that replaces its own. */
+  const roomLeft = (pointer: string | 0): boolean => {
+    const list = layoutOf(page, profile.id)
+    const max = finite(eff.maxElements) && eff.maxElements >= 0 ? Math.min(Math.floor(eff.maxElements), 256) : 64
+    const ids = new Set(list.map((e) => e.id))
+    for (const id of lingering.keys()) ids.add(id)
+    if (pointer !== 0) for (const g of grabsBy.values()) if (g.kind === 'detach' && g.pointer !== pointer) ids.add(g.id)
+    return ids.size >= max
+  }
+  /** The first `z-n` that no element of the page, no zone proposed and none of `reserved` has. */
+  const freeZoneId = (reserved: readonly string[]): string => {
+    const taken = new Set<string>(reserved)
+    for (const l of [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])]) for (const e of l) taken.add(e.id)
+    for (const id of lingering.keys()) taken.add(id)
+    let id = ''
+    for (let n = 1; !id; n++) if (!taken.has(`z-${n}`)) id = `z-${n}`
+    return id
+  }
+
   // ---- the api
 
   const api: Space = {
@@ -680,17 +837,23 @@ export function createSpace(o: SpaceOptions = {}): Space {
     setPage(raw) {
       if (destroyed) return
       const next = clean(raw)
-      const hadKept = Object.keys(kept).length > 0
+      const hadKept = Object.keys(kept).length > 0 || lingering.size > 0
       kept = bag<Rect>()
       const previous = page
       const changed = !sameSpace(page, next)
       if (changed) page = next
-      // A grab whose element is gone, or no longer shown, ends; the others go on.
+      // The zones proposed and not answered are on the page now, or gone: their measure stays only for the first.
+      if (lingering.size > 0) {
+        const there = new Set<string>()
+        for (const l of [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])]) for (const e of l) there.add(e.id)
+        for (const id of [...lingering.keys()]) { lingering.delete(id); if (there.has(id)) seeded.delete(id); else unseed(id) }
+      }
+      // A grab whose element is gone, or no longer shown, ends; the others go on. A `detach` grab follows its window.
       let ended = false
       if (changed || hadKept) {
         const after = compute()
         for (const g of [...grabsBy.values()]) {
-          const p = after.elements.find((q) => q.id === g.id)
+          const p = after.elements.find((q) => q.id === (g.kind === 'detach' ? g.owner : g.id))
           if (!p || !p.shown) { endGrab(g); ended = true }
         }
       }
@@ -709,7 +872,9 @@ export function createSpace(o: SpaceOptions = {}): Space {
       eff = rulesNow()
       kept = bag<Rect>()
       const had = grabsBy.size > 0
+      lingering.clear()
       grabsBy.clear()
+      for (const id of [...seeded]) unseed(id)
       refresh()
       if (had) tellGrabs()
     },
@@ -754,6 +919,12 @@ export function createSpace(o: SpaceOptions = {}): Space {
         const old = measured[id]
         if (old && old.width === next.width && old.height === next.height) return
         measured[id] = next
+      }
+      // A zone taken out of its window has the size of its content, as soon as it is known: carried, or dropped and not answered.
+      const size = measured[id]
+      if (size) {
+        for (const g of grabsBy.values()) if (g.kind === 'detach' && g.id === id && g.detached) { g.rect = { ...g.rect, ...size }; g.rect0 = { ...g.rect0, ...size } }
+        if (lingering.has(id) && kept[id]) kept[id] = { ...kept[id]!, ...size }
       }
       refresh()
     },
@@ -815,9 +986,38 @@ export function createSpace(o: SpaceOptions = {}): Space {
       const rect0 = { ...(placed(id) ?? p).rect }
       const grab: Grab = {
         pointer, id, kind, edge, layer: p.layer, at: { x: g.at.x, y: g.at.y }, rect0, rect: { ...rect0 },
-        mode: kind === 'resize' ? profile.resize : 'live', to: [], anchor: null, tiled, api: undefined as never,
+        mode: kind === 'resize' ? profile.resize : 'live', to: [], anchor: null, tiled, detached: false, attach: false, api: undefined as never,
       }
+      if (p.element.kind === 'zone') { grab.owner = p.element.owner; grab.zone = p.element.zone }
       if (tiled) grab.index = slotIndex(grab)
+      grab.api = makeGrab(grab)
+      grabsBy.set(pointer, grab)
+      refresh()
+      tellGrabs()
+      return grab.api
+    },
+    grabZone(owner, zone, o2) {
+      const what = 'detach'
+      const name = typeof owner === 'string' ? owner : String(owner)
+      if (destroyed) { refuse(what, name, 'destroyed'); return null }
+      const layer = isRecord(o2) && o2.layer !== undefined ? o2.layer : 'page'
+      const pointer = isRecord(o2) && o2.pointer !== undefined ? o2.pointer : 'mouse'
+      if (!isRecord(o2) || typeof owner !== 'string' || !isZoneName(zone) || !isPoint(o2.at) || !isRect(o2.rect)
+        || (layer !== 'page' && layer !== 'view') || typeof pointer !== 'string' || pointer === '') { refuse(what, name, 'invalid'); return null }
+      const why = ownerRefusal(owner, true)
+      if (why) { refuse(what, owner, why); return null }
+      if (zoneOut(owner, zone)) { refuse(what, owner, 'invalid'); return null }
+      for (const g of grabsBy.values()) if (g.kind === 'detach' && g.owner === owner && g.zone === zone && g.pointer !== pointer) { refuse(what, owner, 'busy'); return null }
+      if (roomLeft(pointer)) { refuse(what, owner, 'full'); return null }
+      // A new grab of this pointer replaces its previous one.
+      const prior = grabsBy.get(pointer)
+      if (prior) { endGrab(prior); refresh() }
+      const rect0: Rect = { x: round(o2.rect.x), y: round(o2.rect.y), width: Math.max(1, round(o2.rect.width)), height: Math.max(1, round(o2.rect.height)) }
+      const id = freeZoneId([...grabsBy.values()].filter((g) => g.kind === 'detach').map((g) => g.id))
+      const grab: Grab = {
+        pointer, id, kind: 'detach', edge: null, layer, at: { x: o2.at.x, y: o2.at.y }, rect0, rect: { ...rect0 }, mode: 'live', to: [], anchor: null,
+        tiled: false, owner, zone, detached: false, attach: false, api: undefined as never,
+      }
       grab.api = makeGrab(grab)
       grabsBy.set(pointer, grab)
       refresh()
@@ -833,6 +1033,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     can(what, id) {
       try {
         if (what === 'move' || what === 'resize') return grabRefusal(id, what, undefined, 'any') === null
+        if (what === 'detach') return ownerRefusal(id, true) === null && !roomLeft(0)
         if (what === 'raise') return raiseRefusal(id) === null && raised(page, id, ownList()) !== page
         if (what === 'max') {
           if (maxRefusal(id) !== null) return false
@@ -954,17 +1155,12 @@ export function createSpace(o: SpaceOptions = {}): Space {
     },
     detach(owner, zone, rect) {
       const what = 'detach'
-      if (!allowed(what, String(owner), 'full')) return null
-      const list = layoutOf(page, profile.id)
-      if (typeof owner !== 'string' || !list.some((e) => e.kind === 'window' && e.id === owner)) { refuse(what, String(owner), 'unknown'); return null }
-      if (typeof zone !== 'string' || zone.length < 1 || zone.length > 64 || !isRect(rect)) { refuse(what, owner, 'invalid'); return null }
-      if (list.some((e) => e.kind === 'zone' && e.owner === owner && e.zone === zone)) { refuse(what, owner, 'invalid'); return null }
-      const max = finite(eff.maxElements) && eff.maxElements >= 0 ? Math.min(Math.floor(eff.maxElements), 256) : 64
-      if (list.length >= max) { refuse(what, owner, 'full'); return null }
-      const taken = new Set<string>()
-      for (const l of [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])]) for (const e of l) taken.add(e.id)
-      let id = ''
-      for (let n = 1; !id; n++) if (!taken.has(`z-${n}`)) id = `z-${n}`
+      const why = ownerRefusal(owner, false)
+      if (why) { refuse(what, String(owner), why); return null }
+      if (!isZoneName(zone) || !isRect(rect)) { refuse(what, String(owner), 'invalid'); return null }
+      if (zoneOut(owner, zone)) { refuse(what, owner, 'invalid'); return null }
+      if (roomLeft(0)) { refuse(what, owner, 'full'); return null }
+      const id = freeZoneId([])
       const box = { x: round(rect.x), y: round(rect.y), width: Math.max(1, round(rect.width)), height: Math.max(1, round(rect.height)) }
       const next = withElement(page, { id, kind: 'zone', owner, zone, width: box.width, height: box.height, at: nearestAnchor(box, view, 'page') }, { ...ownList(), rules: eff })
       if (next === page) { refuse(what, owner, 'invalid'); return null }
@@ -1037,6 +1233,8 @@ export function createSpace(o: SpaceOptions = {}): Space {
       appOffs = []
       for (const id of [...held.keys()]) stopHeld(id, false)
       grabsBy.clear()
+      lingering.clear()
+      seeded.clear()
       for (const [type, set] of Object.entries(listeners)) if (type !== 'refused') set.clear()
       apps = null
     },

@@ -2,7 +2,7 @@
 // of the windows attached to their bodies and drives the grabs from the pointers of the host. It writes the geometry and
 // `data-gos-*` attributes and nothing else: the look is the page's CSS. No key listener, no timer. Nothing happens at import
 // time, and nothing throws. EXPERIMENTAL: see src/space/index.ts.
-import type { AppEmbed } from '../apps/core.ts'
+import type { AppEmbed, AppPlaceGrab, AppPlaceGrabOptions, AppPlacer } from '../apps/core.ts'
 import type { SpacePlaced } from './geometry.ts'
 import type { Space, SpaceEdge, SpaceGrab, SpaceHit } from './core.ts'
 
@@ -38,6 +38,10 @@ interface Node_ {
   measured: boolean
   /** A `resize` of the application was held back by a frozen grab. */
   pending: boolean
+  /** A zone: the embed it was given to (`embed.place(zone, body)`) and under which name. */
+  given: { embed: AppEmbed; zone: string } | null
+  /** A window: the embed that has our placer, the placer, and what `space.can('detach')` answered when it was last told. */
+  placer: { embed: AppEmbed; placer: AppPlacer; can: boolean } | null
   /** What was written: attributes (`null`: absent), style properties, to write only on a change. */
   attrs: Map<string, string | null>
   style: Map<string, string | null>
@@ -128,12 +132,14 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
 
   const make = (p: SpacePlaced): Node_ => {
     const el = doc.createElement('div') as HTMLElement
-    const n: Node_ = { id: p.id, el, body: el, embed: null, measured: false, pending: false, attrs: new Map(), style: new Map() }
+    const n: Node_ = { id: p.id, el, body: el, embed: null, measured: false, pending: false, given: null, placer: null, attrs: new Map(), style: new Map() }
     try {
       const made = opt.frame?.(el, p, space)
       if (made && typeof made === 'object') n.body = made
     } catch { n.body = el }
     nodes.set(p.id, n)
+    // The content of a zone is the application's: only the frame around it (a handle the host draws) starts a grab of the page.
+    if (p.element.kind === 'zone' && n.body !== el) { try { n.body.setAttribute('data-gos-no-grab', '') } catch { /* not an element */ } }
     if (p.element.kind === 'window') {
       n.body.setAttribute('data-gos-space-body', '')
       byElement.set(n.body, { node: n, what: 'body' })
@@ -154,8 +160,58 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     unwatch(n.el)
     unwatch(n.body)
     if (n.embed) { try { n.embed.attach(null) } catch { /* gone */ } n.embed = null }
+    if (n.given) { try { n.given.embed.place(n.given.zone, null) } catch { /* gone */ } n.given = null }
+    if (n.placer) { try { n.placer.embed.setPlacer(null) } catch { /* gone */ } n.placer = null }
     try { (n.el.parentNode ?? hostEl).removeChild(n.el) } catch { /* removed by the page */ }
   }
+
+  // ---- zones that leave their window: the places given to the applications and the placer that answers them
+  const held = new Map<number, { grab: SpaceGrab }>()
+  const pageOf = (clientX: number, clientY: number) => {
+    const r = hostEl.getBoundingClientRect()
+    return { x: clientX - r.left - (hostEl.clientLeft || 0), y: clientY - r.top - (hostEl.clientTop || 0) }
+  }
+  const zoneOut = (owner: string, zone: string): boolean => {
+    try { return space.resolved.elements.some((q) => q.element.kind === 'zone' && q.element.owner === owner && q.element.zone === zone) } catch { return true }
+  }
+  const placerOf = (owner: string): AppPlacer => ({
+    can(zone) {
+      try { return !dead && typeof zone === 'string' && space.can('detach', owner) && !zoneOut(owner, zone) } catch { return false }
+    },
+    grab(zone, o: AppPlaceGrabOptions): AppPlaceGrab | null {
+      if (dead || typeof o !== 'object' || o === null) return null
+      let g: SpaceGrab | null = null
+      try {
+        const at = pageOf(o.at.x, o.at.y)
+        const corner = pageOf(o.rect.x, o.rect.y)
+        const pointer = o.pointer ?? (o.pointerId !== undefined ? String(o.pointerId) : undefined)
+        g = space.grabZone(owner, zone, { at, rect: { x: corner.x, y: corner.y, width: o.rect.width, height: o.rect.height }, ...(pointer !== undefined ? { pointer } : {}), ...(o.layer !== undefined ? { layer: o.layer } : {}) })
+      } catch { g = null }
+      if (!g) return null
+      const grab = g
+      const id = o.pointerId
+      // The stage listens to the pointers: it carries the zone itself, from this pointer's events to its release.
+      const driven = typeof id === 'number' && opt.pointers !== false
+      if (driven) {
+        held.set(id, { grab })
+        try { hostEl.setPointerCapture(id) } catch { /* not capturable */ }
+      }
+      const done = () => { if (driven && held.get(id)?.grab === grab) { held.delete(id); try { if (hostEl.hasPointerCapture?.(id)) hostEl.releasePointerCapture(id) } catch { /* gone */ } } }
+      return {
+        move: (point) => { try { const q = pageOf(point.x, point.y); grab.move(q) } catch { /* ignored */ } },
+        drop: () => { try { done(); return grab.drop() } catch { return false } },
+        cancel: () => { try { done(); grab.cancel() } catch { /* ignored */ } },
+      }
+    },
+    home(zone) {
+      if (dead) return false
+      try {
+        const lists = [space.page.elements, ...Object.values(space.page.layouts ?? {})]
+        const z = space.resolved.elements.find((q) => q.element.kind === 'zone' && q.element.owner === owner && q.element.zone === zone && lists.some((l) => l.some((e) => e.id === q.id)))
+        return z ? space.attach(z.id) : false
+      } catch { return false }
+    },
+  })
 
   const pass = () => {
     const list = space.resolved.elements
@@ -163,6 +219,8 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     let top = 0
     for (const p of list) if (p.order > top) top = p.order
     const grabs = space.grabs()
+    const attachIds = new Set<string>()
+    for (const g of grabs) if (g.attach === true) { attachIds.add(g.id); if (g.owner !== undefined) attachIds.add(g.owner) }
     for (const p of list) ids.add(p.id)
     for (const n of [...nodes.values()]) if (!ids.has(n.id)) drop(n)
     for (const p of list) {
@@ -174,6 +232,9 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       const g = grabs.find((x) => x.id === p.id)
       attr(n, 'data-gos-grab', g ? g.kind : null)
       attr(n, 'data-gos-magnet', g && g.to.length > 0 ? '' : null)
+      attr(n, 'data-gos-attach', attachIds.has(p.id) ? '' : null)
+      attr(n, 'data-gos-zone', e.kind === 'zone' ? e.zone : null)
+      attr(n, 'data-gos-owner', e.kind === 'zone' ? e.owner : null)
       // The size: a window's, a zone's or a control's own when it has one, else the content's, measured.
       const ownW = e.kind === 'window' || e.width !== null
       const ownH = e.kind === 'window' || e.height !== null
@@ -204,8 +265,36 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
         attr(n, 'data-gos-thumb', thumb ? '' : null)
         css(n, '--gos-space-thumb', thumb ? cssUrl(thumb) : null)
         if (n.pending && !frozenHeld(p.id)) sendResize(n)
+        // The application gets the placer once (again when the answer of `can('detach')` changes, so that it can show or hide its handle).
+        if (embed) {
+          let can = false
+          try { can = space.can('detach', p.id) } catch { can = false }
+          if (!n.placer || n.placer.embed !== embed) {
+            if (n.placer) { try { n.placer.embed.setPlacer(null) } catch { /* gone */ } }
+            n.placer = { embed, placer: placerOf(p.id), can }
+            try { embed.setPlacer(n.placer.placer) } catch { /* the application's problem */ }
+          } else if (n.placer.can !== can) {
+            n.placer.can = can
+            try { embed.setPlacer(n.placer.placer) } catch { /* the application's problem */ }
+          }
+        } else if (n.placer) {
+          try { n.placer.embed.setPlacer(null) } catch { /* gone */ }
+          n.placer = null
+        }
       } else {
         attr(n, 'data-gos-mount', null)
+        if (e.kind === 'zone') {
+          // The application that owns the zone draws it in this node (its body) for as long as the zone is out.
+          const embed = space.embedOf(e.owner)
+          if (n.given && (n.given.embed !== embed || n.given.zone !== e.zone)) {
+            try { n.given.embed.place(n.given.zone, null) } catch { /* gone */ }
+            n.given = null
+          }
+          if (!n.given && embed) {
+            n.given = { embed, zone: e.zone }
+            try { embed.place(e.zone, n.body) } catch { /* the application's problem */ }
+          }
+        }
       }
       try { opt.update?.(n.el, p, space) } catch { /* the page's problem */ }
     }
@@ -229,17 +318,13 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
   sync()
 
   // ---- pointers
-  const held = new Map<number, { grab: SpaceGrab }>()
   const listeners: [string, (e: any) => void][] = []
   const hoverNow = (part: string | null) => {
     if (part === null) { if (hostEl.getAttribute('data-gos-hover') !== null) hostEl.removeAttribute('data-gos-hover') }
     else if (hostEl.getAttribute('data-gos-hover') !== part) hostEl.setAttribute('data-gos-hover', part)
   }
   if (opt.pointers !== false && typeof hostEl.addEventListener === 'function') {
-    const pointOf = (e: PointerEvent | MouseEvent) => {
-      const r = hostEl.getBoundingClientRect()
-      return { x: e.clientX - r.left - (hostEl.clientLeft || 0), y: e.clientY - r.top - (hostEl.clientTop || 0) }
-    }
+    const pointOf = (e: PointerEvent | MouseEvent) => pageOf(e.clientX, e.clientY)
     const noGrab = (e: Event): boolean => {
       const t = e.target as (Element & { closest?: (s: string) => Element | null }) | null
       try { return !!t?.closest?.('[data-gos-no-grab]') } catch { return false }
@@ -306,7 +391,8 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       end(e)
     }
     on('pointercancel', cancel)
-    on('lostpointercapture', cancel)
+    // `lostpointercapture` bubbles: an element of the application that held the pointer before the stage took it is not the end of the grab.
+    on('lostpointercapture', (e: PointerEvent) => { if (e.target !== hostEl && hostEl.hasPointerCapture?.(e.pointerId)) return; cancel(e) })
     on('pointerleave', () => { if (held.size === 0) hoverNow(null) })
     on('dblclick', (e: MouseEvent) => {
       if (dead || noGrab(e)) return

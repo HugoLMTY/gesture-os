@@ -317,8 +317,10 @@ pointers. It is plain DOM: no key listener, no timer, nothing at import. It does
 **Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
 would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
 (`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
-`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize`), on a window stuck to a target
-`data-gos-magnet`, `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
+`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on a window stuck to a target
+`data-gos-magnet`, on a zone `data-gos-zone` (its id), `data-gos-owner` (the window it belongs to, or the one it was detached
+from), `data-gos-attach` (written on the zone and on its window while a zone being moved is within `profile.snap` of coming back),
+`hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
 thumbnail is known. The body of a window is marked `data-gos-space-body` and is `inert` unless the window is animated. Styles
 written: `position: absolute; left: 0; top: 0`, `width` / `height` (not for a zone or a control without a size), `transform:
 translate3d(x, y, 0)` and `z-index` (the view layer in front of the page layer). Only what changed is written again.
@@ -357,11 +359,31 @@ widths given to `space.hit`.
 a stack or of a drawer).
 
 **What the stage does not do.** No title, no buttons, no cursor, no animation, no drawer or list of windows, no keyboard, no
-component, no saving of the page (the host applies `commit` with `space.setPage`). A zone is not drawn out of its window yet.
+component, no saving of the page (the host applies `commit` with `space.setPage`).
+
+**Zones.** The stage gives each window's embed the body of its zones (`embed.place(zone, body)`), and a placer per window
+(`embed.setPlacer`) so that an application can start the grab of a zone (`grabZone`). The body of a zone with a `frame` carries
+`data-gos-no-grab`. See *Detaching a zone* below.
+
+## Detaching a zone from its window
+
+A zone belongs to a window (`owner`). An application draws a handle for it (`ctx.place(zone)`, see `apps.md`) and starts the grab with
+`space.grabZone(owner, zone, { at, rect, pointer?, layer? })`; `space.can('detach', id)` says whether the window may give a zone
+(same refusals as `detach`, silent). The grab has `kind: 'detach'` and carries `owner`, `zone`, `detached` and `attach`.
+
+- **Two thresholds.** The zone stays in its window while it is within `profile.pass` (48 px) of its place: it is held there. Beyond
+  (49 px and more) it leaves. Once out, it comes back (`detached` false again) within `profile.snap` (16 px) of the place; Alt (`free`)
+  never brings it back, nor does the move that has just left.
+- **A provisional element.** While it is held, the zone is an element added to what `space.resolved` shows (`page` does not change).
+  After the drop it stays shown until the host answers with `setPage`.
+- **Attach.** An ordinary move of an out zone (`edit: 'full'`, not free) within `profile.snap` of its owner sets `attach: true` and
+  `to: [owner]`; the drop commits the page without the element, reason `attach`.
+- **Attributes.** `data-gos-grab="detach"`, `data-gos-attach` (zone and window), `data-gos-zone`, `data-gos-owner`.
+- **Refusals** (`refused`, in this order): `destroyed`, `invalid` (an unknown owner or an id that is not a zone name), `edit` (the
+  profile does not allow it), `unknown`, `hidden`, `invalid` (the zone is already out), `busy`, `full` (no room left).
 
 ## What comes next
 
 - The Mastok components (a window frame, a drawer of windows) on top of the stage.
-- Detaching a zone from its window with the pointer.
 
 [← Home](home.md) &nbsp;·&nbsp; [Docs home](README.md)

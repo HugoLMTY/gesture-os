@@ -1,9 +1,9 @@
 // gesture-os/apps/vue: Vue 3 composables over createApps. The only file of the apps layer that imports 'vue'.
 import {
-  computed, getCurrentInstance, getCurrentScope, inject, onMounted, onScopeDispose, provide, shallowRef, toValue, watch,
-  type ComputedRef, type InjectionKey, type MaybeRefOrGetter, type ShallowRef,
+  computed, getCurrentInstance, getCurrentScope, inject, onMounted, onScopeDispose, provide, ref, shallowRef, toValue, watch,
+  type ComputedRef, type InjectionKey, type MaybeRefOrGetter, type Ref, type ShallowRef,
 } from 'vue'
-import { createApps, type AppContext, type AppDefinition, type AppInstance, type AppRun, type AppState, type Apps, type AppsOptions } from './core.ts'
+import { createApps, type AppContext, type AppPlace, type AppPlaceGrab, type AppPlaceGrabOptions, type AppDefinition, type AppInstance, type AppRun, type AppState, type Apps, type AppsOptions } from './core.ts'
 import type { ScreenProfile } from './profile.ts'
 
 /** Injection key of the provided Apps (exported for `app.provide` and tests). */
@@ -141,4 +141,37 @@ function bindRun(apps: Apps<any>, run: string, hooks: Partial<AppInstance>, o: U
   }
   if (getCurrentScope()) onScopeDispose(() => { stopEl?.(); unbind(); refresh(); offs.forEach((off) => off()) })
   return { run, state, active: computed(() => state.value === 'active'), context }
+}
+
+export interface UseAppPlace {
+  /** The element of the host to draw the zone in while it is out of the application's own element, else `null`. */
+  el: ShallowRef<HTMLElement | null>
+  out: Ref<boolean>
+  /** The host would take the zone out now. */
+  can: Ref<boolean>
+  grab(o: AppPlaceGrabOptions): AppPlaceGrab | null
+  home(): boolean
+}
+
+/**
+ * A zone of the application's layout that the host may draw elsewhere (`ctx.place(zone)`), kept up to date and released with
+ * the scope. Like `useAppRunOrNull`, safe outside an application: `el` stays `null`, `can` false, `grab` and `home` do nothing.
+ */
+export function useAppPlace(zone: string): UseAppPlace {
+  const apps = inject(appsKey, null)
+  const run = inject(appRunKey, null)
+  const here = (): AppPlace | null => (apps && typeof run === 'string' ? apps.context(run)?.place(zone) ?? null : null)
+  const el = shallowRef<HTMLElement | null>(null)
+  const out = ref(false)
+  const can = ref(false)
+  const read = () => {
+    const p = here()
+    el.value = p?.el ?? null
+    out.value = p?.out ?? false
+    can.value = p?.can() ?? false
+  }
+  read()
+  const off = here()?.on(read)
+  if (getCurrentScope()) onScopeDispose(() => off?.())
+  return { el, out, can, grab: (o) => here()?.grab(o) ?? null, home: () => here()?.home() ?? false }
 }

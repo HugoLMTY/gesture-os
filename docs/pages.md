@@ -82,7 +82,20 @@ of a drag; `attachPager` calls `touch()` on every press. Call `touch()` yourself
 on a widget, a hand in front of the camera). The timer waits while a drag is in progress, and arriving by idle does not
 start it again: it stays there until something happens.
 
+**With applications.** Give the pages the applications (`createPages({ apps })`, or `pages.setApps(apps)`; structurally,
+`{ front(), on('front', fn) }` is enough) and the idle return **waits while an application is in front**: no timer runs, and
+when the application leaves the front the wait starts again from that moment. `idleInApp: true` (config, live with
+`configure`) goes back to `idlePage` anyway. Without `apps` nothing changes. A `createHome` that makes its own pages wires
+them to its applications; a `Pages` you give it is left as it is: give it `apps` yourself.
+
 Time is injectable: `createPages({ now, setTimer, clearTimer })`, so a test advances a fake clock instead of waiting.
+
+## Changing the configuration live
+
+`pages.configure(patch)` changes what `createPages({ config })` fixed: `loop`, `idleMs`, `idlePage`, `idleInApp` and the drag
+tunables. Invalid values and unknown keys are ignored (the old value stays). The idle timer restarts. It answers `true`
+when something changed, and then `pages.config` is a new frozen object (the same one until the next change) and the
+`config` event (`{ config, changed }`, the keys that really changed) fires. The list and its order are `setPages`.
 
 ## Dragging the track
 
@@ -156,6 +169,7 @@ Under `pages` in the [config file](configuration.md). `resolvePagesConfig(...lay
 | `loop` | `true` | `next()` after the last page goes to the first (and `prev()` the other way). A drag never loops. |
 | `idleMs` | `null` | Idle return after this long without activity (ms). `null` or `0`: never. |
 | `idlePage` | `null` | The page to return to; `null`: the first page shown. |
+| `idleInApp` | `false` | With `apps` given to the pages: `false` waits while an application is in front, `true` goes back anyway. |
 | `dragPx` | 12 | Movement along the axis before a press becomes a page drag (px). |
 | `dragShare` | 0.12 | Share of a page a drag must pass to change page (0 to 1). |
 | `flickSpeed` | 0.5 | A release faster than this (pages per second) changes page whatever the distance. |
@@ -169,6 +183,7 @@ interface PagesOptions {
   pages?: readonly PageDef[]
   current?: string                       // default: the first shown page
   config?: Partial<PagesConfig>
+  apps?: PagesApps | null              // `{ front(), on('front', fn) }`: an `Apps` fits
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
@@ -183,9 +198,11 @@ type PageWhy = 'api' | 'drag' | 'idle' | 'list' | 'restore'
 | `setPages(pages)` | Replace the list (the current page stays, or the one at its rank). |
 | `go(id, why?)` · `next()` · `prev()` | Change page; `false` when nothing changed. |
 | `touch()` | Activity: restart the idle timer. |
+| `configure(patch)` | Change the configuration live; `true` when something changed (`config` event). |
+| `setApps(apps \| null)` | Plug the applications in or out for the idle return. |
 | `beginDrag()` · `dragTo(offset)` · `endDrag({ velocity?, cancel? })` | The track drag, in pages. |
 | `snapshot()` · `restore(snapshot)` | `{ v: 1, current }`, and back. |
-| `on(type, fn)` · `destroy()` | `change`, `list`, `drag`, `idle`; tear down (timer and listeners). |
+| `on(type, fn)` · `destroy()` | `change`, `list`, `drag`, `idle`, `config`; tear down (timer and listeners). |
 
 ```ts
 function attachPager(el: HTMLElement, pages: Pages, o?: PagerOptions): () => void   // PagerOptions: axis, grab, noGrab, size, window

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRenderer, defineComponent, h, nextTick, shallowRef } from 'vue'
 import { createApps, PROFILES, resolveProfile, type Apps } from '../src/apps/index.ts'
-import { appRunKey, appsKey, provideAppRun, provideApps, useAppRun, useApps, type UseAppRun, type UseApps } from '../src/apps/vue.ts'
+import { appRunKey, appsKey, provideAppRun, provideApps, useAppRun, useAppRunOrNull, useApps, type UseAppRun, type UseApps } from '../src/apps/vue.ts'
 import { tick } from './apps-fixtures.ts'
 
 // A renderer with no DOM: elements are small objects (enough for template refs and mount).
@@ -149,4 +149,26 @@ test('useAppRun binds for a run that already exists, at mount, and unbinds at un
   assert.equal(apps.runs()[0]!.state, 'starting', 'unbound: the run waits for its component again')
   assert.deepEqual(log, [], 'the host dropped it, the core does not unmount it')
   assert.equal(out.run!.active.value, false)
+})
+
+test('useAppRunOrNull is null outside an application and binds nothing; inside, it is useAppRun', async () => {
+  const out: { none?: UseAppRun | null; noRun?: UseAppRun | null; inside?: UseAppRun | null } = { none: undefined, noRun: undefined }
+  const Bare = defineComponent({ setup() { out.none = useAppRunOrNull({ unmount() {} }); return () => h('div') } })
+  createFakeApp(Bare).mount(new El('#app'))
+  assert.equal(out.none, null)
+  const apps = createApps()
+  apps.register({ id: 'drawn', name: 'Drawn' })
+  void apps.open('drawn')
+  const NoRun = defineComponent({ setup() { out.noRun = useAppRunOrNull(); return () => h('div') } })
+  createFakeApp(defineComponent({ setup() { provideApps(apps); return () => h(NoRun) } })).mount(new El('#app'))
+  assert.equal(out.noRun, null)
+  assert.equal(apps.runs()[0].state, 'starting')                      // nothing was bound
+  const Leaf = defineComponent({ setup() { out.inside = useAppRunOrNull({ unmount() {} }); return () => h('div') } })
+  const Mid = defineComponent({ setup() { provideAppRun('drawn'); return () => h(Leaf) } })
+  const app = createFakeApp(defineComponent({ setup() { provideApps(apps); return () => h(Mid) } }))
+  app.mount(new El('#app'))
+  await nextTick()
+  assert.equal(out.inside?.run, 'drawn')
+  assert.equal(out.inside?.state.value, 'active')
+  app.unmount()
 })

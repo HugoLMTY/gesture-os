@@ -5,7 +5,7 @@ import { checkConfig } from '../src/config.ts'
 
 test('defaults', () => {
   assert.deepEqual(resolvePagesConfig(), DEFAULT_PAGES)
-  assert.deepEqual({ ...DEFAULT_PAGES }, { loop: true, idleMs: null, idlePage: null, dragPx: 12, dragShare: 0.12, flickSpeed: 0.5, edgeResistance: 0.3 })
+  assert.deepEqual({ ...DEFAULT_PAGES }, { loop: true, idleMs: null, idlePage: null, idleInApp: false, dragPx: 12, dragShare: 0.12, flickSpeed: 0.5, edgeResistance: 0.3 })
   assert.notEqual(resolvePagesConfig(), DEFAULT_PAGES, 'a fresh object')
 })
 
@@ -41,4 +41,10 @@ test('checkPagesConfig lists warnings and never throws', () => {
 
 test('the core config accepts a pages key', () => {
   assert.deepEqual(checkConfig({ pages: { idleMs: 3 } }), [])
+})
+
+test('idleInApp is a boolean: other values are ignored with a warning', () => {
+  assert.equal(resolvePagesConfig({ pages: { idleInApp: true } }).idleInApp, true)
+  assert.equal(resolvePagesConfig({ pages: { idleInApp: 'yes' } }).idleInApp, false)
+  assert.deepEqual(checkPagesConfig({ pages: { idleInApp: 1 } }), ['"pages.idleInApp" must be a boolean (got 1); default used'])
 })

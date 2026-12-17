@@ -12,11 +12,16 @@ export interface PageDef {
 
 export type PageWhy = 'api' | 'drag' | 'idle' | 'list' | 'restore'
 
+/** What the pages read of an `Apps` (structural: this module imports nothing of `apps`). */
+export interface PagesApps { front(): string | null; on(type: 'front', fn: (e: any) => void): () => void }
+
 export interface PagesOptions {
   pages?: readonly PageDef[]
   /** The page to start on; ignored when it is not shown. Default: the first page shown. */
   current?: string
   config?: Partial<PagesConfig>
+  /** Lets the idle return know whether an application is in front (see `PagesConfig.idleInApp`). */
+  apps?: PagesApps | null
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
@@ -27,6 +32,8 @@ export interface PagesEvents {
   list: { list: readonly PageDef[]; all: readonly PageDef[] }
   drag: { active: boolean; offset: number }
   idle: { page: string; idleFor: number }
+  /** `configure` changed the configuration: `changed` lists the keys that really changed. */
+  config: { config: PagesConfig; changed: (keyof PagesConfig)[] }
 }
 export type PagesEventType = keyof PagesEvents
 
@@ -41,7 +48,15 @@ export interface Pages {
   /** Rank of the current page in `list`; -1 without a page. */
   readonly index: number
   readonly drag: PagesDrag
+  /** The configuration in use: the same frozen object until `configure` changes it. */
   readonly config: PagesConfig
+  /**
+   * Changes the configuration at once (`loop`, `idleMs`, `idlePage`, `idleInApp`, the drag tunables); a value that is not
+   * valid is ignored, unknown keys too. The idle timer restarts. `true` when something changed (then `config` is emitted).
+   */
+  configure(patch: Partial<PagesConfig>): boolean
+  /** Plugs the applications in (or out with `null`): while one is in front the idle return waits, unless `idleInApp`. */
+  setApps(apps: PagesApps | null): void
   setPages(pages: readonly PageDef[]): void
   /** Goes to a shown page. `false` (and nothing emitted) for the current page or an unknown one. */
   go(id: string, why?: PageWhy): boolean
@@ -78,7 +93,7 @@ const sameDef = (a: PageDef, b: PageDef): boolean =>
 const sameDefs = (a: readonly PageDef[], b: readonly PageDef[]): boolean => a.length === b.length && a.every((p, i) => sameDef(p, b[i]!))
 
 export function createPages(o: PagesOptions = {}): Pages {
-  const config = Object.freeze(resolvePagesConfig({ pages: o.config }))
+  let config: PagesConfig = Object.freeze(resolvePagesConfig({ pages: o.config }))
   const now = o.now ?? (() => Date.now())
   const setT = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
   const clearT = o.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>))
@@ -91,7 +106,7 @@ export function createPages(o: PagesOptions = {}): Pages {
   let timer: unknown = null
   let touched = now()
   let destroyed = false
-  const listeners: { [T in PagesEventType]: Set<(e: never) => void> } = { change: new Set(), list: new Set(), drag: new Set(), idle: new Set() }
+  const listeners: { [T in PagesEventType]: Set<(e: never) => void> } = { change: new Set(), list: new Set(), drag: new Set(), idle: new Set(), config: new Set() }
 
   const emit = <T extends PagesEventType>(type: T, e: PagesEvents[T]) => {
     for (const fn of [...listeners[type]]) (fn as (e: PagesEvents[T]) => void)(e)
@@ -110,13 +125,26 @@ export function createPages(o: PagesOptions = {}): Pages {
     if (want !== null && list.some((p) => p.id === want)) return want
     return list[0]?.id ?? null
   }
+  let apps: PagesApps | null = null
+  let offApps: (() => void) | null = null
+  const inApp = () => !config.idleInApp && apps !== null && apps.front() !== null
+  const plug = (a: PagesApps | null) => {
+    offApps?.(); offApps = null
+    apps = a
+    if (a && typeof a.on === 'function') {
+      // An application leaving the front starts the wait again from now; one arriving cancels the one in progress.
+      const off = a.on('front', () => { if (!destroyed) arm() })
+      offApps = typeof off === 'function' ? off : null
+    }
+  }
   const stopTimer = () => { if (timer !== null) { clearT(timer); timer = null } }
   const arm = () => {
     stopTimer()
     touched = now()
-    if (destroyed || !config.idleMs || config.idleMs <= 0 || drag.active) return
+    if (destroyed || !config.idleMs || config.idleMs <= 0 || drag.active || inApp()) return
     timer = setT(() => {
       timer = null
+      if (inApp()) return
       const page = idleTarget()
       if (destroyed || drag.active || page === null || page === current) return
       const idleFor = now() - touched
@@ -147,6 +175,7 @@ export function createPages(o: PagesOptions = {}): Pages {
     return change(list[j]!.id, 'api')
   }
 
+  plug(o.apps ?? null)
   arm()
 
   return {
@@ -156,6 +185,22 @@ export function createPages(o: PagesOptions = {}): Pages {
     get index() { return indexOf() },
     get drag() { return drag },
     get config() { return config },
+
+    configure(patch) {
+      if (destroyed) return false
+      const next = Object.freeze(resolvePagesConfig({ pages: config }, { pages: patch }))
+      const changed = (Object.keys(next) as (keyof PagesConfig)[]).filter((k) => next[k] !== config[k])
+      if (changed.length === 0) return false
+      config = next
+      arm()
+      emit('config', { config, changed })
+      return true
+    },
+    setApps(a) {
+      if (destroyed) return
+      plug(a ?? null)
+      arm()
+    },
 
     setPages(pages) {
       if (destroyed) return
@@ -228,6 +273,7 @@ export function createPages(o: PagesOptions = {}): Pages {
       if (destroyed) return
       destroyed = true
       stopTimer()
+      offApps?.(); offApps = null
       for (const set of Object.values(listeners)) set.clear()
     },
   }

@@ -200,13 +200,13 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 
 | Export | Kind | |
 |---|---|---|
-| `createPages(options?)` | function → `Pages` | The headless controller: list, current page, idle timer, track drag, events. |
+| `createPages(options?)` | function → `Pages` | The headless controller: list, current page, idle timer, track drag, live `configure` / `setApps`, events. |
 | `attachPager(el, pages, options?)` | function → detach | Pointer drags on an element move the track. |
 | `pageCommands(pages, commands, options?)` | function → unregister | `pages.next`, `pages.prev`, `pages.go` (and the choice `pages.page`). |
 | `resolvePagesConfig(...layers)` · `checkPagesConfig(layer)` · `DEFAULT_PAGES` | config | Reads `layer.pages`. |
 | `PAGER_NO_DRAG` | const | The selector of what a pager never starts from. |
 
-Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `PageDef`, `PageWhy`, `PagesConfig`,
+Types: `Pages`, `PagesOptions`, `PagesEvents`, `PagesEventType`, `PagesDrag`, `PagesApps`, `PageDef`, `PageWhy`, `PagesConfig`,
 `PagerOptions`, `PageCommandsHost`, `PageCommandsOptions`.
 
 ### `gesture-os/pages/vue`
@@ -225,7 +225,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 | Export | Kind | |
 |---|---|---|
-| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
+| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `claims`, `update`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
 | `PROFILES` · `resolveProfile(base, ...layers)` · `checkProfile(layer)` | const, functions | The `wall`, `tablet`, `phone` and `kiosk` screen profiles; a complete fresh profile; readable problems (never throws). |
 | `isAppId(v)` · `APP_ID` · `MAX_THUMBNAIL` | function, consts | The shape of an application id; the thumbnail size limit (64 KB). |
 | `createAppStage(host, apps, options?)` | function → undo | A `div` per run of the role (`data-gos-app`, `data-gos-state`, `inert` unless active), attached to the core and observed for its size. |
@@ -235,7 +235,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `AppRun`, `AppEmbed`, `AppState`, `AppRole`,
 `AppBox`, `AppsSnapshot`, `AppsEvents`, `AppsEventType`, `AppRefusal`, `ScreenProfile`, `ProfileName`, `AppStageOptions`,
-`AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`, `AppLive`, `PlaceCanvasLike`, `PlaceChannelLike`.
+`AppPatch`, `AppCommandsHost`, `AppCommandsOptions`, `AppViewLike`, `AppLive`, `PlaceCanvasLike`, `PlaceChannelLike`.
 
 ### `gesture-os/apps/vue`
 
@@ -244,7 +244,8 @@ Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `App
 | `provideApps(optionsOrApps)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
 | `useApps()` | `{ apps, list, runs, embeds, front, switcher, profile }`, all but `apps` as refs. |
 | `provideAppRun(run)` | Says which run the components below draw. |
-| `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. |
+| `useAppRun(hooks?, { el? })` | Binds `hooks` as the run's instance at mount; `{ run, state, active, context }`. Throws outside an application. |
+| `useAppRunOrNull(hooks?, { el? })` | The same, `null` (nothing bound) when there is no application above. |
 | `appsKey` · `appRunKey` | The injection keys. |
 
 [Guide](apps.md#vue)
@@ -413,7 +414,8 @@ Several people on one view: participants, roles, cursors, follow, shared setting
 | `createShared(options)` | function → `Shared` | A replicated key/value document of JSON values (last writer wins per key, state transfer, repair). [Shared document](presence.md#shared-document) |
 | `createCursorChat({ presence, … })` | function → `CursorChat` | A short message next to each pointer, live while typed, held a few seconds once sent (`type`, `send`, `clear`, `messages`). [Cursor chat](presence.md#cursor-chat) |
 | `createPings({ presence, … })` | function → `Pings` | A point of the view marked for a few seconds, seen by everyone (`ping`, `remove`, `list`, events `ping`, `gone`). [Pings](presence.md#pings) |
-| `createPlaces({ presence, pages?, apps?, follow?, hz? })` | function → `Places` | Who shows which page, application or canvas the app declares (`canvas`, `page`, `app`, `place`, `placeOf`, `together`, `here`, `space`, `cursor`, `channel`), the follow that brings the place, ephemeral channels per canvas. [Places](presence.md#places) |
+| `createPlaces({ presence, pages?, apps?, follow?, hz? })` | function → `Places` | Who shows which page, application or canvas the app declares (`canvas`, `page`, `app`, `place`, `placeOf`, `together`, `here`, `space`, `cursor`, `channel`; a canvas: `cursor(c, { sub })`, `owns`), the follow that brings the place, ephemeral channels per canvas. [Places](presence.md#places) |
+| `spaceWithin(space, root)` | function → boolean | True for `root` and any `root + '/…'`: what a canvas owns (`canvas.owns`). |
 | `attachCanvas(el, canvas, options?)` | function → detach | Shows a canvas while the element is on screen and publishes the pointer over it as my cursor (`attach(el, g, { canvas })` is the shortcut). |
 | `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |

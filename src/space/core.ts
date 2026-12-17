@@ -912,6 +912,8 @@ export function createSpace(o: SpaceOptions = {}): Space {
     },
     measure(id, box) {
       if (destroyed || typeof id !== 'string') return
+      const before = placed(id)
+      const hadSize = id in measured   // the first measure of an element is not a change of size
       if (box === null) {
         if (!(id in measured)) return
         delete measured[id]
@@ -927,6 +929,17 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (size) {
         for (const g of grabsBy.values()) if (g.kind === 'detach' && g.id === id && g.detached) { g.rect = { ...g.rect, ...size }; g.rect0 = { ...g.rect0, ...size } }
         if (lingering.has(id) && kept[id]) kept[id] = { ...kept[id]!, ...size }
+      }
+      // A zone out of its window whose size changes keeps its top left corner on screen (its handle is there), not the edge of its
+      // anchor: the anchor is worked out again for the rectangle that has the new size at the same corner, and proposed (not a gesture
+      // of the user: no `kept`, so an application that refuses it leaves the layout as it is). Windows and controls keep their anchor.
+      if (size && hadSize && before && before.element.kind === 'zone' && before.shown && !before.hidden && free()
+        && (before.rect.width !== size.width || before.rect.height !== size.height)
+        && !lingering.has(id) && ![...grabsBy.values()].some((g) => g.id === id)) {
+        const q = clampPosition({ x: before.rect.x, y: before.rect.y }, view, size, profile.margin)
+        const rect = { x: round(q.x), y: round(q.y), width: size.width, height: size.height }
+        const next = movedElement(page, id, nearestAnchor(rect, view, before.layer), ownList())
+        if (next !== page) { commit(next, 'resize', id); return refresh() }
       }
       refresh()
     },

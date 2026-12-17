@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   SPACE_PROFILES, resolve, resolveSpaceProfile, sanitizeSpace, spaceBudget,
-  raised, resizedElement, withAutoLayout, withElement, withMax, withOwnLayout, withPin, withoutElement, movedElement,
+  raised, reordered, newWindow, resizedElement, withAutoLayout, withElement, withMax, withOwnLayout, withPin, withoutElement, movedElement,
   type SpaceAnchor, type SpacePage,
 } from '../src/space/index.ts'
 import { control, ids, page, win, zone } from './space-fixtures.ts'
@@ -208,4 +208,75 @@ test('spaceBudget: a hidden window is never animated, and comes after the shown 
   const tight = resolveSpaceProfile('phone', { animated: 1, mounted: 2 })
   assert.deepEqual(spaceBudget(placedOf(stack, tight), tight), { animated: ['c'], frozen: ['b'], unmounted: ['a'] })
   assert.deepEqual(spaceBudget({ elements: [], auto: true }, SPACE_PROFILES.phone), { animated: [], frozen: [], unmounted: [] })
+})
+
+test('spaceBudget with gl: a WebGL window beyond the contexts is unmounted, the ones in front keep theirs', () => {
+  const p = page([win('a', { app: 'gl' }), win('b', { app: 'gl' }), win('c', { app: 'plain' }), win('d', { app: 'gl' })])
+  const profile = resolveSpaceProfile('desktop', { contexts: 2 })
+  const gl = (app: string) => app === 'gl'
+  assert.deepEqual(spaceBudget(placedOf(p), profile, { gl }), { animated: ['d', 'c', 'b'], frozen: [], unmounted: ['a'] })
+  assert.deepEqual(spaceBudget(placedOf(p), profile), { animated: ['d', 'c', 'b', 'a'], frozen: [], unmounted: [] })
+  assert.deepEqual(spaceBudget(placedOf(p), resolveSpaceProfile('desktop', { contexts: 0 }), { gl }), { animated: ['c'], frozen: [], unmounted: ['d', 'b', 'a'] })
+  assert.deepEqual(spaceBudget(placedOf(p), SPACE_PROFILES.desktop, { gl }), { animated: ['d', 'c', 'b', 'a'], frozen: [], unmounted: [] })
+})
+
+test('spaceBudget with gl: frozen windows count, the slot of a cut window is not given to another, a throwing gl is "no"', () => {
+  const p = page([win('a', { app: 'gl' }), win('b', { app: 'gl' }), win('c', { app: 'gl' }), win('d', { app: 'x' })])
+  const profile = resolveSpaceProfile('desktop', { animated: 1, mounted: 3, contexts: 1 })
+  assert.deepEqual(spaceBudget(placedOf(p), profile, { gl: (a) => a === 'gl' }), { animated: ['d'], frozen: ['c'], unmounted: ['b', 'a'] })
+  assert.deepEqual(spaceBudget(placedOf(p), profile, { gl: () => { throw new Error('x') } }), { animated: ['d'], frozen: ['c', 'b'], unmounted: ['a'] })
+})
+
+test('reordered: a window takes a place among the windows, the others keep theirs', () => {
+  const p = page([win('a'), control('k'), win('b'), zone('z', 'a'), win('c')])
+  assert.deepEqual(ids(reordered(p, 'c', 0).elements), ['c', 'k', 'a', 'z', 'b'])
+  assert.deepEqual(ids(reordered(p, 'a', 2).elements), ['b', 'k', 'c', 'z', 'a'])
+  assert.deepEqual(ids(reordered(p, 'a', 1).elements), ['b', 'k', 'a', 'z', 'c'])
+  assert.deepEqual(ids(reordered(p, 'b', 99).elements), ['a', 'k', 'c', 'z', 'b'])
+  assert.deepEqual(ids(reordered(p, 'b', -5).elements), ['b', 'k', 'a', 'z', 'c'])
+  assert.deepEqual(ids(reordered(p, 'z', 0).elements), ids(p.elements))
+})
+
+test('reordered: the same reference when nothing changes or cannot be done', () => {
+  const p = page([win('a'), win('b')])
+  assert.equal(reordered(p, 'a', 0), p)
+  assert.equal(reordered(p, 'b', 1), p)
+  assert.equal(reordered(p, 'zz', 0), p)
+  assert.equal(reordered(p, 'a', NaN), p)
+  assert.equal(reordered(null as never, 'a', 0), null)
+})
+
+test('reordered edits the own layout of a profile', () => {
+  const p = withOwnLayout(page([win('a'), win('b')]), 'tablet', [win('a'), win('b')])
+  const next = reordered(p, 'b', 0, { layout: 'tablet' })
+  assert.deepEqual(ids(next.layouts!.tablet!), ['b', 'a'])
+  assert.deepEqual(ids(next.elements), ['a', 'b'])
+  assert.deepEqual(ids(reordered(p, 'b', 0).elements), ['b', 'a'])
+})
+
+test('newWindow: a free id, the initial size, a cascade, options', () => {
+  const rules = { sizeOf: () => ({ min: { width: 100, height: 100 }, initial: { width: 320, height: 240 } }) }
+  const w = newWindow(page([win('w-1'), win('x')]), 'clock', { rules })!
+  assert.equal(w.id, 'w-2')
+  assert.deepEqual([w.width, w.height], [320, 240])
+  assert.deepEqual(w.at, { to: 'page', corner: 'top-left', x: 8 + 48, y: 8 + 48 })
+  assert.equal(newWindow(page([]), 'clock', { id: 'mine' })!.id, 'mine')
+  assert.equal(newWindow(page([win('mine')]), 'clock', { id: 'mine' })!.id, 'w-1')
+  assert.equal(newWindow(page([]), 'clock', { id: 'bad id!' })!.id, 'w-1')
+  assert.deepEqual(newWindow(page([]), 'clock', { size: { width: 50, height: 9000 }, rules })!.width, 100)
+  assert.equal(newWindow(page([]), 'clock', { size: { width: 50, height: 9000 }, rules })!.height, 9000)
+  assert.deepEqual(newWindow(page([]), 'clock', { options: { a: 1 } })!.options, { a: 1 })
+  assert.equal('options' in newWindow(page([]), 'clock', { options: [1] as never })!, false)
+  assert.equal(valid(withElement(page([]), newWindow(page([]), 'clock')!)), undefined)
+})
+
+test('newWindow: the id is free in every list, the cascade turns after eight, the ceiling gives null', () => {
+  const p = withOwnLayout(page([win('a')]), 'tablet', [win('w-1')])
+  assert.equal(newWindow(p, 'clock')!.id, 'w-2')
+  const many = page(Array.from({ length: 9 }, (_, i) => win(`m${i}`)))
+  assert.deepEqual(newWindow(many, 'clock')!.at, { to: 'page', corner: 'top-left', x: 8 + 24, y: 8 + 24 })
+  assert.equal(newWindow(many, 'clock', { rules: { maxElements: 9 } }), null)
+  assert.equal(newWindow(page([]), 'clock', { rules: { maxElements: 0 } }), null)
+  assert.equal(newWindow(page([]), '' as never), null)
+  assert.equal(newWindow(null as never, 'clock'), null)
 })

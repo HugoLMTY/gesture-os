@@ -61,6 +61,8 @@ export interface SpaceProfile {
   /** Ceilings: windows kept animated, windows kept mounted. */
   animated: number
   mounted: number
+  /** Ceiling of mounted windows of an application that draws with WebGL (`AppDefinition.gl`): a browser keeps a handful of live contexts. */
+  contexts: number
   /** px: room kept from the edges, room between tiled windows, magnet distance, travel past the edge before a zone leaves its window. */
   margin: number
   gap: number
@@ -76,6 +78,8 @@ export interface SpaceRules {
   sizeOf?(app: string): SpaceSizes | undefined
   /** `false`: the element is removed (an application that no longer exists, a control the host does not draw). */
   knows?(element: SpaceElement): boolean
+  /** Does this application draw with WebGL (its windows count against `profile.contexts`)? Default: no. */
+  glOf?(app: string): boolean
   /** Default 64, at most 256. */
   maxElements?: number
   /** Default 16384 (the home's MAX_PAGE_DATA_BYTES). */
@@ -147,10 +151,10 @@ const defaultSizes = (): SpaceSizes => ({ min: { width: 240, height: 160 }, init
 const profile = (p: Omit<SpaceProfile, 'sizes'>): SpaceProfile => freezeProfile({ ...p, sizes: defaultSizes() })
 
 export const SPACE_PROFILES: { readonly desktop: SpaceProfile; readonly tablet: SpaceProfile; readonly phone: SpaceProfile; readonly wall: SpaceProfile } = Object.freeze({
-  desktop: profile({ id: 'desktop', windows: 'free', columns: 2, edit: 'full', resize: 'live', animated: 8, mounted: 32, margin: 8, gap: 8, snap: 16, pass: 48 }),
-  tablet: profile({ id: 'tablet', windows: 'tiled', columns: 2, edit: 'full', resize: 'frozen', animated: 4, mounted: 16, margin: 8, gap: 8, snap: 16, pass: 48 }),
-  phone: profile({ id: 'phone', windows: 'stack', columns: 1, edit: 'full', resize: 'frozen', animated: 1, mounted: 8, margin: 0, gap: 0, snap: 16, pass: 48 }),
-  wall: profile({ id: 'wall', windows: 'free', columns: 2, edit: 'move', resize: 'live', animated: 8, mounted: 32, margin: 8, gap: 8, snap: 16, pass: 48 }),
+  desktop: profile({ id: 'desktop', windows: 'free', columns: 2, edit: 'full', resize: 'live', animated: 8, mounted: 32, contexts: 8, margin: 8, gap: 8, snap: 16, pass: 48 }),
+  tablet: profile({ id: 'tablet', windows: 'tiled', columns: 2, edit: 'full', resize: 'frozen', animated: 4, mounted: 16, contexts: 4, margin: 8, gap: 8, snap: 16, pass: 48 }),
+  phone: profile({ id: 'phone', windows: 'stack', columns: 1, edit: 'full', resize: 'frozen', animated: 1, mounted: 8, contexts: 2, margin: 0, gap: 0, snap: 16, pass: 48 }),
+  wall: profile({ id: 'wall', windows: 'free', columns: 2, edit: 'move', resize: 'live', animated: 8, mounted: 32, contexts: 8, margin: 8, gap: 8, snap: 16, pass: 48 }),
 })
 
 const copyProfile = (p: SpaceProfile): SpaceProfile => ({
@@ -158,7 +162,7 @@ const copyProfile = (p: SpaceProfile): SpaceProfile => ({
   sizes: { min: { ...p.sizes.min }, initial: { ...p.sizes.initial }, ...(p.sizes.max ? { max: { ...p.sizes.max } } : {}) },
 })
 
-const KEYS = ['id', 'windows', 'columns', 'edit', 'resize', 'animated', 'mounted', 'margin', 'gap', 'snap', 'pass', 'sizes']
+const KEYS = ['id', 'windows', 'columns', 'edit', 'resize', 'animated', 'mounted', 'contexts', 'margin', 'gap', 'snap', 'pass', 'sizes']
 const int = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === 'string' && (list as readonly string[]).includes(v)
 
@@ -188,6 +192,7 @@ function apply(out: SpaceProfile, layer: unknown, problems: string[]): void {
     else if (nextAnimated <= nextMounted) { out.animated = nextAnimated; out.mounted = nextMounted }
     else problems.push('animated must not be more than mounted')
   }
+  if ('contexts' in v) { if (int(v.contexts, 0, 64)) out.contexts = v.contexts; else problems.push('contexts must be a whole number from 0 to 64') }
   for (const k of ['margin', 'gap', 'snap', 'pass'] as const) {
     if (k in v) { if (int(v[k], 0, 200)) out[k] = v[k] as number; else problems.push(`${k} must be a whole number from 0 to 200`) }
   }

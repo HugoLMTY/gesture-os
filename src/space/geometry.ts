@@ -226,9 +226,10 @@ export function adapt(elements: readonly SpaceElement[], view: Box, profile: Spa
  * another element follows it. A `max` window is the whole view and hides the other windows (`hidden: 'max'`); on a `stack`
  * profile only the front window is shown, as large as the view (`hidden: 'stack'` for the others); a zone whose window
  * is not shown is `hidden: 'owner'`; controls stay shown. An anchor to an absent element or in a loop falls back to the
- * page's top left. Never throws; a view with no size puts every rectangle at 0, 0 with no size.
+ * page's top left. `o.rects` gives the rectangle of some elements as it is (rounded, not brought into the view: what a drag holds
+ * now), and what is anchored to them follows; a `max` window and the front window of a stack keep the whole view. Never throws; a view with no size puts every rectangle at 0, 0 with no size.
  */
-export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts: { sizes?: Readonly<Record<string, Box>>; rules?: SpaceRules } = {}): SpaceResolved {
+export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts: { sizes?: Readonly<Record<string, Box>>; rules?: SpaceRules; rects?: Readonly<Record<string, Rect>> } = {}): SpaceResolved {
   profile = profileRead(profile)
   const o = isRecord(opts) ? opts : {}
   const own = hasOwnLayout(page, profile.id)
@@ -238,6 +239,7 @@ export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts:
   const empty = v.width <= 0 || v.height <= 0
   const margin = profile.margin
   const sizes: Readonly<Record<string, Box>> = isRecord(o.sizes) ? o.sizes : {}
+  const given: Readonly<Record<string, Rect>> = isRecord(o.rects) ? o.rects : {}
 
   const byId = new Map<string, SpaceElement>()
   const elements: SpaceElement[] = []
@@ -295,6 +297,8 @@ export function resolve(page: SpacePage, view: Box, profile: SpaceProfile, opts:
       const p = clampPosition({ x: raw.x, y: raw.y }, v, size, margin)
       rect = { x: p.x, y: p.y, width: size.width, height: size.height }
     }
+    const live = Object.prototype.hasOwnProperty.call(given, e.id) ? given[e.id] : undefined
+    if (isRecord(live) && finite(live.x) && finite(live.y) && finite(live.width) && finite(live.height)) rect = rectRead(live)
     if (e.id === frontId) rect = { x: 0, y: 0, width: v.width, height: v.height }
     rects.set(e.id, empty ? { x: 0, y: 0, width: 0, height: 0 } : { x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height) })
     layers.set(e.id, layer)

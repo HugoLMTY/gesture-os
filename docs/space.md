@@ -15,7 +15,7 @@
 ---
 
 > [!WARNING]
-> **Experimental.** `gesture-os/space` is new: its API may change before 0.8.0. It is the data, the geometry and a
+> **Experimental.** `gesture-os/space` is new: its API may change before 0.9.0. It is the data, the geometry and a
 > controller (`createSpace`) and a DOM stage (`createSpaceStage`). No component: those come next (see [What comes next](#what-comes-next)).
 
 > Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/space/` (four applications as

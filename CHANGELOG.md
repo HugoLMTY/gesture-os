@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.0 (2026-12-18)
 
-The spatial scenes (`gesture-os/space`, experimental) are **not in 0.8.0 nor 0.8.1**: so far they were only published under the `next` tag, as 0.8.0-rc.0 and 0.8.0-rc.1 (their two sections are below, under 0.8.0). This branch now holds 0.8.1 and the spatial scenes together; the next prerelease is numbered after 0.8.1.
+The spatial scenes (`gesture-os/space`, experimental) are **not in 0.8.0 nor 0.8.1**: so far they were only published under the `next` tag, as 0.8.0-rc.0 and 0.8.0-rc.1 (their two sections are below, under 0.8.0). This prerelease holds 0.8.1 and the spatial scenes together, with detachable layout zones and panels.
 
 - Apps: `ctx.place(zone)` gives an `AppPlace` (`el`, `out`, `can()`, `grab()`, `home()`, `on()`) for a zone of the application's layout that may leave its window; the host fills it with `embed.place(zone, el)` and `embed.setPlacer(placer)`; `useAppPlace(zone)` in `gesture-os/apps/vue`. Without a host the place is inert. Additive.
 - Space: `space.grabZone(owner, zone, { at, rect, pointer?, layer? })` takes a zone out of its window (a `detach` grab: held while its rectangle sticks out of its window's by at most `profile.pass` (48 px), out beyond, back within `profile.snap` (16 px)), shown as a provisional element of `space.resolved` until the host answers with `setPage`; an ordinary move of an out zone sticking out of its window by at most `profile.snap` attaches it again (`attach: true`, `commit` reason `attach`); `space.can('detach', id)`. `SpaceGrabState` gains `kind: 'detach'`, `owner`, `zone`, `detached`, `attach`. Additive.

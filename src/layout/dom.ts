@@ -15,6 +15,25 @@ import type { LayoutCore, LayoutCoreOptions, LayoutGesture, ObstacleOptions } fr
 
 export interface HostSize { width: number; height: number }
 
+/**
+ * Where a zone is drawn while it is out of its window, and how to take it out and bring it back. The shape of `AppPlace`
+ * of `gesture-os/apps` (pass `ctx.place`), declared here so that the layout imports nothing of the applications.
+ */
+export interface LayoutPlace {
+  /** The element of the host the zone is drawn in while it is out; null while it is in the application's own element. */
+  readonly el: HTMLElement | null
+  /** `el !== null`. */
+  readonly out: boolean
+  /** The host would take this zone out now. */
+  can(): boolean
+  /** Hands a drag of the zone to the host (points and rectangle in client px). Null: refused. */
+  grab(o: { at: { x: number; y: number }; rect: { x: number; y: number; width: number; height: number }; pointer?: string; pointerId?: number; layer?: 'page' | 'view' }): unknown
+  /** Asks the host to put the zone back in its window. */
+  home(): boolean
+  /** Called when `el`, `out` or `can()` may have changed. Returns the function that stops. */
+  on(fn: () => void): () => void
+}
+
 export interface LayoutOptions extends Omit<LayoutCoreOptions, 'narrow'> {
   /** Fixed narrow flag. Default: measured from the host's width against the spec's `narrow`. */
   narrow?: boolean
@@ -24,6 +43,11 @@ export interface LayoutOptions extends Omit<LayoutCoreOptions, 'narrow'> {
    * host's own). Zone boxes stay relative to the host's top left. Call `layout.measure()` when it changes.
    */
   hostSize?: HostSize | (() => HostSize | null | undefined)
+  /**
+   * The place of a zone that has a `place` key (a function of the zone id: pass `ctx.place`). The layout then follows
+   * `place.out` (`setZoneOut`) and offers `placeOf`, `grabZone` and `homeZone`. Without it nothing changes.
+   */
+  place?: (zone: string) => LayoutPlace
   /** Press tolerances of the items' gestures. */
   press?: PressConfig | (() => PressConfig)
   /** Options of `attach` for the item elements. */
@@ -51,6 +75,16 @@ export interface Layout extends LayoutCore {
    * replaces the element. Returns the function that stops tracking and removes the obstacle.
    */
   trackObstacle(id: string, el: HTMLElement, options?: ObstacleOptions): () => void
+  /** The place of a zone with a `place` key (null without the `place` option or the key). A renderer draws the zone in `placeOf(id).el` while it is not null. */
+  placeOf(zoneId: string): LayoutPlace | null
+  /**
+   * Starts taking a zone out of its window, from a press at a client point (a handle's `pointerdown`): the zone must be at home
+   * and its element registered (`layout.zone`). True when the host took it (`pointerId` is handed on, so the host follows
+   * that pointer); false when not (already out, no place, refused).
+   */
+  grabZone(zoneId: string, e: { clientX: number; clientY: number; pointerId?: number }): boolean
+  /** Asks the host to bring a zone back into its window. False when it is not out or no place takes it. */
+  homeZone(zoneId: string): boolean
   /** Measures the host and the zones now (it also runs, once per frame, when they resize). */
   measure(): void
   readonly host: HTMLElement
@@ -67,7 +101,7 @@ const defaultFrame = (cb: () => void): (() => void) => {
 }
 
 export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptions = {}): Layout {
-  const { press, attach: attachOpts, window: win, frame = defaultFrame, narrow: fixedNarrow, hostSize, ...coreOpts } = opts
+  const { press, attach: attachOpts, window: win, frame = defaultFrame, narrow: fixedNarrow, hostSize, place, ...coreOpts } = opts
   const core = createLayoutCore(spec, { ...coreOpts, ...(fixedNarrow !== undefined ? { narrow: fixedNarrow } : {}) })
   const zoneEls = new Map<string, HTMLElement>()
   const cleanups = new Set<() => void>()
@@ -75,6 +109,29 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
   let cancelFrame: (() => void) | null = null
   let destroyed = false
   const coverEls = new Map<string, HTMLElement>()
+  const places = new Map<string, LayoutPlace>()
+  const placeOffs: (() => void)[] = []
+  const syncOut = (id: string, p: LayoutPlace) => { try { core.setZoneOut(id, p.out === true) } catch { /* a place that throws is not out */ } }
+  if (typeof place === 'function') {
+    for (const id of Object.keys(core.spec.zones)) {
+      if (core.spec.zones[id].place === undefined) continue
+      let p: LayoutPlace | null = null
+      try { p = place(id) } catch { p = null }
+      if (!p || typeof p !== 'object') continue
+      const own = p
+      places.set(id, own)
+      syncOut(id, own)
+      try {
+        const off = own.on(() => {
+          if (destroyed) return
+          const was = core.view().zones.find((z) => z.id === id)?.out === true
+          syncOut(id, own)
+          if (was && !own.out) measure()   // back in its window: its box is measured again
+        })
+        if (typeof off === 'function') placeOffs.push(off)
+      } catch { /* no subscription */ }
+    }
+  }
   const obstacleEls = new Map<string, { el: HTMLElement; options: ObstacleOptions | undefined }>()
   const relative = (el: Element, h: DOMRect) => {
     const r = el.getBoundingClientRect()
@@ -88,6 +145,7 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     const w = given ? given.width : host.clientWidth || h.width
     if (fixedNarrow === undefined && w > 0) core.setNarrow(w < core.spec.narrow)
     core.setHostSize(w, given ? given.height : host.clientHeight || h.height)
+    for (const [id, p] of places) syncOut(id, p)   // `narrow` may have changed what the zone can do
     for (const [id, el] of zoneEls) {
       const r = relative(el, h)
       core.setZoneRect(id, r.width > 0 && r.height > 0 ? r : null)
@@ -170,6 +228,30 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     }
     cleanups.add(off)
     return off
+  }
+
+  layout.placeOf = (zoneId) => places.get(zoneId) ?? null
+  layout.grabZone = (zoneId, e) => {
+    if (destroyed) return false
+    const p = places.get(zoneId)
+    const el = zoneEls.get(zoneId)
+    const z = core.view().zones.find((v) => v.id === zoneId)
+    if (!p || !el || !z || z.place === null || z.out || !e || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return false
+    try {
+      const r = el.getBoundingClientRect()
+      const o: Parameters<LayoutPlace['grab']>[0] = {
+        at: { x: e.clientX, y: e.clientY },
+        rect: { x: r.left, y: r.top, width: r.width, height: r.height },
+        layer: z.place,
+        ...(e.pointerId !== undefined ? { pointer: String(e.pointerId), pointerId: e.pointerId } : {}),
+      }
+      const g = p.grab(o)
+      return g !== null && g !== undefined && g !== false
+    } catch { return false }
+  }
+  layout.homeZone = (zoneId) => {
+    if (destroyed) return false
+    try { return places.get(zoneId)?.home() === true } catch { return false }
   }
 
   layout.trackObstacle = (id, el, options) => {
@@ -255,6 +337,8 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     if (destroyed) return
     destroyed = true
     for (const off of [...cleanups]) off()
+    for (const off of placeOffs.splice(0)) { try { off() } catch { /* ignore */ } }
+    places.clear()
     cleanups.clear()
     zoneEls.clear()
     coverEls.clear()

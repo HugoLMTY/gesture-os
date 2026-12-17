@@ -70,7 +70,13 @@ export interface ZoneSpec {
   detentMax?: number             // sheets: the most a `'content'` stop may take, as a share (0-1] of the host's height (default 0.92)
   modified?: Condition           // the zone's `modified` is on while it holds (besides any of its items being modified)
   fit?: ZoneFit                  // rails, docks, strips, launchers: leave out the last items that do not fit the room along the axis
+  place?: ZonePlace              // rails, docks, strips, launchers: the zone may leave its window; the layer it takes once out
 }
+/** The layer an out zone takes: `page` (under the view layer) or `view` (over it). */
+export type ZonePlace = 'page' | 'view'
+export const ZONE_PLACES: readonly ZonePlace[] = ['page', 'view']
+/** Kinds that can leave their window (a sheet and floating panels are drawn by the layout's own rules). */
+export const PLACE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'strip', 'launcher']
 /** `end`: when the items do not fit, the last ones in order are left out until the rest fits (`hideBelow` applies first, `keep` items stay). */
 export type ZoneFit = 'end'
 export const ZONE_FITS: readonly ZoneFit[] = ['end']
@@ -209,7 +215,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   return out
 }
 
-const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit']
+const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
   'hideBelow', 'keep']
@@ -278,6 +284,12 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
     if (!ZONE_FITS.includes(raw.fit as ZoneFit)) sink.errors.push(`${path}.fit: must be one of ${ZONE_FITS.join(', ')}`)
     else if (!kinds.some((k) => FIT_KINDS.includes(k))) sink.warnings.push(`${path}.fit: ignored (this zone is a ${zone.kind}: only ${FIT_KINDS.join(', ')} lay items along an axis)`)
     else zone.fit = raw.fit as ZoneFit
+  }
+  if (raw.place !== undefined) {
+    const kinds = [zone.kind, ...(isRecord(raw.narrow) && ZONE_KINDS.includes(raw.narrow.kind as ZoneKind) ? [raw.narrow.kind as ZoneKind] : [])]
+    if (!ZONE_PLACES.includes(raw.place as ZonePlace)) sink.errors.push(`${path}.place: must be one of ${ZONE_PLACES.join(', ')}`)
+    else if (!kinds.some((k) => PLACE_KINDS.includes(k))) sink.warnings.push(`${path}.place: ignored (this zone is a ${zone.kind}: only ${PLACE_KINDS.join(', ')} can leave their window)`)
+    else zone.place = raw.place as ZonePlace
   }
   if (raw.modified !== undefined) {
     const p = conditionProblem(raw.modified)

@@ -60,6 +60,10 @@
       "types": "./dist/hands/index.d.ts",
       "default": "./dist/hands/index.js"
     },
+    "./view": {
+      "types": "./dist/view/index.d.ts",
+      "default": "./dist/view/index.js"
+    },
     "./transport": {
       "types": "./dist/transport/index.d.ts",
       "default": "./dist/transport/index.js"

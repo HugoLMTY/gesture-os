@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- View (`gesture-os/view`): every way to move a 3D view with a pointer, one feel for all. `createViewNav(el, camera, options)` with a renderer-free camera adapter (`pose`, `setPose`, `ray`, `anchor`, `stop`): drag to rotate about the point pressed or pan with it under the pointer (left, right, middle, Shift, `swap()`), two fingers that hold the scene, three-finger pan, wheel zoom anchored under the pointer or at the app's pivot, trackpad pinch and scroll, Shift + wheel elevation, Safari trackpad rotation. The view follows exactly during a gesture; a release coasts (`inertiaMs`), a wheel notch eases (`wheelMs`). `allow` vetoes, `cancel` stops without coasting. Config key `view` (`resolveViewConfig`, `checkViewConfig`); pure geometry (`orbit`, `zoomAbout`, `panToKeep`, `twoFingerPose`, `pivotInBubble`…). Additive.
+
 ## 0.7.0 (2026-12-17)
 
 The application layer: pages, applications and a home screen, plus presence by places. Everything of 0.7.0-rc.1 to rc.6 below, unchanged; additive over 0.6.6.

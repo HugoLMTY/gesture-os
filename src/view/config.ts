@@ -3,7 +3,7 @@
 
 export type DragAction = 'rotate' | 'pan'
 export type PadScroll = 'zoom' | 'pan'
-export type TwoFingers = 'pin' | 'off'
+export type TwoFingers = 'pin' | 'zoom-pan' | 'off'
 
 export interface ViewConfig {
   drag: DragAction        // 'rotate': what a left drag (or one finger) does; right or middle drag, Shift + drag and a swapped press do the other
@@ -16,7 +16,7 @@ export interface ViewConfig {
   pinchGain: number       // 8: a trackpad pinch (wheel with ctrlKey) zooms this many times a wheel's deltaY
   padScroll: PadScroll    // 'zoom': a two-finger trackpad scroll (wheel without ctrlKey) zooms; 'pan': it moves the view
   elevateRate: number     // 0.0015: Shift + wheel moves the view up or down by deltaY × distance × this
-  twoFingers: TwoFingers  // 'pin': two fingers hold the scene (move, turn, pinch at once); 'off': the app handles two fingers
+  twoFingers: TwoFingers  // 'pin': two fingers hold the scene (move, turn, pinch at once); 'zoom-pan': their centre pans, their spread zooms (no turn); 'off': the app handles two fingers
   pinKMin: number         // 0.3: two fingers, the smallest scale applied at one move
   pinKMax: number         // 3: and the largest
   grazingDeg: number      // 13: below this view angle over the horizon, two fingers hold a plane facing the camera
@@ -41,7 +41,7 @@ export const DEFAULT_VIEW: ViewConfig = Object.freeze({
   idleMs: 250,
 })
 
-const CHOICES: Record<string, readonly string[]> = { drag: ['rotate', 'pan'], padScroll: ['zoom', 'pan'], twoFingers: ['pin', 'off'] }
+const CHOICES: Record<string, readonly string[]> = { drag: ['rotate', 'pan'], padScroll: ['zoom', 'pan'], twoFingers: ['pin', 'zoom-pan', 'off'] }
 const KEYS = Object.keys(DEFAULT_VIEW) as (keyof ViewConfig)[]
 
 function isRecord(v: unknown): v is Record<string, unknown> {

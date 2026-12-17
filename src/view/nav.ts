@@ -72,7 +72,8 @@ export interface ViewNavOptions {
   maxDistance?: () => number
   /** The world's up. Default +y. Two fingers' flat plane is always horizontal (+y). */
   up?: V3
-  /** Register the element's listeners in the capture phase, to hear presses before the app's own listeners. Default false. */
+  /** Register the element's listeners in the capture phase, to hear presses before the app's own listeners. Default false:
+   *  an app listener that stops a press's propagation keeps it from the view (moves are heard on the window, bubble phase). */
   listenCapture?: boolean
   window?: Window
   /** Schedules `cb` for the next frame; returns a cancel function. Default requestAnimationFrame. */
@@ -103,7 +104,7 @@ export interface ViewNav {
 interface Ptr { id: number; type: string; button: number; x0: number; y0: number; x: number; y: number; shift: boolean; swapped: boolean; refused: boolean }
 interface Sample { t: number; x: number; y: number }
 interface DragG { kind: 'drag' | 'multi'; ids: number[]; action: DragAction; button: number; type: string; pivot: V3; anchor: V3; n: V3; x: number; y: number; samples: Sample[] }
-interface PinG { kind: 'pin'; ids: [number, number]; started: boolean; plane: Plane | null; a: V3; b: V3 }
+interface PinG { kind: 'pin'; ids: [number, number]; mode: 'pin' | 'zoom-pan'; started: boolean; plane: Plane | null; a: V3; b: V3; span: number }
 type Gesture = DragG | PinG
 
 const isTouch = (t: string) => t === 'touch'
@@ -236,6 +237,12 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     const fwd = fwdOf(p)
     const anchor = camera.anchor((fa.x + fb.x) / 2, (fa.y + fb.y) / 2)
     if (retarget) { put({ pos: p.pos, target: axisTarget(p.pos, fwd, anchor) }) }
+    if (pin.mode === 'zoom-pan') {
+      pin.plane = facingPlane(fwd, anchor)
+      pin.a = anchor
+      pin.span = Math.max(1, Math.hypot(fa.x - fb.x, fa.y - fb.y))
+      return true
+    }
     let pl = pickPlane(fwd, anchor, cfg().grazingDeg)
     let a = hit(fa, pl)
     let b = hit(fb, pl)
@@ -249,6 +256,24 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
   function stepPin(pin: PinG) {
     const pl = pin.plane
     if (!pl) return
+    if (pin.mode === 'zoom-pan') {
+      // The centre keeps the point it held under it, the spread zooms about that point.
+      const [fa, fb] = [ptrs.get(pin.ids[0])!, ptrs.get(pin.ids[1])!]
+      const span = Math.max(1, Math.hypot(fa.x - fb.x, fa.y - fb.y))
+      let p = camera.pose()
+      const r = camera.ray((fa.x + fb.x) / 2, (fa.y + fb.y) / 2)
+      const m = panToKeep(p.pos, r.dir, pin.a, pl.n)
+      p = { pos: add(p.pos, m), target: add(p.target, m) }
+      const k = pin.span / span
+      pin.span = span
+      const at = pin.a
+      const z = (v: V3): V3 => add(at, scale(sub(v, at), k))
+      const next = { pos: z(p.pos), target: z(p.target) }
+      const d = length(sub(next.pos, next.target))
+      const ok = d >= (opts.minDistance?.() ?? 0) && d <= (opts.maxDistance?.() ?? Infinity)
+      put(ok ? next : p)
+      return
+    }
     const ha = hit(ptrs.get(pin.ids[0])!, pl)
     const hb = hit(ptrs.get(pin.ids[1])!, pl)
     if (!ha || !hb) return
@@ -401,10 +426,10 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     if (!isTouch(p.type)) return
     const fingers = touches()
     const c = cfg()
-    if (fingers.length === 2 && c.twoFingers === 'pin') {
+    if (fingers.length === 2 && c.twoFingers !== 'off') {
       // The second finger: a drag under way stops where it is; the two fingers may become one gesture.
       if (g?.kind === 'drag') endDrag(false)
-      g = { kind: 'pin', ids: [fingers[0].id, fingers[1].id], started: false, plane: null, a: [0, 0, 0], b: [0, 0, 0] }
+      g = { kind: 'pin', ids: [fingers[0].id, fingers[1].id], mode: c.twoFingers, started: false, plane: null, a: [0, 0, 0], b: [0, 0, 0], span: 1 }
     } else if (fingers.length >= 3) {
       if (g?.kind === 'pin') endPin()
       else if (g) endDrag(false)
@@ -515,7 +540,9 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     [el, 'gestureend', onGestureEnd, { capture: cap }],
   ]
   const moveTarget: EventTarget = win ?? el
-  bindings.push([moveTarget, 'pointermove', onMove, { capture: true }], [moveTarget, 'pointerup', onUp, { capture: true }], [moveTarget, 'pointercancel', onUp, { capture: true }])
+  // Moves are heard in the bubble phase: an app listener that stops a move's propagation hides it (a press it holds still).
+  // Releases are heard in the capture phase: a pointer is never left behind.
+  bindings.push([moveTarget, 'pointermove', onMove, {}], [moveTarget, 'pointerup', onUp, { capture: true }], [moveTarget, 'pointercancel', onUp, { capture: true }])
   if (win) bindings.push([win, 'keydown', onKey, {}], [win, 'keyup', onKey, {}], [win, 'blur', onBlur, {}])
   for (const [t, type, fn, o] of bindings) t.addEventListener(type, fn as EventListener, o)
 

@@ -44,7 +44,8 @@ const nav = createViewNav(canvas, {
 })
 ```
 
-Give the element `touch-action: none`. With camera-controls, turn its own inputs off (`mouseButtons.*` and `touches.*` to
+Give the element `touch-action: none`. Presses are heard on the element (bubble phase unless `listenCapture`), moves on the
+window in the bubble phase: a listener of yours that stops a press's or a move's propagation keeps it from the view. With camera-controls, turn its own inputs off (`mouseButtons.*` and `touches.*` to
 `ACTION.NONE`), set poses with `setLookAt(…, false)` then `update(0)`, and keep it for animated framing.
 
 ## The adapter
@@ -82,7 +83,7 @@ Under `view` in `gesture-os.config.json` (`resolveViewConfig(app, user)`, `check
 | `pinchGain` | `8` | trackpad pinch strength |
 | `padScroll` | `'zoom'` | a trackpad scroll zooms, or pans (`'pan'`) |
 | `elevateRate` | `0.0015` | Shift + wheel speed |
-| `twoFingers` | `'pin'` | two fingers hold the scene, or `'off'` (yours) |
+| `twoFingers` | `'pin'` | two fingers hold the scene; `'zoom-pan'`: their centre pans and their spread zooms; `'off'`: yours |
 | `pinKMin`, `pinKMax` | `0.3`, `3` | scale bounds of one two-finger move |
 | `grazingDeg` | `13` | below it, two fingers hold a plane facing the camera |
 | `idleMs` | `250` | a wheel event after this long takes a new point under the pointer |

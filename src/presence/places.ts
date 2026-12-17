@@ -59,8 +59,15 @@ export interface PlaceCanvas {
   readonly shown: boolean
   /** Shows it (default true) or not. No effect on a page or an application: `pages` and `apps` say. */
   show(on?: boolean): void
-  /** My pointer on it: `presence.cursor` with its space. `null` clears my cursor only when it is on this canvas. */
-  cursor(c: { x: number; y: number; z?: number; down?: boolean } | null): void
+  /**
+   * My pointer on it: `presence.cursor` with its space. With `{ sub }` (a short string with no space, `p:42`) the cursor is
+   * published in `${space}/${sub}`: the object aimed at, still on this canvas (`owns`). An invalid `sub` is ignored (the
+   * cursor goes to the canvas alone, with a warning outside production), never thrown. `null` clears my cursor only when it
+   * is on this canvas or one of its sub-spaces.
+   */
+  cursor(c: { x: number; y: number; z?: number; down?: boolean } | null, o?: { sub?: string }): void
+  /** True for `space` and for any `space + '/…'`: what a cursor published by this canvas can carry. */
+  owns(space: string): boolean
   /** Who shows it, me first when I do. The same array until something changes. */
   here(): readonly Participant[]
   channel<S extends Record<string, unknown> = Record<string, unknown>>(name: string, o?: { hz?: number }): PlaceChannel<S>
@@ -99,6 +106,21 @@ export interface Places {
 
 /** Limits of what is sent and accepted. */
 export const PLACE_LIMITS = { canvases: 16, keys: 64, id: 64, key: 64 } as const
+
+/** True when `space` is `root` or a sub-space of it (`root + '/…'`). A canvas id has no `/`, so `canvas:a` never owns `canvas:ab`. */
+export function spaceWithin(space: string, root: string): boolean {
+  return typeof space === 'string' && typeof root === 'string' && root !== '' && (space === root || (space.startsWith(root) && space.charCodeAt(root.length) === 47))
+}
+/** A `sub`: 1 to 32 characters, no space or control character. */
+const SUB = /^[^\s\u0000-\u001f\u007f]{1,32}$/
+const subOf = (space: string, sub: unknown): string | null => {
+  if (sub === undefined) return space
+  if (typeof sub === 'string' && SUB.test(sub) && space.length + 1 + sub.length <= PRESENCE_LIMITS.id) return `${space}/${sub}`
+  if (typeof console !== 'undefined' && (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV !== 'production') {
+    console.warn(`gesture-os/presence: a cursor sub is 1 to 32 characters with no space, got ${JSON.stringify(sub)}; the cursor goes to ${space} alone`)
+  }
+  return space
+}
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$/
 const CHANNEL = /^[a-z0-9][a-z0-9:-]{0,63}$/
@@ -599,6 +621,7 @@ export function createPlaces(o: PlacesOptions): Places {
       kind, id, space, on: false, lastShown: false, slot: { ver: -1, list: [] }, chans: new Map(), dead: false, api: null as unknown as PlaceCanvas,
       listeners: { here: new Set(), shown: new Set(), bring: new Set() },
     }
+    const ownsMine = () => { const sp = presence.self.cursor?.space; return sp !== undefined && spaceWithin(sp, space) }
     c.api = {
       id, space,
       get shown() { return !c.dead && shownOf(c) },
@@ -611,19 +634,20 @@ export function createPlaces(o: PlacesOptions): Places {
         } else {
           c.on = false
           const i = order.indexOf(id); if (i >= 0) order.splice(i, 1)
-          if (presence.self.cursor?.space === space) presence.cursor(null)   // a hidden canvas has no pointer on it
+          if (ownsMine()) presence.cursor(null)   // a hidden canvas has no pointer on it
           leftOne = true
         }
         queue()
         syncAll()
       },
-      cursor(p) {
+      cursor(p, o2) {
         if (c.dead || destroyed) return
-        if (p === null) { if (presence.self.cursor?.space === space) presence.cursor(null); return }
+        if (p === null) { if (ownsMine()) presence.cursor(null); return }
         if (!isRecord(p) || !shownOf(c)) return
         if (c.kind === 'canvas' && at !== id) { at = id; syncAll() }
-        presence.cursor({ ...p, space })
+        presence.cursor({ ...p, space: subOf(space, o2?.sub) ?? space })
       },
+      owns: (sp) => spaceWithin(sp, space),
       here() { return c.dead ? [] : listFor(c.slot, cvKeep(c)) },
       channel(name, o2) {
         const n = channelName(name)
@@ -646,7 +670,7 @@ export function createPlaces(o: PlacesOptions): Places {
         const wasShown = c.on
         c.on = false
         const i = order.indexOf(id); if (i >= 0) order.splice(i, 1)
-        if (presence.self.cursor?.space === space) presence.cursor(null)
+        if (ownsMine()) presence.cursor(null)
         c.dead = true
         cvs.delete(space)
         c.listeners.here.clear(); c.listeners.shown.clear(); c.listeners.bring.clear()

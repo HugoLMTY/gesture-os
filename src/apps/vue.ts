@@ -87,12 +87,29 @@ const noop = () => undefined
 /**
  * For an application drawn by the renderer (a definition with no `mount`): binds `hooks` as the run's instance when the
  * component is mounted and unbinds it when it goes (the core then keeps the state it needs). `hooks.unmount` is optional.
- * Must be called in a descendant of the component that called `provideAppRun`.
+ * Must be called in a descendant of the component that called `provideAppRun`; throws otherwise (a component that is sure
+ * to be drawn by an application keeps its types simple). A component that can also be drawn outside one uses
+ * `useAppRunOrNull`.
  */
 export function useAppRun(hooks: Partial<AppInstance> = {}, o: UseAppRunOptions = {}): UseAppRun {
   const apps = injectApps()
   const run = inject(appRunKey, null)
   if (typeof run !== 'string') throw new Error('gesture-os/apps/vue: call provideAppRun() in an ancestor first')
+  return bindRun(apps, run, hooks, o)
+}
+
+/**
+ * Like `useAppRun`, but safe outside an application: `null` when no `provideAppRun` (or no `provideApps`) is above this
+ * component, and nothing is bound. The component then draws itself as a plain one (a widget on a page, a story).
+ */
+export function useAppRunOrNull(hooks: Partial<AppInstance> = {}, o: UseAppRunOptions = {}): UseAppRun | null {
+  const apps = inject(appsKey, null)
+  const run = inject(appRunKey, null)
+  if (!apps || typeof run !== 'string') return null
+  return bindRun(apps, run, hooks, o)
+}
+
+function bindRun(apps: Apps<any>, run: string, hooks: Partial<AppInstance>, o: UseAppRunOptions): UseAppRun {
   const find = () => [...apps.runs(), ...apps.embeds()].find((r) => r.run === run)
   const state = shallowRef<AppState | null>(find()?.state ?? null)
   const context = shallowRef<AppContext<unknown, any> | null>(apps.context(run))

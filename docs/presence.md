@@ -309,6 +309,12 @@ places.together(id)                                     // do we show at least o
   `app:notes`); a renderer draws only the cursors of the space it shows. `cursor(null)` clears my cursor only when it is on that
   canvas (a canvas's `pointerleave` may come after the pointer entered another one), and hiding a canvas clears the cursor on it.
   `places.cursor(c)` uses `places.space()`: `app:<id>` if an application is in front, else `page:<id>`, else the canvas I am on.
+- **A sub-space: the object aimed at.** `canvas.cursor(c, { sub: 'p:42' })` publishes in `canvas:view3d/p:42` (a `sub` is 1 to 32
+  characters with no space or control character). The cursor is still on the canvas: `canvas.owns(space)` (and the free function
+  `spaceWithin(space, root)`) is true for the canvas's `space` and for anything under `space + '/'`, so `cursor(null)`, hiding or
+  destroying the canvas clear a cursor that sits on a sub-space, and a renderer draws the cursors it `owns`. `here()`, `together`
+  and `at` do not change: a sub is only in the cursor, a place never names it. An invalid `sub` is ignored, never thrown (the cursor
+  goes to the canvas alone, with a `console.warn` unless `NODE_ENV` is `production`).
 - **Following brings the place.** When I follow someone (`presence.follow(id)`) their page and application are applied here
   (`pages.go`, then `apps.open` or `apps.home`), and if they are on a canvas I declared and do not show, that canvas gets `bring`
   (once per arrival, also when the follow starts): showing it is the app's. **Going somewhere myself stops the follow**: a page or

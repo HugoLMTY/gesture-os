@@ -146,6 +146,7 @@ export function createHome(o: HomeOptions): Home {
     for (const k of [...held.keys()]) stop(k)
     if (apps !== reg) dirty = true
     apps = reg
+    if (!reused) pages.setApps(reg)   // the idle return of the pages we made waits while an application is in front; a `Pages` you give is yours to wire
     if (reg) appOffs = [reg.on('front', sync), reg.on('list', sync), reg.on('runs', sync)]
     sync()
   }

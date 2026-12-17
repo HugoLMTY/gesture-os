@@ -62,7 +62,7 @@ flowchart LR
 | `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
 | `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles, DOM stage, system commands, handoff view | nothing |
-| `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun` | `vue` ^3.5 |
+| `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun`, `useAppRunOrNull` | `vue` ^3.5 |
 | `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
 | `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` ^3.5 |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |

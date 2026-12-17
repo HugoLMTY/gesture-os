@@ -263,6 +263,12 @@ at most one page. A refusal is a `refused { what, id, reason }` event with a rea
 a tiled automatic layout, and `moveTo`, `resizeTo` and `pin` on any automatic layout, are refused with `profile` (take
 `ownLayout()` first).
 
+**`can(what, id)`** asks silently what a press may do now: `'move'` and `'resize'` (any edge) answer what `grab` would say,
+`'raise'` what `raise` would say and that it would change something (false for the front window), `'max'` what `max(id)` would
+say. It shares the rules of the intentions, emits nothing (no `refused`), changes nothing, answers `false` for an unknown id,
+wrong arguments or a destroyed space, and never throws. A host that drives presses by itself (the stage does) asks `can` first,
+so a plain press is never a refusal: `refused` answers an explicit intention.
+
 **The kept rectangle.** After a drop, and after `moveTo` / `resizeTo`, the element stays where it was dropped until the host
 answers: the next `setPage` forgets it (even with the same page). This does not hold for a reorder in a tiled layout: nothing is
 kept there, and the window goes back to its slot until the host answers with the new order. A host that refuses a proposal calls `space.setPage(space.page)`
@@ -318,7 +324,14 @@ The observer also measures the zones and controls without a size (`space.measure
 **Pointers** (unless `pointers: false`), on `host`, with pointer capture: a press on a bar moves (`space.grab`), on an edge or
 corner resizes, on a body only raises; the actor of a grab is the pointer id, so two pointers move two windows. Alt skips the
 magnet. `pointercancel` and a lost capture cancel the grab. A double click on a bar maximises (`space.max`). The part under the
-pointer is written on `host` as `data-gos-hover` (`bar`, `edge`, corners) for the cursors. `bar` and `edge` (36 and 10 px) are the
+pointer is written on `host` as `data-gos-hover` (`bar`, `edge`, corners) for the cursors.
+
+**What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
+`refused`: a press on a bar that cannot move (maximised, stack) raises the window if that changes something, else does nothing
+(no `preventDefault`, no capture); a press on an edge that cannot be resized (tiled or stack layout, maximised) is a press on the
+bar when it is within `bar` px of the window's top (a tile's top corner still starts its reorder), else on the body; a body press
+raises only when `can('raise')`; a double click on a bar maximises or restores only when `can('max')`. `data-gos-hover` follows
+the same answers: an edge only where a resize is possible, `bar` only where a move is. `bar` and `edge` (36 and 10 px) are the
 widths given to `space.hit`.
 
 **Thumbnail.** `space.thumbnailOf(id)` becomes `--gos-space-thumb` on the node: show it on a window that is not mounted (a card of

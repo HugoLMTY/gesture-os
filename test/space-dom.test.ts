@@ -453,3 +453,104 @@ test('nothing throws without a document, a ResizeObserver, or after the space is
   assert.doesNotThrow(() => { off(); down(q, 100, 20) })
   assert.equal(q.host.children.length, 0)
 })
+
+// ---- a press the layout does not allow is not a refusal
+
+const refusals = (r: ReturnType<typeof rig>) => {
+  const log: string[] = []
+  r.space.on('refused', (e) => { log.push(`${e.what}:${e.id}:${e.reason}`) })
+  return log
+}
+
+test('tiled layout: a body press, a bar press and a top-corner press say nothing refused; a bar press still reorders; no resize hover', async () => {
+  const r = rig(page([win('a'), win('b')]), { profile: 'tablet' })
+  start(r)
+  await tick()
+  const log = refusals(r)
+  const a = r.space.rectOf('a')!
+  const b = r.space.rectOf('b')!
+  down(r, a.x + a.width / 2, a.y + 120)
+  r.host.fire('pointerup', { clientX: a.x + a.width / 2, clientY: a.y + 120 })
+  assert.deepEqual(log, [], 'a body press')
+  // the border of a tile is no resize: no hover, no refusal
+  r.host.fire('pointermove', { clientX: a.x + a.width - 2, clientY: a.y + a.height / 2 })
+  assert.equal(r.host.getAttribute('data-gos-hover'), null)
+  down(r, a.x + a.width - 2, a.y + a.height / 2)
+  r.host.fire('pointerup', { clientX: a.x + a.width - 2, clientY: a.y + a.height / 2 })
+  assert.deepEqual(log, [])
+  // the top corner of a tile is the bar: a drag to the other tile reorders
+  const sx = a.x + 2
+  const sy = a.y + 2
+  r.host.fire('pointermove', { clientX: sx, clientY: sy })
+  assert.equal(r.host.getAttribute('data-gos-hover'), 'bar')
+  const ev = down(r, sx, sy)
+  assert.equal(r.space.grabs().length, 1)
+  assert.equal(r.space.grabs()[0]!.kind, 'move')
+  assert.ok(ev.defaultPrevented)
+  const tx = b.x + b.width / 2
+  const ty = b.y + b.height / 2
+  r.host.fire('pointermove', { clientX: tx, clientY: ty })
+  let commit: { page: SpacePage } | null = null
+  r.space.on('commit', (c) => { commit = c as never })
+  r.host.fire('pointerup', { clientX: tx, clientY: ty })
+  assert.ok(commit, 'the drop proposes the new order')
+  assert.deepEqual((commit as unknown as { page: SpacePage }).page.elements.map((e) => e.id), ['b', 'a'])
+  assert.deepEqual(log, [])
+})
+
+test('a double click on the bar of a maximised window restores it with no refusal', async () => {
+  const r = rig(page([win('a', { max: true })]))
+  start(r)
+  await tick()
+  const log = refusals(r)
+  const commits: string[] = []
+  r.space.on('commit', (c) => { commits.push(c.reason) })
+  const a = r.space.rectOf('a')!
+  const x = a.x + 100
+  const y = a.y + 10
+  const e1 = down(r, x, y)
+  assert.equal(e1.defaultPrevented, false, 'nothing to grab, nothing prevented')
+  r.host.fire('pointerup', { clientX: x, clientY: y })
+  down(r, x, y)
+  r.host.fire('pointerup', { clientX: x, clientY: y })
+  r.host.fire('dblclick', { clientX: x, clientY: y })
+  assert.deepEqual(log, [])
+  assert.deepEqual(commits, ['max'])
+  assert.equal(r.space.grabs().length, 0)
+})
+
+test('a stack: a bar press raises or does nothing, and never says refused', async () => {
+  const r = rig(page([win('a'), win('b')]), { profile: 'phone' })
+  start(r)
+  await tick()
+  const log = refusals(r)
+  const top = r.space.resolved.elements.filter((p) => p.shown)[0]!
+  const x = top.rect.x + 50
+  const y = top.rect.y + 10
+  const ev = down(r, x, y)
+  r.host.fire('pointerup', { clientX: x, clientY: y })
+  down(r, x, top.rect.y + 200)
+  r.host.fire('pointerup', { clientX: x, clientY: top.rect.y + 200 })
+  assert.deepEqual(log, [])
+  assert.equal(ev.defaultPrevented, false)
+  assert.equal(r.space.grabs().length, 0)
+})
+
+test('a free window still moves by its bar and resizes by its corner, with their hovers', async () => {
+  const r = rig(page([win('a')]))
+  start(r)
+  await tick()
+  const log = refusals(r)
+  const a = r.space.rectOf('a')!
+  r.host.fire('pointermove', { clientX: a.x + a.width - 2, clientY: a.y + a.height - 2 })
+  assert.equal(r.host.getAttribute('data-gos-hover'), 'se')
+  r.host.fire('pointermove', { clientX: a.x + 100, clientY: a.y + 10 })
+  assert.equal(r.host.getAttribute('data-gos-hover'), 'bar')
+  down(r, a.x + a.width - 2, a.y + a.height - 2)
+  assert.equal(r.space.grabs()[0]!.kind, 'resize')
+  r.host.fire('pointerup', { clientX: a.x + a.width - 2, clientY: a.y + a.height - 2 })
+  down(r, a.x + 100, a.y + 10)
+  assert.equal(r.space.grabs()[0]!.kind, 'move')
+  r.host.fire('pointerup', { clientX: a.x + 100, clientY: a.y + 10 })
+  assert.deepEqual(log, [])
+})

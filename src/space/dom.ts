@@ -4,7 +4,7 @@
 // time, and nothing throws. EXPERIMENTAL: see src/space/index.ts.
 import type { AppEmbed } from '../apps/core.ts'
 import type { SpacePlaced } from './geometry.ts'
-import type { Space, SpaceGrab, SpaceHit } from './core.ts'
+import type { Space, SpaceEdge, SpaceGrab, SpaceHit } from './core.ts'
 
 export interface SpaceStageOptions {
   /** The window whose `ResizeObserver` and document are used. Default: the host's own. */
@@ -250,18 +250,34 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     }
     const on = (type: string, fn: (e: any) => void) => { hostEl.addEventListener(type, fn); listeners.push([type, fn]) }
 
+    // What a press means here: only what the controller allows, so a plain press never makes it say `refused`.
+    const hoverOf = (hit: SpaceHit | null): string | null => {
+      if (!hit || hit.part === 'body') return null
+      try {
+        if (hit.part === 'bar') return space.can('move', hit.id) ? 'bar' : null
+        return space.can('resize', hit.id) ? hit.part : null
+      } catch { return null }
+    }
     on('pointerdown', (e: PointerEvent) => {
       if (dead || e.button !== 0) return
       const point = pointOf(e)
       const hit = hitOf(point)
       if (!hit || noGrab(e)) return
-      if (hit.part === 'body') { space.raise(hit.id); return }
-      const grab = hit.part === 'bar'
+      let part: 'bar' | 'body' | SpaceEdge = hit.part
+      if (part !== 'bar' && part !== 'body' && !space.can('resize', hit.id)) {
+        // A press on a border that cannot be resized is a press on the bar when it is within the bar of the top (a tile's top
+        // corner still starts its reorder), else on the body.
+        const r = space.rectOf(hit.id)
+        part = r && point.y - r.y < bar ? 'bar' : 'body'
+      }
+      if (part === 'body') { if (space.can('raise', hit.id)) space.raise(hit.id); return }
+      if (part === 'bar' && !space.can('move', hit.id)) { if (space.can('raise', hit.id)) space.raise(hit.id); return }
+      const grab = part === 'bar'
         ? space.grab(hit.id, { at: point, pointer: String(e.pointerId) })
-        : space.grab(hit.id, { at: point, pointer: String(e.pointerId), kind: 'resize', edge: hit.part })
+        : space.grab(hit.id, { at: point, pointer: String(e.pointerId), kind: 'resize', edge: part })
       if (!grab) return
       held.set(e.pointerId, { grab })
-      hoverNow(hit.part)
+      hoverNow(part)
       try { hostEl.setPointerCapture(e.pointerId) } catch { /* not capturable */ }
       e.preventDefault()
     })
@@ -271,7 +287,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       if (h) { h.grab.move(pointOf(e), { free: e.altKey === true }); return }
       if (held.size > 0 || e.buttons) return
       const hit = hitOf(pointOf(e))
-      hoverNow(hit && hit.part !== 'body' && !noGrab(e) ? hit.part : null)
+      hoverNow(!noGrab(e) ? hoverOf(hit) : null)
     })
     on('pointerup', (e: PointerEvent) => {
       const h = held.get(e.pointerId)
@@ -295,7 +311,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     on('dblclick', (e: MouseEvent) => {
       if (dead || noGrab(e)) return
       const hit = hitOf(pointOf(e))
-      if (hit && hit.part === 'bar') space.max(hit.id)
+      if (hit && hit.part === 'bar' && space.can('max', hit.id)) space.max(hit.id)
     })
   }
 

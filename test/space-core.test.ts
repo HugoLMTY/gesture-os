@@ -848,3 +848,71 @@ test('layoutOf of a commit follows the profile', () => {
   assert.deepEqual(ids(layoutOf(w.of('commit')[0].page, 'desktop')), ['b', 'a'])
   assert.equal(sanitizeSpace(w.of('commit')[0].page).layouts!.desktop!.length, 2)
 })
+
+// ---- can: the silent query
+
+type Word = 'move' | 'resize' | 'raise' | 'max'
+const WORDS: Word[] = ['move', 'resize', 'raise', 'max']
+/** The real call a word stands for, on a space of its own, so one call never changes what the next one sees. */
+const real = (s: Space, word: Word, id: string): boolean => {
+  if (word === 'raise') return s.raise(id)
+  if (word === 'max') return s.max(id)
+  const g = s.grab(id, word === 'move' ? { at: { x: 20, y: 20 } } : { at: { x: 20, y: 20 }, kind: 'resize', edge: 'se' })
+  g?.cancel()
+  return g !== null
+}
+
+test('can: free, tiled (automatic and own layout), stack, maximised, held and unknown, and it agrees with the real calls', () => {
+  const cases: { name: string; build: () => ReturnType<typeof make>; id: string; expect: Record<Word, boolean> }[] = [
+    { name: 'free', build: () => make(page([win('a'), win('b', { at: at(500, 10) })])), id: 'a', expect: { move: true, resize: true, raise: true, max: true } },
+    { name: 'free, in front', build: () => make(page([win('b', { at: at(500, 10) }), win('a')])), id: 'a', expect: { move: true, resize: true, raise: false, max: true } },
+    { name: 'tiled automatic', build: () => make(page([win('a'), win('b')]), { profile: 'tablet' }), id: 'a', expect: { move: true, resize: false, raise: false, max: true } },
+    { name: 'tiled own layout', build: () => { const m = make(page([win('a'), win('b', { at: at(500, 10) })]), { profile: 'tablet' }); m.space.setPage({ ...m.space.page, layouts: { tablet: [win('a'), win('b', { at: at(500, 10) })] } }); return m }, id: 'a', expect: { move: true, resize: true, raise: true, max: true } },
+    { name: 'stack', build: () => make(page([win('a'), win('b')]), { profile: 'phone' }), id: 'a', expect: { move: false, resize: false, raise: true, max: true } },
+    { name: 'maximised', build: () => make(page([win('a', { max: true })])), id: 'a', expect: { move: false, resize: false, raise: false, max: true } },
+    { name: 'unknown', build: () => make(page([win('a')])), id: 'zz', expect: { move: false, resize: false, raise: false, max: false } },
+    { name: 'held by another pointer', build: () => { const m = make(page([win('a'), win('b', { at: at(500, 10) })])); m.space.grab('a', { at: { x: 20, y: 20 }, pointer: 'p1' }); return m }, id: 'a', expect: { move: false, resize: false, raise: false, max: true } },
+  ]
+  for (const c of cases) {
+    for (const word of WORDS) {
+      const { space, w } = c.build()
+      w.clear()
+      assert.equal(space.can(word, c.id), c.expect[word], `${c.name}: can(${word})`)
+      assert.equal(w.log.length, 0, `${c.name}: can(${word}) emits nothing`)
+      if (c.id !== 'zz') {
+        w.clear()
+        const before = space.page
+        space.can(word, c.id)
+        assert.equal(space.page, before)
+        assert.equal(w.log.length, 0)
+      }
+      // What `can` says is what the real call does: true is followed by a success, false by a refusal for move, resize and max.
+      const ok = real(space, word, c.id)
+      if (c.expect[word]) assert.ok(ok, `${c.name}: ${word} succeeds`)
+      else if (word !== 'raise') {
+        assert.ok(!ok, `${c.name}: ${word} fails`)
+        assert.ok(reasons(w).length > 0, `${c.name}: ${word} says why`)
+      } else assert.ok(!ok || c.name === 'held by another pointer', `${c.name}: raise changes nothing`)
+    }
+  }
+})
+
+test('can: a window raised already in front, a zone, wrong arguments and edit none', () => {
+  const { space, w } = make(page([win('a'), zone('z', 'a')]))
+  w.clear()
+  assert.equal(space.can('raise', 'a'), false, 'already in front')
+  assert.equal(space.can('max', 'z'), false, 'only a window is maximised')
+  for (const bad of [undefined, null, 3, {}, []]) for (const word of WORDS) assert.equal(space.can(word, bad as never), false)
+  assert.equal(space.can('nope' as never, 'a'), false)
+  assert.equal(w.log.length, 0)
+  const none = make(page([win('a'), win('b', { at: at(500, 10) })]), { profile: { ...SPACE_PROFILES.desktop, edit: 'none' } as never })
+  for (const word of ['move', 'resize', 'max'] as const) assert.equal(none.space.can(word, 'a'), false)
+  assert.equal(none.w.log.length, 0)
+})
+
+test('can: false after destroy, and silent', () => {
+  const { space, w } = make(page([win('a'), win('b', { at: at(500, 10) })]))
+  space.destroy()
+  for (const word of WORDS) assert.equal(space.can(word, 'a'), false)
+  assert.equal(w.of('refused').length, 0)
+})

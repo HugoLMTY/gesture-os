@@ -84,6 +84,11 @@ export interface UsePanel {
   panel: Panel
   /** The panel state, replaced on every change (shallow: read `state.value.collapsed` in a template). */
   state: ShallowRef<PanelState>
+  /**
+   * The element of the page to draw the root in while the panel is out (`def.place`, `providePanels({ place })`), else null. The
+   * root is not moved for you: `<Teleport :to="outEl" :disabled="!outEl">` around it. `state.value.out` follows.
+   */
+  outEl: ShallowRef<HTMLElement | null>
 }
 
 /**
@@ -96,7 +101,11 @@ export function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): Us
   const first = toValue(def)
   const panel = panels.define(first)
   const state = shallowRef<PanelState>(panel.state)
-  const offChange = panel.on('change', (s) => { state.value = s })
+  const outEl = shallowRef<HTMLElement | null>(panel.outEl)
+  const offChange = panel.on('change', (s) => {
+    state.value = s
+    if (outEl.value !== panel.outEl) outEl.value = panel.outEl
+  })
 
   watch(
     () => toValue(def),
@@ -118,6 +127,7 @@ export function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): Us
         bar: parts.bar?.value ?? undefined,
         resize: parts.resize?.value ?? undefined,
         content: parts.content?.value ?? undefined,
+        reparent: false, // a `<Teleport>` moves the root: Vue keeps its own nodes
       })
       // The refs of the parts are set in the same patch as the root, but they may come and go later (v-if).
       const stop = watch(
@@ -137,7 +147,7 @@ export function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): Us
   )
 
   if (getCurrentScope()) onScopeDispose(offChange)
-  return { panel, state }
+  return { panel, state, outEl }
 }
 
 /** What `usePanelObstacle` and `v-panel-obstacle` take: `false` = not an obstacle (now), `true` or nothing = defaults. */

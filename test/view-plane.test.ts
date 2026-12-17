@@ -134,3 +134,11 @@ test('plane: destroy removes every listener', () => {
   s.nav.destroy()
   assert.equal(s.el.count() + s.win.count(), 0)
 })
+
+test('plane: each wheel event reports onStart and onEnd', () => {
+  const seen: string[] = []
+  const s = setup({ onStart: (k) => seen.push(`start:${k.kind}:${k.action}`), onEnd: (k) => seen.push(`end:${k.kind}`) })
+  s.wheel(0, 0, { deltaY: -3 })
+  s.wheel(0, 0, { deltaY: 3, shiftKey: true })
+  assert.deepEqual(seen, ['start:wheel:zoom', 'end:wheel', 'start:wheel:pan', 'end:wheel'])
+})

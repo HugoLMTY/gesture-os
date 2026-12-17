@@ -271,6 +271,10 @@ export function createPlaneNav(el: HTMLElement, plane: PlaneCamera, opts: PlaneN
     if (opts.allow && !opts.allow({ kind: 'wheel', action: pan ? 'pan' : 'zoom', pointerIds: [], pointerType: 'mouse', button: -1, x, y, native: e })) return
     e.preventDefault()
     coast = null
+    // Each wheel event is a gesture of its own: onStart then onEnd (the app may stop its own animations).
+    const kind = { kind: 'wheel' as const, action: pan ? 'pan' as const : 'zoom' as const }
+    opts.onStart?.(kind)
+    opts.onEnd?.(kind)
     const v = plane.get()
     if (e.shiftKey && !e.ctrlKey) {
       // Shift + wheel: sideways (the browser often turns a Shift wheel into deltaX).

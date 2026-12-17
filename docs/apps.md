@@ -191,16 +191,16 @@ An application no longer needs a getter for a name that changes.
 `PROFILES` are the starting points; `resolveProfile(base, ...layers)` builds a complete fresh one (layers are partial
 profiles, invalid fields are ignored), `checkProfile(layer)` lists what is wrong.
 
-| | `wall` | `tablet` | `phone` | `kiosk` |
-|---|---|---|---|---|
-| `grid` (columns × rows) | 6 × 12 | 6 × 8 | 4 × 6 | 6 × 8 |
-| `unit` (`cells`, `share`) | 54, 0.85 | 48, 0.75 | 24, 0.5 | 48, 0.75 |
-| `maxAlive` | 3 | 3 | 2 | 2 (the base and one on top) |
-| `edit` | no | yes | yes | no |
-| `home`, `switcher` | yes, yes | yes, yes | yes, yes | no, no |
+| | `desktop` | `wall` | `tablet` | `phone` | `kiosk` |
+|---|---|---|---|---|---|
+| `grid` (columns × rows) | 8 × 6 | 6 × 12 | 6 × 8 | 4 × 6 | 6 × 8 |
+| `unit` (`cells`, `share`) | 64, 0.75 | 54, 0.85 | 48, 0.75 | 24, 0.5 | 48, 0.75 |
+| `maxAlive` | 4 | 3 | 3 | 2 | 2 (the base and one on top) |
+| `edit` | yes | no | yes | yes | no |
+| `home`, `switcher` | yes, yes | yes, yes | yes, yes | yes, yes | no, no |
 
 `kiosk` (the id of the base application) and `idleMs` are `null` in all of them: you set them in a layer,
-`resolveProfile('kiosk', { kiosk: 'game' })`. `setProfile(p)` changes the profile live.
+`resolveProfile('kiosk', { kiosk: 'game' })`. `setProfile(p)` changes the profile live. (`desktop`, for a screen with a mouse and windows, is new; its twin for free pages is `SPACE_PROFILES.desktop` of the experimental [`gesture-os/space`](space.md#profiles).)
 
 ## Snapshot and restore
 

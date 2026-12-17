@@ -211,7 +211,9 @@ interface HomeKind {
 A page of a declared kind has `data` and may have `tiles` (cleaned like any other). It has no tile for its elements, so
 `movedTile` uses the hooks: out of such a page `take` removes the element from `data` and gives the tile that represents it;
 into such a page `put` takes the tile instead of a free place being searched. Without `rules`, without the hook, or when the
-hook answers `null` or throws, the document comes back unchanged. No kind shipped by this module declares them.
+hook answers `null` or throws, the document comes back unchanged. This module declares none itself; the experimental
+[`gesture-os/space`](space.md#in-the-home-rulekinds) ships `spaceKind()` for a free page (windows placed in pixels):
+`rules.kinds = { space: spaceKind() }`.
 
 ## On the server
 

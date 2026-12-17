@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { PROFILES, checkProfile, resolveProfile, createApps } from '../src/apps/index.ts'
 
 test('the starting profiles', () => {
-  const { wall, tablet, phone, kiosk } = PROFILES
+  const { desktop, wall, tablet, phone, kiosk } = PROFILES
+  assert.deepEqual([desktop.grid, desktop.unit, desktop.maxAlive, desktop.edit, desktop.home, desktop.switcher, desktop.idleMs], [{ columns: 8, rows: 6 }, { cells: 64, share: 0.75 }, 4, true, true, true, null])
   assert.deepEqual([wall.grid, wall.unit, wall.maxAlive, wall.edit], [{ columns: 6, rows: 12 }, { cells: 54, share: 0.85 }, 3, false])
   assert.deepEqual([tablet.grid, tablet.unit, tablet.maxAlive, tablet.edit], [{ columns: 6, rows: 8 }, { cells: 48, share: 0.75 }, 3, true])
   assert.deepEqual([phone.grid, phone.unit, phone.maxAlive, phone.edit], [{ columns: 4, rows: 6 }, { cells: 24, share: 0.5 }, 2, true])

@@ -89,6 +89,10 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 4. Applications: a tile of type `app` opens `ref` with `home.activate(page, tile)`; a page `app` and a `backdrop` get an embed made by the home (`home.embedOf(page, 'page' | 'backdrop')?.attach(el)` is how the host gives it its element; read it again at the `embeds` event, never keep it), active on the current page while no application is in front. A page type of your own is declared in `rules.kinds` and makes its own embeds.
 5. Commands: `homeCommands(home, os)` gives `home.next`, `home.prev`, `home.go`, `home.show` (`apps.home()`). In Vue: `provideHome(options)` once, `useHome()` below.
 
+## Space (`gesture-os/space`, experimental)
+
+A free page (windows of applications placed in pixels, zones of layout, controls of the page, anchored to the page, the view or another element) is a `SpacePage` `{ v: 1, elements, layouts?, overlap? }`, the `data` of a home page of kind `space`: declare `rules.kinds = { space: spaceKind({ rules }) }` in `gesture-os/home`. Clean everything from outside with `sanitizeSpace(raw, rules)`, get rectangles with `resolve(page, view, profile)`, change the page only with the pure operations (`withElement`, `movedElement`, `withMax`...). No controller or rendering yet; the API may change before 0.8.0.
+
 ## Handoff (`gesture-os/handoff`)
 
 1. Moving or copying a view to another screen is `createHandoff({ transport, os, layout, panels })` and `handoff.register(element, { kind, serialize, hydrate, close })`; never hand-write a `postMessage` / `BroadcastChannel` protocol for it. The settings, menus and windows travel through the parts given (`snapshot()` / `restore()`): do not copy them by hand into `serialize`.

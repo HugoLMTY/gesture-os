@@ -568,6 +568,20 @@ Each returns a new document sharing the untouched pages, or the very same docume
 
 ---
 
+# Space (gesture-os/space) — the model of a free page (experimental)
+
+Source of truth for `src/space/`. Files: `src/space/{index,model,geometry,ops,kind}.ts`. Pure: no DOM, no state, no clock, no `node:` import, nothing throws, nothing is written into an input, every function returns new objects (an operation returns the same reference when nothing changes). **Experimental**: the API may change before 0.8.0. Controller and rendering are later lots.
+
+- A `SpacePage { v: 1, elements, layouts?, overlap? }` is the `data` of a home page of kind `space`. Elements: `window { app, width, height, max?, options? }`, `zone { owner, zone, width|null, height|null }`, `control { control, width|null, height|null }`, each with an `id` (`[A-Za-z0-9_-]{1,32}`, unique per list) and an anchor `at`. List order = stacking order (last in front). `elements` is the reference layout; `layouts[profileId]` a whole list of its own for a screen profile (at most 8), absent = automatic (`adapt`).
+- Anchors: `page` / `view` (px inwards from a corner; `page` slides with its page, `view` stays) and `element` (outside a `side` of another element of the same list, `gap`, `align` start / center / end, `offset` along the side). An anchor to an absent element, to itself or that closes a loop is replaced by `{ page, top-left, margin, margin }` (the first anchor, in list order, that closes a loop is the one replaced).
+- `sanitizeSpace(raw, rules)` never throws and is idempotent: anything but `{ v: 1 }` is empty; whole px; window sizes between `rules.sizeOf(app)` min / max (else the profile's); a zone needs a window of its list; one `max` window (the front one); `knows`; `maxElements` (default 64, at most 256, the last removed); over `maxBytes` (16384) the options, then the layouts, then the last elements go.
+- `SPACE_PROFILES` `desktop`, `tablet`, `phone`, `wall` (no `kiosk`): `windows` free / tiled / stack, `columns`, `edit`, `resize`, `animated` <= `mounted`, `margin`, `gap`, `snap`, `pass`, `sizes`. `resolveSpaceProfile` / `checkSpaceProfile` follow `resolveProfile` / `checkProfile` (base default `desktop`). `desktop` was added to `PROFILES` of apps.
+- `resolve(page, view, profile, o)`: the list is `layouts[profile.id]` (`auto: false`) else `adapt(elements)` (`auto: true`); dependency order; page / view anchors clamped with `margin` (a window larger than the view minus the margins is reduced, never under its `min`); element anchors follow their target and are not clamped; `max` window = the whole view, the other windows `hidden: 'max'`; `stack`: only the front window, the whole view, others `hidden: 'stack'`; a zone of a window not shown is `hidden: 'owner'`; unsized zones / controls are 0 × 0 with `unsized`; rects in whole px; a view with no size gives all-zero rects.
+- `adapt`: `free` copies; `tiled` n windows in `min(columns, n)` columns and `ceil(n / columns)` rows of equal cells in the view minus `margin`, `gap` apart; `stack` the whole view for each window.
+- `separate` (via `avoidZones`), `detachAt` (held in `home` up to `pass` px of overshoot), `magnet` (the nearest target within `snap` of the opposite edge at `gap`, aligned within `snap`, an `element` anchor; else the edges of the view at `margin`; else `nearestAnchor`).
+- `spaceBudget(resolved, profile)`: windows only, front to back, shown first; `animated` (shown, at most `profile.animated`), `frozen` (up to `profile.mounted` in all), `unmounted`.
+- `spaceKind({ rules?, cell? })` for `HomeRules.kinds`: `sanitize`; `take(data, id)` for a window of the reference layout (removed with its zones and from the own layouts; tile `app`, size `round(px / cell)` cells, at least 1); `put(data, tile)` for an `app` tile (window in front of the reference layout, cascade `margin + 24 k`, `k` = windows mod 8; `null` if `knows` refuses or `maxElements` is reached).
+
 # Handoff (gesture-os/handoff) — protocol
 
 A view (its content, settings, menus and windows) moves or is copied from a *source* screen to a *target* screen. The

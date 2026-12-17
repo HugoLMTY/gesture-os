@@ -43,3 +43,13 @@ test('gesture-os/presence is scanned and stays free of Node imports', () => {
     assert.deepEqual(specs.filter((s) => s.startsWith('node:') || s.includes('relay/') || s.includes('vite')), [], relative(SRC, file))
   }
 })
+
+test('gesture-os/space is scanned and imports no Node module, DOM helper or Vue', () => {
+  const own = files(join(SRC, 'space'))
+  assert.ok(own.length >= 5)
+  for (const file of own) {
+    const specs = specifiers(readFileSync(file, 'utf8'))
+    assert.deepEqual(specs.filter((s) => s.startsWith('node:') || s.includes('relay/') || s.includes('vite') || s === 'vue' || s.endsWith('dom.ts')), [], relative(SRC, file))
+    assert.deepEqual(specs.filter((s) => !s.startsWith('.')), [], relative(SRC, file))
+  }
+})

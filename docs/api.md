@@ -225,7 +225,7 @@ Applications on a screen: contract, registry, lifecycle, embeds, claims, screen 
 
 | Export | Kind | |
 |---|---|---|
-| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed`, `attach`, `bind`, `context`, `resize`, `claimed`, `claims`, `update`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
+| `createApps(options?)` | function → `Apps` | The registry and the lifecycle: `register`, `open`, `home`, `close`, `suspend`, `embed` (`{ role, state }`; the handle has `snapshot`, `thumbnail`, `suspend`, `wake`), `attach`, `bind`, `context`, `resize`, `claimed`, `claims`, `update`, `setSwitcher`, `setProfile`, `snapshot`, `restore`, `on`, `destroy`. |
 | `PROFILES` · `resolveProfile(base, ...layers)` · `checkProfile(layer)` | const, functions | The `wall`, `tablet`, `phone` and `kiosk` screen profiles; a complete fresh profile; readable problems (never throws). |
 | `isAppId(v)` · `APP_ID` · `MAX_THUMBNAIL` | function, consts | The shape of an application id; the thumbnail size limit (64 KB). |
 | `createAppStage(host, apps, options?)` | function → undo | A `div` per run of the role (`data-gos-app`, `data-gos-state`, `inert` unless active), attached to the core and observed for its size. |
@@ -282,7 +282,7 @@ Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePag
 
 > **Experimental**: the API may change before 0.8.0.
 
-Free pages as data: windows of applications, zones of layout and controls of the page placed in pixels and anchored to the page, the view or another element. Pure: no DOM, no controller. [Guide](space.md)
+Free pages as data: windows of applications, zones of layout and controls of the page placed in pixels and anchored to the page, the view or another element. The model is pure; `createSpace` is the controller (no DOM, no timer). [Guide](space.md)
 
 | Export | Kind | |
 |---|---|---|
@@ -293,7 +293,11 @@ Free pages as data: windows of applications, zones of layout and controls of the
 | `anchorRect(at, size, view, rectOf)` · `nearestAnchor(rect, view, layer)` | functions | An anchor to a rectangle and back. |
 | `separate(rect, others, view, o?)` · `detachAt(rect, home, pass)` · `magnet(rect, targets, view, o)` | functions | Dragging: no overlap, the stop before a zone leaves its window, the magnet. |
 | `withElement` · `withoutElement` · `movedElement` · `resizedElement` · `raised` · `withMax` · `withPin` · `withOwnLayout` · `withAutoLayout` | functions → `SpacePage` | Pure operations; a new page, or the same one when nothing changes. |
-| `spaceBudget(resolved, profile)` | function → `{ animated, frozen, unmounted }` | What may run, from the front window to the back. |
+| `spaceBudget(resolved, profile, { gl? })` | function → `{ animated, frozen, unmounted }` | What may run, from the front window to the back; `profile.contexts` bounds the GL windows. |
+| `reordered(page, id, index)` · `newWindow(page, app, o?)` | functions | Another place among its kind; a new window in front. |
+| `createSpace(options?)` | function → `Space` | The controller: the page (controlled: `setPage` / `commit`), view, profile, rectangles, window embeds, `mountOf`, `embedOf`, `thumbnailOf`, `hit`, grabs, intentions (`raise`, `max`, `pin`, `moveTo`, `resizeTo`, `open`, `close`, `detach`, `attach`, `ownLayout`, `autoLayout`), `snapshot`, `on`, `destroy`. |
+| `connectSpace(space, home, pageId)` | function → undo | Keeps a space and a home page of kind `space` in step. |
+| `spaceTargetAt(space, o?)` · `connectSpaceField(space, field)` | functions | A pointer field moves, resizes, raises and maximises the windows. |
 | `spaceKind({ rules?, cell? })` | function → `HomeKind` | The hooks for `rules.kinds.space` of `gesture-os/home`. |
 | `sizesOf(app, rules?)` · `clampWindowSize` · `parseAnchor` · `fallbackAnchor` · `closesLoop` | functions | Helpers the operations use. |
 | `MAX_SPACE_ELEMENTS` (64) · `MAX_SPACE_ELEMENTS_LIMIT` (256) · `MAX_SPACE_BYTES` (16384) · `MAX_SPACE_LAYOUTS` (8) · `MAX_SPACE_OPTIONS_BYTES` (4096) · `MAX_SPACE_SIZE` (10000) · `MAX_SPACE_COORD` (100000) | consts | Limits. |

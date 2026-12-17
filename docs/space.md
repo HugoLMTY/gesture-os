@@ -4,19 +4,19 @@
 
 # Space
 
-**A free page: a plan where windows of applications, zones of layout taken out of them and controls of the page are placed in pixels and anchored. The model only: you draw it.**
+**A free page: a plan where windows of applications, zones of layout taken out of them and controls of the page are placed in pixels and anchored. The model and its controller: you draw it.**
 
 <code>import { sanitizeSpace, resolve } from 'gesture-os/space'</code>
 
-[Concept](#concept) · [The JSON of a page](#the-json-of-a-page) · [Anchors](#anchors) · [Profiles](#profiles) · [Cleaning](#cleaning) · [Resolving](#resolving-a-layout) · [Dragging](#dragging-separate-detach-magnet) · [Operations](#operations) · [Budget](#what-may-run-spacebudget) · [In the home](#in-the-home-rulekinds) · [What comes next](#what-comes-next)
+[Concept](#concept) · [The JSON of a page](#the-json-of-a-page) · [Anchors](#anchors) · [Profiles](#profiles) · [Cleaning](#cleaning) · [Resolving](#resolving-a-layout) · [Dragging](#dragging-separate-detach-magnet) · [Operations](#operations) · [Budget](#what-may-run-spacebudget) · [In the home](#in-the-home-rulekinds) · [The controller](#the-controller-createspace) · [What comes next](#what-comes-next)
 
 </div>
 
 ---
 
 > [!WARNING]
-> **Experimental.** `gesture-os/space` is new: its API may change before 0.8.0. It is the data and the geometry only: no
-> DOM, no controller, no component. Those come next (see [What comes next](#what-comes-next)).
+> **Experimental.** `gesture-os/space` is new: its API may change before 0.8.0. It is the data, the geometry and a
+> controller (`createSpace`): no DOM, no component. The rendering comes next (see [What comes next](#what-comes-next)).
 
 ## Concept
 
@@ -104,6 +104,7 @@ present distances, so an element keeps its distance to its nearest edges when th
 | `edit` | `full` | `full` | `full` | `move` |
 | `resize` | `live` | `frozen` | `frozen` | `live` |
 | `animated`, `mounted` | 8, 32 | 4, 16 | 1, 8 | 8, 32 |
+| `contexts` (GL windows mounted at once) | 8 | 4 | 2 | 8 |
 | `margin`, `gap`, `snap`, `pass` (px) | 8, 8, 16, 48 | 8, 8, 16, 48 | 0, 0, 16, 48 | 8, 8, 16, 48 |
 | `sizes` | min 240 × 160, initial 480 × 360, no max | same | same | same |
 
@@ -118,7 +119,7 @@ spaceProfileFor('phone')                            // the profile of the same n
 ```
 
 Bounds: `columns` 1 to 6, `animated` 0 to 64 and `mounted` 1 to 128 with `animated <= mounted`, `margin` / `gap` / `snap` / `pass`
-0 to 200, sizes 1 to 10 000 px. Invalid fields are ignored; neither function throws. The screen profile `desktop` was added to
+0 to 200, `contexts` 0 to 64, sizes 1 to 10 000 px. Invalid fields are ignored; neither function throws. The screen profile `desktop` was added to
 [`PROFILES`](apps.md#screen-profiles) of `gesture-os/apps` for this.
 
 ## Cleaning
@@ -185,15 +186,22 @@ withOwnLayout(page, 'phone', elements)     // a whole list for that profile
 withAutoLayout(page, 'phone')              // back to the automatic layout
 ```
 
+`resolve(page, view, profile, { rects })` takes rectangles that are held as they are (rounded, not clamped; what depends on them
+follows), which is how the controller shows a grab. `reordered(page, id, index)` puts an element at a place among its kind,
+`newWindow(page, app, { id?, size?, options?, rules?, layout? })` adds a window in front, cascaded (`null` for an invalid
+application or a full page; the id is the one given when valid and free in every list, else `w-<n>`).
+
 ## What may run: `spaceBudget`
 
 ```ts
-const { animated, frozen, unmounted } = spaceBudget(resolved, profile)    // arrays of window ids
+const { animated, frozen, unmounted } = spaceBudget(resolved, profile, { gl })    // arrays of window ids
 ```
 
 Windows only, from the front to the back, the shown ones first: the first `profile.animated` shown windows are `animated`; the
 following ones are `frozen` up to `profile.mounted` windows mounted in all; the rest are `unmounted` (the renderer shows a
-thumbnail). A hidden window is never `animated`.
+thumbnail). A hidden window is never `animated`. `gl(app)` (`rules.glOf`, else the `gl` flag of the application) says which windows hold a
+WebGL context: past `profile.contexts` of them, mounted or not, the next ones are `unmounted`, and the slot they would have taken is
+not given to another window.
 
 ## In the home: `rules.kinds`
 
@@ -212,10 +220,63 @@ const home = createHome({
 at least 1); `put(data, tile)` adds a window for an `app` tile, in front, cascaded from the top left (`null` when `rules.knows`
 refuses it or `maxElements` is reached). So `movedTile` moves an application between a grid page and a free page and back.
 
+## The controller: `createSpace`
+
+```ts
+import { createSpace, connectSpace, connectSpaceField, spaceTargetAt } from 'gesture-os/space'
+
+const space = createSpace({ page: data, rules, profile: 'tablet', view: { width: 1024, height: 768 }, apps })
+space.on('commit', (e) => host.apply(e.page))          // the host owns the page
+host.on('change', (page) => space.setPage(page))       // and gives it back
+```
+
+Controlled, like the home: `space.page` is what the host gave (`setPage`, cleaned and frozen); every change the controller wants
+is a `commit { page, reason, id }` that changes nothing here. The host applies it (or not) and calls `setPage`. Nothing throws,
+nothing has a timer, no DOM. The view (`setView`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
+registry of applications (`setApps`) are set from outside. `measure(id, box)` gives the size of a zone or a control that has none.
+
+**What the renderer reads.** `space.resolved` (the same object until something changes; it follows the grabs), `rectOf(id)`,
+`mountOf(id)` (`animated`, `frozen`, `unmounted`, `null`: from the budget, `frozen` for everything when the page is not active),
+`embedOf(id)` (the `AppEmbed` of a window: the renderer calls `attach(el)`), `thumbnailOf(id)`, `hit(point)` (`{ id, part }`, `part`
+a bar, a body, an edge `n` `s` `e` `w`, a corner `nw`...). Events: `page`, `commit`, `layout`, `budget`, `embeds` (read `embedOf`
+again), `thumbnail`, `grab`, `refused`.
+
+**Embeds.** A window shown or frozen gets `apps.embed(app, '<key>.<id>', { role: 'window' })`; the animated ones are active, the
+frozen ones paused. A window the budget leaves `unmounted` is suspended (its state and a thumbnail are kept) and wakes when it comes
+back. A window that leaves the page is stopped; one that only leaves the current layout keeps its state in `snapshot()` (`states`,
+to give back at the next `createSpace({ states })`). An application registered later gets its embeds at the `list` event.
+
+**Grabs.** `grab(id, { at, pointer?, kind?, edge? })` starts a move (or a resize with `kind: 'resize'` and an `edge`) and returns
+`{ move(point, { free? }), drop(), cancel() }`, or `null` after a `refused` event. One grab per pointer, several pointers at once, one
+at a time per element (`busy`). A move follows the profile (free: clamped by the margin, then the magnet unless `free`; tiled:
+only the order of the windows; stack: refused), a resize is free layouts only (`frozen` and `ghost` profiles do not move the element
+until the drop). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`).
+
+**Intentions.** `raise`, `max(id, on?)`, `pin(id, layer)`, `moveTo`, `resizeTo`, `open(app, { id?, at?, size?, options? })`,
+`close`, `detach(owner, zone, rect)`, `attach(zoneId)`, `ownLayout()`, `autoLayout()`: each returns a boolean or an id and proposes
+at most one page. A refusal is a `refused { what, id, reason }` event with a reason `unknown`, `hidden`, `edit`, `profile`, `max`,
+`busy`, `full`, `invalid` or `destroyed`; nothing is proposed. `edit: 'none'` refuses everything but `raise` on a stack. `raise` on
+a tiled automatic layout, and `moveTo`, `resizeTo` and `pin` on any automatic layout, are refused with `profile` (take
+`ownLayout()` first).
+
+**The kept rectangle.** After a drop, and after `moveTo` / `resizeTo`, the element stays where it was dropped until the host
+answers: the next `setPage` forgets it (even with the same page). A host that refuses a proposal calls `space.setPage(space.page)`
+so the element goes back.
+
+**In the home, with a pointer field.**
+
+```ts
+const off = connectSpace(space, home, 'free')                   // doc -> setPage, commit -> home.propose, view -> setActive, embeds -> setApps
+const field = createPointerField({ targetAt: spaceTargetAt(space) })
+connectSpaceField(space, field)                                 // drag on a bar moves, on an edge resizes, tap raises, doubleTap on a bar maximises
+```
+
+`connectSpaceField` takes the gestures `drag` (claimed only when the space gives the grab; Alt skips the magnet; the actor of the
+event is the pointer of the grab, so two actors move two windows at once), `tap` and `doubleTap`. A drag that starts on a body is
+left to the application. Both functions return what undoes them.
+
 ## What comes next
 
-- A controller (`createSpace`): moving, resizing, detaching and magnet at the pointer, the embeds of the windows, with the
-  profile's rules.
 - The rendering, in the UI library built on top.
 
 [← Home](home.md) &nbsp;·&nbsp; [Docs home](README.md)

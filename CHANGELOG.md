@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Panels: the `min-content` width of a panel's root (and the `minWidth: 'content'` bisection) is kept per panel instead of being measured at every `ResizeObserver` callback, which wrote styles and forced a layout each time (44 ms a frame for 8 panels with a chosen width, resized in the study; in a 8-panel bench of 120 resized frames in Chromium 1440 × 900, the work of a frame went from a median 2.3-2.9 ms (95th percentile 3.9-4.7) to 0.5 ms (0.8)). It is measured again when the content changes (`MutationObserver`, image `load`, `update()`), when a move or resize ends, when a panel collapses or shows again, and at `relayout()`. Without a `MutationObserver` it is measured at every callback as before. No API change.
+
 ## 0.7.0 (2026-12-17)
 
 The application layer: pages, applications and a home screen, plus presence by places. Everything of 0.7.0-rc.1 to rc.6 below, unchanged; additive over 0.6.6.

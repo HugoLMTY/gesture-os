@@ -289,7 +289,9 @@ interface Ctx {
   capMin: boolean
   /**
    * The root's min-content width, kept between measures (null: to measure). It only changes when the content does, so
-   * it is dropped by a mutation of the root, a `load` inside it, the end of a gesture, `relayout()` and `update()`.
+   * it is dropped by a mutation of the root, a `load` inside it, `update()` with another bar or content, the end of a
+   * gesture and `relayout()`. Dropping is lazy: nothing is measured because of it, the next measure is the one of the
+   * next ResizeObserver callback, gesture end, `relayout()` or `minWidthOf`, as before the cache existed.
    * Never kept when the environment has no MutationObserver (nothing would tell that the content changed).
    */
   intrinsic: number | null
@@ -297,7 +299,9 @@ interface Ctx {
   contentMin: number | null
   /** A MutationObserver watches the root: the two cached widths above can be trusted until it says otherwise. */
   watching: boolean
-  /** Forgets the cached widths: the next measure makes them again. */
+  /** The content changed during a move or a resize: the cached widths are kept until it ends, then dropped. */
+  stale: boolean
+  /** The content changed: forgets the cached widths (at the end of the gesture, if one is going on). Measures nothing. */
   invalidate: () => void
   barTeardown: (() => void) | null
   handleTeardown: (() => void) | null
@@ -659,7 +663,6 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     const cancels = new Set<() => void>()
     let observer: ResizeObserver | null = null
     let mutations: MutationObserver | null = null
-    let pendingMeasure: (() => void) | null = null
     const ctx: Ctx = {
       panel,
       root,
@@ -672,6 +675,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       intrinsic: null,
       contentMin: null,
       watching: false,
+      stale: false,
       invalidate: () => undefined,
       written: new Map(),
       barTeardown: null,
@@ -741,10 +745,10 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       const box: Box | undefined = host ? { width: host.clientWidth, height: host.clientHeight } : undefined
       // Does the content's own minimum fit in the area? Measured with the floor released, then put back. The width
       // only changes with the content, so it is kept (ctx.intrinsic) and a resize of the root or the host only compares
-      // it; never measured during a resize either (the next one is at its end), unless nothing watches the content.
+      // it. Dropped by a content change (not during a gesture: at its end), measured again here, at the next callback.
       if (host && panel.state.width !== null && host.clientWidth > 0) {
         let intrinsic = ctx.intrinsic
-        if (intrinsic === null && !(ctx.watching && panel.state.resizing)) {
+        if (intrinsic === null) {
           const st = root.style
           const prev = { w: st.width, min: st.minWidth, max: st.maxWidth }
           st.minWidth = '0'
@@ -782,22 +786,17 @@ export function createPanels(options: PanelsOptions = {}): Panels {
     }
 
     ctx.invalidate = () => {
+      if (panel.state.dragging || panel.state.resizing) {
+        ctx.stale = true // kept until the gesture ends, so a label updated every frame does not cost a measure per frame
+        return
+      }
       ctx.intrinsic = null
       ctx.contentMin = null
     }
 
-    /** The content changed: forget the widths and measure once, next frame, however many changes come before it. */
+    /** The content changed: forget the widths, measure nothing (the next ResizeObserver callback or gesture end does). */
     const contentChanged = () => {
-      if (!ctx.alive) return
-      ctx.invalidate()
-      if (pendingMeasure) return
-      const cancel = frame(() => {
-        cancels.delete(cancel)
-        pendingMeasure = null
-        ctx.measure()
-      })
-      pendingMeasure = cancel
-      cancels.add(cancel)
+      if (ctx.alive) ctx.invalidate()
     }
     const onLoad = () => contentChanged() // an image arriving inside the root (load does not bubble: captured)
     const watch = () => {
@@ -814,7 +813,9 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       mutations = null
       root.removeEventListener('load', onLoad, true)
       ctx.watching = false
-      ctx.invalidate()
+      ctx.intrinsic = null
+      ctx.contentMin = null
+      ctx.stale = false
     }
 
     ctx.observe = () => {
@@ -941,7 +942,11 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       wasVisible = s.visible
       if (shapeChanged) ctx.invalidate()
       if (gestureEnded) {
-        ctx.intrinsic = null // a gesture changes no content: the 'content' minimum (ten layouts) stays
+        ctx.intrinsic = null
+        if (ctx.stale) {
+          ctx.contentMin = null // the content changed during the gesture: the 'content' minimum (ten layouts) goes too
+          ctx.stale = false
+        }
         ctx.measure()
       }
     })
@@ -966,7 +971,6 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       observer?.disconnect()
       observer = null
       unwatch()
-      pendingMeasure = null
       ctx.barTeardown?.()
       ctx.handleTeardown?.()
       root.removeEventListener('pointerdown', onRootDown)
@@ -1052,7 +1056,9 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       observeHost()
       measureObstacles()
       for (const ctx of mounts.values()) {
-        ctx.invalidate() // the one way for the app to say "measure again" (a font, a stylesheet: nothing else tells)
+        ctx.intrinsic = null // the one way for the app to say "measure again" (a font, a stylesheet: nothing else tells)
+        ctx.contentMin = null
+        ctx.stale = false
         ctx.measure()
       }
       core.relayout()

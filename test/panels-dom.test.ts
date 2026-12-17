@@ -875,40 +875,100 @@ test('measure cache: the area shrinking under the kept width releases min-width,
   assert.equal(r.m.min, 1)
 })
 
-test('measure cache: three mutations (and a load) in a frame make one measure, with the new width', () => {
+test('measure cache: a mutation alone measures nothing, however many, and schedules no frame', () => {
+  const r = cached()
+  const [mo] = FakeMutations.live
+  const frames = r.frames.length
+  for (let i = 0; i < 10; i++) {
+    mo!.cb()
+    r.root.append(new FakeEl('img')).dispatch('load')
+    r.flush()
+  }
+  assert.equal(r.frames.length, frames)
+  assert.equal(r.m.min, 1) // the mount's: ten mutations, ten frames, no measure
+})
+
+test('measure cache: a mutation then a resize callback make exactly one measure, with the new width, then none', () => {
   const r = cached()
   assert.equal(FakeMutations.live.length, 1)
   const [watched] = FakeMutations.live[0]!.observed
   assert.equal(watched!.el, r.root)
   assert.deepEqual(watched!.options, { childList: true, subtree: true, characterData: true })
   r.layout.minContent = 900
-  const frames = r.frames.length
   const mo = FakeMutations.live[0]!
   mo.cb(); mo.cb(); mo.cb()
   r.root.append(new FakeEl('img')).dispatch('load')
-  assert.equal(r.frames.length, frames + 1) // one frame asked for all of them
-  assert.equal(r.m.min, 1) // not before the frame
-  r.flush()
+  assert.equal(r.m.min, 1)
+  r.roCallback()
   assert.equal(r.m.min, 2)
   assert.equal(r.root.style.minWidth, '0') // 900 does not fit: the new value is the one used
-  r.roCallback()
+  r.roCallback(); r.roCallback()
   assert.equal(r.m.min, 2)
 })
 
-test('measure cache: a resize measures once when it ends and never while it lasts', () => {
+test('measure cache: a resize measures once while it lasts, whatever the callbacks, and once when it ends', () => {
   const r = cached()
   r.layout.minContent = 500
   r.drag(r.handle, 50, 0, false)
   assert.equal(r.panel.state.resizing, true)
-  FakeMutations.live[0]!.cb() // the content changes during the gesture
+  FakeMutations.live[0]!.cb() // the content changes during the gesture: the kept width stays until it ends
   r.flush()
-  r.roCallback(); r.roCallback()
+  for (let i = 0; i < 5; i++) r.roCallback()
   assert.equal(r.m.min, 1)
   r.up(r.handle, 150, 100)
   assert.equal(r.panel.state.resizing, false)
   assert.equal(r.m.min, 2)
   r.roCallback()
   assert.equal(r.m.min, 2)
+})
+
+test('measure cache: an auto-width panel whose width is chosen by a resize is measured once during it, then at its end', () => {
+  ;(globalThis as any).MutationObserver = FakeMutations
+  const r = rig({}, {}) // no stored width: automatic
+  assert.equal(r.panel.state.width, null)
+  const layout = { minContent: 400 }
+  Object.defineProperty(r.root, 'getBoundingClientRect', {
+    value: () => ({ width: r.root.style.width === 'min-content' ? layout.minContent : 300 }),
+  })
+  const m = meter(r.root)
+  r.drag(r.handle, 50, 0, false)
+  assert.equal(r.panel.state.resizing, true)
+  assert.notEqual(r.panel.state.width, null) // the width became chosen at the start of the gesture
+  const ro = () => FakeObserver.live[0]!.cb()
+  for (let i = 0; i < 6; i++) ro()
+  assert.equal(m.min, 1)
+  r.up(r.handle, 150, 100)
+  ro(); ro()
+  assert.equal(m.min, 2)
+})
+
+test('measure cache: a mutation every frame during a resize still measures once while it lasts', () => {
+  const r = cached()
+  r.drag(r.handle, 50, 0, false)
+  assert.equal(r.panel.state.resizing, true)
+  for (let i = 0; i < 8; i++) {
+    FakeMutations.live[0]!.cb()
+    r.root.offsetWidth = 310 + i
+    r.roCallback()
+  }
+  assert.equal(r.m.min, 1)
+  r.up(r.handle, 150, 100)
+  assert.equal(r.m.min, 2)
+})
+
+test("measure cache: the 'content' minimum is dropped at the end of a gesture only if the content changed during it", () => {
+  const r = cached(true, { minWidth: 'content' })
+  r.drag(r.handle, -20, 0) // a whole gesture, nothing mutated
+  assert.equal(r.m.max, 1)
+  r.drag(r.handle, 20, 0)
+  assert.equal(r.m.max, 1)
+  r.drag(r.handle, 30, 0, false)
+  FakeMutations.live[0]!.cb()
+  r.up(r.handle, 150, 100)
+  r.drag(r.handle, -20, 0)
+  assert.equal(r.m.max, 2) // measured again, after the gesture that saw a mutation
+  r.drag(r.handle, 20, 0)
+  assert.equal(r.m.max, 2)
 })
 
 test('measure cache: a move of the bar measures once when it ends', () => {
@@ -935,13 +995,16 @@ test('measure cache: relayout() measures every mounted panel again, once', () =>
   assert.deepEqual([r.m.min, m2.min], [2, 1])
 })
 
-test('measure cache: a changed bar or content (update) is measured again, once, next frame', () => {
+test('measure cache: a changed bar or content (update) drops the width, measured at the next callback, not before', () => {
   const r = cached()
+  r.layout.minContent = 900
   r.unmount.update({ bar: r.root.append(new FakeEl('div')) as any })
   r.unmount.update({ content: r.root.append(new FakeEl('div')) as any })
-  assert.equal(r.m.min, 1)
   r.flush()
+  assert.equal(r.m.min, 1)
+  r.roCallback()
   assert.equal(r.m.min, 2)
+  assert.equal(r.root.style.minWidth, '0')
 })
 
 test('measure cache: a width measured while the panel is not shown (0) is not kept', () => {
@@ -990,7 +1053,6 @@ test("measure cache: minWidth 'content' is measured once until the content chang
   r.drag(r.handle, -20, 0)
   assert.equal(r.m.max, 1)
   FakeMutations.live[0]!.cb()
-  r.flush()
   r.drag(r.handle, -20, 0)
   r.drag(r.handle, 20, 0)
   assert.equal(r.m.max, 2)

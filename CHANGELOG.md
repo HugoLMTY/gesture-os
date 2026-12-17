@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 (2026-12-17)
+
+The application layer: pages, applications and a home screen, plus presence by places. Everything of 0.7.0-rc.1 to rc.6 below, unchanged; additive over 0.6.6.
+
+- Pages (`gesture-os/pages`): a list of pages with a current one, idle return, a draggable track, page commands, live configuration (rc.1, rc.5).
+- Apps (`gesture-os/apps`, `gesture-os/apps/vue`): application definitions, runs, embeds, screen profiles, the DOM stage, app commands, handoff views, live `update`, claims events (rc.1, rc.2, rc.5).
+- Home (`gesture-os/home`): a home screen as data and a controller composing pages, apps and grid (rc.3).
+- Presence: places and canvases (`createPlaces`, `attachCanvas`, `attach(el, gestures, { canvas })`), following that brings the place, channels, canvas sub-spaces (rc.4, rc.5).
+- Gestures: actors, a pointer field for several pointers, `sticky` presses, a shared hold gauge (rc.2, rc.3).
+- Package: ships `docs/` without its media (rc.6).
+
 ## 0.7.0-rc.6 (2026-12-17)
 
 - Package: `docs/` ships without `docs/media/` (videos and screenshots): 0.7.0-rc.5 weighed 37 MB, this one about 0.5 MB.

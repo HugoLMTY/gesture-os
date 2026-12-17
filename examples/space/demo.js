@@ -155,8 +155,16 @@ function startPage() {
   }
 }
 
+// Bands of the view the page keeps for itself (`insets`): the windows of the automatic layouts and a maximised window stop at them.
+// Tablet: a bottom band for the "N windows" control, so it never covers a tile. Phone: the row of the drawer's handle.
+const INSETS = { tablet: { bottom: 56 }, phone: { bottom: 28 } }
+const PAGES_H = 32
+/** Where the "N windows" control sits above the bottom of the view: in the middle of the tablet's band, above the handle's row on a phone. */
+const pagesY = (id) => (id === 'tablet' ? Math.round((INSETS.tablet.bottom - PAGES_H) / 2) : id === 'phone' ? INSETS.phone.bottom + 16 : 16)
+
 const space = createSpace({
   page: stored?.page ?? startPage(),
+  insets: INSETS[profileId],
   states: stored?.states,
   profile: profileId,
   view: { width: host.clientWidth, height: host.clientHeight },
@@ -178,8 +186,9 @@ function centerPages() {
   const el = space.page.elements.find((x) => x.id === 'pages')
   if (!el || el.at.to !== 'view' || el.at.corner !== 'bottom-left') return
   const x = Math.max(0, Math.round((view.width - r.width) / 2))
-  if (el.at.x === x) return
-  space.setPage({ ...space.page, elements: space.page.elements.map((x2) => (x2.id === 'pages' ? { ...x2, at: { ...el.at, x } } : x2)) })
+  const y = pagesY(profileId)
+  if (el.at.x === x && el.at.y === y) return
+  space.setPage({ ...space.page, elements: space.page.elements.map((x2) => (x2.id === 'pages' ? { ...x2, at: { ...el.at, x, y } } : x2)) })
 }
 space.on('commit', (e) => { if (e.id === 'pages' && e.reason === 'move') pagesMoved = true; last.commit = `${e.reason}${e.id ? ` ${e.id}` : ''}`; space.setPage(e.page); save(); status() })
 addEventListener('pagehide', save)
@@ -278,6 +287,8 @@ function setProfile(id) {
   profileId = id
   screen.dataset.profile = id
   space.setProfile(id)
+  space.setInsets(INSETS[id] ?? {})
+  centerPages()
   closeDrawer()
   save()
   status()

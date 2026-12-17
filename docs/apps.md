@@ -313,6 +313,7 @@ place.on(() => {})            // told when el or can() may have changed; returns
 - Host side: `embed.place(zone, el)` gives the element of a zone (`null` takes it back); `embed.setPlacer(placer)` gives the
   functions `can`, `grab` and `home` (`AppPlacer`); a new placer notifies every place of the run.
 - Without a host (no placer, `role: 'front'`, a dead run) the place is inert: `el` is null, `can()` is false, `grab` gives null.
+- A floating panel of [`gesture-os/panels`](panels.md#leaving-the-host) uses it too: `createPanels({ place: ctx.place })` and `place: 'page'` in its definition make it the zone `panel:<id>`.
 - Nothing throws and nothing is kept after the run stops. Vue: `useAppPlace(zone)` gives `{ el, out, can, grab, home }` (refs and functions), inert outside an application.
 
 ## Vue

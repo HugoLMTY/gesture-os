@@ -8,7 +8,7 @@
 
 <code>import { createPanels, localStorageStore } from 'gesture-os/panels'</code>
 
-[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Escape](#escape-collapse-then-close) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Saving](#persistence) · [Snapshot](#snapshot) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
+[Quick start](#quick-start) · [Anatomy](#anatomy) · [Defining a panel](#defining-a-panel) · [Escape](#escape-collapse-then-close) · [Placement](#automatic-placement) · [Sizes](#sizes) · [Leaving the host](#leaving-the-host) · [Saving](#persistence) · [Snapshot](#snapshot) · [Refusals](#refused-requests) · [Styling](#styling-with-data-gos-) · [Vue](#vue) · [Commands](#panel-commands) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
 
 </div>
 
@@ -81,6 +81,7 @@ el.querySelector('[data-action=close]')!.addEventListener('click', () => logs.hi
 | `content` | Optional scrolling body, used to measure `minWidth: 'content'`. |
 
 A press on a `button`, `a`, `input`, `select`, `textarea` or `[data-gos-no-drag]` inside the bar never starts a drag.
+The bar of a panel that is [out of its host](#leaving-the-host) is also a `data-gos-handle` of the page.
 `isolate` (default `true`) stops `pointerdown` at the root, so the map or canvas below does not also react. Pass your
 own `gestures` to share one instance with the app; otherwise a private one is used, whose tap tolerance is
 `panels.dragPx` (or `press.tapPx` when `null`).
@@ -100,6 +101,7 @@ const tools = panels.define({
   collapsible: true,                                    // false: a double tap, Enter and Escape × 2 leave it open
   reopenable: true,                                     // the app can open it again: Escape × 3 may close it
   initial: { collapsed: true },                         // layout of a panel never saved
+  place: 'page',                                        // may leave its host (see Leaving the host): the layer it takes once out
   meta: { title: 'Tools' },                             // yours: a label, an icon…
 })
 ```
@@ -114,7 +116,7 @@ tools.setOpacity(0.8); tools.bringToFront()
 tools.update({ width: 300 })                            // change the definition live
 tools.on('change', (state) => render(state))            // 'change' | 'move' | 'resize' | 'show' | 'hide'
 
-tools.state   // { x, y, pinned, collapsed, visible, opacity, width, height, dragging, resizing, ready, order, auto, canGrow }
+tools.state   // { x, y, pinned, collapsed, visible, opacity, width, height, dragging, resizing, ready, out, order, auto, canGrow }
 tools.rect    // { x, y, width, height } as displayed
 ```
 
@@ -254,6 +256,59 @@ never saved.
 z-index and attributes, so the transition plays where the panel is: `unmount({ keepStyles: true })`. The Vue
 composable does it for you.
 
+## Leaving the host
+
+A panel of an application drawn in a window of a [free page](space.md) is held in that window (`clamp`). With `place` it may
+**leave** it: the user pulls it by its bar past the edge, it resists, then it becomes an element of the page, where it keeps working.
+Pulled back over its window (or sent back with a button), it returns. The thresholds, the gesture and the page are those of
+[a zone that leaves its window](space.md#detaching-a-zone-from-its-window): the panel calculates none, it hands the drag to the place
+the application receives (`ctx.place` of [`gesture-os/apps`](apps.md#places-a-zone-of-the-applications-layout)).
+
+```ts
+const panels = createPanels({ place: ctx.place })                       // without it, nothing below happens
+const inspector = panels.define({ id: 'inspector', width: 220, place: 'page' })   // 'page' | 'view': the layer it takes once out
+inspector.mount({ root, bar, resize })                                  // reparent: true (default): the controller moves the root
+
+inspector.state.out    // drawn in the page's element (never saved: not in the layout, the store or snapshot())
+inspector.outEl        // that element (place.el), else null
+inspector.home()       // asks the page to put it back; false when it is not out or the page refuses
+```
+
+- **The name of its zone is `panelZone(id)`** (`'panel:' + id`): that is what `options.place` is asked for. `PanelPlace` has the shape of
+  `AppPlace` and is declared here, so that the panels import nothing of the applications.
+- **Going out.** In the drag of the bar (not pinned, `def.place`, a place for the panel), the first move whose *wanted* rectangle (the one
+  that follows the pointer, not held back) sticks out of the host's box asks `place.can()`; if true, `place.grab({ at, rect, pointer: 'panel:<id>', layer })`
+  with the pointer and the wanted rectangle in client px and **no `pointerId`: the panel keeps the pointer** and, from then on, passes
+  each move to `grab.move`. A refused grab (or a `can()` that is false) is not tried again in the same drag. While the place is not
+  out, the panel still follows the pointer, held by the host's edge; the page decides (held up to 48 px outside the window, out beyond,
+  back within 16 px). A drop calls `grab.drop()`; Escape or a lost pointer calls `grab.cancel()` and the panel goes back where it was.
+- **Out** (`state.out`, the place is `out`): the root is moved into `outEl` (`reparent`), `transform` and `z-index` are removed (the
+  page's element places and stacks it), width and height are kept, the root gets `data-gos-out` and **the bar gets `data-gos-handle`**:
+  the stage of the page then moves the zone by it. The press is no longer stopped at the root (`isolate`), the drag of the bar moves nothing
+  (the arrows neither), a double tap or Enter still folds and unfolds, the resize handle works (held by the definition's sizes only, not by
+  the host; it is given a `data-gos-no-grab` while out if it sits in the bar), `hide()` (and the third Escape) first asks `place.home()`
+  and closes the panel even if the page refuses, `show()` does not change where it is. It counts for nothing in the automatic placement,
+  `rearrange()` and `canRearrange`, and the host nor the obstacles hold it. Its saved place (x, y) is kept as it was for its return.
+- **Back** (`place.el` is null again, or `home()`): `state.out` is false, the root returns to its own parent (before the sibling it had if it
+  is still there, else at the end) at its saved place, held as usual. Back in the same drag, it follows the pointer again.
+- **At mount**, a panel whose zone is already out (a page reloaded with its zone) is out from the start. **Unmounting**, `remove(id)` and
+  `destroy()` stop listening to the place and never call `home()` (the page keeps its zone); the root is put back in its parent.
+- **`reparent: false`** in `mount`: the controller moves nothing and the renderer draws the root in `outEl` (Vue: a `<Teleport>`).
+- **Your CSS**: out, the root sits in the page's element, which measures its content: give it `position: relative` there
+  (`.panel[data-gos-out] { position: relative }`) and no `top` / `left`; the page's frame hides its own handle when the body has one
+  (`:has([data-gos-handle])`).
+
+Vue: `providePanels({ place: ctx.place })`; `usePanel` mounts with `reparent: false` and returns `outEl`, a `ShallowRef` that follows
+`state.value.out`:
+
+```vue
+<Teleport :to="outEl" :disabled="!outEl">
+  <section ref="root" class="panel"> … </section>
+</Teleport>
+```
+
+Without a place (no `options.place`, no `def.place`, or no answer for the zone) nothing changes. [Example](../examples/space/).
+
 ## Persistence
 
 ```ts
@@ -342,6 +397,7 @@ The controller writes these on the root (present = true) and never sets `display
 | `data-gos-animate` | Two frames after ready: enable your `transition: transform …` (use `animateMs`). |
 | `data-gos-dragging` · `data-gos-resizing` | During a gesture: no transition, a stronger shadow. |
 | `data-gos-collapsed` · `data-gos-pinned` · `data-gos-visible` | The layout. Whether a hidden panel stays in the DOM is up to you. |
+| `data-gos-out` | The panel is [out of its host](#leaving-the-host): drawn in an element of the page, with no `transform` nor `z-index`. Its bar then carries `data-gos-handle`. |
 
 **Theme.** GestureOS ships no CSS. The demo, and skins built on it, read shadcn-style variables with a fallback
 (`background: var(--card, #2a3142)`): `--background`, `--foreground`, `--card`, `--card-foreground`, `--border`,
@@ -480,6 +536,7 @@ interface PanelsOptions {
   window?: Window
   frame?: (cb: () => void) => () => void           // default requestAnimationFrame
   escape?: boolean | ((ev: KeyboardEvent) => boolean) // the Escape ladder: default true
+  place?: (zone: string) => PanelPlace | null      // ctx.place of gesture-os/apps: without it no panel leaves its host
   setTimeout?, clearTimeout?                       // injectable timers
 }
 ```
@@ -506,7 +563,8 @@ interface PanelsOptions {
 | Member | Description |
 | --- | --- |
 | `id` · `def` · `state` · `rect` | Read-only. |
-| `mount({ root, bar?, resize?, content? })` | Returns `unmount(options?)`, with `unmount.update(parts)` to swap bar / resize / content. |
+| `mount({ root, bar?, resize?, content?, reparent? })` | Returns `unmount(options?)`, with `unmount.update(parts)` to swap bar / resize / content. `reparent: false`: the renderer moves the root of a panel that is out. |
+| `home()` · `outEl` | Ask the page to put the panel back; the element of the page it is drawn in while out. [Leaving the host](#leaving-the-host) |
 | `moveTo(x, y, { snap?, source? })` · `moveBy(dx, dy)` | Move (clamped to the host). |
 | `resizeTo(w, h?)` · `grow(dw, dh?)` · `resetSize()` · `resetPosition()` | Size. |
 | `collapse(v?)` · `pin(v?)` · `show()` · `hide()` · `toggle()` | Layout. |
@@ -517,14 +575,15 @@ interface PanelsOptions {
 ### Without the DOM
 
 `createPanelsCore(options)` is the same engine with no DOM: you report sizes with `reportGeometry(id, size, host?)`
-and `setHostBox(box)`, and render `panel.rect` yourself (a canvas UI, a game, a test).
+and `setHostBox(box)`, and render `panel.rect` yourself (a canvas UI, a game, a test). `panel.setStatus({ out: true })` says the panel is out
+of its host: it is then left out of the placement, `rearrange()`, the host's clamp and the obstacles, `moveTo` does nothing, and its place is kept.
 
 ### Vue: `gesture-os/panels/vue`
 
 ```ts
 function providePanels(options?: PanelsOptions): Panels
 function usePanels(): { panels: Panels; dirty: Ref<boolean>; canRearrange: Ref<boolean>; list: Ref<PanelSnapshot[]> }
-function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): { panel: Panel; state: ShallowRef<PanelState> }
+function usePanel(def: MaybeRefOrGetter<PanelDef>, parts: PanelParts): { panel: Panel; state: ShallowRef<PanelState>; outEl: ShallowRef<HTMLElement | null> }
 function usePanelObstacle(el: Ref<HTMLElement | null>, options?: MaybeRefOrGetter<boolean | PanelObstacleOptions | null>): void
 const vPanelObstacle: Directive<HTMLElement, boolean | PanelObstacleOptions | null | undefined>
 function usePanelOpener(el: Ref<HTMLElement | null>, id: MaybeRefOrGetter<string | false | null>): void
@@ -539,6 +598,7 @@ const panelsKey: InjectionKey<Panels>
 | `localStorageStore`, `layeredStore` | Stores. |
 | `panelCommands`, `activePanel` | Commands. |
 | `contentMinWidth(root, opts?)` | Smallest width with no overflow. |
+| `panelZone(id)` | The zone name of a panel in a page: `'panel:' + id`. |
 | `clampPosition`, `anchoredPosition`, `snapToEdges`, `arrangePanels` | Geometry. |
 | `markObstacle(el, options?)` | An obstacle for every controller; returns `unmark()`. |
 | `avoidZones`, `snapToObstacles`, `obstacleBounds`, `coveredArea`, `passThrough`, `penetration` | Obstacle geometry (pure). |

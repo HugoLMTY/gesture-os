@@ -10,6 +10,9 @@ The spatial scenes (`gesture-os/space`, experimental) are **not in 0.8.0 nor 0.8
 - Layout: the zone key `place` (`"page"` | `"view"`, dock, rail, strip, launcher), `ZoneView.place` and `ZoneView.out`, `setZoneOut(zone, out)` (an out zone leaves `insets()`, `keepOut()` and `room()`), `createLayout({ place })`, `layout.placeOf`, `grabZone`, `homeZone`, the `LayoutPlace` type and `useLayoutPlace(zone)` in `gesture-os/layout/vue`. Nothing changes without the key. Additive.
 - Space stage: `data-gos-handle`, set by a frame on a handle of its own, makes a press anywhere on it a press on the bar of its element (move, hover `bar`, double click maximise; the nearest of it and `data-gos-no-grab` decides; the resize edge loses to it). The hands stay geometric. Additive.
 
+- Panels: a floating panel may leave its host and become a zone of a page. `createPanels({ place })` (`ctx.place` of `gesture-os/apps`), `PanelDef.place` (`'page'` | `'view'`), `panelZone(id)` (`'panel:' + id`), `PanelState.out`, `Panel.home()`, `Panel.outEl`, `mount({ reparent })`, the `PanelPlace` type, `data-gos-out`. A drag of the bar whose wanted rectangle sticks out of the host hands the drag to the place; out, the root is drawn in the page's element (no `transform`, no `z-index`), the bar is a `data-gos-handle`, the panel leaves the automatic placement, `rearrange()` and the host's clamp, and `hide()` asks `home()` first. Vue: `providePanels({ place })`, `usePanel` mounts with `reparent: false` and gives `outEl`. Nothing changes without `place`. Additive.
+- Space stage: in a `data-gos-handle`, a press on a native control (`button`, `a`, `input`, `select`, `textarea`) or a `[data-gos-no-drag]` met before the handle is no press on the handle. Additive.
+
 ## 0.8.1 (2026-12-17)
 
 Socket link: a WebSocket transport and a pure hub for fast local links. Additive over 0.8.0.

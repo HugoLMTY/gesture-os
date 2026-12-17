@@ -139,6 +139,7 @@ Floating windows: drag, collapse, resize, pin, snap, opacity, saved layouts. [Gu
 | `avoidZones` · `snapToObstacles` · `obstacleBounds` · `coveredArea` · `passThrough` · `penetration` | function | Obstacle geometry. |
 | `clampWidth` · `clampHeight` · `clampOpacity` · `defaultLayout` · `pickLayout` · `sameLayout` | function | Layout values. |
 | `contentMinWidth(root, options?)` | function | The narrowest width at which nothing overflows. |
+| `createPanels({ place })` · `PanelDef.place` · `panelZone(id)` · `panel.home()` · `panel.outEl` · `mount({ reparent })` | option, key, function, members | A panel may leave its host and become a zone of a page (`ctx.place` of `gesture-os/apps`): `state.out`, `data-gos-out`. [Guide](panels.md#leaving-the-host) |
 
 Types: `Panels`, `Panel`, `PanelsOptions`, `PanelsSnapshot`, `PanelMount`, `PanelMountParts`, `UnmountOptions`, `PanelsCore`, `PanelCore`,
 `PanelsCoreOptions`, `PanelDef`, `PanelState`, `PanelStatus`, `PanelLayout`, `StoredLayouts`, `LayoutBounds`,
@@ -147,14 +148,14 @@ Types: `Panels`, `Panel`, `PanelsOptions`, `PanelsSnapshot`, `PanelMount`, `Pane
 `ResizeOptions`, `PanelEventType`, `PanelsEvents`, `PanelsEventType`, `PanelsConfig`, `PanelCommandsTarget`,
 `PanelCommandsOptions`, `ContentMinWidthOptions`, `Box`, `Point`, `Rect`, `Anchor`, `AnchoredDefault`, `ArrangeRequest`,
 `ArrangeOptions`, `PanelObstacleOptions`, `ObstacleZone`, `ObstacleSnap`, `PanelsDismissal`, `PanelDismissSource`,
-`DismissOptions`, `HideReopenableOptions`.
+`DismissOptions`, `HideReopenableOptions`, `PanelPlace`.
 
 ### `gesture-os/panels/vue`
 
 | Export | |
 |---|---|
 | `providePanels(options?)` | Creates the controller for the subtree (in an **ancestor** of the panels). |
-| `usePanels()` · `usePanel(def, parts)` | The controller (in a child); one panel mounted while the component lives. |
+| `usePanels()` · `usePanel(def, parts)` | The controller (in a child); one panel mounted while the component lives. `usePanel` also gives `outEl` (the element of the page while the panel is out: a `<Teleport>`). |
 | `usePanelObstacle(elRef, options?)` · `vPanelObstacle` | Marks an element as an obstacle (`markObstacle`) while it lives; `false` turns it off. |
 | `usePanelOpener(elRef, id)` · `vPanelOpener` | Marks the button that opens a panel (`markOpener`) while it lives; a third quick Escape then closes that panel. |
 | `panelsKey` | The injection key. |

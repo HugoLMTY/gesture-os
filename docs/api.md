@@ -4,7 +4,7 @@
 
 # API reference
 
-**Every export of gesture-os 0.8.1, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.9.0-rc.0, by entry point, with a link to the guide that explains it.**
 
 [`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
@@ -282,7 +282,7 @@ Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePag
 
 ## `gesture-os/space`
 
-> **Experimental**: the API may change before 0.8.0.
+> **Experimental**: the API may change before 0.9.0.
 
 Free pages as data: windows of applications, zones of layout and controls of the page placed in pixels and anchored to the page, the view or another element. The model is pure; `createSpace` is the controller (no DOM, no timer); `createSpaceStage` draws it. [Guide](space.md)
 

@@ -59,6 +59,12 @@ flowchart LR
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` ^3.5 |
 | `gesture-os/grid` | Controlled tile grid + pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
+| `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
+| `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles, DOM stage, system commands, handoff view | nothing |
+| `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun`, `useAppRunOrNull` | `vue` ^3.5 |
+| `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
+| `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` ^3.5 |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
 | `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
@@ -141,6 +147,18 @@ Who is on the view: roles, cursors, follow, shared settings, a shared document, 
 </tr>
 <tr>
 <td valign="top">
+<img src="media/brand/icons/apps.svg" width="40" alt="" /><br/>
+<b><a href="apps.md">Apps</a></b><br/>
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles, a DOM stage, system commands.
+</td>
+<td valign="top">
+<img src="media/brand/icons/home.svg" width="40" alt="" /><br/>
+<b><a href="home.md">Home</a></b><br/>
+A home screen as data: pages of tiles, app pages, backdrops, portrait and landscape from one document.
+</td>
+</tr>
+<tr>
+<td valign="top">
 <img src="media/brand/icons/relay.svg" width="40" alt="" /><br/>
 <b><a href="relay.md">Relay</a></b><br/>
 Link the screens of one account through your own server; bridges between accounts; a direct path.
@@ -154,6 +172,13 @@ Test gestures without a browser: injected clocks, fake elements, drawn hands.
 <img src="media/brand/icons/api.svg" width="40" alt="" /><br/>
 <b><a href="api.md">API reference</a></b><br/>
 Every export of every entry point, with its signature and a link to its guide.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="media/brand/icons/pages.svg" width="40" alt="" /><br/>
+<b><a href="pages.md">Pages</a></b><br/>
+A list of pages with a current one: next, previous, idle return, a live list, a dragged track.
 </td>
 </tr>
 </table>
@@ -174,6 +199,10 @@ Every export of every entry point, with its signature and a link to its guide.
 | Floating tool windows over a map, saved per user | [Panels](panels.md) |
 | An Apple-Home-like widget wall the user can edit | [Grid](grid.md) |
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
+| Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
+| Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
+| A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
+| Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

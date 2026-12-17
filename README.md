@@ -127,6 +127,18 @@ Link the screens of one account through your own server, with bridges between ac
 </tr>
 <tr>
 <td valign="top">
+<img src="docs/media/brand/icons/apps.svg" width="40" alt="" /><br/>
+<b><a href="docs/apps.md">Apps</a></b><br/>
+Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles, a DOM stage, system commands.
+</td>
+<td valign="top">
+<img src="docs/media/brand/icons/home.svg" width="40" alt="" /><br/>
+<b><a href="docs/home.md">Home</a></b><br/>
+A home screen as data: pages of tiles (an app icon or a widget), pages that are an app, backdrops, portrait and landscape from one document.
+</td>
+</tr>
+<tr>
+<td valign="top">
 <img src="docs/media/brand/icons/getting-started.svg" width="40" alt="" /><br/>
 <b><a href="docs/getting-started.md">Getting started</a></b><br/>
 Install, wire a canvas, read your first tap and drag in five minutes.
@@ -142,6 +154,13 @@ Test gestures without a browser: injected clocks, scripted pointers, drawn hands
 Every export of every entry point, with its signature and a link to its guide.
 </td>
 </tr>
+<tr>
+<td valign="top">
+<img src="docs/media/brand/icons/pages.svg" width="40" alt="" /><br/>
+<b><a href="docs/pages.md">Pages</a></b><br/>
+A list of pages with a current one: next, previous, idle return, a live list, a track you drag.
+</td>
+</tr>
 </table>
 
 ## Install
@@ -154,7 +173,7 @@ Any modern browser at runtime; Node >= 22 to run the tests. Two optional peers, 
 
 | Peer | Needed by |
 | --- | --- |
-| `vue` ^3.5 | `gesture-os/panels/vue`, `gesture-os/grid/vue`, `gesture-os/layout/vue` |
+| `vue` ^3.5 | `gesture-os/panels/vue`, `gesture-os/grid/vue`, `gesture-os/pages/vue`, `gesture-os/apps/vue`, `gesture-os/home/vue`, `gesture-os/layout/vue` |
 | `@mediapipe/tasks-vision` ^1.4 | the camera detector of `gesture-os/hands` (loaded lazily) |
 
 ## Quick start
@@ -210,6 +229,12 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` |
 | `gesture-os/grid` | Controlled tile grid and pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` |
+| `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
+| `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` |
+| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, screen profiles, DOM stage, system commands, handoff view | nothing |
+| `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun` | `vue` |
+| `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
+| `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` |
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |
@@ -239,6 +264,11 @@ map, two hands join in, each one more virtual pointer with its own `Gestures` in
 rotate the map. That two-hand transform is the example's own maths: GestureOS tracks one press per instance and has
 no two-pointer gestures yet. These pages are concepts, not a shipped feature. More in the
 [Virtual pointer guide](docs/virtual-pointer.md).
+
+**Several cursors at once.** `createPointerField` keeps one `Gestures` and one virtual pointer per actor behind one set
+of handlers (`field.on`), stamps `e.actor` on every event, and takes a `map` hook for a calibrated surface (a projected
+wall) that cancels a press leaving it. See [Several pointers at once](docs/virtual-pointer.md#several-pointers-at-once)
+and `examples/field/`.
 
 ## Used in
 
@@ -274,8 +304,8 @@ when taking the gesture. Copy it into your agent's skills folder (for Claude Cod
 ## Roadmap
 
 - Two-finger view gestures (pan, zoom, rotate) as a separate module.
-- Dwell (stop on a target to activate) for virtual pointers: see the
-  [proposal](docs/virtual-pointer.md#dwell-proposal).
+- A dwell event (stop on a target to activate) for virtual pointers: not built; `sticky` presses and `createGauge` cover it, see
+  [Holding without a button](docs/virtual-pointer.md#holding-without-a-button).
 - Several simultaneous pointers in one instance (two hands).
 - Trackpad wheel intent (scroll vs pinch-zoom).
 - three.js layer (picking and camera helpers).
@@ -305,6 +335,11 @@ version to npm, tags the commit `v<version>` and makes a GitHub release from its
 same checks (typecheck, tests) without publishing. A version with a hyphen (`0.6.0-rc.1`) goes out under the dist-tag
 `next`: an app tries it with `npm install gesture-os@next` before the release, and a range like `^0.5.3` never picks it.
 A published version can never be replaced: fix forward with the next one.
+
+The coming minor lives on the branch `next` while main keeps releasing the current one: pull requests for it target
+`next`, whose `package.json` carries a release candidate (`0.7.0-rc.1`). A push to `next` publishes that version under
+the dist-tag `next`, and never a version without a hyphen. Merge main into `next` after each release of main (keep the
+release candidate's version); the minor is released by merging `next` into main with its final version.
 
 The workflow holds no npm token: it is the package's *trusted publisher* (npm, OIDC). The package's very first version is
 published by hand (`npm publish` from a clone of main, with two-factor authentication); then, on the package's npm page,

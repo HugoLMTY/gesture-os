@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
@@ -40,6 +40,14 @@
       "types": "./dist/grid/vue.d.ts",
       "default": "./dist/grid/vue.js"
     },
+    "./pages": {
+      "types": "./dist/pages/index.d.ts",
+      "default": "./dist/pages/index.js"
+    },
+    "./pages/vue": {
+      "types": "./dist/pages/vue.d.ts",
+      "default": "./dist/pages/vue.js"
+    },
     "./layout": {
       "types": "./dist/layout/index.d.ts",
       "default": "./dist/layout/index.js"
@@ -64,6 +72,22 @@
       "types": "./dist/presence/index.d.ts",
       "default": "./dist/presence/index.js"
     },
+    "./apps": {
+      "types": "./dist/apps/index.d.ts",
+      "default": "./dist/apps/index.js"
+    },
+    "./apps/vue": {
+      "types": "./dist/apps/vue.d.ts",
+      "default": "./dist/apps/vue.js"
+    },
+    "./home": {
+      "types": "./dist/home/index.d.ts",
+      "default": "./dist/home/index.js"
+    },
+    "./home/vue": {
+      "types": "./dist/home/vue.d.ts",
+      "default": "./dist/home/vue.js"
+    },
     "./relay": {
       "types": "./dist/relay/index.d.ts",
       "default": "./dist/relay/index.js"
@@ -75,6 +99,8 @@
   "files": [
     "dist",
     "skill",
+    "docs",
+    "!docs/media",
     "README.md",
     "virtual.d.ts",
     "CHANGELOG.md"

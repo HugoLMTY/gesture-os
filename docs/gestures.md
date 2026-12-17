@@ -164,6 +164,7 @@ wins.
 | `{ holdMs: null }` | Never hold: this press can only be a tap or a drag (sliders, scrollbars). |
 | `{ clickMs: number }` | Replace `clickMs` (the longest a tap may last) for this press. |
 | `{ inside: (x, y) => boolean }` | Cancel the press when the pointer leaves an area (see below). |
+| `{ sticky: true }` | While the press waits, moving neither disarms the hold nor starts a drag (for a trembling cursor); with `holdMs: null` it never holds and never drags. See [Holding without a button](virtual-pointer.md#holding-without-a-button). |
 
 ```ts
 gestures.on('press', (e) => (isSlider(e.target) ? { holdMs: null } : undefined))
@@ -236,6 +237,7 @@ const detach = attach(element, gestures, {
   filter: (ev) => !ev.altKey, // return false to ignore a pointerdown entirely
   listenCapture: false,       // register pointer listeners in the capture phase
   track: 'element',           // 'window': follow move / up on the window instead of the element
+  canvas: view3d,             // a presence canvas (places.canvas('view3d')): shown while the element is on screen, my pointer over it is my cursor
 })
 ```
 
@@ -251,6 +253,10 @@ const detach = attach(element, gestures, {
   `listenCapture`), only for pointers that went down on the element, so a drag is followed outside it **without**
   pointer capture. Use it with `capture: false`.
 - `blurCancels: false` does not bind the window `blur`; Escape (`escapeCancels`) is unchanged.
+- `canvas` (a canvas of [`createPlaces`](presence.md#places), or anything with `show(on)` and `cursor(c)`) shows it while the element is rendered
+  and in the window (an `IntersectionObserver` when there is one), publishes the pointer over the element as 0..1 of its box
+  (`canvasPoint(ev, box)` replaces that, `null` publishes nothing) and clears the cursor on `pointerleave`; the listeners are passive,
+  and the detach function hides the canvas. The same wiring without gestures is `attachCanvas` of `gesture-os/presence`.
 
 </details>
 
@@ -310,6 +316,7 @@ interface GesturesOptions {
 | `cancel(reason?)` | Cancel the active press, if any (default reason `'api'`). |
 | `active` | `{ type: 'drag' \| 'holdDrag' \| null, owner?: string }`: the gesture owned now and its handler id. |
 | `busy` | `true` while a drag or holdDrag is owned by a handler. |
+| `pressed(pointerId?)` | `true` while a press is active; with a `pointerId`, only when that pointer owns it. |
 | `destroy()` | Clear timers and handlers. |
 
 ### Handler types
@@ -347,6 +354,8 @@ interface AttachOptions {
   filter?: (ev: PointerEvent) => boolean
   listenCapture?: boolean        // default false
   track?: 'element' | 'window'   // default 'element'
+  canvas?: CanvasLike            // see above
+  canvasPoint?: (ev: PointerEvent, box: DOMRect) => { x: number; y: number; z?: number } | null
 }
 ```
 

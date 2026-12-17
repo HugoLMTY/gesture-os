@@ -8,7 +8,7 @@
 
 <code>import { createVirtualPointer } from 'gesture-os'</code>
 
-[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [Gaze](#gaze-concept) · [Dwell](#dwell-proposal) · [API](#api-reference)
+[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [Gaze](#gaze-concept) · [Holding without a button](#holding-without-a-button) · [Several pointers](#several-pointers-at-once) · [API](#api-reference)
 
 </div>
 
@@ -51,7 +51,10 @@ Three things to know:
 - **`targetAt(x, y)` becomes `e.target`** at `down`. Use it to hit-test your scene (a mesh, a tile, an entity id): the
   handlers then read `e.target` exactly as they would read a DOM element.
 - **One press per `Gestures` instance.** Two cursors (two hands, two players) are two instances, each with its own
-  virtual pointer. GestureOS has no two-pointer gestures yet.
+  virtual pointer. GestureOS has no two-pointer gestures yet. A [pointer field](#several-pointers-at-once) makes and
+  keeps those instances for you, one per actor.
+- **`isDown` follows the real press.** GestureOS can end a press on its own (the pointer left `inside`, `gestures.cancel('escape')`);
+  `isDown` is then false, `down()` opens a new press without an `up()` first, and a late `up()` or `cancel()` sends nothing.
 
 ## A game character as the cursor
 
@@ -149,13 +152,125 @@ gestures.on('press', (e) => ({ inside: insideOf(e.target as Element, 12) }))  //
 > The gaze pages of the demo are concepts, not a shipped feature. The two-hand pan / zoom / rotate seen next to the
 > gaze is the example's own maths, built from two `Gestures` instances.
 
-## Dwell (proposal)
+## Holding without a button
 
-A hand or gaze cursor has no button: it could activate by stopping on a target. This is **proposed, not built**: a
-`dwell` press config section (`dwellMs`, `dwellPx` for the stillness tolerance, off when `null`), a `dwell` event on
-the virtual pointer when its position stays within `dwellPx` for `dwellMs`, and `dwellProgress` (same shape as
-`holdProgress`) for the ring. The kit would then call `down()` / `up()` itself, so tap and hold keep their usual
-handlers. Until then, a dwell is a few lines of your own around `pointer.down()`.
+A hand or gaze cursor has no button, and it never stands still: it trembles. Three pieces make "stay on a target to
+activate it" work with the usual events, no extra event type:
+
+- **`sticky`**, returned from a `press` handler: while the press waits, moving neither disarms the hold nor starts a
+  drag. The hold fires at `holdMs` wherever the cursor is; with `holdMs: null` the press never holds and never drags, it
+  lasts until its release or a cancel. A move past the tap tolerance still forbids the tap. After the hold, the
+  tolerance before a `holdDrag` counts from where `held` fired, not from where the press began.
+- **`inside`**, as always: a move out of the target cancels the press with the reason `leave`. `sticky` + `inside`
+  replaces a huge `holdPx`.
+- **`createGauge({ fillMs, drainMs })`**: a pure 0..1 gauge. It fills while at least one id holds it, drains when nobody
+  does, never faster with more holders, and has no timer: it advances when read.
+
+One cursor, one hold: `held` is the activation and `holdProgress` draws the ring.
+
+```ts
+import { createGestures, createVirtualPointer, insideOf } from 'gesture-os'
+
+const gestures = createGestures()
+const cursor = createVirtualPointer(gestures, { targetAt: (x, y) => document.elementFromPoint(x, y) })
+
+gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 6) }))
+gestures.on('held', (e) => { activate(e.target); cursor.up() })   // releasing at once keeps the tremble from becoming a holdDrag
+gestures.on('holdProgress', (e) => ring.style.setProperty('--p', String(e.phase === 'end' ? 0 : e.progress)))
+```
+
+Several cursors on one target, and a ring that fades instead of snapping back: one gauge per target, held by every
+cursor that presses it. The press only keeps the cursor on the target (`holdMs: null`: no hold of its own); the gauge
+decides.
+
+```ts
+import { createGestures, createVirtualPointer, createGauge, insideOf } from 'gesture-os'
+
+const gauge = createGauge({ fillMs: 800, drainMs: 400 })   // one per target
+gauge.on('full', () => activate(button))
+
+function addCursor(id: string) {
+  const gestures = createGestures()                        // one instance per cursor: each has its own press
+  const cursor = createVirtualPointer(gestures)
+  gestures.on('press', () => ({ sticky: true, holdMs: null, inside: insideOf(button, 6) }))
+  // What the tracker calls every frame with this cursor's position.
+  return (x: number, y: number, over: boolean) => {
+    cursor.move(x, y)
+    if (over && !cursor.isDown) cursor.down()
+    if (cursor.isDown) gauge.hold(id); else gauge.release(id)   // isDown is false as soon as `inside` cancelled the press
+  }
+}
+
+const frame = () => { ring.style.setProperty('--p', String(gauge.read())); requestAnimationFrame(frame) }
+```
+
+The gauge does not know `Gestures`: your code connects them. `hold` and `release` do nothing when repeated, so calling
+one of them every frame is fine. Read the gauge with one clock (pass `now` to `createGauge` when your inputs carry their
+own times).
+
+## Several pointers at once
+
+Two hands, four players, a room full of people: each cursor is an **actor** (a name you choose) with its own press.
+`createPointerField` keeps one `Gestures` instance and one virtual pointer per actor, creates them at the actor's first
+contact and destroys them when the actor goes. Handlers are registered once, on the field, and reach every actor, those
+already there and those who come later. Every event carries `e.actor`.
+
+```ts
+import { createPointerField } from 'gesture-os'
+
+const field = createPointerField<Tile>({
+  targetAt: (x, y, actor) => tileAt(x, y),     // becomes e.target at that actor's down; null: nothing there
+})
+
+const off = field.on('tap', (e) => (e.target ? choose(e.target, e.actor!) : false), { id: 'tile.choose' })
+
+// What your trackers, sockets or gamepads say, every frame: the whole list of cursors.
+field.sync([
+  { actor: 'ann', x: 120, y: 80, down: true },
+  { actor: 'bob', x: 340, y: 200 },            // `down` omitted: the button is left as it is
+])
+
+field.pressed()      // Set of the targets held now, all actors together (a target held by two actors is in it once)
+field.pointers()     // [{ actor, x, y, isDown, inside }]
+field.remove('bob')  // his press, if any, ends with a `cancel` (reason 'api')
+field.destroy()      // every instance, press and timer
+```
+
+`sync` creates and moves the listed cursors and removes the absent ones. `down` is the **state of the actor's
+button**, safe to repeat at every frame: a press opens when it goes from false to true (and the cursor is on the
+surface), `false` releases. A press that ended on its own (`field.cancel()`, an escape, the cursor leaving the surface)
+is not opened again while the button stays down: the actor releases first, as with a mouse. For one actor at a time
+there are `move`, `down`, `up`, `cancel` and `remove`, with the same meaning as on a virtual pointer (`down()` is the
+button going down: it always opens a press when none is active). The pointer ids are distinct, so a handler that keeps a stream per `e.pointerId` (the command layer
+does) keeps one per actor.
+
+**`actor` on gestures.** `createGestures({ actor })` stamps `e.actor` on every event of that instance. It is passed,
+never interpreted. `createCommands({ gestures })` copies it into `CommandEvent.actor` (and the `ValueEvent` of the values
+it writes), so a command knows who triggered it. Without the option nothing changes: the events have no `actor` field.
+
+**A calibrated surface.** `map(x, y)` turns what the input says into the coordinates your handlers see, or returns
+`null` when the point is not on the surface (a camera looking at a wall, a projected plane, a homography: the maths stay
+yours). It is called at each `move`, `down` and `sync` entry. A cursor that goes off the surface cancels its press with
+the reason `leave`, `inside` becomes false, `isDown` becomes false, and a `down` outside is ignored; coming back in
+allows a new press (with `sync`, once the button has been released). `x` and `y` of `pointers()` are the mapped ones, the last inside while the cursor is outside.
+
+**Time.** The field has no clock of its own: `now`, `setTimer`, `clearTimer` (and `ticker`) go to every instance, so a
+game can give its own, and a test can drive all the actors with one.
+
+```ts
+// A target that fills while anyone holds it (see Holding without a button): a gauge fed from the field.
+const gauge = createGauge({ fillMs: 800, drainMs: 400 })
+const heldBy = new Map<string, unknown>()
+field.on('press', (e) => { heldBy.set(e.actor!, e.target); return { sticky: true, holdMs: null } })
+function frame() {
+  for (const p of field.pointers()) (p.isDown && heldBy.get(p.actor) === button ? gauge.hold(p.actor) : gauge.release(p.actor))
+  ring.style.setProperty('--p', String(gauge.read()))
+}
+```
+
+> [!NOTE]
+> Still one press per instance: an actor has one button. Two-pointer gestures (pinch with two actors) are yours to build
+> from `pointers()`. A runnable page is in `examples/field/` (build first: it imports `dist/`).
 
 ## Testing with a virtual pointer
 
@@ -203,11 +318,41 @@ may want `'touch'`).
 | Member | Description |
 | --- | --- |
 | `move(x, y)` | Move the cursor. While up it only updates the position. |
-| `down({ button?, mods? })` | Press at the current position (`button` default `'left'`). Ignored while already down. |
+| `down({ button?, mods? })` | Press at the current position (`button` default `'left'`). Ignored while already down; opens a new press if GestureOS ended the last one. |
 | `up()` | Release at the current position. Ignored while up. |
 | `cancel()` | Cancel the press (reason `'api'`). Ignored while up. |
 | `x`, `y` | Current position (read-only). |
-| `isDown` | Whether the button is down (read-only). |
+| `isDown` | Whether the button is down **and** its press is still the active one (read-only): false after GestureOS ended the press itself (`leave`, `escape`, `cancel()` on the instance…). |
+
+### `createPointerField(options?)`
+
+```ts
+function createPointerField<T = unknown>(o?: PointerFieldOptions<T>): PointerField<T>
+
+interface PointerFieldOptions<T> {
+  config?: PressConfig | (() => PressConfig)
+  targetAt?: (x: number, y: number, actor: string) => T | null
+  map?: (x: number, y: number) => { x: number; y: number } | null   // null: off the surface
+  kind?: PointerKind                                                 // default 'mouse'
+  now?: () => number
+  setTimer?: GesturesOptions['setTimer']
+  clearTimer?: GesturesOptions['clearTimer']
+  ticker?: GesturesOptions['ticker']
+}
+```
+
+| Member | Description |
+| --- | --- |
+| `on(type, handler, opts?)` | Registers on every instance, present and future. The returned function unregisters everywhere. |
+| `move(actor, x, y)` | Moves the cursor (created at first contact). While up it only updates the position. |
+| `down(actor, { button?, mods? })` | Presses at the current position (0, 0 for an actor that never moved). Ignored while down or off the surface. |
+| `up(actor)` · `cancel(actor?)` | Releases; cancels one press, or all of them when no actor is given (reason `'api'`). |
+| `sync(cursors)` | The whole list at once: `{ actor, x, y, down? }`. `down` is the button's state (a press opens when it goes from false to true, `false` releases, omitted leaves it); absent actors are removed. |
+| `remove(actor)` | Cancels its press (reason `'api'`) and destroys its instance. |
+| `pointers()` | `{ actor, x, y, isDown, inside }` of every cursor. |
+| `pressed()` | The set of targets held now, every actor together. |
+| `gesturesOf(actor)` | The actor's `Gestures` (for `createCommands`, `describe()`…), or `undefined`. |
+| `destroy()` | Removes every actor; later calls do nothing. |
 
 ---
 

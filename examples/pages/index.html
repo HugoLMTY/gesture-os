@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS pages demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: #e8ecf4; background: #12161f; overflow: hidden }
+    body { display: grid; grid-template-rows: 48px 1fr 56px }
+    #toolbar { display: flex; gap: 8px; align-items: center; padding: 0 12px; background: rgb(255 255 255 / .04); border-bottom: 1px solid rgb(255 255 255 / .08) }
+    #toolbar strong { margin-right: 8px }
+    button { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer }
+    button:hover { background: rgb(255 255 255 / .14) }
+    button[aria-pressed="true"] { background: #3d6be5; color: #fff }
+    #status { margin-left: auto; color: #8d99b8; font-variant-numeric: tabular-nums }
+    #viewport { position: relative; overflow: hidden; user-select: none }
+    #track { display: flex; height: 100%; will-change: transform }
+    .page { flex: 0 0 100%; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; text-align: center }
+    .page h1 { margin: 0; font-size: 40px }
+    .page p { margin: 0; color: rgb(255 255 255 / .8); max-width: 520px }
+    .page .row { display: flex; gap: 12px; align-items: center }
+    .page input[type=range] { width: 240px }
+    #nav { display: flex; gap: 8px; align-items: center; justify-content: center; border-top: 1px solid rgb(255 255 255 / .08) }
+    #nav button { height: 36px }
+    #nav .dot[aria-current="page"] { background: #3d6be5; color: #fff }
+    #log { position: fixed; right: 12px; bottom: 64px; width: 280px; max-height: 40vh; overflow: hidden; font: 12px ui-monospace, monospace; color: #8d99b8; pointer-events: none }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <strong>Pages</strong>
+    <button id="loop" aria-pressed="true">Loop</button>
+    <button id="idle" aria-pressed="false">Idle return (6 s)</button>
+    <button id="hide">Hide / show "Media"</button>
+    <button id="add">Add a page</button>
+    <button id="remove">Remove the last</button>
+    <span id="status"></span>
+  </div>
+  <div id="viewport"><div id="track"></div></div>
+  <div id="nav"></div>
+  <div id="log"></div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

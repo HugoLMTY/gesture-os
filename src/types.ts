@@ -59,9 +59,14 @@ export interface GestureEvent {
   target?: unknown      // whatever the adapter passes at down
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
+  actor?: string        // who acts: the `actor` option of the Gestures instance, passed through, never interpreted
 }
 /** What a 'press' handler may return: per-press overrides. `inside` cancels the press (reason 'leave') on a move to a point where it is false. */
-export interface PressOverrides { holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean }
+export interface PressOverrides {
+  holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean
+  /** While the press waits, moving neither disarms the hold nor starts a drag; with `holdMs: null` it never holds and never drags. Default false. */
+  sticky?: boolean
+}
 export type HandlerResult = boolean | void | PressOverrides
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {

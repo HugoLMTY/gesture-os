@@ -67,7 +67,7 @@ export interface GestureEvent {
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press
 }
-export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number }
+export type HandlerResult = boolean | void | { holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean; sticky?: boolean }
 export type Handler = (e: GestureEvent) => HandlerResult
 export interface HandlerOptions {
   priority?: number            // higher is asked first. default 0. ties: registration order
@@ -80,7 +80,7 @@ export interface HandlerOptions {
 ## press.ts — pure machine
 ```ts
 export type Phase = 'wait' | 'held' | 'drag' | 'holdDrag' | 'off'
-export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number }
+export interface Press { phase: Phase; kind: PointerKind; x0: number; y0: number; t0: number; x: number; y: number; holdMs: number | null; clickMs?: number; sticky?: boolean }
 export type Out =
   | { type: 'held' } | { type: 'dragStart'; held: boolean } | { type: 'dragMove' } | { type: 'dragEnd'; cancelled: boolean }
   | { type: 'tap' } | { type: 'hold' } | { type: 'cancel' }
@@ -95,6 +95,10 @@ export function nextDeadline(p): number | null                  // t0 + holdMs w
 ```
 Rules: holdMs 0 = held immediately at the first tick/move/up (a move beyond tolerance then yields holdDrag);
 holdMs null = never held (a long motionless press released after clickMs emits nothing). Functions never mutate.
+`sticky` (a `press` override, default false; the first object with `sticky: true` sets it): in 'wait', a move never disarms the hold
+and never starts a drag; moving past the tap tolerance still sets noTap. At the deadline the hold fires as usual; with holdMs null the
+press stays in 'wait' until its release or a cancel. In 'held', the tolerance before a holdDrag counts from where 'held' fired (hx, hy):
+holdDragPx when set, else the tap tolerance. `inside` still cancels with reason 'leave'. Without it nothing changes.
 'off' absorbs everything (returns [p, []]).
 
 ## gestures.ts — dispatcher (no DOM)
@@ -116,10 +120,14 @@ export interface Gestures {
   cancel(reason?): void              // cancel the active press, if any
   readonly active: { type: 'drag' | 'holdDrag' | null; owner?: string }  // gesture currently owned (owner = handler id)
   readonly busy: boolean             // a drag or holdDrag is owned by a handler
+  pressed(pointerId?: number): boolean  // a press is active (owned by that pointer, when given); the virtual pointer's isDown reads it
   destroy(): void
 }
 export function createGestures(opts?: GesturesOptions): Gestures
 ```
+`GesturesOptions.actor?: string` is stamped on every event of the instance (`GestureEvent.actor`, absent when not given), never interpreted; `createCommands({ gestures })` copies it into `CommandEvent.actor`.
+
+Pointer field (`src/field.ts`, root export): `createPointerField<T>({ config, targetAt(x, y, actor), map(x, y) → {x, y} | null, kind, now, setTimer, clearTimer, ticker })` keeps one `Gestures` (with `actor`) and one `VirtualPointer` (distinct pointer ids) per actor, created at first contact, destroyed by `remove`, `sync` (absent) and `destroy`. `on` registers on every instance, present and future, and returns one unsubscribe. `map` is called at each `move` / `down` / `sync` entry; `null` = off the surface: the press is cancelled with reason `'leave'`, `inside` is false, a `down` there is ignored. `pressed()` is the set of held targets, all actors. `sync(list)` creates, moves and removes the absent; its `down` is the button's state, repeatable at every frame: a press opens only when it goes from false to true with the cursor inside (a press ended by `leave`, `cancel()` or an escape is not reopened while the button stays down), `false` releases, omitted leaves it; `down(actor)` is the edge itself and opens a press whenever none is active. A removed actor's press ends with `cancel` (reason `'api'`). No clock, no DOM. One press per instance still.
 Dispatch rules:
 1. ONE active press at a time: the first pointer down (primary). While a press is active, other MOUSE/PEN downs are ignored.
 2. On down: emit 'press' to all matching handlers in priority order. The first handler returning an object with a
@@ -508,6 +516,58 @@ fires on repeat only with `repeat: true`; a value step binding fires on repeat u
   in the Panels section, the panel commands. CHANGELOG `0.4.0`. `package.json` version `0.4.0`. `skill/SKILL.md`:
   short section on commands, bindings and values.
 
+# Pages (gesture-os/pages) — behaviour
+
+Files: `src/pages/{index,core,config,dom,commands,vue}.ts`. Framework-free except `vue.ts`; nothing touches the DOM at import time.
+
+- `PageDef { id, name?, icon?, kind?, on? }`: an entry with no usable string id, or a repeated id (the first wins), is dropped. `list` = the pages with `on !== false`; it is the same array until the shown pages really change.
+- `createPages({ pages?, current?, config?, apps?, now?, setTimer?, clearTimer? })`. `current` starts as the given id when shown, else the first shown page, else `null`. `index` is its rank in `list` (-1 without).
+- `go(id, why = 'api')`: `false` and nothing emitted for the current page or a page that is not shown; else `change { current, previous, why }` with `why` in `api | drag | idle | list | restore`. `next()` / `prev()` step in `list`, wrapping with `config.loop`, `false` when they cannot move (one page, no loop at an end).
+- `setPages`: the current page stays when still shown; else the page at its old rank in the new list, else the last (`change` with `why: 'list'`); `list` is emitted when `all` changed. An empty list makes `current` `null`. A drag in progress is cancelled.
+- Idle: with `config.idleMs > 0`, after `idleMs` without `touch()`, `go(idlePage, 'idle')` (the first shown page when `idlePage` is null or not shown), then `idle { page, idleFor }`. `touch()`, `go`, a list change and the end of a drag restart the timer; it is stopped during a drag; arriving by idle does not restart it; the page already being there does nothing. With `apps` (`{ front(), on('front', fn) }`, or `setApps`) and `config.idleInApp` false, no timer runs while `apps.front()` is not null, and a `front` event restarts the wait (`arm`); `idleInApp: true` or no `apps`: as before.
+- `configure(patch)`: resolves `{ ...config, ...patch }` through the same validation as the config (invalid values and unknown keys keep the old value), swaps in a new frozen `config`, restarts the idle timer and emits `config { config, changed }` when at least one key changed (`true`), else `false` and nothing. `setApps(apps | null)` replaces the plugged applications (listener removed on `null` and at `destroy`). `createHome` calls `setApps` on a `Pages` it created, never on one it was given.
+- Drag: `beginDrag()` (stops the timer), `dragTo(offset)` in pages, positive towards the next page. Past the first or last page the overshoot is multiplied by `config.edgeResistance`; a drag never loops. `endDrag({ velocity?, cancel? })`: unless cancelled, one page when `|offset| > dragShare` (the sign of the offset), else when `|velocity| > flickSpeed` pages per second (the sign of the velocity); never outside `list`; then `change` with `why: 'drag'`. The `drag` event carries `{ active, offset }`.
+- `snapshot()` = `{ v: 1, current }`; `restore(s)` ignores anything else and goes to a shown page with `why: 'restore'`.
+- `attachPager(el, pages, { axis = 'x', grab?, noGrab?, size?, window? })`: pointerdown (primary, button 0) on `el` calls `pages.touch()`; it does not start from `button, a, input, select, textarea, label, canvas, [role="slider"], [role="switch"], [data-gos-no-drag]` (+ `noGrab`), from an element between the target and `el` that scrolls, nor, with `grab`, from outside an element matching it. The window is followed from then on. After `config.dragPx` along the axis (the offset starts at 0 from that point) the drag begins and the pointer is captured; if the other axis exceeds `dragPx` and dominates first, the gesture is given up. Offset = -travel / page length (`size()` or the element's client size). Velocity = pages per second over the last 100 ms. Release: `endDrag({ velocity })`; cancel, blur or detach: `endDrag({ cancel: true })`. The click that follows a real drag is swallowed once (350 ms). Sets `touch-action` to `pan-y` (`pan-x` for the y axis) and restores it on detach.
+- `pageCommands(pages, commands, { prefix = 'pages', choice = false })`: `<prefix>.next`, `<prefix>.prev`, `<prefix>.go` (`args.id`), each returning whether it moved (`false` = not taken); with `choice`, the choice `<prefix>.page` (options = shown ids, read at each use). No default binding.
+- Config (`pages` top-level key, `resolvePagesConfig`, `checkPagesConfig`): `loop` true, `idleMs` null, `idlePage` null, `idleInApp` false, `dragPx` 12, `dragShare` 0.12, `flickSpeed` 0.5, `edgeResistance` 0.3. Invalid values are replaced by the default, unknown keys are warned.
+- Vue: `providePages(optionsOrPages)` (a controller it created is destroyed with the scope), `usePages()` → `{ pages, list, current, index, drag }`, `pagesKey`.
+
+---
+
+# Home (gesture-os/home) — document and controller
+
+Source of truth for `src/home/`. Files: `src/home/{index,doc,core,commands,vue}.ts`. Framework-free except `vue.ts`; no DOM, no timer of its own (the pages controller's are injectable), nothing runs at import time, nothing throws.
+
+## The document
+- `HomeDoc { v: 1, pages: HomePage[] }`. `HomePage` = `PageDef` + `kind` (`'grid'` | `'app'` | a type declared in `rules.kinds`; absent or not a string: `grid`), `tiles` (portrait cells), `landscape?` (the layout of a landscape screen, in landscape cells; absent: the portrait one transposed, `[]` is an own empty layout), `app?` (page `app`), `backdrop?` (page `grid`), `data?` (declared types). `HomeTile` = `GridTile` + `type` `'app' | 'widget'`, `ref`, `options?`.
+- `sanitizeHome(raw, rules)`: accepts `{ v, pages }` or an array of pages (the version is not checked). Page ids `[A-Za-z0-9_-]{1,32}`, the first of a repeated id wins, at most `rules.maxPages` (default 24; 0 allowed). `name` and `icon`: non-empty strings of at most 200 characters; `on` is kept only when `false`. A page `app` needs a valid application id (`[a-z0-9][a-z0-9-]{0,31}`) and has no tiles, backdrop or data. A `grid` page keeps `backdrop` when it is a valid application id and has no `data`. A page of another type is kept only when `Object.hasOwn(rules.kinds, kind)`; its `data` goes through `sanitize` (a throw drops the data) or, without it, is kept as a JSON copy when at most 16 KB; its tiles and `landscape` are read like a grid page's; it has no backdrop.
+- Tiles: read in order. An entry needs a string id (1..128, the first of a repeated id wins) and four finite numbers; `type` is `app` only when it says so, `ref` is the given non-empty string of at most 128 characters else the id, `options` is kept (as a JSON copy) when a plain object of at most 4096 characters of JSON. Then `rules.knows(tile)` (false or a throw removes it), then `rules.uniqueRef` (the first tile of a `ref` wins, per list), then `sanitizeGrid` with `rules.limits` (`landscapeOf(rules)` for `landscape`): sizes brought into the allowed ones, positions into the grid, overlaps pushed down, what no longer fits dropped. A ref taken by a tile that `sanitizeGrid` then drops stays taken.
+- `landscapeLimits(limits)`: columns and rows swapped, `sizeOf` = `transposedRange(limits.sizeOf(id))`. `landscapeOf(rules)`: `rules.landscape` when given (a landscape grid that is not the portrait one seen sideways), else `landscapeLimits(rules.limits)`, the same object for the same rules and the same `limits`.
+- `tilesInView(page, landscape, rules?)`: `[]` for a page `app`; portrait: `tiles`; landscape: `landscape` else the transposed tiles (the same array for the same `tiles` array). With `rules.landscape`, each transposed tile is replaced by `{ ...tile, ...clampTile(tile, rules.landscape) }` when that changes it (the same tile object otherwise; the same array for the same `tiles` array and the same grid); overlaps are not resolved. An own `landscape` layout and the portrait view are never fitted.
+
+## Operations (pure)
+Each returns a new document sharing the untouched pages, or the very same document when nothing can be done. They do no geometry beyond what is said here: the caller (a grid) resolved the layout, `sanitizeHome` cleans it later.
+- `withTile(doc, page, tile, landscape = false)`: replaces the tile of that id in the view's list, else appends it. In landscape the tile is in cells of the landscape view: it goes to the page's own landscape layout when it has one, else to the portrait layout, transposed back (the page stays automatic; only `withOwnLandscape` makes an own layout). `withoutTile` follows the same rule. Not on a page `app`.
+- `withoutTile`: removes it from the view's list; unchanged when it is not there.
+- `withPage(doc, page, index?)`: replaces the page of that id (keeping its place unless `index`), else inserts at `index` (default last); `index` is clamped, an invalid id leaves the document unchanged. `withoutPage`. `movedPage(doc, page, to)`: `to` is a rank among all the pages (hidden included), clamped.
+- `withOwnLandscape(doc, page, rules?)`: `landscape` = a copy of `tilesInView(page, true, rules)` (the transposed tiles, fitted to `rules.landscape` when given; unchanged when there is one already, or for a page `app`). `withAutoLandscape` deletes it. The other operations read the view without `rules`: the layout as it is kept.
+- `movedTile(doc, from, tile, to, landscape = false, rules?)`: moves a tile of the view to another page. In landscape each page is edited where its landscape view comes from: its own landscape layout when it has one (its portrait layout is untouched), else its portrait layout, transposed back. Refused (the document unchanged) when `from === to`, a page or a tile is unknown, either page is `app`, the destination holds the same id or (with `rules.uniqueRef`) the same `ref`. Destination `grid`: with `rules` the tile is brought into the allowed sizes (`clampTile`) and put at `firstFreeSpot` of the view's limits, none = refused; without `rules` the grid is inferred (columns = the widest right edge among the destination's tiles and the tile, rows = used rows + the tile's height), so a place always exists. A source of another type: `kinds[kind].take(data, tile)` gives `{ data, tile }` (the page's `data` is replaced; the page's own tiles are not searched); a destination of another type: `kinds[kind].put(data, tile)` gives the new data. No `rules`, no hook, `null` or `undefined` answers and throws all mean refused.
+- `sameHome(a, b)`: same content, whatever the order of the keys; the order of pages and of tiles counts.
+
+## The controller
+- `createHome({ doc?, rules, apps?, landscape = false, pages? })`. `pages` is `PagesOptions` (a `Pages` is made from the document's pages, with those options, and destroyed with the home) or a `Pages` (told `setPages(...)` at creation and at every change of the document, never destroyed by `destroy()`). The pages given to `Pages` are `{ id, name?, icon?, kind, on? }`; the home's document keeps the rest.
+- Controlled: `setDoc(raw)` cleans, does nothing when the result is `sameHome`, else replaces the document, calls `pages.setPages`, updates the embeds and emits `doc { doc, previous }`. `propose(doc)` cleans and emits `commit { doc }` (always), changing nothing.
+- `tiles(page = current)`: `tilesInView` of that page for the current orientation; `[]` for an unknown page. `setLandscape(v)` emits `view` when it changes. `view { current, landscape }` is emitted when the current page changes (by `pages`, or because the document moved it) and when the orientation changes. `rules` is the object given at creation; `limits` is `rules.limits` in portrait and `landscapeOf(rules)` in landscape, read once (the same object each time). `tiles()` and `activate()` read `tilesInView(page, landscape, rules)`.
+- `activate(page, tile)`: looks in the current orientation's tiles. `app` tile: needs a registry that has `ref` registered, then `apps.open(ref)` and `true`; else `false`. `widget` tile: emits `tile { page, tile }`, `true`. Unknown page or tile: `false`.
+- Embeds, with a registry: for each page in `pages.list` (shown): a page `app` gets `apps.embed(page.app, 'page:' + id, { role: 'page' })`, a `grid` page with `backdrop` gets `apps.embed(backdrop, 'backdrop:' + id, { role: 'backdrop' })`. An embed is active when its page is `pages.current` and `apps.front() === null` (so never under a kiosk profile). They are checked again at every `front`, `list` and `runs` event of the registry and at every change of the document or the current page: one whose page, application or run is gone is stopped, a missing one (its application registered since, or its run closed from outside) is made again; an application not registered yet is skipped. `embedOf(page, role)` gives the live embed (`null` for none); the host attaches the element (`embed.attach(el)`). `setApps(registry | null)` stops every embed and makes them again on the new registry; `destroy()` stops them and leaves the registry alone. `embeds { apps }` is emitted when an embed was made or stopped or when `setApps` gave another registry: once, at the end of the outermost check, so every embed of that change is in place (one `setDoc` that stops two and makes one is one event; a run closed from outside and made again is one event). Before `view` and `doc` when the same call emits them. Not emitted for `setActive` alone, for `setApps` with the registry already plugged and no embed, nor by `destroy()`.
+- `snapshot()` = `{ v: 1, doc, current }`; `restore(s)` ignores what is not `v: 1`, sets the document when it is an object or an array, then goes to `current` with `why: 'restore'` when it is a string.
+- Listeners are called in order; one that throws does not break the home. After `destroy()` every call does nothing.
+- `homeCommands(home, commands, { prefix = 'home', choice = false })`: `pageCommands(home.pages, commands, { prefix, choice })` plus `<prefix>.show` (`apps.home()`; not taken without a registry, or when it answers `false`).
+- Vue: `provideHome(optionsOrHome)` (one it created is destroyed with the scope), `useHome()` → `{ home, doc, list, current, landscape, limits, apps, tiles, embedOf }` (the refs follow `doc`, `view`, `embeds` and the pages' `list`; `tiles(page?)` and `embedOf(page, role)` read them, so a computed or a render that calls them follows), `homeKey`. `useHome` throws a readable error when nothing is provided.
+
+---
+
 # Handoff (gesture-os/handoff) — protocol
 
 A view (its content, settings, menus and windows) moves or is copied from a *source* screen to a *target* screen. The
@@ -729,6 +789,74 @@ the whole audience when made or removed, and to a newcomer alone, with what is l
 again replaces the ping (point and hold). A receiver drops a ping when its hold ends and every ping of a participant who leaves,
 keeps at most its own `perAuthor` (default 3) per author (the oldest going), and accepts a ping when its `canPing` allows the
 sender's role as it sees it (default every role).
+
+## Places (`createPlaces`)
+Which surface each screen shows, and ephemeral state per surface. On top of a presence (`extend`), so it reaches exactly the audience.
+A **canvas** is a surface with an id (`[A-Za-z0-9][A-Za-z0-9:._-]{0,63}`): a page (space `page:<id>`), an application (`app:<id>`) or a
+canvas the app declares (`canvas:<id>`). Two kinds of presence message types.
+
+A canvas's `cursor(c, { sub })` publishes the cursor in `<space>/<sub>` (`sub`: 1 to 32 characters, no whitespace or control character, the whole space at most `PRESENCE_LIMITS.id`; an invalid one is ignored, the cursor goes to `<space>`); `canvas.owns(s)` / `spaceWithin(s, root)` is `s === root` or `s` starts with `root + '/'`, and every clearing of my cursor by a canvas (`cursor(null)`, `show(false)`, `destroy`) uses it. `x:place` never carries a sub: `here`, `together` and `at` are those of the canvas.
+
+`x:place`, body `{ page, app, canvases, at, hi?, re? }`: `page` / `app` the page current and the application in front (an id or
+null), `canvases` the declared canvases shown (at most 16, ids as above, once each), `at` the one the screen is on (one of
+`canvases`, else null). A receiver keeps the last place of each participant and forgets it when the participant leaves; what has not
+the shape is dropped field by field (not the message). A screen shows the surfaces `app:<id>` if an application is in front, else
+`page:<id>` if a page is current, plus `canvas:<id>` for each of `canvases`; two screens are *together* when they share one. Sent to
+the audience when what a screen shows changes (changes of one turn are one send), in full with `hi: 1` to a newcomer and at start;
+a `hi` without `re` is answered once, to its sender alone, with `re: 1`.
+
+`x:ch:<name>` (`name` `[a-z0-9][a-z0-9:-]{0,63}`), one extension for every channel of that name; every body names its surface `sp`:
+`{ sp, st }` a delta of the state (an object, at most 64 keys of at most 64 characters, per-key last write wins; with `full: 1` it is
+the whole state), `{ sp, c, b }` a command of type `c` (1..100 characters) with body `b`, `{ sp, ask: 1 }` a request for the state.
+The sender sends addressed, only to the screens whose place shows `sp` (for the session scope, to everyone); a receiver ignores a
+message whose `sp` is not the surface of one of its channels of that name, or whose sender does not show it. A state delta needs the
+role `full` (`canOp(role, 'state')`), a command `canOp(role, c)`; the sender checks its own role. A body over `PRESENCE_LIMITS.body`
+is dropped. A channel sends deltas at most `hz` times a second and always sends the last value. A newcomer on a surface gets the whole
+state from the present screen with the smallest peer id; a state is emptied when its surface goes (the canvas is hidden, the main
+surface changes). Following: the place of the participant followed is applied (`pages.go`, `apps.open` or `apps.home`), and a canvas
+that the screen declares and does not show, on which the followed one is, gets `bring` once per arrival.
+
+# Apps (gesture-os/apps) — contract and lifecycle
+
+Source of truth for `src/apps/`. No DOM access, no framework, no timer; `options.now` is the only clock.
+
+## Runs
+- An application id matches `[a-z0-9][a-z0-9-]{0,31}`. A **front** run is named by the id (one per application); an **embed** is `<id>@<key>` (`key` `[A-Za-z0-9._:-]{1,64}`) with a role other than `front` (default `page`; `backdrop` and free names).
+- States: `starting` (waiting for an element, or for `bind`, or `mount` in flight), `active`, `paused`, `suspended` (unmounted, state kept). `AppRun { run, app, role, state, frontAt, thumbnail }`.
+
+## open / home / close / suspend
+- `open(B)`: unknown id -> `refused` (`unknown`), `false`. Else the switcher closes; the front A is left (`pause()`, `paused`, thumbnail asked), B is `starting` and becomes the front. With `mount`: once `attach(B, el)` has been given, `mount(el, ctx)` is awaited; without `mount`: `bind(B, instance)` is awaited. Then B is `active` and the promise gives `true`. If `mount` throws or rejects (or returns no instance with `unmount`): `error` (`mount`), B is removed, A resumes (else the kiosk base, else no front), the promise gives `false`. Opening a run already `active` in front: `true`, nothing called. A `starting` run replaced by another `open` is cancelled (its promise gives `false`; a late mount result is unmounted at once).
+- `home()`: no kiosk: the front is paused, `front()` is `null`, `false` if there was none. Kiosk: see below.
+- `close(run?)` (default the front): unmount, forget, no state kept; refused (`kiosk`) for the base. Closing the front leaves no front (kiosk: the base takes it back).
+- `suspend(run)`: `snapshot()` then `unmount()`, `suspended`; refused for the base (`kiosk`), for the active front (`front`), for a run with no instance (`state`).
+- `maxAlive`: after each mount, while more than `profile.maxAlive` front runs are mounted, the paused run with the oldest `frontAt` (never the base) is suspended. `keepAlive: false` suspends when the run leaves the front.
+- A thumbnail is asked (`thumbnail()`, sync or promise) when a front run is paused, kept if a string of 1 to 65 536 characters.
+
+## Kiosk
+`profile.kiosk = <id>`: the base opens when it is registered (or when the profile is set), is never closed or suspended, stays mounted when another application opens over it (`paused`). One application on top at most: opening another, or `home()`, or `close()`, unmounts it without keeping state, whatever its `keepAlive`; `home()` gives the front to the base and returns `false` if the base is already in front; `open(base)` is `home()`. If the base itself is `starting` when another application opens, it is not cancelled: it settles `paused`. `setSwitcher(true)` needs `profile.switcher`.
+
+## Element, box, commands
+- `attach(run, el | null)` records the element of a run (forgotten when the run is removed). A new element for a mounted `mount` run remounts it (snapshot, unmount, mount); `null` takes the instance away (snapshot kept): the run goes `starting` if it must be shown (the front, a wanted embed), else `suspended`.
+- `ctx.box()` = `options.box(run, el)` for that run's element; `{ width: 0, height: 0, landscape: false }` without element or without `options.box`. `resize(run?)` reads again and calls `instance.resize(box)` only when width, height or landscape changed since the last mount or resize.
+- `ctx.command(name, handler, opts)` registers on `options.commands` a handler that answers `false` unless the run is `active`, and is removed at unmount.
+- `claimed(trigger)`: the `claims` of the active front run, or of an active run with role `page`. `claims()` is the sorted union of those (the same array until it changes); the event `claims { claims }` fires after any change of it (front, state of a run, `update`, register, removal), checked at the end of each change, never for an empty-to-empty move.
+- `update(id, patch)`: `patch` has `name` (non-empty string), `icon`, `color` (string or `null` to remove), `claims` (array of strings or `null`); other keys (`id`, `mount`, `keepAlive`) are ignored. Any invalid value, an unknown id or a definition that cannot be written (the previous values are put back) is `refused` `update` (`unknown` / `invalid`) and `false`; fields already equal are not changes (`true`, nothing emitted); otherwise the registered definition object is changed in place and `update { id, app, changed }` then `list` are emitted.
+- `bind(run, null)` calls the instance's `snapshot()` (an error event if it throws) and keeps a value that is not `undefined` as the run's state, then drops it without `unmount`. `ctx.state` is read live (the state kept, as of now).
+- `ctx.live`: `null` without `options.places`; else `{ space, here(), cursor(c, { sub }?), owns(space), channel(name, o) }` over `options.places.app(<app id>)` (`space` `app:<id>`, `here()` is `{ id, name, color, self }` and the same array until the source's changes). The channels it hands out are closed at unmount, and after it `live` does nothing; a `places.app` that throws gives `live` `null`.
+
+## Snapshot
+`{ v: 1, front: string | null, runs: [{ app, state? }] }`: front runs only, most recent first, `state` = the instance's `snapshot()` (or the kept one), omitted when `undefined`. `restore(s)`: reads leniently (an object, `v` absent or 1, at most 64 entries, known applications once each), drops the current front runs, creates the others `suspended` with their state, opens the base (kiosk) and then the front.
+
+## Profiles
+`ScreenProfile { id, home, switcher, edit, kiosk, maxAlive, grid { columns, rows }, unit { cells, share }, idleMs }`. `resolveProfile(base, ...layers)`: a fresh complete profile (base = a `PROFILES` name, or a profile completed from `tablet`), then each layer, invalid fields ignored. `checkProfile(layer)`: messages, `[]` when clean. Neither throws.
+
+## Stage, commands, handoff view, Vue
+Files: `src/apps/{dom,commands,handoff,vue}.ts`. Framework-free except `vue.ts`; nothing runs at import time; every registration returns its own undo; nothing throws.
+- `elementBox(run, el)`: `getBoundingClientRect()` width and height (a non-finite or negative number is 0), `landscape` = width >= height; no element, no `getBoundingClientRect` or a throw gives `{ 0, 0, false }`.
+- `createAppStage(host, apps, { role = 'front', window? })`: on every `runs` event (and once at creation) it shows the runs of the role (`apps.runs()` for `front`, else `apps.embeds()` of that role) whose state is not `suspended`: one `div` per run, appended to `host` once and never moved, attributes `data-gos-app` = the run, `data-gos-state` = the state, `inert` unless `active`; for a new child `apps.attach(run, el)` comes after it is in the host. A run that is `suspended` or gone loses its child: `apps.attach(run, null)`, then the child is removed. A `ResizeObserver` (the window's, else the global one; none: no watching) calls `apps.resize(run)` for the child that changed. A pass that changes the core is run again until stable. The undo removes every child, detaches them and disconnects the observer. No style is written. Without a `document`, nothing is done.
+- `appCommands(apps, commands, { prefix = 'app', priority = -100, always = [], choice = false })`: `<prefix>.open` (`args.id`: a string, else not taken), `.close` (`args.run`: a string or absent), `.home`, `.next`, `.prev` (the running front applications in registration order, wrapping; from home the first or the last; fewer than two running and one in front: not taken), `.switcher` (`args.on` boolean, else a toggle). All registered with `{ label, priority }`. A handler answers `false` when `e.trigger` is neither `'run'` nor in `always` and `apps.claimed(e.trigger)`. A request is also not taken when the core emitted `refused` of the same kind (`open`, `close`) during the call, or when `home()` / `setSwitcher()` answer `false`. With `choice` and a host that has `choice()`: `<prefix>.front`, options `['home', ...registered ids]` read at each use, `get` = the front or `home`, `set` = `home()` or `open(id)`; it has the same priority and is not blocked by claims. No default binding.
+- `appView(apps, run)`: `null` unless `run` is in `runs()` or `embeds()`, or is the id of a registered application. `kind` `app:<id>`; `serialize()` = `{ app }` plus `state` = the `snapshot()` entry of a front run when it has one; `hydrate(content)` = `apps.open(app, { state })` (state only when present; `content.app` is not read, the kind routes), never rejects; `preview()` = the kept thumbnail or `null`; `close()` = `apps.close(run)` when the run exists.
+- Vue: `provideApps(optionsOrApps)` (a controller it created is destroyed with the scope), `useApps()` → `{ apps, list, runs, embeds, front, switcher, profile }` (shallow refs, each following its event), `provideAppRun(run)`, `useAppRunOrNull(hooks?, { el? })` (the same, `null` and nothing bound without `provideApps` or `provideAppRun`), `useAppRun(hooks?, { el? })` → `{ run, state, active, context }` (binds `{ ...hooks, unmount: hooks.unmount ?? noop }` at mount, `bind(run, null)` and a last read at scope disposal; `el` is attached while set), `appsKey`, `appRunKey`. `useApps` and `useAppRun` throw a readable error when nothing is provided.
 
 # Transport addressing (gesture-os/transport)
 

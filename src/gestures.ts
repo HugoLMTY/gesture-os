@@ -16,6 +16,9 @@ export interface GesturesOptions {
    *  Default: requestAnimationFrame when present, else setTimeout 16 ms. The time it passes is ignored: the
    *  events use the same clock as the rest of the kit. Only used while a holdProgress handler is listening. */
   ticker?: (cb: (t: number) => void) => () => void
+  /** Who this instance acts for. Stamped on every event it emits (`e.actor`), passed through, never interpreted.
+   *  The command layer reads it back into `CommandEvent.actor`. Absent: events carry no `actor` field. */
+  actor?: string
 }
 export interface PointerInput {
   pointerId: number; kind: PointerKind; button: Button
@@ -36,6 +39,8 @@ export interface Gestures {
   cancel(reason?: CancelReason): void
   readonly active: { type: 'drag' | 'holdDrag' | null; owner?: string }
   readonly busy: boolean
+  /** Whether this pointer is the active press (any pointer when omitted). */
+  pressed(pointerId?: number): boolean
   destroy(): void
 }
 
@@ -121,12 +126,14 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
   const ev = (r: Pick<Active, 'pointerId' | 'kind' | 'button' | 'p' | 'data' | 'target' | 'native'>,
     type: GestureType, t: number, extra: Partial<GestureEvent> = {}, fingers?: number): GestureEvent => {
     const p = r.p
-    return {
+    const e: GestureEvent = {
       type, pointerId: r.pointerId, kind: r.kind, button: r.button, mods: { ...mods },
       x: p.x, y: p.y, x0: p.x0, y0: p.y0, dx: p.x - p.x0, dy: p.y - p.y0, t, t0: p.t0,
       fingers: fingers ?? (r.kind === 'touch' ? Math.max(1, touches.size) : 1),
       target: r.target, native: r.native, data: r.data, ...extra,
     }
+    if (opts.actor !== undefined) e.actor = opts.actor
+    return e
   }
 
   // ---- the active press ----
@@ -248,11 +255,12 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     // object having it wins (independently). A clickMs that is not a finite number >= 0 is ignored.
     let holdMs: number | null = cfg().holdMs
     let clickMs: number | undefined
-    let gotHold = false, gotClick = false
+    let gotHold = false, gotClick = false, sticky = false
     for (const res of emitAll('press', ev(r, 'press', t))) {
       if (!res || typeof res !== 'object') continue
       const o = res as PressOverrides
       if (r.inside === null && typeof o.inside === 'function') r.inside = o.inside
+      if (o.sticky === true) sticky = true
       if (!gotHold && o.holdMs !== undefined) { holdMs = o.holdMs; gotHold = true }
       if (!gotClick && 'clickMs' in o) {
         gotClick = true
@@ -261,6 +269,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     }
     if (press !== r) return  // cancelled from inside a handler
     r.p = clickMs === undefined ? { ...r.p, holdMs } : { ...r.p, holdMs, clickMs }
+    if (sticky) r.p = { ...r.p, sticky: true }
     arm(r)
     startProgress(r, t)
   }
@@ -400,6 +409,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       return r.owner.opts.id === undefined ? { type: r.dragType } : { type: r.dragType, owner: r.owner.opts.id }
     },
     get busy() { return !!press?.owner },
+    pressed(pointerId) { return !!press && (pointerId === undefined || press.pointerId === pointerId) },
 
     destroy() {
       if (press) { settle(press, clock(), [], true, 'api'); endPress(press) }

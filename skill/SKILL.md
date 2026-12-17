@@ -9,7 +9,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 
 1. Always go through `gestures.on(type, handler, opts)`. Never write `pointerdown` listeners or long-press timers by hand.
 2. Before writing code, read the existing handlers: call `gestures.describe()` (or grep for `.on(`). State in your answer what the new gesture overlaps (same type, button, kind, mods) and which priority you chose and why.
-3. Thresholds (tolerance, hold delay, double-tap timing) come only from config (`gesture-os.config.json` / user settings via `resolveConfig`). Never hard-code them in a handler. Separate long-press tolerances: `press.holdPx` / `holdTouchPx` (null = tap tolerance); `press.holdDragPx` (null = tap tolerance, 0 = a held object drags from the first pixel). `attach(..., { blurCancels: false })` ignores window blur. A per-press hold delay is returned from a `'press'` handler as `{ holdMs }`.
+3. Thresholds (tolerance, hold delay, double-tap timing) come only from config (`gesture-os.config.json` / user settings via `resolveConfig`). Never hard-code them in a handler. Separate long-press tolerances: `press.holdPx` / `holdTouchPx` (null = tap tolerance); `press.holdDragPx` (null = tap tolerance, 0 = a held object drags from the first pixel). `attach(..., { blurCancels: false })` ignores window blur. A per-press hold delay is returned from a `'press'` handler as `{ holdMs }`. A cursor with no button (hand, gamepad, gaze) that must hold on a target returns `{ holdMs, sticky: true, inside }` (sticky: moving does not disarm the hold or start a drag) and shows its ring with `createGauge({ fillMs, drainMs })`, one per target; never `holdPx: 1e9` or a hand-made drain.
 4. Modifiers are event data (`e.mods`), not separate events. Use `opts.when` (`button`, `kind`, `mods`) as a cheap pre-filter, and read `e.mods` live inside drags.
 5. Return `true` only when the handler actually takes the gesture. Return nothing or `false` to let lower priorities try. `'press'` and `'held'` are informational and never claimed.
 6. Give every handler an `id` (e.g. `part.move`) and a `label` so help tables built from `describe()` stay correct.
@@ -25,6 +25,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
     - On `end` with `e.cancelled` (Escape, blur, lost pointer), remove the rectangle and change nothing.
 12. A progress ring or bar for a long press = a `holdProgress` handler (draw on `start`/`move`, remove on `end`, read `e.progress`/`e.elapsed`), never a local timer or `requestAnimationFrame` loop. Cancelling a press when the pointer leaves its target = return `{ inside }` (e.g. `insideOf(el)`) from a `'press'` handler, not a `pointerleave` listener.
 13. A non-mouse cursor (hand tracking, gamepad, game character) goes through `createVirtualPointer(gestures, ...)` (`move`, `down`, `up`, `cancel`), never by calling handlers directly or faking DOM events.
+    - Several cursors at once (two hands, several players or participants) are `createPointerField({ targetAt, map })`: one instance and one press per actor, handlers registered once with `field.on`, `e.actor` on every event, `field.sync(cursors)` each frame. Never build a second `Gestures` by hand per cursor, and never read `e.actor` as anything but a name you chose. A surface that is not the screen (a projected wall) is `map`, which returns `null` off the surface.
 
 ## Floating panels (`gesture-os/panels`)
 
@@ -48,6 +49,20 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 9. Panels: `panelCommands(panels, os)` gives `panel.pin`, `panel.collapse`, `panel.open`, `panel.close`, `panel.reset`, `panels.save` and the `panel.opacity` value; bind them in config, do not write them by hand.
 10. To carry the floating windows to another screen, send `panels.snapshot()` (JSON) and call `panels.restore(snapshot)` there: positions are kept as shares of the host, so they land at the same relative place. Never copy pixel positions by hand.
 
+## Pages (`gesture-os/pages`)
+
+1. A list of screens with one current (dashboards on a wall, tabs, a carousel) is `createPages({ pages, config })`: `next()`, `prev()`, `go(id)`, `setPages(list)` when the list changes; never keep an index of your own. A page with `on: false` is not in `pages.list`. `go` returns `false` for the current or an unknown page.
+2. Going back after nobody touched the screen is `config.idleMs` + `idlePage`; call `pages.touch()` on any activity that is not a page change. Do not write a second timer.
+3. A dragged track: `attachPager(el, pages, { axis })` feeds `beginDrag` / `dragTo` / `endDrag`; draw the track from `pages.index + pages.drag.offset` (in pages) and listen to `drag` and `change`. The pager never starts from controls or scrolling elements: mark others `data-gos-no-drag`. A hand drag does the same with `pages.beginDrag()`, `dragTo(offset)`, `endDrag({ velocity })`.
+4. Commands: `pageCommands(pages, os)` gives `pages.next`, `pages.prev`, `pages.go` (`id`); bind them in the config. In Vue: `providePages(options)` once, `usePages()` below.
+
+## Apps (`gesture-os/apps`)
+
+1. A thing that fills the screen or sits in a page (a game, a clock, a settings screen) is an application: `apps.register({ id, name, mount(el, ctx) { …; return { unmount } } })` on `createApps({ box: elementBox, commands: os })`; open it with `apps.open(id)`, never with your own show / hide flags. A run is `starting`, `active`, `paused` or `suspended`; what must survive a suspension goes in `instance.snapshot()` and comes back as `ctx.state`.
+2. The DOM: `createAppStage(host, apps)` gives each run its own child (`data-gos-app`, `data-gos-state`, `inert` unless active) and attaches it; hide `[data-gos-state="paused"]` in your CSS. An application never reads `window.innerWidth`: its size is `ctx.box()`, the box of its element.
+3. Commands: `appCommands(apps, os)` gives `app.open` (`id`), `app.close`, `app.home`, `app.next`, `app.prev`, `app.switcher`; bind them in the config. The application answers first (`ctx.command` handlers), the system is the fallback, and a trigger in the application's `claims` is not taken by the system unless it is in `always`. A screen with one base application is `resolveProfile('kiosk', { kiosk: id })`: `app.open` goes over the base, `app.home` comes back.
+4. A run sent to another screen: `appView(apps, run)` is a handoff view (`app:<id>`, `{ app, state }`), with no import of the handoff module. In Vue: `provideApps(options)` once, `useApps()` below; an application with no `mount` is drawn by a component that calls `useAppRun(hooks)` under `provideAppRun(run)`.
+
 ## Layout (`gesture-os/layout`)
 
 1. An app's menus (dock, rail, strips, launcher, floating-panel buttons) are a JSON layout read by `createLayout` / `createLayoutCore`, never hand-written visibility and key code. Validate it with `checkLayout` (errors and warnings) and render only `layout.view()`.
@@ -65,6 +80,14 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 3. Thresholds come from `hands` in the layered config (`resolveHandsConfig`), never from literals. Enable only the recognizers you use (`hands.use('wall' | 'view' | 'finder')`).
 4. `@mediapipe/tasks-vision` is an optional peer, loaded at the first `start()`; serve the model and the WASM from the app (`hands.mediapipe.modelUrl` / `wasmUrl`). No image leaves the page: relay points, never pictures.
 5. Pointing and clicking from the hand is the viewfinder (`hands.use('finder')` with a `createVirtualPointer`), so it reaches the app's `tap` handlers; do not synthesise DOM clicks.
+
+## Home (`gesture-os/home`)
+
+1. A home screen (pages of icons and widgets, a page that is an application, an application behind the tiles) is one `HomeDoc` `{ v: 1, pages }` and `createHome({ doc, rules, apps })`; never keep a second list of pages, tiles or "which app is on screen" of your own. The document is the app's: `home.setDoc(raw)` replaces it (cleaned, `home.pages` follows), `home.propose(doc)` only emits `commit { doc }` for the app to apply or send to its server.
+2. Clean everything that comes from outside with `sanitizeHome(raw, rules)` (it never throws); the same call validates on the server. `rules.limits` is the portrait grid; the landscape one is `landscapeLimits(limits)` unless you give `rules.landscape` (a bound that follows the screen, not the grid, does not transpose; an automatic page is then shown fitted to it). Portrait is stored; a page's `landscape` is its own layout and, absent, the portrait one transposed (`tilesInView(page, landscape)`).
+3. Changes are the pure functions (`withTile`, `movedTile`, `withPage`, `movedPage`, `withOwnLandscape`...): they return a new document, or the same one when nothing could be done. Geometry of one grid is `createGrid`'s (editing gestures are not here).
+4. Applications: a tile of type `app` opens `ref` with `home.activate(page, tile)`; a page `app` and a `backdrop` get an embed made by the home (`home.embedOf(page, 'page' | 'backdrop')?.attach(el)` is how the host gives it its element; read it again at the `embeds` event, never keep it), active on the current page while no application is in front. A page type of your own is declared in `rules.kinds` and makes its own embeds.
+5. Commands: `homeCommands(home, os)` gives `home.next`, `home.prev`, `home.go`, `home.show` (`apps.home()`). In Vue: `provideHome(options)` once, `useHome()` below.
 
 ## Handoff (`gesture-os/handoff`)
 

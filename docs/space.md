@@ -4,11 +4,11 @@
 
 # Space
 
-**A free page: a plan where windows of applications, zones of layout taken out of them and controls of the page are placed in pixels and anchored. The model and its controller: you draw it.**
+**A free page: a plan where windows of applications, zones of layout taken out of them and controls of the page are placed in pixels and anchored. The model, its controller and a DOM stage.**
 
-<code>import { sanitizeSpace, resolve } from 'gesture-os/space'</code>
+<code>import { createSpace, createSpaceStage } from 'gesture-os/space'</code>
 
-[Concept](#concept) · [The JSON of a page](#the-json-of-a-page) · [Anchors](#anchors) · [Profiles](#profiles) · [Cleaning](#cleaning) · [Resolving](#resolving-a-layout) · [Dragging](#dragging-separate-detach-magnet) · [Operations](#operations) · [Budget](#what-may-run-spacebudget) · [In the home](#in-the-home-rulekinds) · [The controller](#the-controller-createspace) · [What comes next](#what-comes-next)
+[Concept](#concept) · [The JSON of a page](#the-json-of-a-page) · [Anchors](#anchors) · [Profiles](#profiles) · [Cleaning](#cleaning) · [Resolving](#resolving-a-layout) · [Dragging](#dragging-separate-detach-magnet) · [Operations](#operations) · [Budget](#what-may-run-spacebudget) · [In the home](#in-the-home-rulekinds) · [The controller](#the-controller-createspace) · [Drawing it](#drawing-it-createspacestage) · [What comes next](#what-comes-next)
 
 </div>
 
@@ -16,7 +16,10 @@
 
 > [!WARNING]
 > **Experimental.** `gesture-os/space` is new: its API may change before 0.8.0. It is the data, the geometry and a
-> controller (`createSpace`): no DOM, no component. The rendering comes next (see [What comes next](#what-comes-next)).
+> controller (`createSpace`) and a DOM stage (`createSpaceStage`). No component: those come next (see [What comes next](#what-comes-next)).
+
+> Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/space/` (four applications as
+> windows, the four screen profiles, a page kept in `localStorage`, a second hand that drags a window while you drag another).
 
 ## Concept
 
@@ -277,8 +280,56 @@ connectSpaceField(space, field)                                 // drag on a bar
 event is the pointer of the grab, so two actors move two windows at once), `tap` and `doubleTap`. A drag that starts on a body is
 left to the application. Both functions return what undoes them.
 
+## Drawing it: `createSpaceStage`
+
+```ts
+const stage = createSpaceStage(host, space, { frame, update })   // returns the undo
+```
+
+The stage draws `space.resolved` in `host` (a positioned element with a size, `touch-action: none`) and drives the grabs from its
+pointers. It is plain DOM: no key listener, no timer, nothing at import. It does not destroy the space or the registry.
+
+**Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
+would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-space-kind`
+(`window`, `zone`, `control`), `data-gos-space-layer` (`page` / `view`), on a window `data-gos-space-mount` (`animated`, `frozen`,
+`unmounted`) and `data-gos-space-max`, on what is being moved `data-gos-space-grab`, on a window stuck to a target
+`data-gos-space-magnet`, `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a
+thumbnail is known. The body of a window is marked `data-gos-space-body` and is `inert` unless the window is animated. Styles
+written: `position: absolute; left: 0; top: 0`, `width` / `height` (not for a zone or a control without a size), `transform:
+translate3d(x, y, 0)` and `z-index` (the view layer in front of the page layer). Only what changed is written again.
+
+```css
+.stage { position: relative; overflow: hidden; touch-action: none }
+[data-gos-space-kind="window"] { box-sizing: border-box }
+[data-gos-space][hidden] { display: none }
+```
+
+**`frame(node, placed, space)`** is called once per node: draw the bar, title and buttons in it and return the element that
+receives the application (a window) or the content (a zone, a control); default `node`. A button inside the frame that must not
+start a grab carries `data-gos-no-grab`. **`update(node, placed, space)`** runs at every pass for every element, after the
+attributes: update a title, a chip, an icon. Both are yours; the stage draws nothing else.
+
+**Embeds.** A window whose mount is `animated` or `frozen` has its embed attached to its body (`embed.attach(body)`), once; an
+`unmounted` window is detached (`attach(null)`) and attached again when it comes back. `resize` of the application follows the
+body's size through one shared `ResizeObserver`, held back while a window is being resized in `frozen` mode and sent once after.
+The observer also measures the zones and controls without a size (`space.measure`) and follows `host` (`space.setView`, unless
+`observe: false`).
+
+**Pointers** (unless `pointers: false`), on `host`, with pointer capture: a press on a bar moves (`space.grab`), on an edge or
+corner resizes, on a body only raises; the actor of a grab is the pointer id, so two pointers move two windows. Alt skips the
+magnet. `pointercancel` and a lost capture cancel the grab. A double click on a bar maximises (`space.max`). The part under the
+pointer is written on `host` as `data-gos-hover` (`bar`, `edge`, corners) for the cursors. `bar` and `edge` (36 and 10 px) are the
+widths given to `space.hit`.
+
+**Thumbnail.** `space.thumbnailOf(id)` becomes `--gos-space-thumb` on the node: show it on a window that is not mounted (a card of
+a stack or of a drawer).
+
+**What the stage does not do.** No title, no buttons, no cursor, no animation, no drawer or list of windows, no keyboard, no
+component, no saving of the page (the host applies `commit` with `space.setPage`). A zone is not drawn out of its window yet.
+
 ## What comes next
 
-- The rendering, in the UI library built on top.
+- The Mastok components (a window frame, a drawer of windows) on top of the stage.
+- Detaching a zone from its window with the pointer.
 
 [← Home](home.md) &nbsp;·&nbsp; [Docs home](README.md)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0-rc.6 (2026-12-17)
+
+- Package: `docs/` ships without `docs/media/` (videos and screenshots): 0.7.0-rc.5 weighed 37 MB, this one about 0.5 MB.
+
 ## 0.7.0-rc.5 (2026-12-17)
 
 - Presence: a sub-space for a canvas's cursor. `canvas.cursor(c, { sub })` publishes in `${canvas.space}/${sub}` (the object aimed at, `p:42`); a `sub` is 1 to 32 characters with no space or control character, an invalid one is ignored (the cursor goes to the canvas alone, `console.warn` outside production), never thrown. New `canvas.owns(space)` and free function `spaceWithin(space, root)`: true for the space and anything under `space + '/'`. `cursor(null)`, `show(false)` and `destroy` clear a cursor that sits on a sub-space; `here()`, `together` and `at` are those of the canvas (a place never names a sub). `AppLive.cursor` takes the same option and has `owns`.

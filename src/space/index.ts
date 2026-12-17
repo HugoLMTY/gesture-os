@@ -3,7 +3,8 @@
 // another element: the types, the reader that cleans any JSON, the geometry (anchors, resolution into rectangles,
 // adaptation to a screen profile, separation, the magnet), the pure operations, the ceilings of what runs, the hooks
 // for `HomeRules.kinds`, the controller (`createSpace`: grabs, intentions, the embeds of the windows) and its two
-// connections (to a home, to a pointer field). No DOM, no component: the rendering comes in a later release.
+// connections (to a home, to a pointer field), and the DOM stage (`createSpaceStage`: one node per element, the embeds attached,
+// the pointers driving the grabs). Only `createSpaceStage` touches a DOM, and nothing happens at import time. No component.
 //
 // EXPERIMENTAL: this module is new and its API may change before gesture-os 0.8.0.
 export {
@@ -22,3 +23,4 @@ export * from './kind.ts'
 export * from './core.ts'
 export * from './home.ts'
 export * from './field.ts'
+export * from './dom.ts'

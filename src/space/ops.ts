@@ -5,7 +5,7 @@ import type { Box, Rect } from '../panels/geometry.ts'
 import { nearestAnchor, type SpaceResolved } from './geometry.ts'
 import {
   SPACE_PROFILES, clampWindowSize, closesLoop, fallbackAnchor, finite, hasOwnLayout, isLayoutId, isRecord, parseAnchor,
-  parseSpaceElement, sameElements, sanitizeSpace, sizesOf, MAX_SPACE_LAYOUTS, MAX_SPACE_SIZE, profileOf,
+  parseSpaceElement, sameElements, clampNumber, isElementId, isPlain, plainCopy, MAX_SPACE_ELEMENTS, MAX_SPACE_ELEMENTS_LIMIT, MAX_SPACE_OPTIONS_BYTES, type SpaceWindow, sanitizeSpace, sizesOf, MAX_SPACE_LAYOUTS, MAX_SPACE_SIZE, profileOf,
   type SpaceAnchor, type SpaceElement, type SpaceLayer, type SpacePage, type SpaceProfile, type SpaceRules,
 } from './model.ts'
 
@@ -137,6 +137,60 @@ export function raised(page: SpacePage, id: string, o: SpaceEditOptions = {}): S
   return withList(page, o, [...rest, e, ...zones])
 }
 
+/**
+ * Puts the element at place `index` among the elements of its kind (windows among windows, zones among zones, controls among
+ * controls), the others keeping their relative order and the places of the other kinds staying where they are. `index` is
+ * brought between 0 and the last place. The page itself when nothing changes, when `index` is not a whole number or the id is absent.
+ */
+export function reordered(page: SpacePage, id: string, index: number, o: SpaceEditOptions = {}): SpacePage {
+  if (!usable(page) || !finite(index)) return page
+  const list = listOf(page, o)
+  const e = list.find((x) => x.id === id)
+  if (!e) return page
+  const places: number[] = []
+  list.forEach((x, i) => { if (x.kind === e.kind) places.push(i) })
+  const same = places.map((i) => list[i]!).filter((x) => x !== e)
+  same.splice(clampNumber(Math.floor(index), 0, same.length), 0, e)
+  const next = list.slice()
+  places.forEach((at, k) => { next[at] = same[k]! })
+  return withList(page, o, next)
+}
+
+const CASCADE = 24
+const CASCADE_STEPS = 8
+
+/**
+ * A new window for `app`, not yet in the page: the id `o.id` when valid and free (in the reference list and in every list of its
+ * own), else the first free `w-<n>`; the size `o.size` (else the `initial` of the application, `o.rules.sizeOf`, else the
+ * profile's) brought between the application's sizes; in cascade from the top left of the page (`margin` + 24 px a window, eight
+ * steps); `o.options` when plain JSON of at most 4 KB. `null` when `app` is not a name, or when the list (`o.layout`, else
+ * `page.elements`) holds `rules.maxElements` elements already. Pass it to `withElement` to put it in the page.
+ */
+export function newWindow(page: SpacePage, app: string, o: { id?: string; size?: Box; options?: Record<string, unknown>; rules?: SpaceRules; layout?: string } = {}): SpaceWindow | null {
+  if (!usable(page) || typeof app !== 'string' || app.length < 1 || app.length > 64) return null
+  const opt = isRecord(o) ? o : {}
+  const rules: SpaceRules = isRecord(opt.rules) ? opt.rules : {}
+  const list = listOf(page, opt)
+  const max = finite(rules.maxElements) && rules.maxElements >= 0 ? Math.min(Math.floor(rules.maxElements), MAX_SPACE_ELEMENTS_LIMIT) : MAX_SPACE_ELEMENTS
+  if (list.length >= max) return null
+  const taken = new Set<string>()
+  for (const l of [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])]) for (const e of Array.isArray(l) ? l : []) taken.add(e.id)
+  let id = isElementId(opt.id) && !taken.has(opt.id) ? opt.id : ''
+  for (let n = 1; !id; n++) if (!taken.has(`w-${n}`)) id = `w-${n}`
+  const sizes = sizesOf(app, rules)
+  const want = isRecord(opt.size) && finite(opt.size.width) && finite(opt.size.height) ? opt.size : sizes.initial
+  const size = clampWindowSize(want, sizes)
+  const margin = profileOf(rules).margin ?? SPACE_PROFILES.desktop.margin
+  const k = list.filter((e) => e.kind === 'window').length % CASCADE_STEPS
+  const window: SpaceWindow = {
+    id, kind: 'window', app, width: size.width, height: size.height,
+    at: { to: 'page', corner: 'top-left', x: margin + CASCADE * k, y: margin + CASCADE * k },
+  }
+  const options = isPlain(opt.options) ? plainCopy(opt.options, MAX_SPACE_OPTIONS_BYTES) : undefined
+  if (options) window.options = options
+  return window
+}
+
 /** Maximises a window (the others' `max` goes off) or restores it. Windows only; the page itself for another element. */
 export function withMax(page: SpacePage, id: string, on: boolean, o: SpaceEditOptions = {}): SpacePage {
   if (!usable(page)) return page
@@ -193,9 +247,12 @@ export interface SpaceBudget {
 /**
  * What may run. Windows only, from the front one to the back, the shown ones first: the first `profile.animated` shown
  * ones are `animated`; the following ones (shown or not) are `frozen` up to `profile.mounted` windows mounted in all;
- * the rest are `unmounted`. A hidden window is never `animated`.
+ * the rest are `unmounted`. A hidden window is never `animated`. With `o.gl` (does this application draw with WebGL?), a
+ * WebGL window past `profile.contexts` WebGL windows mounted is `unmounted` and takes no `animated` nor `mounted` place:
+ * the windows in front keep their context and the following windows fill the places up to the ceilings. Without `o.gl`
+ * nothing changes.
  */
-export function spaceBudget(resolved: SpaceResolved, profile: SpaceProfile): SpaceBudget {
+export function spaceBudget(resolved: SpaceResolved, profile: SpaceProfile, o: { gl?: (app: string) => boolean } = {}): SpaceBudget {
   const out: SpaceBudget = { animated: [], frozen: [], unmounted: [] }
   const prof = isRecord(profile) ? profile : SPACE_PROFILES.desktop
   const cap = (v: unknown, fallback: number) => (finite(v) ? Math.max(0, v) : fallback)
@@ -205,11 +262,26 @@ export function spaceBudget(resolved: SpaceResolved, profile: SpaceProfile): Spa
   const ordered = [...windows.filter((p) => p.shown).sort(byFront), ...windows.filter((p) => !p.shown).sort(byFront)]
   const mounted = cap(prof.mounted, SPACE_PROFILES.desktop.mounted)
   const animated = Math.min(cap(prof.animated, SPACE_PROFILES.desktop.animated), mounted)
+  const gl = isRecord(o) && typeof o.gl === 'function' ? o.gl : null
+  const isGl = (app: unknown): boolean => { if (!gl) return false; try { return gl(typeof app === 'string' ? app : '') === true } catch { return false } }
+  const contexts = cap(prof.contexts, SPACE_PROFILES.desktop.contexts)
   let shown = 0
+  let kept = 0
+  let live = 0
   for (const p of ordered) {
-    if (p.shown && shown < animated) { out.animated.push(p.id); shown++ }
-    else if (out.animated.length + out.frozen.length < mounted) out.frozen.push(p.id)
-    else out.unmounted.push(p.id)
+    // A WebGL window past the ceiling of contexts is not mounted, and it takes no `animated` nor `mounted` place: the windows behind it fill them.
+    if (isGl((p.element as { app?: unknown }).app)) {
+      if (live >= contexts) { out.unmounted.push(p.id); continue }
+    }
+    let slot: 'animated' | 'frozen' | 'unmounted'
+    if (p.shown && shown < animated) { slot = 'animated'; shown++ }
+    else if (kept < mounted) slot = 'frozen'
+    else slot = 'unmounted'
+    if (slot !== 'unmounted') {
+      kept++
+      if (isGl((p.element as { app?: unknown }).app)) live++
+    }
+    out[slot].push(p.id)
   }
   return out
 }

@@ -320,3 +320,32 @@ test('magnet: nothing near keeps the rectangle and gives the nearest anchor', ()
   const m = magnet({ x: 400, y: 400, width: 100, height: 50 }, [target], view, { ...opts, layer: 'view' })
   assert.deepEqual(m, { rect: { x: 400, y: 400, width: 100, height: 50 }, at: { to: 'view', corner: 'bottom-left', x: 400, y: 350 }, to: [] })
 })
+
+test('resolve with rects: the rectangle is taken as it is and what is anchored to it follows', () => {
+  const p = page([win('a'), win('b', { at: to('a') }), control('k', { width: 20, height: 20, at: to('b', 'bottom') })])
+  const base = resolve(p, view, SPACE_PROFILES.desktop)
+  const live = resolve(p, view, SPACE_PROFILES.desktop, { rects: { a: { x: -50.4, y: 700.6, width: 300, height: 200 } } })
+  assert.deepEqual(live.elements[0]!.rect, { x: -50, y: 701, width: 300, height: 200 })   // not brought into the view
+  assert.deepEqual(live.elements[1]!.rect, { x: -50 + 300 + 8, y: 701, width: 300, height: 200 })
+  assert.deepEqual(live.elements[2]!.rect, { x: -50 + 308, y: 701 + 200 + 8, width: 20, height: 20 })
+  assert.deepEqual(base.elements[1]!.rect.x, 10 + 300 + 8)
+  assert.equal(live.elements[1]!.layer, 'page')
+})
+
+test('resolve with rects: a max or front window keeps the whole view, wrong rects are ignored', () => {
+  const p = page([win('a'), win('b', { max: true })])
+  const r = resolve(p, view, SPACE_PROFILES.desktop, { rects: { b: { x: 5, y: 5, width: 10, height: 10 }, a: { x: 1, y: 2, width: 30, height: 40 } } })
+  assert.deepEqual(r.elements[1]!.rect, { x: 0, y: 0, width: 1000, height: 800 })
+  assert.equal(r.elements[0]!.shown, false)
+  const stack = resolve(page([win('a'), win('b')]), view, SPACE_PROFILES.phone, { rects: { b: { x: 5, y: 5, width: 10, height: 10 } } })
+  assert.deepEqual(stack.elements[1]!.rect, { x: 0, y: 0, width: 1000, height: 800 })
+  const bad = resolve(page([win('a')]), view, SPACE_PROFILES.desktop, { rects: { a: { x: NaN, y: 1, width: 1, height: 1 } as never, zz: 3 as never } })
+  assert.deepEqual(bad.elements[0]!.rect, resolve(page([win('a')]), view, SPACE_PROFILES.desktop).elements[0]!.rect)
+  assert.doesNotThrow(() => resolve(page([win('a')]), view, SPACE_PROFILES.desktop, { rects: 5 as never }))
+  assert.doesNotThrow(() => resolve(page([win('a')]), view, SPACE_PROFILES.desktop, { rects: { __proto__: { a: 1 } } as never }))
+})
+
+test('resolve with rects on an empty view stays at 0', () => {
+  const r = resolve(page([win('a')]), { width: 0, height: 0 }, SPACE_PROFILES.desktop, { rects: { a: { x: 5, y: 5, width: 10, height: 10 } } })
+  assert.deepEqual(r.elements[0]!.rect, { x: 0, y: 0, width: 0, height: 0 })
+})

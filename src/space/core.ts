@@ -1,0 +1,996 @@
+// The controller of a free page: holds a page, a view and a profile, computes the rectangles, keeps the windows as embeds of
+// gesture-os/apps under the ceilings of the profile, and turns grabs (move, resize) and intentions (raise, maximise, pin, open,
+// close, detach...) into proposals of a new page. Controlled, like gesture-os/home: the host owns the page (`setPage`), the
+// controller proposes (`commit`). No DOM, no timer, no clock; nothing throws. EXPERIMENTAL: see src/space/index.ts.
+import type { AppEmbed, Apps } from '../apps/core.ts'
+import { clampPosition } from '../panels/geometry.ts'
+import type { Box, Point, Rect } from '../panels/geometry.ts'
+import { anchorRect, magnet, nearestAnchor, resolve, separate } from './geometry.ts'
+import type { SpaceResolved, SpacePlaced } from './geometry.ts'
+import {
+  movedElement, newWindow, raised, reordered, resizedElement, spaceBudget, withAutoLayout, withElement, withMax, withOwnLayout, withPin,
+  withoutElement,
+} from './ops.ts'
+import type { SpaceBudget } from './ops.ts'
+import {
+  MAX_SPACE_LAYOUTS, SPACE_PROFILES, clampWindowSize, finite, hasOwnLayout, isElementId, isRecord, layoutOf, resolveSpaceProfile,
+  sameElements, sameSpace, sanitizeSpace, sizesOf,
+} from './model.ts'
+import type { SpaceElement, SpaceLayer, SpacePage, SpaceProfile, SpaceRules } from './model.ts'
+
+export type SpaceEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+export type SpaceMount = 'animated' | 'frozen' | 'unmounted'
+export type SpaceRefusal = 'unknown' | 'hidden' | 'edit' | 'profile' | 'max' | 'busy' | 'full' | 'invalid' | 'destroyed'
+export type SpaceCommitReason = 'move' | 'resize' | 'reorder' | 'raise' | 'max' | 'pin' | 'open' | 'close' | 'detach' | 'attach' | 'layout' | 'api'
+
+export interface SpaceOptions {
+  /** The page (anything: it is cleaned). Absent: an empty page. */
+  page?: unknown
+  rules?: SpaceRules
+  /** Default: `rules.profile`, else `SPACE_PROFILES.desktop`. */
+  profile?: SpaceProfile | keyof typeof SPACE_PROFILES
+  /** The box of the view. Default 0 x 0 (nothing is placed until `setView`). */
+  view?: Box
+  /** The applications: windows are embeds of them (role `window`). Can be given later (`setApps`). */
+  apps?: Apps<any> | null
+  /** Prefix of the embed keys, so that two pages never share a run: the key of a window is `<key>.<element id>`. `[A-Za-z0-9._:-]{1,31}`, default `space`. */
+  key?: string
+  /** The page is the one shown. Default true. Inactive: no window is animated. */
+  active?: boolean
+  /** States kept by `snapshot()`, by element id: the `ctx.state` of the windows when they first mount. */
+  states?: Readonly<Record<string, unknown>>
+}
+
+export interface SpaceGrabState {
+  pointer: string
+  id: string
+  kind: 'move' | 'resize'
+  /** Where the element would go if it were dropped now. */
+  rect: Rect
+  /** `profile.resize` for a resize, `live` for a move. `ghost`: the element itself does not move until the drop (the rectangle is only here). `frozen`: the rectangle follows the pointer as in `live`, and the renderer does not redraw the application until the end. */
+  mode: 'live' | 'frozen' | 'ghost'
+  /** What the magnet holds: element ids, `view` for an edge of the view. */
+  to: readonly string[]
+  /** Tiled layout: the place the window would take. */
+  index?: number
+}
+export interface SpaceGrab {
+  readonly id: string
+  readonly kind: 'move' | 'resize'
+  /** The pointer is there now. `free: true` skips the magnet (Alt). */
+  move(point: Point, o?: { free?: boolean }): void
+  /** Proposes the change (`commit`) and ends the grab. `false`: nothing was proposed (it did not move, or the page refused). */
+  drop(): boolean
+  cancel(): void
+}
+
+export interface SpaceEvents {
+  /** `setPage` replaced the page (not sent when the cleaned page is the same). */
+  page: { page: SpacePage; previous: SpacePage }
+  /** The host is asked to apply this (cleaned) page, or to send it to its server. Nothing changed here. */
+  commit: { page: SpacePage; reason: SpaceCommitReason; id: string | null }
+  /** The rectangles changed: page, view, profile, a measured size, a grab that moves or ends. */
+  layout: { resolved: SpaceResolved }
+  /** What may run changed. */
+  budget: { budget: SpaceBudget }
+  /** An embed was made or stopped, or the registry was replaced: read `embedOf()` again. Once per change, after it is whole. */
+  embeds: { apps: Apps<any> | null }
+  /** A thumbnail of a window changed. */
+  thumbnail: { id: string; thumbnail: string | null }
+  /** A grab started, moved or ended. */
+  grab: { grabs: readonly SpaceGrabState[] }
+  refused: { what: string; id: string; reason: SpaceRefusal }
+}
+export type SpaceEventType = keyof SpaceEvents
+
+export type SpaceHit = { id: string; part: 'bar' | 'body' | SpaceEdge }
+
+export interface Space {
+  readonly page: SpacePage
+  /** Replaces the page (cleaned). Also forgets the rectangles kept since a drop (see below), even when the page is the same. */
+  setPage(page: unknown): void
+  /** Cleans the page and emits `commit` (reason `api`); nothing else changes. */
+  propose(page: SpacePage): void
+  readonly profile: SpaceProfile
+  setProfile(profile: SpaceProfile | keyof typeof SPACE_PROFILES): void
+  readonly view: Box
+  setView(view: Box): void
+  readonly active: boolean
+  setActive(on: boolean): void
+  readonly apps: Apps<any> | null
+  setApps(apps: Apps<any> | null): void
+  /** The measured size of an element whose size is its own (`null`: forget it). */
+  measure(id: string, box: Box | null): void
+
+  /** The same object until something changes. Follows the grabs (except a `ghost` resize). */
+  readonly resolved: SpaceResolved
+  readonly budget: SpaceBudget
+  rectOf(id: string): Rect | null
+  /** `null`: not a window of this page. */
+  mountOf(id: string): SpaceMount | null
+  /** The embed of a window (`null`: no registry, application unknown, never mounted). */
+  embedOf(id: string): AppEmbed | null
+  thumbnailOf(id: string): string | null
+  /** The element at this point, the front one first (the `view` layer is above the `page` layer); `part`: an edge or corner within `edge` px (default 10) of the border of a window that can be resized, `bar` within `bar` px (default 36) of its top, else `body`. */
+  hit(point: Point, o?: { bar?: number; edge?: number }): SpaceHit | null
+
+  grab(id: string, o: { at: Point; pointer?: string; kind?: 'move' | 'resize'; edge?: SpaceEdge }): SpaceGrab | null
+  grabs(): readonly SpaceGrabState[]
+  /** Cancels the grab of this pointer, or every grab. */
+  cancel(pointer?: string): void
+
+  raise(id: string): boolean
+  /** `on` absent: toggles. */
+  max(id: string, on?: boolean): boolean
+  pin(id: string, to: SpaceLayer): boolean
+  moveTo(id: string, point: Point): boolean
+  resizeTo(id: string, size: Box): boolean
+  open(app: string, o?: { id?: string; at?: Point; size?: Box; options?: Record<string, unknown> }): string | null
+  close(id: string): boolean
+  /** A zone of a window becomes an element of the page, at this rectangle. */
+  detach(owner: string, zone: string, rect: Rect): string | null
+  /** A detached zone goes back into its window. */
+  attach(id: string): boolean
+  /** The layout of this profile becomes its own (what is on screen now) / automatic again. */
+  ownLayout(): boolean
+  autoLayout(): boolean
+
+  /** The states of the windows, to give back as `states`. */
+  snapshot(): { v: 1; states: Record<string, unknown> }
+  on<T extends SpaceEventType>(type: T, fn: (e: SpaceEvents[T]) => void): () => void
+  destroy(): void
+}
+
+// ---- helpers
+
+const EDGES: readonly SpaceEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+const KEY = /^[A-Za-z0-9._:-]{1,31}$/
+const DEFAULT_BAR = 36
+const DEFAULT_EDGE = 10
+const ZERO_VIEW: Box = Object.freeze({ width: 0, height: 0 })
+
+const isPoint = (p: unknown): p is Point => isRecord(p) && finite(p.x) && finite(p.y)
+const isBox = (b: unknown): b is Box => isRecord(b) && finite(b.width) && finite(b.height)
+const isRect = (r: unknown): r is Rect => isRecord(r) && finite(r.x) && finite(r.y) && finite(r.width) && finite(r.height)
+const round = (n: number) => Math.round(n) + 0
+const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i])
+const bag = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
+
+function deepFreeze<T>(v: T): T {
+  if (typeof v === 'object' && v !== null && !Object.isFrozen(v)) {
+    Object.freeze(v)
+    for (const k of Object.keys(v)) deepFreeze((v as Record<string, unknown>)[k])
+  }
+  return v
+}
+
+const sameElement = (a: SpaceElement, b: SpaceElement): boolean => a === b || sameElements([a], [b])
+function sameResolved(a: SpaceResolved, b: SpaceResolved): boolean {
+  if (a === b) return true
+  if (a.auto !== b.auto || a.elements.length !== b.elements.length) return false
+  for (let i = 0; i < a.elements.length; i++) {
+    const x = a.elements[i]!
+    const y = b.elements[i]!
+    if (x.id !== y.id || x.shown !== y.shown || x.hidden !== y.hidden || x.layer !== y.layer || x.order !== y.order || x.unsized !== y.unsized) return false
+    if (!sameRect(x.rect, y.rect) || !sameElement(x.element, y.element)) return false
+  }
+  return true
+}
+const sameBudget = (a: SpaceBudget, b: SpaceBudget) => sameList(a.animated, b.animated) && sameList(a.frozen, b.frozen) && sameList(a.unmounted, b.unmounted)
+
+const freezeResolved = (r: SpaceResolved): SpaceResolved => {
+  for (const p of r.elements) { Object.freeze(p.rect); Object.freeze(p) }
+  Object.freeze(r.elements)
+  return Object.freeze(r)
+}
+const freezeBudget = (b: SpaceBudget): SpaceBudget => {
+  Object.freeze(b.animated); Object.freeze(b.frozen); Object.freeze(b.unmounted)
+  return Object.freeze(b)
+}
+const freezeProfile = (p: SpaceProfile): SpaceProfile => {
+  Object.freeze(p.sizes.min); Object.freeze(p.sizes.initial)
+  if (p.sizes.max) Object.freeze(p.sizes.max)
+  Object.freeze(p.sizes)
+  return Object.freeze(p)
+}
+const profileOf = (p: unknown, fallback?: unknown): SpaceProfile =>
+  freezeProfile(typeof p === 'string' ? resolveSpaceProfile(p as keyof typeof SPACE_PROFILES) : resolveSpaceProfile(isRecord(p) ? (p as Partial<SpaceProfile>) : isRecord(fallback) ? (fallback as Partial<SpaceProfile>) : null))
+
+/** The element has a size of its own that a resize may change. */
+const sized = (e: SpaceElement): boolean => e.kind === 'window' || (e.width !== null && e.height !== null)
+
+/** The rectangle of `rect` resized from `edge` by (dx, dy), the opposite edge staying where it is, within the bounds. */
+function resizedRect(rect: Rect, edge: SpaceEdge, dx: number, dy: number, view: Box, margin: number, sizes: ReturnType<typeof sizesOf> | null): Rect {
+  const west = edge.includes('w')
+  const east = edge.includes('e')
+  const north = edge.includes('n')
+  const south = edge.includes('s')
+  let width = rect.width + (east ? dx : west ? -dx : 0)
+  let height = rect.height + (south ? dy : north ? -dy : 0)
+  // The view minus the margins, and the moved edge stays inside it (an element already out keeps what it has).
+  const room = (viewSize: number, start: number, size: number, plus: boolean, minus: boolean): number => {
+    const all = Math.max(viewSize - 2 * margin, 1)
+    if (plus) return Math.max(Math.min(all, viewSize - margin - start), 1)
+    if (minus) return Math.max(Math.min(all, start + size - margin), 1)
+    return all
+  }
+  width = Math.max(1, Math.min(width, room(view.width, rect.x, rect.width, east, west)))
+  height = Math.max(1, Math.min(height, room(view.height, rect.y, rect.height, south, north)))
+  if (sizes) {
+    const s = clampWindowSize({ width, height }, sizes)
+    width = s.width
+    height = s.height
+  }
+  width = round(width)
+  height = round(height)
+  return {
+    x: west ? round(rect.x + rect.width - width) : rect.x,
+    y: north ? round(rect.y + rect.height - height) : rect.y,
+    width,
+    height,
+  }
+}
+
+interface Grab {
+  pointer: string
+  id: string
+  kind: 'move' | 'resize'
+  edge: SpaceEdge | null
+  layer: SpaceLayer
+  at: Point
+  rect0: Rect
+  rect: Rect
+  mode: 'live' | 'frozen' | 'ghost'
+  to: string[]
+  anchor: ReturnType<typeof nearestAnchor> | null
+  index?: number
+  /** The window is placed in a tiled layout: the grab reorders. */
+  tiled: boolean
+  api: SpaceGrab
+}
+
+interface Held { app: string; embed: AppEmbed }
+
+export function createSpace(o: SpaceOptions = {}): Space {
+  const opt: SpaceOptions = isRecord(o) ? o : {}
+  const rules: SpaceRules = isRecord(opt.rules) ? opt.rules : {}
+  const key = typeof opt.key === 'string' && KEY.test(opt.key) ? opt.key : 'space'
+
+  let profile = profileOf(opt.profile ?? rules.profile)
+  let view: Box = isBox(opt.view) ? Object.freeze({ width: Math.max(0, opt.view.width), height: Math.max(0, opt.view.height) }) : ZERO_VIEW
+  let apps: Apps<any> | null = null
+  let active = opt.active !== false
+  let destroyed = false
+  const measured = bag<Box>()
+  /** The rectangles kept since a drop, until the host answers with `setPage`. */
+  let kept = bag<Rect>()
+  const grabsBy = new Map<string, Grab>()
+  const states = new Map<string, unknown>()
+  const held = new Map<string, Held>()
+
+  const listeners: { [T in SpaceEventType]: Set<(e: never) => void> } = {
+    page: new Set(), commit: new Set(), layout: new Set(), budget: new Set(), embeds: new Set(), thumbnail: new Set(), grab: new Set(), refused: new Set(),
+  }
+  const emit = <T extends SpaceEventType>(type: T, e: SpaceEvents[T]) => {
+    for (const fn of [...listeners[type]]) { try { (fn as (e: SpaceEvents[T]) => void)(e) } catch { /* a listener never breaks the controller */ } }
+  }
+  const refuse = (what: string, id: string, reason: SpaceRefusal) => { emit('refused', { what, id: typeof id === 'string' ? id : String(id), reason }) }
+
+  const rulesNow = (): SpaceRules => ({
+    ...rules,
+    profile,
+    sizeOf: rules.sizeOf ?? ((app: string) => (apps ? apps.get(app)?.sizes : undefined)),
+    glOf: rules.glOf ?? ((app: string) => (apps ? apps.get(app)?.gl === true : false)),
+  })
+  let eff = rulesNow()
+  const clean = (raw: unknown): SpacePage => deepFreeze(sanitizeSpace(raw, eff))
+
+  let page: SpacePage = clean(opt.page)
+  if (isRecord(opt.states)) {
+    for (const k of Object.keys(opt.states)) if (isElementId(k) && opt.states[k] !== undefined) states.set(k, opt.states[k])
+  }
+
+  // ---- layout and budget
+
+  const liveRects = (): Record<string, Rect> => {
+    const out = bag<Rect>()
+    for (const k of Object.keys(kept)) out[k] = kept[k]!
+    for (const g of grabsBy.values()) if (g.mode !== 'ghost') out[g.id] = g.rect
+    return out
+  }
+  const compute = (): SpaceResolved => freezeResolved(resolve(page, view, profile, { sizes: measured, rules: eff, rects: liveRects() }))
+  const budgetOf = (r: SpaceResolved): SpaceBudget => freezeBudget(spaceBudget(r, profile, { gl: (app) => { try { return eff.glOf!(app) === true } catch { return false } } }))
+
+  let resolved: SpaceResolved = compute()
+  let budget: SpaceBudget = budgetOf(resolved)
+
+  const placed = (id: string): SpacePlaced | undefined => resolved.elements.find((p) => p.id === id)
+  const free = (): boolean => profile.windows === 'free' || hasOwnLayout(page, profile.id)
+
+  /** Brings `resolved` and `budget` up to date; tells what changed; keeps the embeds in step. */
+  function refresh(): void {
+    const next = compute()
+    const layoutChanged = !sameResolved(resolved, next)
+    if (layoutChanged) resolved = next
+    const nextBudget = budgetOf(resolved)
+    const budgetChanged = !sameBudget(budget, nextBudget)
+    if (budgetChanged) budget = nextBudget
+    if (layoutChanged) emit('layout', { resolved })
+    if (budgetChanged) emit('budget', { budget })
+    syncEmbeds()
+  }
+
+  // ---- embeds
+
+  const windowsNow = (): { id: string; app: string }[] => {
+    const out: { id: string; app: string }[] = []
+    for (const p of resolved.elements) if (p.element.kind === 'window') out.push({ id: p.id, app: p.element.app })
+    return out
+  }
+  const windowIdsOfPage = (): Set<string> => {
+    const ids = new Set<string>()
+    const lists: SpaceElement[][] = [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])]
+    for (const l of lists) for (const e of l) if (e.kind === 'window') ids.add(e.id)
+    return ids
+  }
+
+  let syncing = false
+  let again = false
+  let dirty = false
+  const lastThumb = new Map<string, string | null>()
+
+  const stopHeld = (id: string, keepState: boolean): void => {
+    const h = held.get(id)
+    if (!h) return
+    held.delete(id)
+    lastThumb.delete(id)
+    dirty = true
+    try {
+      if (keepState) { const s = h.embed.snapshot(); if (s !== undefined) states.set(id, s) }
+      h.embed.stop()
+    } catch { /* already gone */ }
+  }
+
+  function syncEmbeds(): void {
+    if (syncing) { again = true; return }
+    syncing = true
+    try {
+      do {
+        again = false
+        const reg = apps
+        if (!reg || destroyed) { for (const id of [...held.keys()]) stopHeld(id, false); continue }
+        const wins = windowsNow()
+        const onPage = windowIdsOfPage()
+        const running = new Set(reg.embeds().map((r) => r.run))
+        const here = new Map(wins.map((w) => [w.id, w.app] as const))
+        for (const [id, h] of [...held]) {
+          if (!here.has(id) || here.get(id) !== h.app) {
+            const moved = here.get(id) !== undefined
+            stopHeld(id, onPage.has(id) && !moved)
+            if (moved) states.delete(id)          // another application under the same id: the old state is not its own
+          }
+          else if (!running.has(h.embed.run)) stopHeld(id, false)      // dropped behind our back (the application was removed)
+        }
+        for (const id of [...states.keys()]) if (!onPage.has(id)) states.delete(id)
+        for (const { id, app } of wins) {
+          const slot = budget.animated.includes(id) ? 'animated' : budget.frozen.includes(id) ? 'frozen' : 'unmounted'
+          let h = held.get(id)
+          if (!h) {
+            if (slot === 'unmounted' || !reg.get(app)) continue        // never made; or not registered yet (made when the list changes)
+            const embed = reg.embed(app, `${key}.${id}`, { role: 'window', ...(states.has(id) ? { state: states.get(id) } : {}) })
+            if (!reg.embeds().some((r) => r.run === embed.run)) continue   // refused
+            h = { app, embed }
+            held.set(id, h)
+            dirty = true
+          }
+          try {
+            if (slot === 'unmounted') { h.embed.setActive(false); h.embed.suspend() }
+            else { h.embed.setActive(slot === 'animated' && active); h.embed.wake() }
+          } catch { /* ignored */ }
+        }
+      } while (again)
+    } finally { syncing = false }
+    if (destroyed) return
+    thumbnails()
+    if (dirty) { dirty = false; emit('embeds', { apps }) }
+  }
+
+  function thumbnails(): void {
+    for (const [id, h] of held) {
+      let now: string | null = null
+      try { now = h.embed.thumbnail() } catch { now = null }
+      if ((lastThumb.get(id) ?? null) !== now) {
+        lastThumb.set(id, now)
+        emit('thumbnail', { id, thumbnail: now })
+      }
+    }
+  }
+
+  let appOffs: (() => void)[] = []
+  const plug = (reg: Apps<any> | null): void => {
+    for (const off of appOffs) off()
+    appOffs = []
+    for (const id of [...held.keys()]) stopHeld(id, true)
+    if (apps !== reg) dirty = true
+    apps = reg
+    eff = rulesNow()
+    if (reg) {
+      appOffs = [
+        reg.on('list', () => { eff = rulesNow(); refresh() }),
+        reg.on('runs', () => { if (!syncing && !destroyed) syncEmbeds() }),
+      ]
+    }
+    refresh()
+  }
+
+  // ---- grabs
+
+  const grabStates = (): SpaceGrabState[] =>
+    [...grabsBy.values()].map((g) => {
+      const s: SpaceGrabState = { pointer: g.pointer, id: g.id, kind: g.kind, rect: { ...g.rect }, mode: g.mode, to: [...g.to] }
+      if (g.index !== undefined) s.index = g.index
+      return s
+    })
+  const tellGrabs = () => emit('grab', { grabs: grabStates() })
+
+  const ownList = (): { layout: string } => ({ layout: profile.id })
+  const rectsOfResolved = (): Record<string, Rect> => {
+    const out = bag<Rect>()
+    for (const p of resolved.elements) out[p.id] = p.rect
+    return out
+  }
+  const heldByOther = (id: string, pointer?: string): boolean => { for (const g of grabsBy.values()) if (g.id === id && g.pointer !== pointer) return true; return false }
+
+  /** Everything anchored to `id`, directly or not. */
+  const dependents = (id: string): Set<string> => {
+    const out = new Set<string>([id])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const p of resolved.elements) {
+        const at = p.element.at
+        if (!out.has(p.id) && at && at.to === 'element' && out.has(at.id)) { out.add(p.id); grew = true }
+      }
+    }
+    out.delete(id)
+    return out
+  }
+
+  /** Where the held rectangle goes: the pointer's travel, kept reachable in the view. */
+  const carried = (g: Grab, point: Point): Rect => {
+    const p = clampPosition({ x: g.rect0.x + (point.x - g.at.x), y: g.rect0.y + (point.y - g.at.y) }, view, g.rect0, profile.margin)
+    return { x: round(p.x), y: round(p.y), width: g.rect0.width, height: g.rect0.height }
+  }
+
+  /** The place a tiled window would take: the window whose slot is under the centre of the rectangle. */
+  const slotIndex = (g: Grab): number => {
+    const wins = resolved.elements.filter((p) => p.element.kind === 'window' && p.shown)
+    const own = wins.findIndex((p) => p.id === g.id)
+    const cx = g.rect.x + g.rect.width / 2
+    const cy = g.rect.y + g.rect.height / 2
+    const at = wins.findIndex((p) => {
+      const r = p.id === g.id ? g.rect0 : p.rect
+      return cx >= r.x && cx < r.x + r.width && cy >= r.y && cy < r.y + r.height
+    })
+    return at >= 0 ? at : Math.max(own, 0)
+  }
+
+  function moveGrab(g: Grab, point: Point, free_: boolean): void {
+    if (g.kind === 'move') {
+      let rect = carried(g, point)
+      if (g.tiled) {
+        g.rect = rect
+        g.to = []
+        g.index = slotIndex(g)
+        return
+      }
+      if (!free_) {
+        const skip = dependents(g.id)
+        skip.add(g.id)
+        for (const other of grabsBy.values()) skip.add(other.id)
+        const targets = resolved.elements.filter((p) => p.shown && !skip.has(p.id) && p.rect.width > 0 && p.rect.height > 0).map((p) => ({ id: p.id, rect: p.rect }))
+        const m = magnet(rect, targets, view, { layer: g.layer, snap: profile.snap, gap: profile.gap, margin: profile.margin })
+        rect = m.rect
+        g.to = m.to
+        g.anchor = m.at
+      } else {
+        g.to = []
+        g.anchor = nearestAnchor(rect, view, g.layer)
+      }
+      g.rect = rect
+      return
+    }
+    const placedNow = placed(g.id)
+    const e = placedNow?.element
+    const s = e && e.kind === 'window' ? sizesOf(e.app, eff) : null
+    g.rect = resizedRect(g.rect0, g.edge!, point.x - g.at.x, point.y - g.at.y, view, profile.margin, s)
+  }
+
+  /** The page as it would be with `g` dropped; `null` when it changes nothing. */
+  function dropPage(g: Grab): { page: SpacePage; reason: SpaceCommitReason; rect: Rect } | null {
+    const edit = ownList()
+    const moved = g.rect.x !== g.rect0.x || g.rect.y !== g.rect0.y
+    if (g.kind === 'move') {
+      if (g.tiled) {
+        const next = g.index === undefined ? page : reordered(page, g.id, g.index, edit)
+        return next === page ? null : { page: next, reason: 'reorder', rect: g.rect }
+      }
+      if (!moved) {
+        const next = raised(page, g.id, edit)
+        return next === page ? null : { page: next, reason: 'raise', rect: g.rect0 }
+      }
+      let rect = g.rect
+      let at = g.anchor ?? nearestAnchor(rect, view, g.layer)
+      const e = placed(g.id)?.element
+      if (page.overlap === false && e && e.kind === 'window') {
+        const others = resolved.elements.filter((p) => p.id !== g.id && p.element.kind === 'window' && p.shown).map((p) => p.rect)
+        rect = separate(rect, others, view, { gap: profile.gap, margin: profile.margin })
+        at = nearestAnchor(rect, view, g.layer)
+      }
+      const next = raised(movedElement(page, g.id, at, edit), g.id, edit)
+      return next === page ? null : { page: next, reason: 'move', rect }
+    }
+    return resizeResult(g.id, g.rect, g.layer)
+  }
+
+  /** `resizedElement` then, when the anchor no longer gives the rectangle, `movedElement`: one page. */
+  function resizeResult(id: string, rect: Rect, layer: SpaceLayer): { page: SpacePage; reason: SpaceCommitReason; rect: Rect } | null {
+    const edit = ownList()
+    let next = resizedElement(page, id, { width: rect.width, height: rect.height }, { ...edit, rules: eff })
+    const check = resolve(next, view, profile, { sizes: measured, rules: eff })
+    const now = check.elements.find((p) => p.id === id)
+    if (!now || !sameRect(now.rect, rect)) next = movedElement(next, id, nearestAnchor(rect, view, layer), edit)
+    return next === page ? null : { page: next, reason: 'resize', rect }
+  }
+
+  function endGrab(g: Grab): void {
+    if (grabsBy.get(g.pointer) === g) grabsBy.delete(g.pointer)
+  }
+
+  function makeGrab(g: Grab): SpaceGrab {
+    const api: SpaceGrab = {
+      id: g.id,
+      kind: g.kind,
+      move(point, o2) {
+        if (destroyed || grabsBy.get(g.pointer) !== g || !isPoint(point)) return
+        moveGrab(g, point, isRecord(o2) && o2.free === true)
+        refresh()
+        tellGrabs()
+      },
+      drop() {
+        if (destroyed || grabsBy.get(g.pointer) !== g) return false
+        const result = dropPage(g)
+        endGrab(g)
+        // A reorder in a tiled layout keeps nothing: the window goes back to its slot until the host answers with the new order.
+        if (result && !g.tiled) kept[g.id] = result.rect
+        refresh()
+        tellGrabs()
+        if (!result) return false
+        commit(result.page, result.reason, g.id)
+        return true
+      },
+      cancel() {
+        if (destroyed || grabsBy.get(g.pointer) !== g) return
+        endGrab(g)
+        refresh()
+        tellGrabs()
+      },
+    }
+    return api
+  }
+
+  function cancelAll(pointer?: string): void {
+    let any = false
+    for (const g of [...grabsBy.values()]) if (pointer === undefined || g.pointer === pointer) { endGrab(g); any = true }
+    if (any) { refresh(); tellGrabs() }
+  }
+
+  // ---- proposals
+
+  function commit(next: SpacePage, reason: SpaceCommitReason, id: string | null): void {
+    emit('commit', { page: clean(next), reason, id })
+  }
+
+  /** Is this change allowed by `profile.edit`? `need`: `move` for what a `move` profile may do, `full` for the rest. */
+  function allowed(what: string, id: string, need: 'move' | 'full'): boolean {
+    if (destroyed) { refuse(what, id, 'destroyed'); return false }
+    if (profile.edit === 'none' || (profile.edit === 'move' && need === 'full')) { refuse(what, id, 'edit'); return false }
+    return true
+  }
+  const known = (what: string, id: string): SpacePlaced | null => {
+    const p = typeof id === 'string' ? placed(id) : undefined
+    if (!p) { refuse(what, id, 'unknown'); return null }
+    return p
+  }
+  const settleHidden = (what: string, p: SpacePlaced): boolean => {
+    if (!p.shown) { refuse(what, p.id, 'hidden'); return false }
+    return true
+  }
+
+  /** Puts an element at a rectangle as a drop does (no magnet): the page proposed, or `null`. */
+  function placeAt(p: SpacePlaced, rect: Rect): { page: SpacePage; rect: Rect } | null {
+    const edit = ownList()
+    let at = nearestAnchor(rect, view, p.layer)
+    if (page.overlap === false && p.element.kind === 'window') {
+      const others = resolved.elements.filter((q) => q.id !== p.id && q.element.kind === 'window' && q.shown).map((q) => q.rect)
+      rect = separate(rect, others, view, { gap: profile.gap, margin: profile.margin })
+      at = nearestAnchor(rect, view, p.layer)
+    }
+    const next = raised(movedElement(page, p.id, at, edit), p.id, edit)
+    return next === page ? null : { page: next, rect }
+  }
+
+  // ---- the api
+
+  const api: Space = {
+    get page() { return page },
+    setPage(raw) {
+      if (destroyed) return
+      const next = clean(raw)
+      const hadKept = Object.keys(kept).length > 0
+      kept = bag<Rect>()
+      const previous = page
+      const changed = !sameSpace(page, next)
+      if (changed) page = next
+      // A grab whose element is gone, or no longer shown, ends; the others go on.
+      let ended = false
+      if (changed || hadKept) {
+        const after = compute()
+        for (const g of [...grabsBy.values()]) {
+          const p = after.elements.find((q) => q.id === g.id)
+          if (!p || !p.shown) { endGrab(g); ended = true }
+        }
+      }
+      refresh()
+      if (ended) tellGrabs()
+      if (changed) emit('page', { page, previous })
+    },
+    propose(next) {
+      if (destroyed) return
+      commit(next, 'api', null)
+    },
+    get profile() { return profile },
+    setProfile(p) {
+      if (destroyed) return
+      profile = profileOf(p, profile)
+      eff = rulesNow()
+      kept = bag<Rect>()
+      const had = grabsBy.size > 0
+      grabsBy.clear()
+      refresh()
+      if (had) tellGrabs()
+    },
+    get view() { return view },
+    setView(v) {
+      if (destroyed || !isBox(v)) return
+      const next = { width: Math.max(0, v.width), height: Math.max(0, v.height) }
+      if (next.width === view.width && next.height === view.height) return
+      view = Object.freeze(next)
+      refresh()
+    },
+    get active() { return active },
+    setActive(on) {
+      if (destroyed || typeof on !== 'boolean' || on === active) return
+      active = on
+      syncEmbeds()
+    },
+    get apps() { return apps },
+    setApps(reg) {
+      if (destroyed) return
+      const next = reg && typeof reg === 'object' ? reg : null
+      if (next === apps) return      // the same registry (or none again): nothing to do, no window is remounted
+      plug(next)
+    },
+    measure(id, box) {
+      if (destroyed || typeof id !== 'string') return
+      if (box === null) {
+        if (!(id in measured)) return
+        delete measured[id]
+      } else {
+        if (!isBox(box)) return
+        const next = { width: Math.max(0, round(box.width)), height: Math.max(0, round(box.height)) }
+        const old = measured[id]
+        if (old && old.width === next.width && old.height === next.height) return
+        measured[id] = next
+      }
+      refresh()
+    },
+
+    get resolved() { return resolved },
+    get budget() { return budget },
+    rectOf(id) {
+      const p = typeof id === 'string' ? placed(id) : undefined
+      return p ? { ...p.rect } : null
+    },
+    mountOf(id) {
+      if (typeof id !== 'string') return null
+      if (budget.animated.includes(id)) return active ? 'animated' : 'frozen'
+      if (budget.frozen.includes(id)) return 'frozen'
+      if (budget.unmounted.includes(id)) return 'unmounted'
+      return null
+    },
+    embedOf(id) { return (typeof id === 'string' && held.get(id)?.embed) || null },
+    thumbnailOf(id) {
+      const h = typeof id === 'string' ? held.get(id) : undefined
+      if (!h) return null
+      try { return h.embed.thumbnail() } catch { return null }
+    },
+    hit(point, o2) {
+      if (destroyed || !isPoint(point)) return null
+      const bar = isRecord(o2) && finite(o2.bar) && o2.bar >= 0 ? o2.bar : DEFAULT_BAR
+      const edge = isRecord(o2) && finite(o2.edge) && o2.edge >= 0 ? o2.edge : DEFAULT_EDGE
+      const front = [...resolved.elements].filter((p) => p.shown).sort((a, b) => (a.layer === b.layer ? b.order - a.order : a.layer === 'view' ? -1 : 1))
+      for (const p of front) {
+        const r = p.rect
+        if (!(point.x >= r.x && point.x < r.x + r.width && point.y >= r.y && point.y < r.y + r.height)) continue
+        const e = p.element
+        const resizable = profile.edit !== 'none' && free() && sized(e) && !(e.kind === 'window' && e.max === true)
+        if (resizable) {
+          const w = point.x - r.x < edge ? 'w' : r.x + r.width - point.x <= edge ? 'e' : ''
+          const n = point.y - r.y < edge ? 'n' : r.y + r.height - point.y <= edge ? 's' : ''
+          if (n || w) return { id: p.id, part: `${n}${w}` as SpaceEdge }
+        }
+        return { id: p.id, part: point.y - r.y < bar ? 'bar' : 'body' }
+      }
+      return null
+    },
+
+    grab(id, g) {
+      const what = 'grab'
+      if (destroyed) { refuse(what, id, 'destroyed'); return null }
+      if (!isRecord(g) || !isPoint(g.at)) { refuse(what, id, 'invalid'); return null }
+      const pointer = g.pointer === undefined ? 'mouse' : g.pointer
+      const kind = g.kind === undefined ? 'move' : g.kind
+      if (typeof pointer !== 'string' || pointer === '' || (kind !== 'move' && kind !== 'resize')) { refuse(what, id, 'invalid'); return null }
+      const p = known(what, id)
+      if (!p || !settleHidden(what, p)) return null
+      if (!allowed(what, id, 'move')) return null
+      const e = p.element
+      if (e.kind === 'window' && e.max === true) { refuse(what, id, 'max'); return null }
+      if (heldByOther(id, pointer)) { refuse(what, id, 'busy'); return null }
+      const isFree = free()
+      let edge: SpaceEdge | null = null
+      let tiled = false
+      if (kind === 'move') {
+        if (!isFree) {
+          if (profile.windows !== 'tiled' || e.kind !== 'window') { refuse(what, id, 'profile'); return null }
+          tiled = true
+        }
+      } else {
+        if (!isFree) { refuse(what, id, 'profile'); return null }
+        if (!sized(e) || !EDGES.includes(g.edge as SpaceEdge)) { refuse(what, id, 'invalid'); return null }
+        edge = g.edge as SpaceEdge
+      }
+      // A new grab of this pointer replaces its previous one: that one's live rectangle must not be where this one starts.
+      const prior = grabsBy.get(pointer)
+      if (prior) { endGrab(prior); refresh() }
+      const rect0 = { ...(placed(id) ?? p).rect }
+      const grab: Grab = {
+        pointer, id, kind, edge, layer: p.layer, at: { x: g.at.x, y: g.at.y }, rect0, rect: { ...rect0 },
+        mode: kind === 'resize' ? profile.resize : 'live', to: [], anchor: null, tiled, api: undefined as never,
+      }
+      if (tiled) grab.index = slotIndex(grab)
+      grab.api = makeGrab(grab)
+      grabsBy.set(pointer, grab)
+      refresh()
+      tellGrabs()
+      return grab.api
+    },
+    grabs() { return grabStates() },
+    cancel(pointer) {
+      if (destroyed) return
+      cancelAll(typeof pointer === 'string' ? pointer : undefined)
+    },
+
+    raise(id) {
+      const what = 'raise'
+      if (destroyed) { refuse(what, id, 'destroyed'); return false }
+      const p = known(what, id)
+      if (!p) return false
+      if (profile.edit === 'none' && profile.windows !== 'stack') { refuse(what, id, 'edit'); return false }
+      if (p.hidden === 'max' || p.hidden === 'owner') { refuse(what, id, 'hidden'); return false }
+      if (!hasOwnLayout(page, profile.id) && profile.windows === 'tiled') { refuse(what, id, 'profile'); return false }
+      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      const next = raised(page, id, ownList())
+      if (next === page) return false
+      commit(next, 'raise', id)
+      return true
+    },
+    max(id, on) {
+      const what = 'max'
+      if (!allowed(what, id, 'move')) return false
+      const p = known(what, id)
+      if (!p) return false
+      if (p.element.kind !== 'window' || (on !== undefined && typeof on !== 'boolean')) { refuse(what, id, 'invalid'); return false }
+      const want = on === undefined ? p.element.max !== true : on
+      const next = withMax(page, id, want, ownList())
+      if (next === page) return false
+      commit(next, 'max', id)
+      return true
+    },
+    pin(id, to) {
+      const what = 'pin'
+      if (!allowed(what, id, 'move')) return false
+      const p = known(what, id)
+      if (!p) return false
+      if (to !== 'page' && to !== 'view') { refuse(what, id, 'invalid'); return false }
+      if (!settleHidden(what, p)) return false
+      if (!free()) { refuse(what, id, 'profile'); return false }
+      const next = withPin(page, id, to, p.rect, view, ownList())
+      if (next === page) return false
+      commit(next, 'pin', id)
+      return true
+    },
+    moveTo(id, point) {
+      const what = 'moveTo'
+      if (!allowed(what, id, 'move')) return false
+      const p = known(what, id)
+      if (!p) return false
+      if (!isPoint(point)) { refuse(what, id, 'invalid'); return false }
+      if (!settleHidden(what, p)) return false
+      if (p.element.kind === 'window' && p.element.max === true) { refuse(what, id, 'max'); return false }
+      if (!free()) { refuse(what, id, 'profile'); return false }
+      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      const q = clampPosition(point, view, p.rect, profile.margin)
+      const result = placeAt(p, { x: round(q.x), y: round(q.y), width: p.rect.width, height: p.rect.height })
+      if (!result) return false
+      kept[id] = result.rect
+      refresh()
+      commit(result.page, 'move', id)
+      return true
+    },
+    resizeTo(id, size) {
+      const what = 'resizeTo'
+      if (!allowed(what, id, 'move')) return false
+      const p = known(what, id)
+      if (!p) return false
+      if (!isBox(size)) { refuse(what, id, 'invalid'); return false }
+      if (!settleHidden(what, p)) return false
+      if (p.element.kind === 'window' && p.element.max === true) { refuse(what, id, 'max'); return false }
+      if (!free()) { refuse(what, id, 'profile'); return false }
+      if (!sized(p.element)) { refuse(what, id, 'invalid'); return false }
+      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      const e = p.element
+      const rect = resizedRect(p.rect, 'se', size.width - p.rect.width, size.height - p.rect.height, view, profile.margin, e.kind === 'window' ? sizesOf(e.app, eff) : null)
+      const result = resizeResult(id, rect, p.layer)
+      if (!result) return false
+      kept[id] = result.rect
+      refresh()
+      commit(result.page, 'resize', id)
+      return true
+    },
+    open(app, o2) {
+      const what = 'open'
+      if (!allowed(what, String(app), 'full')) return null
+      if (typeof app !== 'string' || app.length < 1 || app.length > 64) { refuse(what, String(app), 'invalid'); return null }
+      if (apps && !apps.get(app)) { refuse(what, app, 'unknown'); return null }
+      const o3 = isRecord(o2) ? o2 : {}
+      const edit = ownList()
+      const w = newWindow(page, app, { id: typeof o3.id === 'string' ? o3.id : undefined, size: isBox(o3.size) ? o3.size : undefined, options: isRecord(o3.options) ? o3.options : undefined, rules: eff, ...edit })
+      if (!w) { refuse(what, app, 'full'); return null }
+      let win = w
+      if (isPoint(o3.at)) win = { ...w, at: nearestAnchor({ x: round(o3.at.x), y: round(o3.at.y), width: w.width, height: w.height }, view, 'page') }
+      let next = withElement(page, win, { ...edit, rules: eff })
+      if (next === page) { refuse(what, win.id, 'invalid'); return null }
+      if (page.overlap === false) {
+        const after = resolve(next, view, profile, { sizes: measured, rules: eff, rects: liveRects() })
+        const mine = after.elements.find((p) => p.id === win.id)
+        if (mine) {
+          const others = after.elements.filter((p) => p.id !== win.id && p.element.kind === 'window' && p.shown).map((p) => p.rect)
+          const rect = separate(mine.rect, others, view, { gap: profile.gap, margin: profile.margin })
+          next = movedElement(next, win.id, nearestAnchor(rect, view, 'page'), edit)
+        }
+      }
+      next = raised(next, win.id, edit)
+      if (!layoutOf(sanitizeSpace(next, eff), profile.id).some((e) => e.id === win.id)) { refuse(what, win.id, 'invalid'); return null }
+      commit(next, 'open', win.id)
+      return win.id
+    },
+    close(id) {
+      const what = 'close'
+      if (!allowed(what, id, 'full')) return false
+      const inPage = typeof id === 'string' && [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])].some((l) => l.some((e) => e.id === id))
+      if (!inPage) { refuse(what, id, 'unknown'); return false }
+      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      const rects = rectsOfResolved()
+      let next = withoutElement(page, id, { rects, view })
+      if (next.layouts) for (const k of Object.keys(next.layouts)) next = withoutElement(next, id, { layout: k, rects, view })
+      if (next === page) return false
+      commit(next, 'close', id)
+      return true
+    },
+    detach(owner, zone, rect) {
+      const what = 'detach'
+      if (!allowed(what, String(owner), 'full')) return null
+      const list = layoutOf(page, profile.id)
+      if (typeof owner !== 'string' || !list.some((e) => e.kind === 'window' && e.id === owner)) { refuse(what, String(owner), 'unknown'); return null }
+      if (typeof zone !== 'string' || zone.length < 1 || zone.length > 64 || !isRect(rect)) { refuse(what, owner, 'invalid'); return null }
+      if (list.some((e) => e.kind === 'zone' && e.owner === owner && e.zone === zone)) { refuse(what, owner, 'invalid'); return null }
+      const max = finite(eff.maxElements) && eff.maxElements >= 0 ? Math.min(Math.floor(eff.maxElements), 256) : 64
+      if (list.length >= max) { refuse(what, owner, 'full'); return null }
+      const taken = new Set<string>()
+      for (const l of [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])]) for (const e of l) taken.add(e.id)
+      let id = ''
+      for (let n = 1; !id; n++) if (!taken.has(`z-${n}`)) id = `z-${n}`
+      const box = { x: round(rect.x), y: round(rect.y), width: Math.max(1, round(rect.width)), height: Math.max(1, round(rect.height)) }
+      const next = withElement(page, { id, kind: 'zone', owner, zone, width: box.width, height: box.height, at: nearestAnchor(box, view, 'page') }, { ...ownList(), rules: eff })
+      if (next === page) { refuse(what, owner, 'invalid'); return null }
+      commit(next, 'detach', id)
+      return id
+    },
+    attach(id) {
+      const what = 'attach'
+      if (!allowed(what, String(id), 'full')) return false
+      const e = typeof id === 'string' ? layoutOf(page, profile.id).find((x) => x.id === id) : undefined
+      if (!e) { refuse(what, String(id), 'unknown'); return false }
+      if (e.kind !== 'zone') { refuse(what, id, 'invalid'); return false }
+      const next = withoutElement(page, id, { ...ownList(), rects: rectsOfResolved(), view })
+      if (next === page) return false
+      commit(next, 'attach', id)
+      return true
+    },
+    ownLayout() {
+      const what = 'ownLayout'
+      if (!allowed(what, profile.id, 'full')) return false
+      if (!hasOwnLayout(page, profile.id) && page.layouts && Object.keys(page.layouts).length >= MAX_SPACE_LAYOUTS) { refuse(what, profile.id, 'full'); return false }
+      const rects = rectsOfResolved()
+      const list: SpaceElement[] = resolved.elements.map((p) => {
+        const e = p.element
+        if (e.kind === 'window' && e.max === true) return e
+        const size: Box = { width: p.rect.width, height: p.rect.height }
+        const sizedE: SpaceElement = e.kind === 'window'
+          ? { ...e, width: size.width, height: size.height }
+          : e.width !== null && e.height !== null ? ({ ...e, width: size.width, height: size.height } as SpaceElement) : e
+        const own = anchorRect(sizedE.at, size, view, (other) => rects[other])
+        const same = own !== null && sameRect({ x: round(own.x), y: round(own.y), width: round(own.width), height: round(own.height) }, p.rect)
+        return same ? sizedE : ({ ...sizedE, at: nearestAnchor(p.rect, view, p.layer) } as SpaceElement)
+      })
+      const next = withOwnLayout(page, profile.id, list, { rules: eff })
+      if (next === page) return false
+      commit(next, 'layout', null)
+      return true
+    },
+    autoLayout() {
+      const what = 'autoLayout'
+      if (!allowed(what, profile.id, 'full')) return false
+      const next = withAutoLayout(page, profile.id)
+      if (next === page) return false
+      commit(next, 'layout', null)
+      return true
+    },
+
+    snapshot() {
+      const out: Record<string, unknown> = {}
+      const set = (id: string, v: unknown) => { Object.defineProperty(out, id, { value: v, enumerable: true, writable: true, configurable: true }) }
+      for (const id of windowIdsOfPage()) {
+        const h = held.get(id)
+        let v: unknown
+        if (h) { try { v = h.embed.snapshot() } catch { v = undefined } }
+        if (v === undefined) v = states.get(id)
+        if (v !== undefined) set(id, v)
+      }
+      return { v: 1, states: out }
+    },
+    on(type, fn) {
+      const set = listeners[type] as Set<unknown> | undefined
+      if (!set || typeof fn !== 'function' || (destroyed && type !== 'refused')) return () => undefined
+      set.add(fn)
+      return () => { set.delete(fn) }
+    },
+    destroy() {
+      if (destroyed) return
+      destroyed = true
+      for (const off of appOffs) off()
+      appOffs = []
+      for (const id of [...held.keys()]) stopHeld(id, false)
+      grabsBy.clear()
+      for (const [type, set] of Object.entries(listeners)) if (type !== 'refused') set.clear()
+      apps = null
+    },
+  }
+
+  refresh()
+  if (opt.apps) plug(opt.apps)
+  return api
+}

@@ -11,11 +11,11 @@ const at = (x = 10, y = 10) => ({ to: 'page', corner: 'top-left', x, y })
 
 test('the shipped profiles have the values of the table and are frozen', () => {
   const { desktop, tablet, phone, wall } = SPACE_PROFILES
-  const row = (p: typeof desktop) => [p.windows, p.columns, p.edit, p.resize, p.animated, p.mounted, p.margin, p.gap, p.snap, p.pass]
-  assert.deepEqual(row(desktop), ['free', 2, 'full', 'live', 8, 32, 8, 8, 16, 48])
-  assert.deepEqual(row(tablet), ['tiled', 2, 'full', 'frozen', 4, 16, 8, 8, 16, 48])
-  assert.deepEqual(row(phone), ['stack', 1, 'full', 'frozen', 1, 8, 0, 0, 16, 48])
-  assert.deepEqual(row(wall), ['free', 2, 'move', 'live', 8, 32, 8, 8, 16, 48])
+  const row = (p: typeof desktop) => [p.windows, p.columns, p.edit, p.resize, p.animated, p.mounted, p.contexts, p.margin, p.gap, p.snap, p.pass]
+  assert.deepEqual(row(desktop), ['free', 2, 'full', 'live', 8, 32, 8, 8, 8, 16, 48])
+  assert.deepEqual(row(tablet), ['tiled', 2, 'full', 'frozen', 4, 16, 4, 8, 8, 16, 48])
+  assert.deepEqual(row(phone), ['stack', 1, 'full', 'frozen', 1, 8, 2, 0, 0, 16, 48])
+  assert.deepEqual(row(wall), ['free', 2, 'move', 'live', 8, 32, 8, 8, 8, 16, 48])
   for (const p of Object.values(SPACE_PROFILES)) {
     assert.deepEqual(p.sizes, { min: { width: 240, height: 160 }, initial: { width: 480, height: 360 } })
     assert.ok(Object.isFrozen(p) && Object.isFrozen(p.sizes) && Object.isFrozen(p.sizes.min))
@@ -330,4 +330,14 @@ test('nothing throws on hostile input', () => {
   assert.deepEqual(clean(page([win('a')]), 7 as any), page([win('a')]))
   const el: SpaceElement[] = clean({ v: 1, elements: [win('a')] }, { profile: null as any }).elements
   assert.equal(el.length, 1)
+})
+
+test('contexts: a whole number from 0 to 64, checked and resolved', () => {
+  assert.equal(resolveSpaceProfile('phone').contexts, 2)
+  assert.equal(resolveSpaceProfile('desktop', { contexts: 0 }).contexts, 0)
+  assert.equal(resolveSpaceProfile('desktop', { contexts: 64 }).contexts, 64)
+  assert.equal(resolveSpaceProfile('tablet', { contexts: 65 }).contexts, 4)
+  assert.equal(resolveSpaceProfile('tablet', { contexts: 1.5 }).contexts, 4)
+  assert.deepEqual(checkSpaceProfile({ contexts: -1 }), ['contexts must be a whole number from 0 to 64'])
+  assert.deepEqual(checkSpaceProfile({ contexts: 3 }), [])
 })

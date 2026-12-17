@@ -68,6 +68,8 @@ An application is an `AppDefinition`:
 | `mount?(el, ctx)` | Draws into `el` and returns an `AppInstance` (or a promise of one). Absent: see [two ways](#two-ways-to-draw-an-application). |
 | `claims?` | Triggers the application takes for itself, see [claims](#claims). |
 | `keepAlive?` | Default `true`. `false`: suspended as soon as it leaves the front. |
+| `sizes?` | `{ min?, max?, initial? }` boxes: what a window of a free page (`gesture-os/space`) may be. Kept as is, not validated. |
+| `gl?` | `true`: the application holds a WebGL context (the space limits how many are mounted at once). |
 
 The instance it returns: `pause?`, `resume?`, `resize?(box)`, `snapshot?()`, `thumbnail?()` and the only required
 one, `unmount()`. The `ctx` it receives:
@@ -128,13 +130,15 @@ Both end in the same `active` run.
 
 ## Embeds
 
-`apps.embed(id, key, { role? })` puts an application somewhere other than the front: a card in a grid, a window in a
-scene, a backdrop. It returns a handle `{ run, setActive, attach, stop }`.
+`apps.embed(id, key, { role?, state? })` puts an application somewhere other than the front: a card in a grid, a window in a
+scene, a backdrop. It returns a handle `{ run, setActive, attach, stop, snapshot, thumbnail, suspend, wake }`.
 
 - A run `<id>@<key>` with a free **role** name (`page` by default; `backdrop`, `scene-window`, anything but `front`).
 - It never takes the front. It is `starting`, then `paused` once its element is attached, until `setActive(true)`.
 - **Several embeds can be active at once**, each in its own element, with its own `ctx.box()`. Only the front is unique.
 - Embeds do not count in `maxAlive`, and are not in `runs()` (use `embeds()`) nor in `snapshot()`.
+- `state` is what `ctx.state` is when a **new** run first mounts; ignored for a run that exists.
+- `snapshot()` is what the run would keep now (the instance's `snapshot()` while mounted, else the state kept); `thumbnail()` the last thumbnail; `suspend()` unmounts the run and keeps both (a thumbnail is asked of the instance first); `wake()` mounts a suspended run again, paused unless active.
 - `resize()` reads every box again and tells the instances whose box changed; `resize(run)` one only.
 
 ## Kiosk: a base application

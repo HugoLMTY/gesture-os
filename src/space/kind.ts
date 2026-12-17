@@ -2,7 +2,7 @@
 // out as a tile of a grid page and a tile can be put on it as a window. No DOM.
 import type { Box } from '../panels/geometry.ts'
 import type { HomeKind, HomeTile } from '../home/doc.ts'
-import { withElement, withoutElement } from './ops.ts'
+import { newWindow, withElement, withoutElement } from './ops.ts'
 import {
   SPACE_PROFILES, clampWindowSize, finite, isElementId, isPlain, isRecord, plainCopy, profileOf, sanitizeSpace, sizesOf,
   MAX_SPACE_ELEMENTS, MAX_SPACE_ELEMENTS_LIMIT, MAX_SPACE_OPTIONS_BYTES,
@@ -55,25 +55,13 @@ export function spaceKind(o: { rules?: SpaceRules; cell?: Box } = {}): HomeKind 
     put(data, tile) {
       if (!isRecord(tile) || tile.type !== 'app' || typeof tile.ref !== 'string') return null
       const page: SpacePage = sanitizeSpace(data, rules)
-      const max = finite(rules.maxElements) && rules.maxElements >= 0 ? Math.min(Math.floor(rules.maxElements), MAX_SPACE_ELEMENTS_LIMIT) : MAX_SPACE_ELEMENTS
-      if (page.elements.length >= max) return null
-      const taken = new Set(page.elements.map((e) => e.id))
-      let id = isElementId(tile.id) && !taken.has(tile.id) ? tile.id : ''
-      for (let n = 1; !id; n++) if (!taken.has(`w-${n}`)) id = `w-${n}`
       const declared = typeof rules.sizeOf === 'function' ? safe(() => rules.sizeOf!(tile.ref)) : undefined
       const sizes = sizesOf(tile.ref, rules)
-      const want: Box = declared
+      const size: Box = declared
         ? sizes.initial
         : { width: finite(tile.width) ? tile.width * cell.width : sizes.initial.width, height: finite(tile.height) ? tile.height * cell.height : sizes.initial.height }
-      const size = clampWindowSize(want, sizes)
-      const margin = profileOf(rules).margin ?? SPACE_PROFILES.desktop.margin
-      const k = page.elements.filter((e) => e.kind === 'window').length % CASCADE_STEPS
-      const window: SpaceWindow = {
-        id, kind: 'window', app: tile.ref, width: size.width, height: size.height,
-        at: { to: 'page', corner: 'top-left', x: margin + CASCADE * k, y: margin + CASCADE * k },
-      }
-      const options = isPlain(tile.options) ? plainCopy(tile.options, MAX_SPACE_OPTIONS_BYTES) : undefined
-      if (options) window.options = options
+      const window = newWindow(page, tile.ref, { id: typeof tile.id === 'string' ? tile.id : undefined, size, options: isPlain(tile.options) ? tile.options : undefined, rules })
+      if (!window) return null
       const next = withElement(page, window, { rules })
       return next === page ? null : next
     },

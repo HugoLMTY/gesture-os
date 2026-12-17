@@ -23,7 +23,14 @@ export interface AppDefinition<S = unknown, X = unknown> {
   claims?: readonly string[]
   /** Default true. `false`: suspended (state kept, unmounted) as soon as it leaves the front. */
   keepAlive?: boolean
+  /** The sizes of this application as a window of a free page (px). Read by `gesture-os/space`; ignored elsewhere, not validated by `register`, not patchable. */
+  sizes?: AppSizes
+  /** The application draws with WebGL: its windows count against the ceiling of live contexts of a free page. Read by `gesture-os/space`. */
+  gl?: boolean
 }
+
+/** The sizes of an application as a window, in px: `min` <= `initial` <= `max` (the reader of these sizes makes them consistent). */
+export interface AppSizes { min: { width: number; height: number }; initial: { width: number; height: number }; max?: { width: number; height: number } }
 
 export interface AppInstance<S = unknown> {
   pause?(): void
@@ -92,6 +99,14 @@ export interface AppEmbed {
   setActive(on: boolean): void
   attach(el: HTMLElement | null): void
   stop(): void
+  /** What the run would keep now: `instance.snapshot()` while it is mounted, else the state kept when it was suspended (or given at creation). `undefined` when there is none or the embed is stopped. Never throws. */
+  snapshot(): unknown
+  /** The last thumbnail kept for this run (`AppRun.thumbnail`), `null` when none or stopped. */
+  thumbnail(): string | null
+  /** Unmounts the run and keeps its state and its thumbnail (state `suspended`), as `apps.suspend(run)`; a thumbnail is asked of the instance first. Nothing for a run that is not mounted. */
+  suspend(): void
+  /** A suspended run mounts again: paused unless it is active. Nothing for a run that is not suspended. */
+  wake(): void
 }
 
 export interface AppsOptions<X = unknown> {
@@ -154,7 +169,11 @@ export interface Apps<X = unknown> {
   home(): boolean
   close(run?: string): Promise<boolean>
   suspend(run: string): Promise<boolean>
-  embed(id: string, key: string, o?: { role?: string }): AppEmbed
+  /**
+   * An application drawn in an element of the host, beside others. `o.state` is the `ctx.state` of a run made by this call (ignored when the run exists already).
+   * Embeds do not count in `maxAlive`: whoever makes them bounds them (the free page has its own ceilings).
+   */
+  embed(id: string, key: string, o?: { role?: string; state?: unknown }): AppEmbed
   attach(run: string, el: HTMLElement | null): void
   bind(run: string, instance: AppInstance | null): void
   context(run: string): AppContext<unknown, X> | null
@@ -632,7 +651,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
 
     embed(id, key, o) {
       const run = `${id}@${key}`
-      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {} }
+      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {}, snapshot: () => undefined, thumbnail: () => null, suspend() {}, wake() {} }
       if (destroyed) return dead
       const role = o?.role ?? 'page'
       if (!defs.has(id)) { refuse('embed', run, 'unknown'); return dead }
@@ -640,7 +659,14 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
       if (typeof key !== 'string' || !RUN_KEY.test(key)) { refuse('embed', run, 'invalid'); return dead }
       const existing = recs.get(run)
       if (existing && existing.role === 'front') { refuse('embed', run, 'role'); return dead }
-      const r = existing ?? create(id, role, key)
+      let r: Rec
+      if (existing) r = existing
+      else {
+        // The state is set before anything is told: a listener of `runs` may attach an element and mount at once.
+        r = create(id, role, key, true)
+        if (o && 'state' in o && o.state !== undefined) r.saved = o.state
+        changed()
+      }
       return {
         run,
         setActive(on) {
@@ -655,6 +681,23 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
           }
         },
         attach(el) { if (recs.get(run) === r) api.attach(run, el) },
+        snapshot() {
+          if (recs.get(run) !== r) return undefined
+          const inst = r.instance
+          if (inst && typeof inst.snapshot === 'function') return safe(r, 'snapshot', () => inst.snapshot!())
+          return r.saved
+        },
+        thumbnail() { return recs.get(run) === r ? r.thumbnail : null },
+        suspend() {
+          if (recs.get(run) !== r || !r.instance) return
+          requestThumbnail(r)
+          suspendRun(r)
+        },
+        wake() {
+          if (recs.get(run) !== r || r.state !== 'suspended' || r.instance) return
+          setState(r, 'starting')
+          if (typeof defs.get(r.app)?.mount === 'function') startMount(r)
+        },
         stop() {
           if (recs.get(run) !== r) return
           drop(r)

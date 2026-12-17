@@ -1,0 +1,147 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { el, makeApps, probeApp, tick } from './apps-fixtures.ts'
+
+test('sizes and gl are kept by get() and are not part of an update', () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock', { sizes: { min: { width: 100, height: 80 }, initial: { width: 300, height: 200 } }, gl: true })
+  apps.register(a.def)
+  assert.deepEqual(apps.get('clock')!.sizes, { min: { width: 100, height: 80 }, initial: { width: 300, height: 200 } })
+  assert.equal(apps.get('clock')!.gl, true)
+  assert.equal(apps.update('clock', { name: 'Clock', ...({ gl: false } as object) }), true)
+  assert.equal(apps.get('clock')!.gl, true)
+  // nothing is validated by register: a wrong value is stored as it is
+  apps.register({ id: 'odd', name: 'odd', sizes: 5 as never, gl: 'x' as never })
+  assert.equal(apps.get('odd')!.id, 'odd')
+})
+
+test('embed(…, { state }) reaches ctx.state of a new run, and is ignored for an existing one', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock')
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k', { state: { n: 1 } })
+  assert.deepEqual(e.snapshot(), { n: 1 })
+  e.attach(el())
+  await tick()
+  assert.deepEqual(a.probe.states, [{ n: 1 }])
+  const again = apps.embed('clock', 'k', { state: { n: 2 } })
+  assert.equal(again.run, e.run)
+  assert.deepEqual(a.probe.states, [{ n: 1 }])
+  assert.equal(apps.embeds().length, 1)
+})
+
+test('a listener of runs that attaches at once still sees the given state', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock')
+  apps.register(a.def)
+  const seen = new Set<string>()
+  const off = apps.on('runs', () => { for (const r of apps.embeds()) if (!seen.has(r.run)) { seen.add(r.run); apps.attach(r.run, el()) } })
+  apps.embed('clock', 'k', { state: 'given' })
+  await tick()
+  off()
+  assert.deepEqual(a.probe.states, ['given'])
+})
+
+test('snapshot(): the instance while mounted, the kept state once suspended, undefined when stopped', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock')
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k')
+  assert.equal(e.snapshot(), undefined)
+  e.attach(el())
+  e.setActive(true)
+  await tick()
+  const live = e.snapshot() as { from: string }
+  assert.equal(live.from, 'clock')
+  e.suspend()
+  const kept = e.snapshot() as { from: string; n: number }
+  assert.equal(kept.from, 'clock')
+  assert.deepEqual(e.snapshot(), kept)
+  e.stop()
+  assert.equal(e.snapshot(), undefined)
+})
+
+test('snapshot() never throws', async () => {
+  const { apps, events } = makeApps()
+  const a = probeApp('clock', {}, { snapshot: () => { throw new Error('boom') } })
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k')
+  e.attach(el())
+  await tick()
+  assert.equal(e.snapshot(), undefined)
+  assert.ok(events.includes('error snapshot'))
+})
+
+test('thumbnail(): the last one kept, null when none or stopped', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock', {}, { thumbnail: () => 'data:image/png;base64,AAAA' })
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k')
+  assert.equal(e.thumbnail(), null)
+  e.attach(el())
+  e.setActive(true)
+  await tick()
+  assert.equal(e.thumbnail(), null)
+  e.suspend()
+  assert.equal(e.thumbnail(), 'data:image/png;base64,AAAA')
+  assert.equal(apps.embeds()[0].thumbnail, 'data:image/png;base64,AAAA')
+  e.stop()
+  assert.equal(e.thumbnail(), null)
+})
+
+test('suspend() unmounts and keeps the state; wake() mounts again, paused, with that state', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock')
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k')
+  e.attach(el())
+  await tick()
+  e.suspend()
+  assert.equal(apps.embeds()[0].state, 'suspended')
+  assert.deepEqual(a.probe.calls, ['mount', 'pause', 'snapshot', 'unmount'])
+  e.suspend()                                      // nothing to do twice
+  assert.deepEqual(a.probe.calls, ['mount', 'pause', 'snapshot', 'unmount'])
+  e.wake()
+  await tick()
+  assert.equal(apps.embeds()[0].state, 'paused')
+  assert.equal(a.probe.states.length, 2)
+  assert.ok(a.probe.states[1])
+  e.wake()                                         // not suspended: nothing
+  await tick()
+  assert.equal(a.probe.instances.length, 2)
+})
+
+test('wake() of an active embed mounts it active', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock')
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k')
+  e.attach(el())
+  e.setActive(true)
+  await tick()
+  e.suspend()
+  e.wake()
+  await tick()
+  assert.equal(apps.embeds()[0].state, 'active')
+})
+
+test('suspend() and wake() do nothing for an embed that is not mounted or suspended', async () => {
+  const { apps } = makeApps()
+  const a = probeApp('clock')
+  apps.register(a.def)
+  const e = apps.embed('clock', 'k')
+  e.suspend()
+  e.wake()
+  assert.equal(apps.embeds()[0].state, 'starting')
+  assert.deepEqual(a.probe.calls, [])
+})
+
+test('a dead embed answers undefined, null and does nothing', () => {
+  const { apps } = makeApps()
+  const e = apps.embed('nope', 'k', { state: 1 })
+  assert.equal(e.snapshot(), undefined)
+  assert.equal(e.thumbnail(), null)
+  e.suspend()
+  e.wake()
+  assert.equal(apps.embeds().length, 0)
+})

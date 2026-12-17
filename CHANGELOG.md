@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0-rc.0 (2026-12-17)
 
 - Space (`gesture-os/space`, **experimental**: the API may change before 0.8.0): the model of a free page, the `space` kind of page for `gesture-os/home`. Windows of applications, zones of layout taken out of them and controls of the page, placed in pixels and anchored to the page, the view or another element. Pure, no DOM, no controller: `sanitizeSpace` (never throws, idempotent, 16 KB), `resolve` / `adapt` (free, tiled, stack; `max` windows; hidden zones), `anchorRect`, `nearestAnchor`, `separate`, `detachAt`, `magnet`, the pure operations (`withElement`, `withoutElement`, `movedElement`, `resizedElement`, `raised`, `withMax`, `withPin`, `withOwnLayout`, `withAutoLayout`), `spaceBudget`, `SPACE_PROFILES` (`desktop`, `tablet`, `phone`, `wall`) with `resolveSpaceProfile` / `checkSpaceProfile` / `spaceProfileFor`, and `spaceKind()` (`sanitize`, `take`, `put`) so `movedTile` moves an application between a grid page and a free page. Guide: `docs/space.md`.
 - Space controller: `createSpace` (controlled page, view, profile, rectangles, window embeds under the ceilings of the profile, grabs and intentions with refusals, `snapshot`), `connectSpace` (a home page of kind `space`), `connectSpaceField` and `spaceTargetAt` (a pointer field). Model additions: `SpaceProfile.contexts`, `rules.glOf`, `spaceBudget(…, { gl })`, `resolve(…, { rects })`, `reordered`, `newWindow`. Apps, additive: `AppDefinition.sizes` and `gl`, `embed(…, { state })`, and `snapshot()`, `thumbnail()`, `suspend()`, `wake()` on an embed.

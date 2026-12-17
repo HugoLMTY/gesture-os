@@ -1,8 +1,9 @@
 // gesture-os/space: the model of a free page, the `space` kind of page of gesture-os/home. Windows of applications, zones of
 // layout taken out of their window and controls of the page, placed in pixels and anchored to the page, the view or
 // another element: the types, the reader that cleans any JSON, the geometry (anchors, resolution into rectangles,
-// adaptation to a screen profile, separation, the magnet), the pure operations, the ceilings of what runs and the hooks
-// for `HomeRules.kinds`. No DOM, no component, no state: the controller and the rendering come in later releases.
+// adaptation to a screen profile, separation, the magnet), the pure operations, the ceilings of what runs, the hooks
+// for `HomeRules.kinds`, the controller (`createSpace`: grabs, intentions, the embeds of the windows) and its two
+// connections (to a home, to a pointer field). No DOM, no component: the rendering comes in a later release.
 //
 // EXPERIMENTAL: this module is new and its API may change before gesture-os 0.8.0.
 export {
@@ -18,3 +19,6 @@ export type {
 export * from './geometry.ts'
 export * from './ops.ts'
 export * from './kind.ts'
+export * from './core.ts'
+export * from './home.ts'
+export * from './field.ts'

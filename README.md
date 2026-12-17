@@ -239,7 +239,7 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
 | `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` |
 | `gesture-os/hands` | Hand tracking to gestures: sources, poses, recognizers | `@mediapipe/tasks-vision` (optional) |
-| `gesture-os/transport` | The link between screens: memory hub, tabs, relay client, direct path | nothing |
+| `gesture-os/transport` | The link between screens: memory hub, tabs, relay client, local socket hub and client, direct path | nothing |
 | `gesture-os/handoff` | Move or copy a view to another screen, drag it across an edge | nothing |
 | `gesture-os/presence` | Cursors, roles, follow, shared settings and document | nothing |
 | `gesture-os/relay` | Server side (Node): links the screens of one account | Node |

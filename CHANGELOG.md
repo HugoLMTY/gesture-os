@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+The spatial scenes (`gesture-os/space`, experimental) are **not in 0.8.0 nor 0.8.1**: so far they were only published under the `next` tag, as 0.8.0-rc.0 and 0.8.0-rc.1 (their two sections are below, under 0.8.0). This branch now holds 0.8.1 and the spatial scenes together; the next prerelease is numbered after 0.8.1.
+
+## 0.8.1 (2026-12-17)
+
+Socket link: a WebSocket transport and a pure hub for fast local links. Additive over 0.8.0.
+
+- Transport: `socketTransport(url, { self?, room?, socket?, retryMs?, now?, setTimer?, clearTimer?, maxBytes? })` in `gesture-os/transport`, a WebSocket client for fast local links (a controller sending 30 to 60 messages a second on the home network), built on `createTransportBase`: same envelopes, `send` never throws and returns false while not `open` (nothing is queued), `connecting` then `open` at the hub's `welcome`, and after a loss `connecting` with the peers emptied and a new socket after each delay of `retryMs` (default 500, 1000, 2000, 5000, the last repeated). The screen comes back with a new id (no resume). `close()` says bye and leaves no timer.
+- Transport: `createSocketHub({ maxPeers?, maxBytes?, rate?, maxBuffered?, now?, newId? })`, the pure server side: `accept(socket, { room? })` takes any `SocketLike` (a `ws` socket, a standard `WebSocket`, a fake) and returns the function that removes it, `rooms()`, `close()`. It gives each screen an id, keeps rooms (16 screens by default), announces the peers on every arrival, departure and update, and relays an envelope to one screen, to several or to the room except the sender, in the order sent. It stamps `from` itself; a malformed, oversize or over-rate message is ignored without closing the socket, and a socket that is behind (`maxBuffered`) misses envelopes but not the peer lists. Close codes `SOCKET_CLOSE` (4001 room full, 4002 hub closed, 4003 protocol unsupported). No port, no `node:` import, no dependency. No accounts, no tokens, no resume, no heartbeat: a trusted local network only, where every peer is `own` (SPEC.md *Socket link*, docs/relay.md *Socket link*). Example in `examples/socket/`.
+
+## 0.8.0 (2026-12-17)
+
+View navigation: every way to move a 3D view or a flat plan with a pointer, one feel for all. Additive over 0.7.0.
+
+- View (`gesture-os/view`): every way to move a 3D view with a pointer, one feel for all. `createViewNav(el, camera, options)` with a renderer-free camera adapter (`pose`, `setPose`, `ray`, `anchor`, `stop`): drag to rotate about the point pressed or pan with it under the pointer (left, right, middle, Shift, `swap()`), two fingers that hold the scene, three-finger pan, wheel zoom anchored under the pointer or at the app's pivot, trackpad pinch and scroll, Shift + wheel elevation, Safari trackpad rotation. `createPlaneNav(el, { get, set }, options)` gives flat plans (schematics, maps) the same feel: one pointer pans, two fingers zoom about their centre, the wheel zooms about the pointer. The view follows exactly during a gesture; a release coasts (`inertiaMs`), a wheel notch eases (`wheelMs`). `allow` vetoes, `cancel` stops without coasting. Config key `view` (`resolveViewConfig`, `checkViewConfig`); pure geometry (`orbit`, `zoomAbout`, `panToKeep`, `twoFingerPose`, `pivotInBubble`…). Additive.
 ## 0.8.0-rc.1 (2026-12-17)
 
 - Space stage: `createSpaceStage(host, space, { frame, update, bar, edge, pointers, observe, window })` draws a space in the DOM: one node per element, created once and never moved, `data-gos-space` / `data-gos-kind` / `data-gos-layer` / `data-gos-mount` … attributes, `transform` and `z-index` written only on change, window embeds attached to their body (detached when unmounted), one `ResizeObserver` (view, application `resize` held while a frozen grab lasts, zones and controls measured), pointers on the host (bar moves, edge resizes, body raises, double click maximises, `data-gos-no-grab`, several pointers, cancel). No key listener, no timer. Example: `examples/space/`. Additive.

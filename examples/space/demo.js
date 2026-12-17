@@ -141,7 +141,7 @@ const PROFILES = ['desktop', 'tablet', 'phone', 'wall']
 let profileId = stored && PROFILES.includes(stored.profile) ? stored.profile : 'desktop'
 screen.dataset.profile = profileId
 
-/** Three windows, one stuck to the side of another (an `element` anchor), and a control of the page at the bottom centre of the view. */
+/** Three windows, one stuck to the side of another (an `element` anchor), and a control of the page at the bottom centre of the view (centred for real by `centerPages`, once its width is measured). */
 function startPage() {
   const w = host.clientWidth || 1200
   return {
@@ -166,7 +166,22 @@ const space = createSpace({
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ page: space.page, states: space.snapshot().states, profile: profileId })) } catch { /* private mode */ }
 }
-space.on('commit', (e) => { last.commit = `${e.reason}${e.id ? ` ${e.id}` : ''}`; space.setPage(e.page); save(); status() })
+// The model has no centre anchor: the page re-places the control by its measured width whenever the view or the control changes
+// size. It is the host's own placement (an ordinary `setPage`, not a commit, not saved on its own), and it stops once the user drags
+// the control somewhere else. A pass that finds the control already centred does nothing, so it never loops.
+let pagesMoved = false
+function centerPages() {
+  if (pagesMoved) return
+  const r = space.rectOf('pages')
+  const view = space.view
+  if (!r || !(r.width > 0) || !(view.width > 0)) return
+  const el = space.page.elements.find((x) => x.id === 'pages')
+  if (!el || el.at.to !== 'view' || el.at.corner !== 'bottom-left') return
+  const x = Math.max(0, Math.round((view.width - r.width) / 2))
+  if (el.at.x === x) return
+  space.setPage({ ...space.page, elements: space.page.elements.map((x2) => (x2.id === 'pages' ? { ...x2, at: { ...el.at, x } } : x2)) })
+}
+space.on('commit', (e) => { if (e.id === 'pages' && e.reason === 'move') pagesMoved = true; last.commit = `${e.reason}${e.id ? ` ${e.id}` : ''}`; space.setPage(e.page); save(); status() })
 addEventListener('pagehide', save)
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save() })
 
@@ -284,7 +299,9 @@ const overlapButton = button($('actions'), icon('layers'), 'Overlap', () => {
 button($('actions'), icon('rotate-ccw'), 'Reset', () => {
   localStorage.removeItem(KEY)
   const next = startPage()
+  pagesMoved = false
   space.setPage(next)
+  centerPages()
   save()
   status()
 })
@@ -401,6 +418,8 @@ function secondHand() {
 
 // ---- go
 space.on('page', () => { drawList() })
+space.on('layout', centerPages)
+centerPages()
 status()
 drawList()
 // For tests and for poking at it from the console.

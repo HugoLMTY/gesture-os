@@ -12,6 +12,7 @@
 // `wheelMs`. Listeners: presses on the element (bubble phase unless `listenCapture`), moves on the window (bubble), releases
 // on the window (capture), like createViewNav.
 import { DEFAULT_PRESS } from '../config.ts'
+import { MENU_GUARD_MS, menuGuard } from '../menu-guard.ts'
 import type { PressConfig } from '../types.ts'
 import { DEFAULT_VIEW, resolveViewConfig, type ViewConfig } from './config.ts'
 
@@ -41,6 +42,11 @@ export interface PlaneNavOptions {
   minK?: () => number
   maxK?: () => number
   listenCapture?: boolean
+  /** Block the native context menu on the element (Shift and editable fields pass), and on the window while a pointer is held
+   *  and for `menuGuardMs` after (a right-drag may end outside). Default true. */
+  preventContextMenu?: boolean
+  /** Milliseconds the window keeps blocking `contextmenu` after a release. Default 400. */
+  menuGuardMs?: number
   window?: Window
   frame?: (cb: () => void) => () => void
   now?: () => number
@@ -250,6 +256,7 @@ export function createPlaneNav(el: HTMLElement, plane: PlaneCamera, opts: PlaneN
     const p = ptrs.get(e.pointerId)
     if (!p) return
     ptrs.delete(p.id)
+    menu.release()
     if (g?.kind === 'pinch' && g.ids.includes(p.id)) {
       const was = g.started
       endPinch()
@@ -312,6 +319,7 @@ export function createPlaneNav(el: HTMLElement, plane: PlaneCamera, opts: PlaneN
     else if (g?.kind === 'pinch' && g.ids.includes(pointerId)) endPinch()
   }
 
+  const menu = menuGuard(el, win, { prevent: opts.preventContextMenu ?? true, ms: opts.menuGuardMs ?? MENU_GUARD_MS, now, held: () => ptrs.size > 0 })
   const cap = opts.listenCapture ?? false
   const moveTarget: EventTarget = win ?? el
   const bindings: [EventTarget, string, (ev: never) => void, AddEventListenerOptions][] = [
@@ -323,6 +331,7 @@ export function createPlaneNav(el: HTMLElement, plane: PlaneCamera, opts: PlaneN
     [moveTarget, 'pointerup', onUp, { capture: true }],
     [moveTarget, 'pointercancel', onUp, { capture: true }],
   ]
+  bindings.push(...menu.bindings)
   if (win) bindings.push([win, 'blur', () => cancel(), {}])
   for (const [t, type, fn, o] of bindings) t.addEventListener(type, fn as EventListener, o)
 

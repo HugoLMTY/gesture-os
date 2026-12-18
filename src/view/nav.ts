@@ -15,6 +15,7 @@
 // a pointer) and may veto any gesture (`allow`). It never calls preventDefault on pointer events; it does on the wheel and
 // Safari gesture events it uses. Give the element `touch-action: none`.
 import { DEFAULT_PRESS } from '../config.ts'
+import { MENU_GUARD_MS, menuGuard } from '../menu-guard.ts'
 import type { PressConfig } from '../types.ts'
 import { DEFAULT_VIEW, resolveViewConfig, type DragAction, type ViewConfig } from './config.ts'
 import {
@@ -75,6 +76,11 @@ export interface ViewNavOptions {
   /** Register the element's listeners in the capture phase, to hear presses before the app's own listeners. Default false:
    *  an app listener that stops a press's propagation keeps it from the view (moves are heard on the window, bubble phase). */
   listenCapture?: boolean
+  /** Block the native context menu on the element (Shift and editable fields pass), and on the window while a pointer is held
+   *  and for `menuGuardMs` after (a right-drag may end outside). Default true. */
+  preventContextMenu?: boolean
+  /** Milliseconds the window keeps blocking `contextmenu` after a release. Default 400. */
+  menuGuardMs?: number
   window?: Window
   /** Schedules `cb` for the next frame; returns a cancel function. Default requestAnimationFrame. */
   frame?: (cb: () => void) => () => void
@@ -479,6 +485,7 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     const p = ptrs.get(e.pointerId)
     if (!p) return
     ptrs.delete(p.id)
+    menu.release()
     if (g?.kind === 'pin' && g.ids.includes(p.id)) {
       const was = g.started
       endPin()
@@ -531,6 +538,7 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     else endDrag(false)
   }
 
+  const menu = menuGuard(el, win, { prevent: opts.preventContextMenu ?? true, ms: opts.menuGuardMs ?? MENU_GUARD_MS, now, held: () => ptrs.size > 0 })
   const cap = opts.listenCapture ?? false
   const bindings: [EventTarget, string, (ev: never) => void, AddEventListenerOptions][] = [
     [el, 'pointerdown', onDown, { capture: cap }],
@@ -543,6 +551,7 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
   // Moves are heard in the bubble phase: an app listener that stops a move's propagation hides it (a press it holds still).
   // Releases are heard in the capture phase: a pointer is never left behind.
   bindings.push([moveTarget, 'pointermove', onMove, {}], [moveTarget, 'pointerup', onUp, { capture: true }], [moveTarget, 'pointercancel', onUp, { capture: true }])
+  bindings.push(...menu.bindings)
   if (win) bindings.push([win, 'keydown', onKey, {}], [win, 'keyup', onKey, {}], [win, 'blur', onBlur, {}])
   for (const [t, type, fn, o] of bindings) t.addEventListener(type, fn as EventListener, o)
 

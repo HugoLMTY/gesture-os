@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.9.0-rc.1",
+  "version": "0.9.0-rc.2",
   "sideEffects": false,
   "license": "MIT",
   "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",

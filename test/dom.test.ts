@@ -117,6 +117,25 @@ test('contextmenu is prevented by default, not when disabled', () => {
   assert.equal(setup({ preventContextMenu: false }).el.dispatch('contextmenu').prevented, false)
 })
 
+const elem = (o: Record<string, unknown> = {}) => ({ tagName: 'DIV', closest: () => null, ...o })
+const field = (tagName: string, o: Record<string, unknown> = {}) =>
+  ({ tagName, closest: function (this: unknown, sel: string) { return sel.startsWith('[data') ? null : this }, getAttribute: () => null, ...o })
+
+test('contextmenu: Shift, editable fields and data-gos-native-menu keep the native menu', () => {
+  const menu = (ev: Record<string, unknown>, o = {}) => setup(o).el.dispatch('contextmenu', ev).prevented
+  assert.equal(menu({ target: elem() }), true)
+  assert.equal(menu({ shiftKey: true, target: elem() }), false)
+  assert.equal(menu({ shiftKey: true, target: elem() }, { shiftNativeMenu: false }), true)
+  assert.equal(menu({ target: field('INPUT', { type: 'text' }) }), false)
+  assert.equal(menu({ target: field('INPUT', { type: 'checkbox' }) }), true)
+  assert.equal(menu({ target: field('TEXTAREA') }), false)
+  assert.equal(menu({ target: field('SELECT') }), false)
+  assert.equal(menu({ target: field('DIV', { getAttribute: () => '' }) }), false)
+  assert.equal(menu({ target: field('DIV', { getAttribute: () => 'false' }) }), true)
+  assert.equal(menu({ target: elem({ isContentEditable: true }) }), false)
+  assert.equal(menu({ target: elem({ closest: (s: string) => (s === '[data-gos-native-menu]' ? {} : null) }) }), false)
+})
+
 test('pointer events are never default-prevented', () => {
   const { el } = setup()
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {

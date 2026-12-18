@@ -341,11 +341,32 @@ A `menu` command of your own wins. Shift + right click is left to the browser's 
 |---|---|
 | `open(input)`, `close()` | `open` replaces an open menu; `close` drops pending confirmations |
 | `view()`, `subscribe(fn)` | `MenuView \| null`; `fn` is called after each change, never twice for the same view (null when closed) |
-| `activate(id, { value }?)` | runs `os.run(command, { ...args, target, at, source: 'menu' })`, then closes (not with `keepOpen`). A submenu opens instead; an `input: "color"` entry needs `value`; a `confirm` action is armed by the first call and fired by the second |
-| `openSubmenu(id)` | opens a submenu (hover) and closes the ones not on its way |
+| `activate(id, { value }?)` | runs `os.run(command, { ...args, target, at, source: 'menu' })`, then closes (not with `keepOpen`). A submenu opens instead; an `input: "color"` or `"swatches"` entry needs `value` (for swatches, one of its colours); a `confirm` action is armed by the first call and fired by the second |
+| `openSubmenu(id)` | opens a submenu (hover) and closes the ones not on its way; an `open: "inline"` one (accordion) is toggled in place |
 | `key(key)` | `ArrowUp` / `ArrowDown` (skip disabled entries, wrap), `Home` / `End`, `ArrowRight` / `Enter` / `Space` (open a submenu, or activate), `ArrowLeft` (close a level), `Escape` (a level, then the menu). True when the key was used |
 
-`MenuView` is `{ swatch, title, target, at, source?, entries, path, focus }`: `entries` are `EntryView`s (`item`, `separator`, `group`), `{ type: 'header', id, label }` plus `{ type: 'submenu', item, open, entries }` (`entries` only while open). Hidden items are gone, separators never lead, trail or double up, disabled entries stay with `enabled: false`. `path` lists the open submenus, `focus` the focused entry of the innermost level (the keyboard; a menu opened with `source: 'key'` focuses its first entry). Clicking outside, positioning and drawing are the renderer's.
+`MenuView` is `{ swatch, title, target, at, source?, entries, path, focus, focusSwatch }`: `entries` are `EntryView`s (`item`, `separator`, `group`), `{ type: 'header', id, label }`, `{ type: 'note', id, label, icon }` plus `{ type: 'submenu', item, mode, open, entries }` (`entries` only while open; `mode` is `'side'` or `'inline'`). Hidden items are gone, separators never lead, trail or double up, disabled entries stay with `enabled: false`. `path` lists the open submenus, `focus` the focused entry of the innermost level (the keyboard; a menu opened with `source: 'key'` focuses its first entry). Clicking outside, positioning and drawing are the renderer's.
+
+### Notes, swatch rows and accordions (0.9.0-rc.4)
+
+Additive again (`version` stays 1).
+
+```json
+"items": {
+  "n.essai": { "type": "note", "icon": "info", "label": "Angle : lancer l'essai (Circuit > Essai)" },
+  "plaque.couleur": { "type": "action", "label": "Couleur de la plaque", "input": "swatches", "command": "paint", "swatch": "target.color",
+                      "swatches": ["#d9d9d9", "#c0392b", "#2e86de", "#27ae60", "#f1c40f"], "keepOpen": true },
+  "plaque.carre":  { "type": "action", "label": "Plaque carrée" },
+  "plaque.ronde":  { "type": "action", "label": "Plaque ronde" },
+  "plaque.libre":  { "type": "action", "label": "Plaque libre" },
+  "plaque.add": { "type": "menu", "label": "Ajouter une plaque", "open": "inline", "items": ["plaque.carre", "plaque.ronde", "plaque.libre"] }
+},
+"menus": { "plaque": ["n.essai", "|", "plaque.couleur", "plaque.add"] }
+```
+
+- **Note**: `type: "note"` is an info line in a menu (`{ type: 'note', id, label, icon }`, `icon` is `null` without one). It is never focused or activated. `label` takes `{key}` fillers and plurals like any label; `show` applies. Unlike a header it is content: `trimSeparators` never drops it, separators around it are kept like around an item, and a menu of notes only still opens. `key`, `command`, `confirm` and `args` are ignored with a warning; in a zone a warning, in a group an error. A provider entry may be `{ kind: 'note', id, label, icon? }`.
+- **Swatch row**: `input: "swatches"` on an action draws a row of colours, given by `swatches` (a non-empty list of CSS colours) or `swatchesFrom` (the name of a provider: each item entry's `swatch` is a colour, its `label` the tooltip), exactly one of the two. `ItemView.swatches` is `{ value, label }[]` (`null` otherwise; a row with no colour is not shown) and `ItemView.swatch` (a literal or a state key) is the current colour, for the renderer to ring. `activate(id, { value })` needs one of the listed colours (case-insensitive), else false; the command runs with `{ ...args, value, target, at, source }` and `keepOpen` applies. Not with `confirm` (error). Keyboard: on the focused row `ArrowLeft` / `ArrowRight` move `MenuView.focusSwatch` (the current colour at first, else 0; no wrap) and `Enter` / `Space` choose it; on such a row Left and Right never open or close a level.
+- **Accordion**: `open: "inline"` on a `type: "menu"` item (default `"side"`) unfolds its entries under the row. The view's submenu entry has `mode: 'inline'`, `open` and `entries` (only while open). `openSubmenu(id)` and `activate(id)` toggle it; one accordion is open at a time among its siblings, and `path` is untouched. Keyboard: `ArrowRight` / `Enter` opens (`ArrowRight` on an open row goes to its first entry), `ArrowLeft` on the row or on one of its entries folds it and focuses the row, `ArrowUp` / `ArrowDown` walk through the unfolded entries as part of the same level, `Escape` works as before. A child runs as usual (the menu closes unless `keepOpen`). Not with `inline: true` (error).
 
 ### Shortcuts shown
 

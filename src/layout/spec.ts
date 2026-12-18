@@ -5,7 +5,7 @@ import type { BindingsLayer } from '../bindings.ts'
 
 export type ZoneKind = 'dock' | 'rail' | 'panels' | 'strip' | 'launcher' | 'sheet'
 export type Side = 'top' | 'bottom' | 'left' | 'right'
-export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value' | 'menu' | 'header'
+export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value' | 'menu' | 'header' | 'note'
 /** A label: one string, or one string per language (`{ fr: 'Calques', en: 'Layers' }`). */
 export type LayoutText = string | Record<string, string>
 /** A label that follows a count of the state: `{ count: 'target.bridges', one: 'Retirer le pont', other: 'Retirer les {target.bridges} ponts' }`. `zero` is for 0. */
@@ -19,7 +19,7 @@ export type ItemRef = string | string[]
 
 export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet']
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
-export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header']
+export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header', 'note']
 export const SEPARATOR = '|'
 export const DEFAULT_NARROW = 600
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
@@ -123,7 +123,10 @@ export interface ItemSpec {
   args?: Record<string, unknown> // in a menu: the arguments of that command (a JSON object)
   swatch?: string                // in a menu: a colour dot instead of the icon: a CSS colour (starts with `#`, or `rgb(`...), else a state key holding one
   keepOpen?: boolean             // in a menu: the command runs and the menu stays open
-  input?: 'color'                // in a menu, actions: asks for a colour (`activate(id, { value: '#rrggbb' })`); not with `confirm`
+  input?: 'color' | 'swatches'   // in a menu, actions: asks for a colour (`activate(id, { value: '#rrggbb' })`) or a choice among `swatches`/`swatchesFrom`; not with `confirm`
+  swatches?: string[]            // input `swatches`: the colours (CSS), at least one; exclusive with `swatchesFrom`
+  swatchesFrom?: string          // input `swatches`: the name of a provider whose entries' `swatch` are the colours
+  open?: 'side' | 'inline'       // menu items, in a menu: `inline` unfolds the entries under the row (an accordion) instead of a side level; default `side`
   inline?: boolean               // menu items, in a menu: the entries are inserted in place instead of opening a submenu
 }
 export type ItemTint = 'active' | 'always'
@@ -247,7 +250,8 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
         else if (id === SEPARATOR) sink.errors.push(`${gat}: a group cannot hold a separator`)
         else {
           known(id, gat)
-          if (items && isRecord(items[id]) && (items[id] as Record<string, unknown>).type === 'header') sink.errors.push(`${gat}: a header cannot be in a group`)
+          const gt = items && isRecord(items[id]) ? (items[id] as Record<string, unknown>).type : undefined
+          if (gt === 'header' || gt === 'note') sink.errors.push(`${gat}: a ${gt} cannot be in a group`)
           group.push(id)
         }
       })
@@ -260,7 +264,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
 const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
-  'hideBelow', 'keep', 'items', 'provider', 'command', 'args', 'swatch', 'keepOpen', 'input', 'inline']
+  'hideBelow', 'keep', 'items', 'provider', 'command', 'args', 'swatch', 'keepOpen', 'input', 'inline', 'swatches', 'swatchesFrom', 'open']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
   const path = `zones.${id}`
@@ -489,7 +493,7 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   }
   if (raw.confirm !== undefined) {
     if (typeof raw.confirm !== 'boolean') sink.errors.push(`${path}.confirm: must be true or false`)
-    else if (raw.confirm && t !== 'action' && t !== 'header') sink.errors.push(`${path}.confirm: only an action can be confirmed (this item is a ${t})`)
+    else if (raw.confirm && t !== 'action' && t !== 'header' && t !== 'note') sink.errors.push(`${path}.confirm: only an action can be confirmed (this item is a ${t})`)
     else if (raw.confirm) item.confirm = true
   }
   if (raw.color !== undefined) {
@@ -502,14 +506,36 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   }
   if (raw.keepOpen !== undefined) {
     if (typeof raw.keepOpen !== 'boolean') sink.errors.push(`${path}.keepOpen: must be true or false`)
-    else if (raw.keepOpen && (t === 'menu' || t === 'header')) sink.warnings.push(`${path}.keepOpen: ignored (this item is a ${t})`)
+    else if (raw.keepOpen && (t === 'menu' || t === 'header' || t === 'note')) sink.warnings.push(`${path}.keepOpen: ignored (this item is a ${t})`)
     else if (raw.keepOpen) item.keepOpen = true
   }
   if (raw.input !== undefined) {
-    if (raw.input !== 'color') sink.errors.push(`${path}.input: must be "color"`)
+    if (raw.input !== 'color' && raw.input !== 'swatches') sink.errors.push(`${path}.input: must be "color" or "swatches"`)
     else if (t !== 'action') sink.errors.push(`${path}.input: only an action can ask for an input (this item is a ${t})`)
     else if (raw.confirm === true) sink.errors.push(`${path}.input: cannot go with confirm`)
-    else item.input = 'color'
+    else item.input = raw.input
+  }
+  if (raw.input === 'swatches' && t === 'action') {
+    const hasList = raw.swatches !== undefined
+    const hasFrom = raw.swatchesFrom !== undefined
+    if (hasList === hasFrom) sink.errors.push(`${path}: an input "swatches" has either swatches or swatchesFrom (exactly one)`)
+    if (hasList) {
+      if (!Array.isArray(raw.swatches) || raw.swatches.length === 0 || !raw.swatches.every((c) => isString(c) && c.trim() !== '')) {
+        sink.errors.push(`${path}.swatches: must be a non-empty list of CSS colours`)
+      } else item.swatches = (raw.swatches as string[]).map((c) => c.trim())
+    }
+    if (hasFrom) {
+      if (!isString(raw.swatchesFrom) || raw.swatchesFrom.trim() === '') sink.errors.push(`${path}.swatchesFrom: must be a non-empty string (the name of a provider)`)
+      else item.swatchesFrom = raw.swatchesFrom
+    }
+  } else {
+    for (const k of ['swatches', 'swatchesFrom'] as const) if (raw[k] !== undefined) sink.warnings.push(`${path}.${k}: ignored (only an action with input "swatches" has swatches)`)
+  }
+  if (raw.open !== undefined) {
+    if (raw.open !== 'side' && raw.open !== 'inline') sink.errors.push(`${path}.open: must be "side" or "inline"`)
+    else if (t !== 'menu') sink.errors.push(`${path}.open: only a menu item can open inline (this item is a ${t})`)
+    else if (raw.open === 'inline' && raw.inline === true) sink.errors.push(`${path}.open: "inline" cannot go with inline: true (the entries would be inserted and unfolded at once)`)
+    else item.open = raw.open
   }
   if (raw.inline !== undefined) {
     if (typeof raw.inline !== 'boolean') sink.errors.push(`${path}.inline: must be true or false`)
@@ -524,8 +550,8 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (typeof raw.drag !== 'boolean') sink.errors.push(`${path}.drag: must be true or false`)
     else if (raw.drag) item.drag = true
   }
-  if (t === 'header') {
-    for (const k of ['key', 'command', 'confirm', 'args'] as const) if (raw[k] !== undefined) sink.warnings.push(`${path}.${k}: ignored (a header has no command)`)
+  if (t === 'header' || t === 'note') {
+    for (const k of ['key', 'command', 'confirm', 'args'] as const) if (raw[k] !== undefined) sink.warnings.push(`${path}.${k}: ignored (a ${t} has no command)`)
     delete item.key; delete item.command; delete item.confirm; delete item.args
   }
   return item
@@ -677,16 +703,17 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
   for (const type of Object.keys(spec.menus ?? {})) for (const id of idsOf((spec.menus as Record<string, MenuSpec>)[type].items)) inMenus.add(id)
   for (const id of Object.keys(spec.items)) { const sub = spec.items[id].items; if (sub) for (const m of idsOf(sub)) inMenus.add(m) }
   for (const id of Object.keys(spec.items)) {
-    if (spec.items[id].type === 'header') {
-      if (placed.has(id)) sink.warnings.push(`items.${id}: a header is only used in menus (it does nothing in a zone)`)
-      if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a header listed in no menu`)
+    const ct = spec.items[id].type
+    if (ct === 'header' || ct === 'note') {
+      if (placed.has(id)) sink.warnings.push(`items.${id}: a ${ct} is only used in menus (it does nothing in a zone)`)
+      if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a ${ct} listed in no menu`)
     } else if (spec.items[id].type === 'menu') {
       if (placed.has(id)) sink.warnings.push(`items.${id}: a menu item is only used in menus (it does nothing in a zone)`)
       if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
     } else if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
   }
   for (const id of sink.noIcon) {
-    if (spec.items[id] && spec.items[id].type !== 'header' && placed.has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
+    if (spec.items[id] && spec.items[id].type !== 'header' && spec.items[id].type !== 'note' && placed.has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
   }
   // A submenu that holds itself, however deep.
   const state = new Map<string, 1 | 2>()

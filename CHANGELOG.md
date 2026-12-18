@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-rc.4 (2026-12-18)
+
+- Layout: three context-menu features, all additive (`version` stays 1). Item `type: "note"` is a non-clickable, never focused info line in a menu (`{ type: 'note', id, label, icon }` in `MenuEntry`, `{ kind: 'note' }` for provider entries); it takes `{key}` fillers and plurals, and unlike a header `trimSeparators` never drops it.
+- Layout: `input: "swatches"` on an action, with `swatches` (CSS colours) or `swatchesFrom` (a provider's entries' `swatch`, `label` as tooltip), exactly one: `ItemView.swatches`, `ItemView.input` gains `'swatches'`, `activate(id, { value })` needs one of the colours (case-insensitive), `MenuView.focusSwatch` and ArrowLeft / ArrowRight / Enter / Space move and choose the colour on a focused row. Not with `confirm`.
+- Layout: `open: "inline"` on a `menu` item (an accordion): the view's submenu entry gets `mode` (`'side' | 'inline'`), its `entries` follow the row while it is open, `openSubmenu` toggles it, ArrowLeft folds it. One open at a time among siblings; an error with `inline: true`. Additive.
+
 ## 0.9.0-rc.3 (2026-12-18)
 
 - Layout: context menus v1.1, all additive (`version` stays 1). The menu's `label` takes `{key}` fillers (state and `target.*`; `{{` is a literal brace) and a plural `{ count, one, other, zero? }` (`LayoutPlural`, `LayoutLabel`, also for item labels, titles and aria labels); `MenuSpec.swatch` and `MenuView.swatch` draw a colour dot before the title.

@@ -153,7 +153,8 @@ Dispatch rules:
 ## dom.ts
 ```ts
 export interface AttachOptions {
-  preventContextMenu?: boolean    // default true: preventDefault on 'contextmenu' on el
+  preventContextMenu?: boolean    // default true: preventDefault on 'contextmenu' on el, unless Shift is held, the target is an editable field or inside [data-gos-native-menu]
+  shiftNativeMenu?: boolean       // default true: Shift keeps the native menu. false: no Shift exception
   ctrlClickIsRight?: boolean      // default: true on macOS (navigator.platform/userAgent contains 'Mac'), else false. ctrl+left → button 'right', mods.ctrl stays true
   capture?: boolean               // default true: setPointerCapture on down (try/catch)
   escapeCancels?: boolean         // default true

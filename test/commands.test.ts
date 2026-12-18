@@ -369,6 +369,19 @@ test('gestures: Ctrl+click as right is the adapter work; mods are passed through
   assert.deepEqual(log, ['menu true', 'sel true'])
 })
 
+test('gestures: Shift + right click: Shift is listed or ignored, never required by a plain binding', () => {
+  const r = rig({ menu: ['mouse:rightClick'], alt: ['mouse:Shift+rightClick'] })
+  const log: string[] = []
+  r.os.command('menu', () => { log.push('menu') })
+  r.os.command('alt', () => { log.push('alt') })
+  const shift = { ...NO, shift: true }
+  down(r.g, { button: 'right' }); up(r.g)
+  down(r.g, { button: 'right', mods: shift }); up(r.g, 100, 100, { mods: shift })
+  // documented: a binding needs the modifiers it lists, extra ones do not block it (the more specific binding wins)
+  assert.deepEqual(log, ['menu', 'alt'])
+  r.os.destroy()
+})
+
 test('gestures: touch2:tap comes from multiTap with that finger count', () => {
   const r = rig({ menu: ['touch2:tap'], undo: ['touch3:tap'] })
   const log: string[] = []

@@ -229,7 +229,8 @@ By default the long press uses the tap tolerance. Three optional config keys dec
 
 ```ts
 const detach = attach(element, gestures, {
-  preventContextMenu: true,   // preventDefault on 'contextmenu' (right click and long-press menus)
+  preventContextMenu: true,   // preventDefault on 'contextmenu' (right click and long-press menus), see below
+  shiftNativeMenu: true,      // Shift + right click keeps the native menu (false: no exception)
   ctrlClickIsRight: isMac,    // Ctrl + left click becomes button 'right' (mods.ctrl stays true)
   capture: true,              // setPointerCapture on down: the drag follows outside the element
   escapeCancels: true,        // Escape cancels the press (window keydown)
@@ -265,7 +266,9 @@ const detach = attach(element, gestures, {
 `attach` is a thin adapter. Anything can feed a `Gestures` instance directly, which is how the
 [virtual pointer](virtual-pointer.md) and the tests work:
 
-```ts
+```
+
+The native menu is left alone (never prevented) with Shift held (`shiftNativeMenu`), on editable fields (text-like `input`, `textarea`, `select`, `contenteditable`) and inside an element marked `data-gos-native-menu`. `nativeMenuAllowed(ev)` in `src/menu-guard.ts` is the shared rule; `createViewNav` and `createPlaneNav` use it too.ts
 const NO_MODS = { shift: false, ctrl: false, alt: false, meta: false }
 
 gestures.pointerDown({ pointerId: 1, kind: 'mouse', button: 'left', x: 10, y: 20, mods: NO_MODS })
@@ -346,6 +349,7 @@ function insideOf(el: Element, pad?: number): (x: number, y: number) => boolean
 
 interface AttachOptions {
   preventContextMenu?: boolean   // default true
+  shiftNativeMenu?: boolean      // default true
   ctrlClickIsRight?: boolean     // default: true on macOS
   capture?: boolean              // default true
   escapeCancels?: boolean        // default true

@@ -1,11 +1,13 @@
 // DOM adapter: maps PointerEvents on an element (plus window keys/blur) to a Gestures instance.
 import type { Gestures } from './gestures.ts'
 import type { Button, Mods, PointerKind } from './types.ts'
+import { nativeMenuAllowed } from './menu-guard.ts'
 import { attachCanvas } from './presence/dom.ts'
 import type { CanvasLike } from './presence/dom.ts'
 
 export interface AttachOptions {
-  preventContextMenu?: boolean    // default true: preventDefault on 'contextmenu' on el
+  preventContextMenu?: boolean    // default true: preventDefault on 'contextmenu' on el, except on editable fields, [data-gos-native-menu] and with Shift
+  shiftNativeMenu?: boolean       // default true: Shift + right click opens the native menu. false: no Shift exception
   ctrlClickIsRight?: boolean      // default: true on macOS. ctrl+left becomes 'right'; mods.ctrl stays true
   capture?: boolean               // default true: setPointerCapture on down
   escapeCancels?: boolean         // default true
@@ -34,6 +36,7 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
   const win = opts.window ?? (globalThis as { window?: Window }).window
   const ctrlRight = opts.ctrlClickIsRight ?? isMac()
   const preventMenu = opts.preventContextMenu ?? true
+  const shiftMenu = opts.shiftNativeMenu ?? true
   const capture = opts.capture ?? true
   const escape = opts.escapeCancels ?? true
   const blurCancels = opts.blurCancels ?? true
@@ -67,7 +70,7 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
     if (trackWindow && !down.delete(ev.pointerId)) return
     g.pointerCancel(ev.pointerId, 'pointercancel')
   }
-  const onMenu = (ev: Event) => { if (preventMenu) ev.preventDefault() }
+  const onMenu = (ev: Event) => { if (preventMenu && !nativeMenuAllowed(ev as MouseEvent, shiftMenu)) ev.preventDefault() }
   const onKeyDown = (ev: KeyboardEvent) => {
     g.setMods(modsOf(ev))
     if (escape && ev.key === 'Escape') g.cancel('escape')

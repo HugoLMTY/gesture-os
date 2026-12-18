@@ -182,6 +182,7 @@ deep).
 | `ariaLabel`, `activeAriaLabel` | the spoken name when it must differ from the short visible `label` |
 | `key` | a shortcut in `key:` syntax (`Mod+Z`, `Shift+F10`); stored canonical; listed by `layout.bindings()`; shown as `ItemView.keyLabel` |
 | `items`, `provider`, `command`, `args` | menu entries only: a submenu's entries or provider, and the command (default the item id) with its arguments. See [Context menus](#context-menus) |
+| `swatch`, `keepOpen`, `input`, `inline` | menu entries only: a colour dot, keep the menu open, ask for a colour, insert a menu's entries in place. `type: "header"` is a menu caption. `label` also takes a plural and `{key}` fillers. See [Context menus](#context-menus) |
 | `strip` | tools: the `strip` zone shown while the tool is active |
 | `panel`, `value` | the panel id or value name (default: the item id) |
 | `setting` | `toggle` items: the name of a commands toggle (default: the item id). When one is registered under it, the item is active while it is on (an explicit `active` still wins) and a tap nobody took flips it, with no app state. With none registered the item reads `state[id]` as before; registering or removing one later is followed |
@@ -285,6 +286,37 @@ A layout can also describe the menus that open on a right click, a long press or
 - `command` (default the item id) and `args` (a JSON object) say what an entry runs. A `toggle` with `active` (or `setting`) is a check mark, `choice` + `option` a radio. `icon` is optional for an item only used in menus; an item placed in a zone still needs one. The id `menu` is reserved (it is the command).
 - Conditions (`show`, `when`, `active`, `modified`, `badge`) of a menu are read on the app state plus `target` (the type), `target.id` and `target.<key>` for each key of the target's `data`: `"target:piece"`, `"!target.locked"`, `"target.couleur:rouge"`.
 
+### Titles, headers, computed labels, colours (0.9.0-rc.3)
+
+All additive (`version` stays 1); an existing layout reads the same.
+
+```json
+"items": {
+  "h.wires": { "type": "header", "label": "Fils" },
+  "wires":   { "type": "menu", "provider": "wires", "inline": true },
+  "unbridge":{ "type": "action", "color": "danger", "confirm": true,
+               "label": { "count": "target.bridges", "one": "Retirer le pont", "other": "Retirer les {target.bridges} ponts" } },
+  "undo":    { "type": "action", "label": "Annuler", "key": "Mod+Z", "keepOpen": true },
+  "tint":    { "type": "action", "label": "Couleur…", "input": "color", "swatch": "target.color", "command": "paint", "keepOpen": true },
+  "red":     { "type": "action", "label": "Rouge", "swatch": "#ff0000", "command": "paint", "args": { "value": "#ff0000" } }
+},
+"menus": {
+  "piece": { "label": "{target.name}", "swatch": "target.color", "items": ["undo", "|", "h.wires", "wires", "|", "tint", "unbridge"] },
+  "selection": { "label": { "count": "target.count", "one": "1 pièce choisie", "other": "{target.count} pièces choisies" }, "items": ["tint"] }
+}
+```
+
+- **Title**: the menu's `label` takes `{key}` fillers and plurals (below); the app puts `name`, `count`, `color`... in `target.data`. `swatch` on the menu is a colour dot before the title (`MenuView.swatch`). A title that comes out empty is `null`.
+- **Header**: `type: "header"` is a caption in a menu (`{ type: 'header', id, label }` in `entries`): no command, no focus, never activated. `show` applies; `key`, `command`, `confirm` and `args` are ignored with a warning. In a zone it is a warning, in a group an error. A header followed by a separator, another header or the end is dropped (with the separators it leaves doubled).
+- **`inline: true`** on a `type: "menu"` item (`items` or `provider`, `label` optional): its entries are inserted at its place instead of opening a submenu. `show: false` removes them all, `when: false` greys them all.
+- **Computed label**: `{key}` in a label (also `activeLabel`, `title`, `ariaLabel`...) is read in the state plus `target.*` (a missing key gives `""`; `{{` is a literal `{`). A plural `{ "count": "<key>", "one", "other", "zero"? }` (`one` and `other` required, any other key is an error, `{}` too) picks `zero` for 0, `one` for 1, else `other`; it is resolved first, then the language, then the fillers.
+- **`swatch`** (items, provider entries, menus): a colour dot replacing the icon. A value starting with `#` or `rgb(`/`hsl(`... is a literal CSS colour; any other string is a state key. `ItemView.swatch` is the resolved colour, `null` when the state value is not a colour.
+- **`color`** (already there) now also comes with provider entries. `ItemView.color` is a colour name (`danger`, ...) for the renderer to map.
+- **`keepOpen: true`**: the command runs and the menu stays open, with its path and focus; the target is read again with `target(at, native)` and replaces the old one when it has the same `type` and `id` (so the titles and labels follow its new `data`). Ignored with a warning on a menu or a header.
+- **`input: "color"`** on an action: the renderer draws a picker and calls `activate(id, { value: '#rrggbb' })`; the command runs with `value`. Without a valid `#rrggbb` it returns false. Not with `confirm` (error).
+- **Duplicate keys**: two items on the same `key` (or an item `key` bound to another command) are only reported when the items are placed in a zone (`placedIds(spec)` lists them); items used only in menus never conflict. A provider that lists the same `id` twice keeps the first.
+- A provider entry may also be `{ kind: 'header', id, label }` or `{ kind: 'separator' }`, and carry `color`, `swatch`, `keepOpen` and `confirm`.
+
 ```ts
 const layout = createLayout(host, spec, {
   commands: os,
@@ -297,17 +329,23 @@ const layout = createLayout(host, spec, {
 layout.menu.subscribe((menu) => render(menu))   // null once closed; or useLayoutMenu() in Vue
 ```
 
-When the spec has `menus`, the layout registers `menu` as a fallback command: the default bindings (`mouse:rightClick`, `touch:hold`, `touch2:tap`, `key:Shift+F10`) open the menu at the event's point, with its native event. A `menu` command of your own wins. Shift + right click is left to the browser's native menu (the fallback `menu` declines it); `Shift+F10` still opens. `layout.menu.open({ at, target?, source?, native? })` does the same by hand and returns false when there is no menu or nothing in it is visible.
+When the spec has `menus`, the layout registers `menu` as a fallback command that opens the menu at the event's point, with its native event (for `touch2:tap`, the centre of the fingers). There is **no default `menu` binding**: add the triggers to your bindings, for instance (Teardown-like, a long press that yields to the lasso tool):
+
+```json
+"menu": ["mouse:rightClick", { "trigger": "touch:hold", "when": "!tool:lasso" }, "touch2:tap", "key:Shift+F10"]
+```
+
+A `menu` command of your own wins. Shift + right click is left to the browser's native menu (the fallback `menu` declines it); `Shift+F10` still opens. `layout.menu.open({ at, target?, source?, native? })` does the same by hand and returns false when there is no menu or nothing in it is visible.
 
 | `layout.menu` | |
 |---|---|
 | `open(input)`, `close()` | `open` replaces an open menu; `close` drops pending confirmations |
 | `view()`, `subscribe(fn)` | `MenuView \| null`; `fn` is called after each change, never twice for the same view (null when closed) |
-| `activate(id)` | runs `os.run(command, { ...args, target, at, source: 'menu' })`, then closes. A submenu opens instead; a `confirm` action is armed by the first call and fired by the second |
+| `activate(id, { value }?)` | runs `os.run(command, { ...args, target, at, source: 'menu' })`, then closes (not with `keepOpen`). A submenu opens instead; an `input: "color"` entry needs `value`; a `confirm` action is armed by the first call and fired by the second |
 | `openSubmenu(id)` | opens a submenu (hover) and closes the ones not on its way |
 | `key(key)` | `ArrowUp` / `ArrowDown` (skip disabled entries, wrap), `Home` / `End`, `ArrowRight` / `Enter` / `Space` (open a submenu, or activate), `ArrowLeft` (close a level), `Escape` (a level, then the menu). True when the key was used |
 
-`MenuView` is `{ title, target, at, source?, entries, path, focus }`: `entries` are `EntryView`s (`item`, `separator`, `group`) plus `{ type: 'submenu', item, open, entries }` (`entries` only while open). Hidden items are gone, separators never lead, trail or double up, disabled entries stay with `enabled: false`. `path` lists the open submenus, `focus` the focused entry of the innermost level (the keyboard; a menu opened with `source: 'key'` focuses its first entry). Clicking outside, positioning and drawing are the renderer's.
+`MenuView` is `{ swatch, title, target, at, source?, entries, path, focus }`: `entries` are `EntryView`s (`item`, `separator`, `group`), `{ type: 'header', id, label }` plus `{ type: 'submenu', item, open, entries }` (`entries` only while open). Hidden items are gone, separators never lead, trail or double up, disabled entries stay with `enabled: false`. `path` lists the open submenus, `focus` the focused entry of the innermost level (the keyboard; a menu opened with `source: 'key'` focuses its first entry). Clicking outside, positioning and drawing are the renderer's.
 
 ### Shortcuts shown
 

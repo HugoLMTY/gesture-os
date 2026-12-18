@@ -56,6 +56,8 @@ os.command('undo', () => history.undo(), { label: 'Undo' })
 attachKeys(window, os)
 ```
 
+A [layout](layout.md#context-menus) with `menus` registers `menu` itself (as a fallback: a `menu` command of your own wins) and opens the menu of the thing under the pointer. It declines a Shift + right click (`mouse:rightClick` with Shift held) so the browser's native menu stays reachable; `key:Shift+F10` still opens it.
+
 ```json
 {
   "bindings": {

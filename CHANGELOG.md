@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0-rc.1 (Unreleased)
+
+- Layout: context menus declared in the JSON, resolved by the core (no rendering). `menus` maps a target type to items (`"*"` is the fallback), item `type: "menu"` is a submenu (`items` or `provider`, exactly one, loops are an error), items gain `command` and `args`, and `icon` becomes optional for an item that is not placed in a zone. The id `menu` is reserved. `layout.menu` (`open`, `close`, `view`, `subscribe`, `activate`, `openSubmenu`, `key`), `createLayout({ target, providers })` (without `target`, the nearest `[data-gos-target]` / `data-gos-id` of the native event), the types `MenuView`, `MenuEntry`, `MenuTarget`, `MenuProvider`. Conditions of a menu read `target`, `target.id` and `target.<key>`. The `menu` command is registered as a fallback when the spec has `menus`. `useLayoutMenu()` in `gesture-os/layout/vue`. `LayoutSpec.version` stays 1. Additive.
+- Layout: `ItemView.keyLabel` and `formatKey(key, { mac? })`: the shortcut written for the platform (`⇧⌘Z` on macOS, `Ctrl+Shift+Z` elsewhere); in a menu `key` falls back to the first key bound to the entry's command. Additive.
+
 ## 0.9.0-rc.0 (2026-12-18)
 
 The spatial scenes (`gesture-os/space`, experimental) are **not in 0.8.0 nor 0.8.1**: so far they were only published under the `next` tag, as 0.8.0-rc.0 and 0.8.0-rc.1 (their two sections are below, under 0.8.0). This prerelease holds 0.8.1 and the spatial scenes together, with detachable layout zones and panels.

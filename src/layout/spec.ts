@@ -5,7 +5,7 @@ import type { BindingsLayer } from '../bindings.ts'
 
 export type ZoneKind = 'dock' | 'rail' | 'panels' | 'strip' | 'launcher' | 'sheet'
 export type Side = 'top' | 'bottom' | 'left' | 'right'
-export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value'
+export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value' | 'menu'
 /** A label: one string, or one string per language (`{ fr: 'Calques', en: 'Layers' }`). */
 export type LayoutText = string | Record<string, string>
 /** A condition in `evalWhen` syntax (`name`, `!name`, `name:value`; a list: all must hold) against the app state. */
@@ -15,7 +15,7 @@ export type ItemRef = string | string[]
 
 export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet']
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
-export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value']
+export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu']
 export const SEPARATOR = '|'
 export const DEFAULT_NARROW = 600
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
@@ -84,7 +84,7 @@ export const ZONE_FITS: readonly ZoneFit[] = ['end']
 export const FIT_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'strip', 'launcher']
 export interface ItemSpec {
   type: ItemType
-  icon: string
+  icon: string                   // '' for an item that is only used in menus and gives none
   label: LayoutText
   ariaLabel?: LayoutText         // the spoken name, when it must differ from the visible `label`
   activeAriaLabel?: LayoutText   // ... while the item is active or armed, over `ariaLabel`
@@ -113,6 +113,10 @@ export interface ItemSpec {
   expands?: boolean              // says `aria-expanded` (always for a tool with a `strip`)
   hideBelow?: number             // hidden while the host is shorter than this along the zone's axis (px)
   keep?: boolean                 // never left out by the zone's `fit`
+  items?: ItemRef[]              // menu items (a submenu): its static entries; exclusive with `provider`
+  provider?: string              // menu items: the name of the app's provider (`createLayout({ providers })`) that lists its entries
+  command?: string               // in a menu: the command it runs (default: the item id)
+  args?: Record<string, unknown> // in a menu: the arguments of that command (a JSON object)
 }
 export type ItemTint = 'active' | 'always'
 export const ITEM_TINTS: readonly ItemTint[] = ['active', 'always']
@@ -123,6 +127,13 @@ export interface LayoutSpec {
   items: Record<string, ItemSpec>
   /** mode -> zone -> items (replaces the zone's items in that mode), or null (the zone is hidden in that mode). */
   modes: Record<string, Record<string, ItemRef[] | null>>
+  /** Context menus: target type -> menu; `"*"` is the menu of any other target (or none). Always normalized to the object form. */
+  menus?: Record<string, MenuSpec>
+}
+/** A context menu: its entries and an optional title. In JSON a bare `ItemRef[]` is also accepted. */
+export interface MenuSpec {
+  label?: LayoutText
+  items: ItemRef[]
 }
 
 export interface LayoutCheck { errors: string[]; warnings: string[] }
@@ -151,7 +162,7 @@ export function idProblem(id: unknown): string | null {
   if (!isString(id)) return 'must be a string'
   if (!ID_PATTERN.test(id)) return `"${id}" is not a valid id (a letter, then letters, digits, "_", "." or "-")`
   const low = id.toLowerCase()
-  if (RESERVED_ORIGINS.includes(low) || low === 'layout') return `"${id}" is a reserved name`
+  if (RESERVED_ORIGINS.includes(low) || low === 'layout' || low === 'menu') return `"${id}" is a reserved name`
   return null
 }
 
@@ -168,6 +179,10 @@ export function conditionProblem(v: unknown): string | null {
     if (raw.trim() !== '' && name === '') return `"${raw}" names no state key`
   }
   return null
+}
+
+const jsonOk = (v: unknown): boolean => {
+  try { return JSON.stringify(v) !== undefined } catch { return false }
 }
 
 const textProblem = (v: unknown): string | null => {
@@ -187,7 +202,7 @@ export function canonicalKey(key: unknown): string | null {
 
 // ---- reading ----
 
-interface Sink { errors: string[]; warnings: string[] }
+interface Sink { errors: string[]; warnings: string[]; noIcon: Set<string> }
 
 function readRefs(path: string, value: unknown, items: Record<string, unknown> | null, sink: Sink): ItemRef[] {
   if (!Array.isArray(value)) { sink.errors.push(`${path}: must be a list of items`); return [] }
@@ -218,7 +233,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
 const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
-  'hideBelow', 'keep']
+  'hideBelow', 'keep', 'items', 'provider', 'command', 'args']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
   const path = `zones.${id}`
@@ -322,7 +337,7 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
   return zone
 }
 
-function readItem(id: string, raw: unknown, zones: Record<string, unknown> | null, sink: Sink): ItemSpec | null {
+function readItem(id: string, raw: unknown, zones: Record<string, unknown> | null, items: Record<string, unknown> | null, sink: Sink): ItemSpec | null {
   const path = `items.${id}`
   if (!isRecord(raw)) { sink.errors.push(`${path}: must be an object`); return null }
   for (const k of Object.keys(raw)) if (!ITEM_FIELDS.includes(k)) sink.warnings.push(`${path}.${k}: unknown field`)
@@ -333,7 +348,8 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   }
   const t = type as ItemType
   const item = { type: t, icon: '', label: '' } as ItemSpec
-  if (!isString(raw.icon) || !ICON_PATTERN.test(raw.icon)) {
+  if (raw.icon === undefined || raw.icon === '') sink.noIcon.add(id)   // an error when the item is placed in a zone (checked in `read`)
+  else if (!isString(raw.icon) || !ICON_PATTERN.test(raw.icon)) {
     sink.errors.push(`${path}.icon: must be a Lucide icon name in kebab-case (got ${JSON.stringify(raw.icon)})`)
   } else item.icon = raw.icon
   if (raw.activeIcon !== undefined) {
@@ -418,6 +434,26 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (typeof raw.keep !== 'boolean') sink.errors.push(`${path}.keep: must be true or false`)
     else if (raw.keep) item.keep = true
   }
+  if (t === 'menu') {
+    if ((raw.items === undefined) === (raw.provider === undefined)) sink.errors.push(`${path}: a menu item has either items or provider (exactly one)`)
+    if (raw.items !== undefined) item.items = readRefs(`${path}.items`, raw.items, items, sink)
+    if (raw.provider !== undefined) {
+      if (!isString(raw.provider) || raw.provider.trim() === '') sink.errors.push(`${path}.provider: must be a non-empty string (the name of a provider)`)
+      else item.provider = raw.provider
+    }
+  } else {
+    for (const k of ['items', 'provider'] as const) if (raw[k] !== undefined) sink.warnings.push(`${path}.${k}: ignored (this item is a ${t}, not a menu)`)
+  }
+  if (raw.command !== undefined) {
+    if (!isString(raw.command) || raw.command.trim() === '') sink.errors.push(`${path}.command: must be a non-empty string (a command name)`)
+    else if (t === 'menu') sink.warnings.push(`${path}.command: ignored (a menu item opens a submenu)`)
+    else item.command = raw.command
+  }
+  if (raw.args !== undefined) {
+    if (!isRecord(raw.args) || !jsonOk(raw.args)) sink.errors.push(`${path}.args: must be a JSON object`)
+    else if (t === 'menu') sink.warnings.push(`${path}.args: ignored (a menu item opens a submenu)`)
+    else item.args = JSON.parse(JSON.stringify(raw.args)) as Record<string, unknown>
+  }
   if (raw.confirm !== undefined) {
     if (typeof raw.confirm !== 'boolean') sink.errors.push(`${path}.confirm: must be true or false`)
     else if (raw.confirm && t !== 'action') sink.errors.push(`${path}.confirm: only an action can be confirmed (this item is a ${t})`)
@@ -464,7 +500,7 @@ export const idsOf = (refs: readonly ItemRef[]): string[] =>
   refs.flatMap((r) => (Array.isArray(r) ? r : r === SEPARATOR ? [] : [r]))
 
 function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warnings: string[] } {
-  const sink: Sink = { errors: [], warnings: [] }
+  const sink: Sink = { errors: [], warnings: [], noIcon: new Set() }
   if (!isRecord(json)) { sink.errors.push('layout must be an object'); return { spec: null, ...sink } }
   if (json.version !== 1) sink.errors.push(`version: must be 1 (got ${JSON.stringify(json.version)})`)
   let narrow = DEFAULT_NARROW
@@ -481,7 +517,7 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
   for (const id of Object.keys(rawItems ?? {})) {
     const p = idProblem(id)
     if (p) { sink.errors.push(`items.${id}: ${p}`); continue }
-    const item = readItem(id, (rawItems as Record<string, unknown>)[id], rawZones, sink)
+    const item = readItem(id, (rawItems as Record<string, unknown>)[id], rawZones, rawItems, sink)
     if (item) spec.items[id] = item
   }
   for (const id of Object.keys(rawZones ?? {})) {
@@ -508,6 +544,29 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
         }
         spec.modes[mode] = out
       }
+    }
+  }
+
+  if (json.menus !== undefined) {
+    if (!isRecord(json.menus)) sink.errors.push('menus: must be an object { <target type>: items | { label, items } }')
+    else {
+      const menus: Record<string, MenuSpec> = {}
+      for (const type of Object.keys(json.menus)) {
+        if (type !== '*' && !ID_PATTERN.test(type)) { sink.errors.push(`menus.${type}: "${type}" is not a valid target type ("*" or a letter, then letters, digits, "_", "." or "-")`); continue }
+        const rawMenu = json.menus[type]
+        if (isRecord(rawMenu)) {
+          const m: MenuSpec = { items: rawMenu.items === undefined ? [] : readRefs(`menus.${type}.items`, rawMenu.items, rawItems, sink) }
+          if (rawMenu.items === undefined) sink.errors.push(`menus.${type}.items: required (a list of items)`)
+          if (rawMenu.label !== undefined) {
+            const p = textProblem(rawMenu.label)
+            if (p) sink.errors.push(`menus.${type}.label: ${p}`)
+            else m.label = rawMenu.label as LayoutText
+          }
+          for (const k of Object.keys(rawMenu)) if (k !== 'label' && k !== 'items') sink.warnings.push(`menus.${type}.${k}: unknown field, ignored`)
+          menus[type] = m
+        } else menus[type] = { items: readRefs(`menus.${type}`, rawMenu, rawItems, sink) }
+      }
+      spec.menus = menus
     }
   }
 
@@ -546,7 +605,33 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
     const refs = spec.modes[mode][zone]
     if (refs) for (const id of idsOf(refs)) placed.add(id)
   }
-  for (const id of Object.keys(spec.items)) if (!placed.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
+  // Used in a menu: listed by one, or by a submenu of one.
+  const inMenus = new Set<string>()
+  for (const type of Object.keys(spec.menus ?? {})) for (const id of idsOf((spec.menus as Record<string, MenuSpec>)[type].items)) inMenus.add(id)
+  for (const id of Object.keys(spec.items)) { const sub = spec.items[id].items; if (sub) for (const m of idsOf(sub)) inMenus.add(m) }
+  for (const id of Object.keys(spec.items)) {
+    if (spec.items[id].type === 'menu') {
+      if (placed.has(id)) sink.warnings.push(`items.${id}: a menu item is only used in menus (it does nothing in a zone)`)
+      if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
+    } else if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
+  }
+  for (const id of sink.noIcon) {
+    if (spec.items[id] && placed.has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
+  }
+  // A submenu that holds itself, however deep.
+  const state = new Map<string, 1 | 2>()
+  const cyc = new Set<string>()
+  const visit = (id: string, trail: string[]) => {
+    const st = state.get(id)
+    if (st === 2) return
+    if (st === 1) { cyc.add(`items.${id}: submenus loop (${[...trail.slice(trail.indexOf(id)), id].join(' > ')})`); return }
+    state.set(id, 1)
+    const sub = spec.items[id]?.type === 'menu' ? spec.items[id].items : undefined
+    if (sub) for (const m of idsOf(sub)) if (spec.items[m]?.type === 'menu') visit(m, [...trail, id])
+    state.set(id, 2)
+  }
+  for (const id of Object.keys(spec.items)) visit(id, [])
+  sink.errors.push(...cyc)
 
   // Two items on the same key.
   const keys = new Map<string, string>()

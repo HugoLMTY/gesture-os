@@ -14,7 +14,7 @@ import {
   type WatchSource,
 } from 'vue'
 import type { Layout, LayoutPlace } from './dom.ts'
-import type { LayoutCore, LayoutView, ObstacleOptions } from './core.ts'
+import type { LayoutCore, LayoutView, MenuView, ObstacleOptions } from './core.ts'
 
 /** Injection key of the provided layout (exported for `app.provide` and tests). */
 export const layoutKey: InjectionKey<LayoutCore> = Symbol('gesture-os.layout')
@@ -44,6 +44,15 @@ export function useLayout(): UseLayout {
   const off = layout.subscribe((v) => { view.value = v })
   if (getCurrentScope()) onScopeDispose(off)
   return { layout, view }
+}
+
+/** The open context menu as a ref (null while closed), unsubscribed with the scope. Draw it; `layout.menu.key()` and `activate()` are its input. */
+export function useLayoutMenu(): { layout: LayoutCore; menu: ShallowRef<MenuView | null> } {
+  const layout = injectLayout()
+  const menu = shallowRef(layout.menu.view())
+  const off = layout.menu.subscribe((v) => { menu.value = v })
+  if (getCurrentScope()) onScopeDispose(off)
+  return { layout, menu }
 }
 
 /**

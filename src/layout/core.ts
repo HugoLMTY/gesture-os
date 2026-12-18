@@ -7,11 +7,13 @@ import { createCommands } from '../commands.ts'
 import type { CommandHandler, CommandSource, Commands, ContinuousCommand, TriggerInput } from '../commands.ts'
 import type { Box, Rect } from '../panels/geometry.ts'
 import type { Mods } from '../types.ts'
+import { formatKey, targetOfEvent } from './menu.ts'
+import type { MenuTarget } from './menu.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
   DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, parseLayout, PLACE_KINDS, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
-import type { Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
+import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
@@ -34,7 +36,8 @@ export interface ItemView {
   label: string                  // `activeLabel` while active, when the spec has one
   ariaLabel: string | null       // the spoken name when it differs from `label` (`activeAriaLabel` while active or armed); null: say `label`
   title: string | null           // `activeTitle` while active or armed, when the spec has one
-  key: string | null
+  key: string | null             // canonical shortcut (`Mod+D`): the item's `key`; in a menu, else the first key bound to its command
+  keyLabel: string | null        // `key` written for the platform (`⌘D` on macOS, `Ctrl+D` elsewhere), for display
   enabled: boolean               // false: draw it greyed; it emits nothing
   active: boolean
   modified: boolean              // the "setting changed" dot
@@ -52,6 +55,54 @@ export interface ItemView {
   compact: boolean
 }
 export type EntryView = { type: 'item'; item: ItemView } | { type: 'separator' } | { type: 'group'; items: ItemView[] }
+/** An entry of a context menu: an ordinary entry, or a submenu (`entries` only while it is `open`). */
+export type MenuEntry = EntryView | { type: 'submenu'; item: ItemView; open: boolean; entries: MenuEntry[] | null }
+/** An open context menu, as a renderer draws it (`layout.menu.view()`). Plain data. */
+export interface MenuView {
+  title: string | null           // the resolved `label` of the menu of that target (null: none, or none in this language)
+  target: MenuTarget | null      // what the menu is about (null: nothing under the pointer: the `"*"` menu)
+  at: { x: number; y: number }   // where it was asked (client px)
+  source?: string                // what opened it (`mouse`, `touch`, `key`...)
+  entries: MenuEntry[]           // hidden items are gone, separators never lead, trail or double up, disabled ones stay with `enabled: false`
+  path: string[]                 // the ids of the open submenus, outermost first
+  focus: string | null           // the id of the focused entry in the innermost open level (keyboard); null: none
+}
+/** An entry a provider lists (the items of a `provider` submenu): the same fields as an item, minimal. */
+export interface MenuProviderEntry {
+  id: string
+  label: LayoutText
+  icon?: string
+  command?: string               // default: the id
+  args?: Record<string, unknown>
+  enabled?: boolean              // default true
+  active?: boolean               // a checked entry
+  key?: string                   // canonical shortcut to show
+}
+/** Lists the entries of a `provider` submenu for the target (sync). */
+export type MenuProvider = (target: MenuTarget | null) => MenuProviderEntry[]
+export interface MenuOpenInput {
+  at: { x: number; y: number }
+  /** What the menu is about. Absent: `LayoutCoreOptions.target`, then the nearest `[data-gos-target]` of `native.target`; none: the `"*"` menu. */
+  target?: MenuTarget | null
+  source?: string
+  native?: unknown
+}
+export interface LayoutMenu {
+  /** Opens the menu of the target's type (else `"*"`) at a point. False when there is none or nothing in it is visible. A menu already open is replaced. */
+  open(input: MenuOpenInput): boolean
+  /** Closes it (and drops the pending confirmations). False when none was open. */
+  close(): boolean
+  view(): MenuView | null
+  /** Called after any change of `view()`, never twice for the same view; the argument is null when it closed. Returns unsubscribe. */
+  subscribe(fn: (view: MenuView | null) => void): () => void
+  /** Uses an entry of the open levels: runs its command with `{ ...args, target, at, source: 'menu' }` then closes; opens a submenu; arms a `confirm` one. False when it is not there or disabled. */
+  activate(id: string): boolean
+  /** Opens a submenu (and closes the ones that are not on its way). */
+  openSubmenu(id: string): boolean
+  /** The keyboard: ArrowUp/Down (skip disabled, wrap), Home/End, ArrowRight, ArrowLeft, Enter/Space, Escape. True when it was used. */
+  key(key: string): boolean
+}
+
 export interface ZoneView {
   id: string
   kind: ZoneKind                 // after `narrow`
@@ -183,6 +234,10 @@ export interface LayoutSnapshot {
 export interface LayoutCoreOptions {
   /** The app's state, for `show`, `when`, `active`, `modified`, `badge`. Read at each use. */
   state?: () => Record<string, unknown>
+  /** Where a context menu was asked: the thing under the point. Absent or null: the nearest `[data-gos-target]` of the native event, else none. */
+  target?: (at: { x: number; y: number }, native?: Event) => MenuTarget | null | undefined
+  /** The lists of the `provider` submenus, by name (sync). */
+  providers?: Record<string, MenuProvider>
   /** The app's commands instance. Default: the core makes its own (`layout.commands`). */
   commands?: Commands
   /** Registered with `commands.command(name, fn)`: the same as `os.command(name, fn)`. */
@@ -250,6 +305,9 @@ export interface LayoutCore {
    * nothing is left out; an item never measured counts as the average of the others.
    */
   setItemExtents(zone: string, extents: Record<string, number> | null, metrics?: FitMetrics): void
+
+  /** Context menus declared in the spec's `menus`. */
+  readonly menu: LayoutMenu
 
   /** Handles `<item>:<gesture>`; patterns `wire:tap`, `*:tap`, `wire:*`, `*`. One taker; returning false passes. */
   on(pattern: string, handler: LayoutHandler, opts?: LayoutHandlerOptions): () => void
@@ -339,8 +397,8 @@ function parsePattern(pattern: string): [string, string] | null {
 }
 
 /** Separators never lead, trail or double up. */
-function trimSeparators(list: EntryView[]): EntryView[] {
-  const out: EntryView[] = []
+function trimSeparators<T extends { type: string }>(list: T[]): T[] {
+  const out: T[] = []
   for (const e of list) {
     if (e.type === 'separator' && (out.length === 0 || out[out.length - 1].type === 'separator')) continue
     out.push(e)
@@ -404,6 +462,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const armed = new Map<string, number>()
   const armTimers = new Map<string, unknown>()
   const subs = new Set<(v: LayoutView) => void>()
+  // the open context menu (see "context menus" below)
+  interface MenuState { target: MenuTarget | null; at: { x: number; y: number }; source?: string; native?: unknown; path: string[]; focus: string | null }
+  let menuState: MenuState | null = null
+  const menuSubs = new Set<(v: MenuView | null) => void>()
+  const menuArmed = new Set<string>()
+  let menuCacheKey = 'null'
+  let menuCache: MenuView | null = null
+  let menuPublished = 'null'
   const handlers: HandlerReg[] = []
   const unregister: (() => void)[] = []
   let hseq = 0
@@ -479,9 +545,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return typeof v === 'boolean' ? v : undefined
   }
 
-  const activeOf = (id: string, zone: string, def: ItemSpec, st: Record<string, unknown>): boolean => {
+  const activeOf = (id: string, zone: string | null, def: ItemSpec, st: Record<string, unknown>): boolean => {
     if (def.active !== undefined) return evalWhen(def.active, st)
-    if (def.type === 'tool') return tools[zone] === id
+    if (def.type === 'tool') return zone !== null && tools[zone] === id
     if (def.type === 'toggle') {
       const on = settingOn(id, def)
       return on === undefined ? !!st[id] : on
@@ -564,10 +630,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return Math.max(0, length - Math.max(0, before) - Math.max(0, after))
   }
 
-  const itemView = (id: string, zone: string, st: Record<string, unknown>): ItemView | null => {
+  const itemView = (id: string, zone: string | null, st: Record<string, unknown>, key: string | null = null): ItemView | null => {
     const def = spec.items[id]
     if (!def || !evalWhen(def.show, st)) return null
-    if (def.hideBelow !== undefined) {
+    if (zone !== null && def.hideBelow !== undefined) {
       const room = roomOf(zone)
       if (room !== null && room < def.hideBelow) return null
     }
@@ -579,7 +645,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       label: (lit && def.activeLabel !== undefined ? text(def.activeLabel) : text(def.label)) ?? id,
       ariaLabel: text(lit && def.activeAriaLabel !== undefined ? def.activeAriaLabel : def.ariaLabel),
       title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title),
-      key: def.key ?? null,
+      key: def.key ?? key,
+      keyLabel: (def.key ?? key) === null ? null : formatKey((def.key ?? key) as string),
       enabled: evalWhen(def.when, st),
       active,
       modified: def.modified !== undefined && evalWhen(def.modified, st),
@@ -833,11 +900,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   function notify() {
     if (destroyed) return
     const { view, key } = viewOf()
-    if (key === publishedKey) { checkKeepOut(view); checkInsets(view); return }
-    publishedKey = key
-    for (const fn of [...subs]) safe(() => fn(view), undefined)
-    checkKeepOut(view)
-    checkInsets(view)
+    if (key === publishedKey) { checkKeepOut(view); checkInsets(view) }
+    else {
+      publishedKey = key
+      for (const fn of [...subs]) safe(() => fn(view), undefined)
+      checkKeepOut(view)
+      checkInsets(view)
+    }
+    notifyMenu()
   }
 
   // ---- triggers ----
@@ -1050,6 +1120,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   // takes the same road as a tap. It yields to any command of the same name, made before or after, and comes back
   // when that command is removed.
   for (const id of Object.keys(spec.items)) {
+    if (spec.items[id].type === 'menu') continue   // a submenu is no command
     const label = text(spec.items[id].label) ?? id
     unregister.push(commands.command(id, (e) => {
       // from `emit`: the handlers and the bindings have been asked already
@@ -1060,6 +1131,298 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (e.actor !== undefined) input.actor = e.actor
       return emitItem(id, 'tap', input, false)
     }, { label, priority: FALLBACK_PRIORITY, fallback: true }))
+  }
+
+  // ---- context menus ----
+
+  const cleanTarget = (v: unknown): MenuTarget | null => {
+    if (!isRecord(v) || typeof v.type !== 'string' || v.type === '') return null
+    const t: MenuTarget = { type: v.type }
+    if (typeof v.id === 'string' && v.id !== '') t.id = v.id
+    if (isRecord(v.data)) t.data = { ...v.data }
+    return t
+  }
+  const menuOf = (t: MenuTarget | null): MenuSpec | null => {
+    const menus = spec.menus
+    if (!menus) return null
+    const own = (k: string) => Object.prototype.hasOwnProperty.call(menus, k)
+    if (t && own(t.type)) return menus[t.type]
+    return own('*') ? menus['*'] : null
+  }
+  /** The state the conditions of a menu read: the app's, plus `target` (the type), `target.id` and `target.<key>` of its data. */
+  const menuContext = (t: MenuTarget | null): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...fullState(), target: t ? t.type : '' }
+    if (t?.data) for (const k of Object.keys(t.data)) out[`target.${k}`] = t.data[k]
+    if (t?.id !== undefined) out['target.id'] = t.id
+    return out
+  }
+  /** The first key each command is bound to now (`Mod+D`), for the shortcut shown next to an entry. */
+  const boundKeys = (): Map<string, string> => {
+    const out = new Map<string, string>()
+    for (const d of safe(() => commands.describe(), [])) {
+      const k = d.triggers.find((t) => t.startsWith('key:'))
+      if (k && !out.has(d.name)) out.set(d.name, k.slice(4))
+    }
+    return out
+  }
+
+  type MenuAct = { kind: 'submenu' } | { kind: 'run'; command: string; args: Record<string, unknown>; confirm: boolean }
+  interface MenuBuild { st: Record<string, unknown>; keys: Map<string, string>; target: MenuTarget | null; path: string[]; found: string[]; acts: Map<string, MenuAct> }
+
+  const menuLeaf = (id: string, b: MenuBuild): ItemView | null => {
+    const def = spec.items[id]
+    if (!def) return null
+    const command = def.command ?? (def.type === 'toggle' ? def.choice ?? def.setting : undefined) ?? id
+    const item = itemView(id, null, b.st, b.keys.get(def.command ?? id) ?? null)
+    if (!item) return null
+    const args = def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}
+    b.acts.set(id, { kind: 'run', command, args: { ...args, ...(def.args ?? {}) }, confirm: def.type === 'action' && def.confirm === true })
+    return item
+  }
+  const providerEntries = (name: string, b: MenuBuild): EntryView[] => {
+    const fn = opts.providers?.[name]
+    const list = typeof fn === 'function' ? safe(() => fn(b.target ? { ...b.target } : null), []) : []
+    const out: EntryView[] = []
+    for (const e of Array.isArray(list) ? list : []) {
+      if (!isRecord(e) || typeof e.id !== 'string' || e.id === '') continue
+      const label = typeof e.label === 'string' || isRecord(e.label) ? text(e.label as LayoutText) : null
+      const key = typeof e.key === 'string' ? e.key : null
+      out.push({
+        type: 'item',
+        item: {
+          id: e.id, type: e.active === undefined ? 'action' : 'toggle', icon: typeof e.icon === 'string' ? e.icon : '', label: label ?? e.id,
+          ariaLabel: null, title: null, key, keyLabel: key === null ? null : formatKey(key), enabled: e.enabled !== false, active: e.active === true,
+          modified: false, armed: false, focused: false, badge: null, badgeColor: null, drag: false, expands: false, strip: null, panel: null,
+          value: null, color: null, tint: 'active', compact: false,
+        },
+      })
+      b.acts.set(e.id, { kind: 'run', command: typeof e.command === 'string' && e.command !== '' ? e.command : e.id, args: isRecord(e.args) ? { ...e.args } : {}, confirm: false })
+    }
+    return out
+  }
+  const menuLevel = (refs: readonly ItemRef[], b: MenuBuild, depth: number, onPath: boolean, trail: string[]): MenuEntry[] => {
+    const out: MenuEntry[] = []
+    for (const ref of refs) {
+      if (ref === SEPARATOR) { out.push({ type: 'separator' }); continue }
+      if (Array.isArray(ref)) {
+        const items = ref.filter((id) => spec.items[id]?.type !== 'menu').map((id) => menuLeaf(id, b)).filter((v): v is ItemView => v !== null)
+        if (items.length > 0) out.push({ type: 'group', items })
+        continue
+      }
+      const def = spec.items[ref]
+      if (!def) continue
+      if (def.type !== 'menu') {
+        const item = menuLeaf(ref, b)
+        if (item) out.push({ type: 'item', item })
+        continue
+      }
+      if (trail.includes(ref)) continue
+      const item = itemView(ref, null, b.st)
+      if (!item) continue
+      const open = onPath && item.enabled && b.path[depth] === ref
+      if (open) b.found[depth] = ref
+      const inner = def.items
+        ? menuLevel(def.items, b, depth + 1, open, [...trail, ref])
+        : def.provider !== undefined ? trimSeparators(providerEntries(def.provider, b)) : []
+      if (inner.length === 0) continue
+      b.acts.set(ref, { kind: 'submenu' })
+      out.push({ type: 'submenu', item, open, entries: open ? inner : null })
+    }
+    return trimSeparators(out)
+  }
+  const levelsOf = (entries: MenuEntry[]): MenuEntry[][] => {
+    const out = [entries]
+    for (let cur = entries; ;) {
+      const open = cur.find((e) => e.type === 'submenu' && e.open)
+      if (!open || open.type !== 'submenu' || !open.entries) break
+      out.push(open.entries)
+      cur = open.entries
+    }
+    return out
+  }
+  /** What the keyboard can land on in a level: its enabled items and submenus, in order. */
+  const focusables = (level: MenuEntry[]): { id: string; sub: boolean }[] => {
+    const out: { id: string; sub: boolean }[] = []
+    for (const e of level) {
+      if (e.type === 'item') { if (e.item.enabled) out.push({ id: e.item.id, sub: false }) }
+      else if (e.type === 'group') { for (const i of e.items) if (i.enabled) out.push({ id: i.id, sub: false }) }
+      else if (e.type === 'submenu' && e.item.enabled) out.push({ id: e.item.id, sub: true })
+    }
+    return out
+  }
+
+  /** The menu as drawn now (and the way to use each entry), or null when none is open or nothing is left to show (it then closes). */
+  const buildMenu = (): { view: MenuView; acts: Map<string, MenuAct> } | null => {
+    const m = menuState
+    if (!m) return null
+    const menu = menuOf(m.target)
+    const refs = menu ? menu.items : null
+    const b: MenuBuild = { st: menuContext(m.target), keys: boundKeys(), target: m.target, path: m.path, found: [], acts: new Map() }
+    const entries = refs ? menuLevel(refs, b, 0, true, []) : []
+    if (entries.length === 0) {
+      menuState = null
+      for (const id of menuArmed) disarm(id)
+      menuArmed.clear()
+      return null
+    }
+    m.path = b.found.filter((id) => id !== undefined)
+    const levels = levelsOf(entries)
+    const inner = focusables(levels[levels.length - 1])
+    if (m.focus !== null && !inner.some((f) => f.id === m.focus)) m.focus = null
+    for (const e of levels[levels.length - 1]) {
+      if (e.type === 'item') e.item.focused = e.item.id === m.focus
+      else if (e.type === 'group') for (const i of e.items) i.focused = i.id === m.focus
+      else if (e.type === 'submenu') e.item.focused = e.item.id === m.focus
+    }
+    const view: MenuView = { title: menu ? text(menu.label) : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus }
+    if (m.source !== undefined) view.source = m.source
+    return { view, acts: b.acts }
+  }
+  const menuViewOf = (): { view: MenuView | null; key: string } => {
+    const b = buildMenu()
+    const key = JSON.stringify(b ? b.view : null)
+    if (key !== menuCacheKey) { menuCacheKey = key; menuCache = b ? b.view : null }
+    return { view: menuCache, key }
+  }
+  function notifyMenu() {
+    if (destroyed) return
+    if (!menuState && menuPublished === 'null') return
+    const { view, key } = menuViewOf()
+    if (key === menuPublished) return
+    menuPublished = key
+    for (const fn of [...menuSubs]) safe(() => fn(view), undefined)
+  }
+  const closeMenu = (): boolean => {
+    if (!menuState) return false
+    menuState = null
+    for (const id of menuArmed) disarm(id)
+    menuArmed.clear()
+    notifyMenu()
+    return true
+  }
+  const focusFirstInner = () => {
+    const b = buildMenu()
+    if (!b || !menuState) return
+    const levels = levelsOf(b.view.entries)
+    menuState.focus = focusables(levels[levels.length - 1])[0]?.id ?? null
+  }
+  const openSub = (id: string, focusFirst: boolean): boolean => {
+    const b = buildMenu()
+    if (!b || !menuState) return false
+    const levels = levelsOf(b.view.entries)
+    for (let i = 0; i < levels.length; i++) {
+      const e = levels[i].find((x) => x.type === 'submenu' && x.item.id === id)
+      if (!e || e.type !== 'submenu') continue
+      if (!e.item.enabled) return false
+      menuState.path = [...menuState.path.slice(0, i), id]
+      menuState.focus = null
+      if (focusFirst) focusFirstInner()
+      notifyMenu()
+      return true
+    }
+    return false
+  }
+  const menuActivate = (id: string, viaKey = false): boolean => {
+    const b = buildMenu()
+    if (!b || !menuState) return false
+    const levels = levelsOf(b.view.entries)
+    const here = levels.flatMap((l) => focusables(l)).find((f) => f.id === id)
+    const act = b.acts.get(id)
+    if (!here || !act) return false
+    if (act.kind === 'submenu') return openSub(id, viaKey)
+    if (act.confirm && !isArmed(id)) { menuArmed.add(id); arm(id); return true }
+    disarm(id)
+    menuArmed.delete(id)
+    const m = menuState
+    const args = { ...act.args, target: m.target ? { ...m.target } : null, at: { ...m.at }, source: 'menu' }
+    safe(() => commands.run(act.command, args), false)
+    closeMenu()
+    return true
+  }
+  const menuApi: LayoutMenu = {
+    open(input) {
+      if (destroyed || !input || !input.at || !finite(input.at.x) || !finite(input.at.y)) return false
+      const at = { x: input.at.x, y: input.at.y }
+      let target: MenuTarget | null
+      if (input.target !== undefined) target = cleanTarget(input.target)
+      else {
+        target = opts.target ? cleanTarget(safe(() => opts.target?.(at, input.native as Event | undefined), null)) : null
+        if (target === null) target = targetOfEvent(input.native)
+      }
+      const prev = menuState
+      const next: MenuState = { target, at, path: [], focus: null }
+      if (input.source !== undefined) next.source = input.source
+      if (input.native !== undefined) next.native = input.native
+      menuState = next
+      if (!buildMenu()) { menuState = prev; return false }
+      for (const id of menuArmed) disarm(id)
+      menuArmed.clear()
+      if (input.source === 'key') focusFirstInner()
+      notifyMenu()
+      return true
+    },
+    close: closeMenu,
+    view: () => menuViewOf().view,
+    subscribe(fn) {
+      menuSubs.add(fn)
+      return () => { menuSubs.delete(fn) }
+    },
+    activate: (id) => menuActivate(id),
+    openSubmenu: (id) => openSub(id, false),
+    key(k) {
+      const b = buildMenu()
+      if (!b || !menuState) { notifyMenu(); return false }
+      const m = menuState
+      const levels = levelsOf(b.view.entries)
+      const list = focusables(levels[levels.length - 1])
+      const at = list.findIndex((f) => f.id === m.focus)
+      const focusAt = (i: number) => {
+        if (list.length > 0) { m.focus = list[(i + list.length) % list.length].id; notifyMenu() }
+        return true
+      }
+      switch (k) {
+        case 'ArrowDown': return focusAt(at < 0 ? 0 : at + 1)
+        case 'ArrowUp': return focusAt(at < 0 ? -1 : at - 1)
+        case 'Home': return focusAt(0)
+        case 'End': return focusAt(-1)
+        case 'ArrowRight': return at >= 0 && list[at].sub ? openSub(list[at].id, true) : false
+        case 'ArrowLeft': {
+          if (m.path.length === 0) return false
+          m.focus = m.path[m.path.length - 1]
+          m.path = m.path.slice(0, -1)
+          notifyMenu()
+          return true
+        }
+        case 'Enter': case ' ': case 'Space': case 'Spacebar':
+          return at >= 0 ? menuActivate(list[at].id, true) : false
+        case 'Escape': {
+          if (m.path.length === 0) return closeMenu()
+          m.focus = m.path[m.path.length - 1]
+          m.path = m.path.slice(0, -1)
+          notifyMenu()
+          return true
+        }
+        default: return false
+      }
+    },
+  }
+
+  // `menu` (the default of right click, long press, Shift+F10) opens the context menu; an app's own `menu` command wins.
+  if (spec.menus && Object.keys(spec.menus).length > 0) {
+    unregister.push(commands.command('menu', (e) => {
+      // Shift + right click is the browser's own menu (GestureOS lets it through): leave it alone. Shift+F10 still opens.
+      if (e.trigger === 'mouse:rightClick' && e.mods?.shift) return false
+      let at = e.at
+      if (!at) {
+        const r = (e.native as { target?: { getBoundingClientRect?: () => { left: number; bottom: number } } } | undefined)?.target?.getBoundingClientRect?.()
+        at = r && finite(r.left) && finite(r.bottom) ? { x: r.left, y: r.bottom } : { x: 0, y: 0 }
+      }
+      const input: MenuOpenInput = { at, source: e.source }
+      if (e.native !== undefined) input.native = e.native
+      const t = cleanTarget(e.args.target)
+      if (t) input.target = t
+      return menuApi.open(input)
+    }, { label: 'Open the menu', priority: FALLBACK_PRIORITY, fallback: true }))
   }
 
   // ---- navigation ----
@@ -1155,6 +1518,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     get lang() { return lang },
     get navigating() { return nav !== null },
 
+    menu: menuApi,
     view: () => viewOf().view,
     subscribe(fn) {
       subs.add(fn)
@@ -1438,11 +1802,12 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     destroy() {
       if (destroyed) return
       for (const [key, s] of [...dragStreams]) cancelDrag(key.slice(0, key.indexOf('\u0000')), key, s)
+      menuState = null
       destroyed = true
       for (const u of unregister) u()
       unregister.length = 0
       for (const h of armTimers.values()) clearT(h)
-      armTimers.clear(); armed.clear(); subs.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear(); outs.clear(); obstacles.clear(); extents.clear(); fitMetrics.clear(); droppedBy.clear()
+      armTimers.clear(); armed.clear(); subs.clear(); menuSubs.clear(); menuArmed.clear(); insetSubs.clear(); handlers.length = 0; rects.clear(); covers.clear(); outs.clear(); obstacles.clear(); extents.clear(); fitMetrics.clear(); droppedBy.clear()
       offPanels?.()
       offPanels = null
       panels = null

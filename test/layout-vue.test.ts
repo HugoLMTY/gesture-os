@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createApp, effectScope, nextTick, reactive, ref } from 'vue'
 import { createLayoutCore } from '../src/layout/index.ts'
-import { layoutKey, provideLayout, useLayout, useLayoutItem, useLayoutZone, watchLayoutState } from '../src/layout/vue.ts'
+import { layoutKey, provideLayout, useLayout, useLayoutItem, useLayoutMenu, useLayoutZone, watchLayoutState } from '../src/layout/vue.ts'
 
 const spec = () => ({
   version: 1,
@@ -127,4 +127,20 @@ test('provideLayout provides to a component subtree and returns the layout', () 
   app.provide(layoutKey, layout)
   assert.equal(app.runWithContext(() => useLayout().layout), layout)
   void found
+})
+
+test('useLayoutMenu: the open context menu as a ref, null once closed, unsubscribed with the scope', () => {
+  const layout = createLayoutCore({ ...spec(), menus: { '*': ['b'] } })
+  const app = createApp({})
+  app.provide(layoutKey, layout)
+  const scope = effectScope()
+  const { menu } = scope.run(() => app.runWithContext(() => useLayoutMenu()))!
+  assert.equal(menu.value, null)
+  layout.menu.open({ at: { x: 1, y: 2 } })
+  assert.equal((menu.value as { entries: unknown[] } | null)?.entries.length, 1)
+  layout.menu.close()
+  assert.equal(menu.value, null)
+  scope.stop()
+  layout.menu.open({ at: { x: 1, y: 2 } })
+  assert.equal(menu.value, null, 'no longer followed')
 })

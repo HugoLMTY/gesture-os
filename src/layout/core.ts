@@ -52,13 +52,18 @@ export interface ItemView {
   value: string | null           // value items: the commands value (the renderer may draw a slider)
   color: string | null
   swatch: string | null          // a CSS colour for a dot (the item's `swatch`: a literal, or read from the state); null: none, or the state value is no colour
-  input: 'color' | null          // the item asks for a colour: draw a picker and `menu.activate(id, { value })` with it
+  input: 'color' | 'swatches' | null   // the item asks for a colour (draw a picker) or a choice among `swatches`: `menu.activate(id, { value })` with it
+  swatches: { value: string; label: string | null }[] | null   // input `swatches`: the colours to draw as a row (`swatch` is the current one, to ring); null otherwise
   tint: ItemTint                 // `always`: `color` tints the item at rest too, not only while active
   compact: boolean
 }
 export type EntryView = { type: 'item'; item: ItemView } | { type: 'separator' } | { type: 'group'; items: ItemView[] }
 /** An entry of a context menu: an ordinary entry, or a submenu (`entries` only while it is `open`). */
-export type MenuEntry = EntryView | { type: 'header'; id: string; label: string } | { type: 'submenu'; item: ItemView; open: boolean; entries: MenuEntry[] | null }
+export type MenuEntry =
+  | EntryView
+  | { type: 'header'; id: string; label: string }
+  | { type: 'note'; id: string; label: string; icon: string | null }   // an info line: never focused, never trimmed away
+  | { type: 'submenu'; item: ItemView; mode: 'side' | 'inline'; open: boolean; entries: MenuEntry[] | null }   // `inline`: the entries unfold under the row
 /** An open context menu, as a renderer draws it (`layout.menu.view()`). Plain data. */
 export interface MenuView {
   swatch: string | null          // a colour dot before the title (the menu's `swatch`); null: none
@@ -69,6 +74,7 @@ export interface MenuView {
   entries: MenuEntry[]           // hidden items are gone, separators never lead, trail or double up, disabled ones stay with `enabled: false`
   path: string[]                 // the ids of the open submenus, outermost first
   focus: string | null           // the id of the focused entry in the innermost open level (keyboard); null: none
+  focusSwatch: number | null     // the focused entry is a `swatches` row: the index of the focused colour (ArrowLeft/Right move it); null otherwise
 }
 /** An entry a provider lists (the items of a `provider` submenu): the same fields as an item, minimal. */
 export interface MenuProviderEntry {
@@ -80,7 +86,7 @@ export interface MenuProviderEntry {
   enabled?: boolean              // default true
   active?: boolean               // a checked entry
   key?: string                   // canonical shortcut to show
-  kind?: 'item' | 'header' | 'separator'   // default 'item'; a header only needs `id` and `label`, a separator nothing
+  kind?: 'item' | 'header' | 'note' | 'separator'   // default 'item'; a header only needs `id` and `label`, a note too (and may have an `icon`), a separator nothing
   color?: string                 // colour name (like an item's `color`)
   swatch?: string                // a CSS colour for a dot (a literal, or a state key)
   keepOpen?: boolean             // the menu stays open after the command
@@ -106,12 +112,13 @@ export interface LayoutMenu {
   /**
    * Uses an entry of the open levels: runs its command with `{ ...args, target, at, source: 'menu' }` then closes (unless `keepOpen`: it then
    * stays, and the target is read again); opens a submenu; arms a `confirm` one. An `input: 'color'` entry needs `input.value` (`#rrggbb`),
-   * which goes to the command as `value`: without a valid one it is false. False too when the entry is not there or disabled.
+   * which goes to the command as `value`: without a valid one it is false. Same for `input: 'swatches'`, where `value` must be one of the row's colours
+   * (case-insensitive). False too when the entry is not there or disabled.
    */
   activate(id: string, input?: { value?: unknown }): boolean
-  /** Opens a submenu (and closes the ones that are not on its way). */
+  /** Opens a submenu (and closes the ones that are not on its way). An `open: 'inline'` one (accordion) is toggled in place instead. */
   openSubmenu(id: string): boolean
-  /** The keyboard: ArrowUp/Down (skip disabled, wrap), Home/End, ArrowRight, ArrowLeft, Enter/Space, Escape. True when it was used. */
+  /** The keyboard: ArrowUp/Down (skip disabled, wrap), Home/End, ArrowRight, ArrowLeft, Enter/Space, Escape. On a `swatches` row ArrowLeft/Right pick the colour. True when it was used. */
   key(key: string): boolean
 }
 
@@ -485,7 +492,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const armTimers = new Map<string, unknown>()
   const subs = new Set<(v: LayoutView) => void>()
   // the open context menu (see "context menus" below)
-  interface MenuState { target: MenuTarget | null; at: { x: number; y: number }; source?: string; native?: unknown; path: string[]; focus: string | null }
+  interface MenuState { target: MenuTarget | null; at: { x: number; y: number }; source?: string; native?: unknown; path: string[]; inline: string[]; focus: string | null; swatchAt: { id: string; i: number } | null }
   let menuState: MenuState | null = null
   const menuSubs = new Set<(v: MenuView | null) => void>()
   const menuArmed = new Set<string>()
@@ -684,7 +691,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   const itemView = (id: string, zone: string | null, st: Record<string, unknown>, key: string | null = null): ItemView | null => {
     const def = spec.items[id]
-    if (!def || def.type === 'header' || !evalWhen(def.show, st)) return null
+    if (!def || def.type === 'header' || def.type === 'note' || !evalWhen(def.show, st)) return null
     if (zone !== null && def.hideBelow !== undefined) {
       const room = roomOf(zone)
       if (room !== null && room < def.hideBelow) return null
@@ -713,6 +720,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       color: def.color ?? null,
       swatch: swatchOf(def.swatch, st),
       input: def.input ?? null,
+      swatches: null,
       tint: def.tint ?? 'active',
       compact: def.compact === true,
       drag: def.drag === true,
@@ -1174,7 +1182,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   // takes the same road as a tap. It yields to any command of the same name, made before or after, and comes back
   // when that command is removed.
   for (const id of Object.keys(spec.items)) {
-    if (spec.items[id].type === 'menu' || spec.items[id].type === 'header') continue   // a submenu or a header is no command
+    if (spec.items[id].type === 'menu' || spec.items[id].type === 'header' || spec.items[id].type === 'note') continue   // a submenu, a header or a note is no command
     const label = text(spec.items[id].label) ?? id
     unregister.push(commands.command(id, (e) => {
       // from `emit`: the handlers and the bindings have been asked already
@@ -1220,8 +1228,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return out
   }
 
-  type MenuAct = { kind: 'submenu' } | { kind: 'run'; command: string; args: Record<string, unknown>; confirm: boolean; keepOpen: boolean; input: boolean }
-  interface MenuBuild { st: Record<string, unknown>; keys: Map<string, string>; target: MenuTarget | null; path: string[]; found: string[]; acts: Map<string, MenuAct> }
+  type MenuAct = { kind: 'submenu' } | { kind: 'run'; command: string; args: Record<string, unknown>; confirm: boolean; keepOpen: boolean; input: boolean; swatches: string[] | null }
+  interface MenuBuild { st: Record<string, unknown>; keys: Map<string, string>; target: MenuTarget | null; path: string[]; found: string[]; inline: string[]; foundInline: string[]; acts: Map<string, MenuAct> }
 
   const menuLeaf = (id: string, b: MenuBuild): ItemView | null => {
     const def = spec.items[id]
@@ -1230,8 +1238,32 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const item = itemView(id, null, b.st, b.keys.get(def.command ?? id) ?? null)
     if (!item) return null
     const args = def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}
-    b.acts.set(id, { kind: 'run', command, args: { ...args, ...(def.args ?? {}) }, confirm: def.type === 'action' && def.confirm === true && def.input === undefined, keepOpen: def.keepOpen === true, input: def.input === 'color' })
+    let swatches: { value: string; label: string | null }[] | null = null
+    if (def.type === 'action' && def.input === 'swatches') {
+      swatches = def.swatches ? def.swatches.map((value) => ({ value, label: null })) : def.swatchesFrom !== undefined ? swatchesOf(def.swatchesFrom, b) : []
+      if (swatches.length === 0) return null   // nothing to choose from: the row is not shown
+      item.swatches = swatches
+    }
+    b.acts.set(id, {
+      kind: 'run', command, args: { ...args, ...(def.args ?? {}) }, confirm: def.type === 'action' && def.confirm === true && def.input === undefined,
+      keepOpen: def.keepOpen === true, input: def.input === 'color', swatches: swatches ? swatches.map((c) => c.value) : null,
+    })
     return item
+  }
+  /** The colours a provider lists for a `swatches` row: each item entry's `swatch` (a colour, or a state key holding one), its label as the tooltip. */
+  const swatchesOf = (name: string, b: MenuBuild): { value: string; label: string | null }[] => {
+    const fn = opts.providers?.[name]
+    const list = typeof fn === 'function' ? safe(() => fn(b.target ? { ...b.target } : null), []) : []
+    const out: { value: string; label: string | null }[] = []
+    const seen = new Set<string>()
+    for (const e of Array.isArray(list) ? list : []) {
+      if (!isRecord(e) || (e.kind !== undefined && e.kind !== 'item') || typeof e.id !== 'string' || e.id === '' || seen.has(e.id) || e.enabled === false) continue
+      seen.add(e.id)
+      const value = typeof e.swatch === 'string' ? swatchOf(e.swatch, b.st) : null
+      if (value === null) continue
+      out.push({ value, label: typeof e.label === 'string' || isRecord(e.label) ? text(e.label as LayoutLabel, b.st) : null })
+    }
+    return out
   }
   const providerEntries = (name: string, b: MenuBuild): MenuEntry[] => {
     const fn = opts.providers?.[name]
@@ -1245,6 +1277,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (typeof e.id !== 'string' || e.id === '' || seen.has(e.id) || b.acts.has(e.id)) continue   // the first of an id wins
       seen.add(e.id)
       if (e.kind === 'header') { out.push({ type: 'header', id: e.id, label: label ?? e.id }); continue }
+      if (e.kind === 'note') { out.push({ type: 'note', id: e.id, label: label ?? e.id, icon: typeof e.icon === 'string' && e.icon !== '' ? e.icon : null }); continue }
       const key = typeof e.key === 'string' ? e.key : null
       const confirm = e.confirm === true
       out.push({
@@ -1253,13 +1286,13 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
           id: e.id, type: e.active === undefined ? 'action' : 'toggle', icon: typeof e.icon === 'string' ? e.icon : '', label: label ?? e.id,
           ariaLabel: null, title: null, key, keyLabel: key === null ? null : formatKey(key), enabled: e.enabled !== false, active: e.active === true,
           modified: false, armed: confirm && isArmed(e.id), focused: false, badge: null, badgeColor: null, drag: false, expands: false, strip: null, panel: null,
-          value: null, color: typeof e.color === 'string' ? e.color : null, swatch: typeof e.swatch === 'string' ? swatchOf(e.swatch, b.st) : null, input: null,
+          value: null, color: typeof e.color === 'string' ? e.color : null, swatch: typeof e.swatch === 'string' ? swatchOf(e.swatch, b.st) : null, input: null, swatches: null,
           tint: 'active', compact: false,
         },
       })
       b.acts.set(e.id, {
         kind: 'run', command: typeof e.command === 'string' && e.command !== '' ? e.command : e.id, args: isRecord(e.args) ? { ...e.args } : {},
-        confirm, keepOpen: e.keepOpen === true, input: false,
+        confirm, keepOpen: e.keepOpen === true, input: false, swatches: null,
       })
     }
     return out
@@ -1287,6 +1320,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (evalWhen(def.show, b.st)) out.push({ type: 'header', id: ref, label: text(def.label, b.st) ?? ref })
         continue
       }
+      if (def.type === 'note') {
+        if (evalWhen(def.show, b.st)) out.push({ type: 'note', id: ref, label: text(def.label, b.st) ?? ref, icon: def.icon === '' ? null : def.icon })
+        continue
+      }
       if (def.type !== 'menu') {
         const item = menuLeaf(ref, b)
         if (item) out.push({ type: 'item', item })
@@ -1302,36 +1339,59 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         out.push(...flat)
         continue
       }
-      const open = onPath && item.enabled && b.path[depth] === ref
-      if (open) b.found[depth] = ref
+      const accordion = def.open === 'inline'
+      const open = onPath && item.enabled && (accordion ? b.inline.includes(ref) : b.path[depth] === ref)
+      if (open) { if (accordion) b.foundInline.push(ref); else b.found[depth] = ref }
       const inner = def.items
-        ? menuLevel(def.items, b, depth + 1, open, [...trail, ref])
+        ? menuLevel(def.items, b, accordion ? depth : depth + 1, open, [...trail, ref])   // an accordion's entries stay on its level
         : def.provider !== undefined ? trimSeparators(providerEntries(def.provider, b)) : []
       if (inner.length === 0) continue
       b.acts.set(ref, { kind: 'submenu' })
-      out.push({ type: 'submenu', item, open, entries: open ? inner : null })
+      out.push({ type: 'submenu', item, mode: accordion ? 'inline' : 'side', open, entries: open ? inner : null })
     }
     return trimSeparators(out)
   }
+  /** A level's entries in the order the keyboard walks them: the entries of an open accordion follow its row (at any depth). */
+  const flatOf = (level: MenuEntry[]): MenuEntry[] =>
+    level.flatMap((e) => (e.type === 'submenu' && e.mode === 'inline' && e.open && e.entries ? [e, ...flatOf(e.entries)] : [e]))
   const levelsOf = (entries: MenuEntry[]): MenuEntry[][] => {
     const out = [entries]
     for (let cur = entries; ;) {
-      const open = cur.find((e) => e.type === 'submenu' && e.open)
+      const open = flatOf(cur).find((e) => e.type === 'submenu' && e.mode === 'side' && e.open)
       if (!open || open.type !== 'submenu' || !open.entries) break
       out.push(open.entries)
       cur = open.entries
     }
     return out
   }
-  /** What the keyboard can land on in a level: its enabled items and submenus, in order. */
-  const focusables = (level: MenuEntry[]): { id: string; sub: boolean }[] => {
-    const out: { id: string; sub: boolean }[] = []
-    for (const e of level) {
-      if (e.type === 'item') { if (e.item.enabled) out.push({ id: e.item.id, sub: false }) }
-      else if (e.type === 'group') { for (const i of e.items) if (i.enabled) out.push({ id: i.id, sub: false }) }
-      else if (e.type === 'submenu' && e.item.enabled) out.push({ id: e.item.id, sub: true })
+  /** What the keyboard can land on in a level: its enabled items and submenus, in order (`inline`: an accordion). */
+  const focusables = (level: MenuEntry[]): { id: string; sub: boolean; inline: boolean; item: ItemView }[] => {
+    const out: { id: string; sub: boolean; inline: boolean; item: ItemView }[] = []
+    for (const e of flatOf(level)) {
+      if (e.type === 'item') { if (e.item.enabled) out.push({ id: e.item.id, sub: false, inline: false, item: e.item }) }
+      else if (e.type === 'group') { for (const i of e.items) if (i.enabled) out.push({ id: i.id, sub: false, inline: false, item: i }) }
+      else if (e.type === 'submenu' && e.item.enabled) out.push({ id: e.item.id, sub: true, inline: e.mode === 'inline', item: e.item })
     }
     return out
+  }
+  /** The list (a level, or the entries of an open accordion in it) that holds a submenu entry. */
+  const listWith = (list: MenuEntry[], id: string): MenuEntry[] | null => {
+    if (list.some((e) => e.type === 'submenu' && e.item.id === id)) return list
+    for (const e of list) if (e.type === 'submenu' && e.entries) { const r = listWith(e.entries, id); if (r) return r }
+    return null
+  }
+  const holds = (e: MenuEntry, id: string): boolean =>
+    (e.type === 'item' && e.item.id === id) || (e.type === 'group' && e.items.some((i) => i.id === id)) || (e.type === 'submenu' && e.item.id === id)
+  /** The open accordions that hold an entry, outermost first (the entry itself not counted). */
+  const accordionsAbove = (list: MenuEntry[], id: string, trail: string[] = []): string[] | null => {
+    for (const e of list) {
+      if (e.type === 'submenu' && e.mode === 'inline' && e.open && e.entries) {
+        if (e.item.id === id) return trail
+        const r = accordionsAbove(e.entries, id, [...trail, e.item.id])
+        if (r) return r
+      } else if (holds(e, id)) return trail
+    }
+    return null
   }
 
   /** The menu as drawn now (and the way to use each entry), or null when none is open or nothing is left to show (it then closes). */
@@ -1340,7 +1400,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     if (!m) return null
     const menu = menuOf(m.target)
     const refs = menu ? menu.items : null
-    const b: MenuBuild = { st: menuContext(m.target), keys: boundKeys(), target: m.target, path: m.path, found: [], acts: new Map() }
+    const b: MenuBuild = { st: menuContext(m.target), keys: boundKeys(), target: m.target, path: m.path, found: [], inline: m.inline, foundInline: [], acts: new Map() }
     const entries = refs ? menuLevel(refs, b, 0, true, []) : []
     if (entries.length === 0) {
       menuState = null
@@ -1349,15 +1409,24 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       return null
     }
     m.path = b.found.filter((id) => id !== undefined)
+    m.inline = b.foundInline   // an accordion that is no longer drawn is closed
     const levels = levelsOf(entries)
     const inner = focusables(levels[levels.length - 1])
     if (m.focus !== null && !inner.some((f) => f.id === m.focus)) m.focus = null
-    for (const e of levels[levels.length - 1]) {
+    for (const e of flatOf(levels[levels.length - 1])) {
       if (e.type === 'item') e.item.focused = e.item.id === m.focus
       else if (e.type === 'group') for (const i of e.items) i.focused = i.id === m.focus
       else if (e.type === 'submenu') e.item.focused = e.item.id === m.focus
     }
-    const view: MenuView = { swatch: menu ? swatchOf(menu.swatch, b.st) : null, title: menu ? text(menu.label, b.st) || null : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus }
+    // the colour a swatches row has under the keyboard: the one chosen with ArrowLeft/Right, else the current one, else the first
+    let focusSwatch: number | null = null
+    const fi = inner.find((f) => f.id === m.focus)
+    if (fi && fi.item.swatches) {
+      const list = fi.item.swatches
+      const cur = fi.item.swatch === null ? -1 : list.findIndex((c) => c.value.toLowerCase() === (fi.item.swatch as string).toLowerCase())
+      focusSwatch = Math.max(0, Math.min(list.length - 1, m.swatchAt && m.swatchAt.id === m.focus ? m.swatchAt.i : cur < 0 ? 0 : cur))
+    }
+    const view: MenuView = { swatch: menu ? swatchOf(menu.swatch, b.st) : null, title: menu ? text(menu.label, b.st) || null : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus, focusSwatch }
     if (m.source !== undefined) view.source = m.source
     return { view, acts: b.acts }
   }
@@ -1394,9 +1463,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     if (!b || !menuState) return false
     const levels = levelsOf(b.view.entries)
     for (let i = 0; i < levels.length; i++) {
-      const e = levels[i].find((x) => x.type === 'submenu' && x.item.id === id)
+      const e = flatOf(levels[i]).find((x) => x.type === 'submenu' && x.item.id === id)
       if (!e || e.type !== 'submenu') continue
       if (!e.item.enabled) return false
+      menuState.swatchAt = null
+      if (e.mode === 'inline') {
+        // an accordion: toggled in place; opening one closes the others of its list
+        if (e.open) menuState.inline = menuState.inline.filter((x) => x !== id)
+        else {
+          const sibs = (listWith(levels[i], id) ?? []).flatMap((x) => (x.type === 'submenu' && x.mode === 'inline' ? [x.item.id] : []))
+          menuState.inline = [...menuState.inline.filter((x) => !sibs.includes(x)), id]
+        }
+        if (focusFirst) menuState.focus = id
+        notifyMenu()
+        return true
+      }
       menuState.path = [...menuState.path.slice(0, i), id]
       menuState.focus = null
       if (focusFirst) focusFirstInner()
@@ -1418,6 +1499,12 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const v = input?.value
       if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return false
       value = v
+    }
+    if (act.swatches) {
+      const v = input?.value
+      const hit = typeof v === 'string' ? act.swatches.find((c) => c.toLowerCase() === v.toLowerCase()) : undefined
+      if (hit === undefined) return false
+      value = hit
     }
     if (act.confirm && !isArmed(id)) { menuArmed.add(id); arm(id); return true }
     disarm(id)
@@ -1445,7 +1532,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (target === null) target = targetOfEvent(input.native)
       }
       const prev = menuState
-      const next: MenuState = { target, at, path: [], focus: null }
+      const next: MenuState = { target, at, path: [], inline: [], focus: null, swatchAt: null }
       if (input.source !== undefined) next.source = input.source
       if (input.native !== undefined) next.native = input.native
       menuState = next
@@ -1472,16 +1559,49 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const list = focusables(levels[levels.length - 1])
       const at = list.findIndex((f) => f.id === m.focus)
       const focusAt = (i: number) => {
-        if (list.length > 0) { m.focus = list[(i + list.length) % list.length].id; notifyMenu() }
+        if (list.length > 0) { m.focus = list[(i + list.length) % list.length].id; m.swatchAt = null; notifyMenu() }
         return true
+      }
+      const isOpen = (id: string) => flatOf(levels[levels.length - 1]).some((e) => e.type === 'submenu' && e.item.id === id && e.open)
+      // a swatches row keeps ArrowLeft/Right and Enter for its colours: they never open or close a level
+      const row = at >= 0 && list[at].item.swatches ? list[at].item.swatches : null
+      const sw = b.view.focusSwatch
+      if (row && sw !== null) {
+        if (k === 'ArrowLeft' || k === 'ArrowRight') {
+          m.swatchAt = { id: list[at].id, i: Math.max(0, Math.min(row.length - 1, sw + (k === 'ArrowRight' ? 1 : -1))) }
+          notifyMenu()
+          return true
+        }
+        if (k === 'Enter' || k === ' ' || k === 'Space' || k === 'Spacebar') return menuActivate(list[at].id, true, { value: row[sw].value })
       }
       switch (k) {
         case 'ArrowDown': return focusAt(at < 0 ? 0 : at + 1)
         case 'ArrowUp': return focusAt(at < 0 ? -1 : at - 1)
         case 'Home': return focusAt(0)
         case 'End': return focusAt(-1)
-        case 'ArrowRight': return at >= 0 && list[at].sub ? openSub(list[at].id, true) : false
+        case 'ArrowRight': {
+          if (at < 0 || !list[at].sub) return false
+          if (list[at].inline && isOpen(list[at].id) && list[at + 1]) {
+            m.focus = list[at + 1].id   // an open accordion: on to its first entry
+            notifyMenu()
+            return true
+          }
+          return openSub(list[at].id, true)
+        }
         case 'ArrowLeft': {
+          if (at >= 0) {
+            // an accordion folds: the open one under the focus, else the one that holds it; the focus goes to its row
+            const above = accordionsAbove(levels[levels.length - 1], list[at].id) ?? []
+            const own = list[at].inline && isOpen(list[at].id)
+            const target = own ? list[at].id : above[above.length - 1]
+            if (target !== undefined) {
+              m.inline = m.inline.filter((x) => x !== target)
+              m.focus = target
+              m.swatchAt = null
+              notifyMenu()
+              return true
+            }
+          }
           if (m.path.length === 0) return false
           m.focus = m.path[m.path.length - 1]
           m.path = m.path.slice(0, -1)

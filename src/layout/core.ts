@@ -11,9 +11,9 @@ import { formatKey, targetOfEvent } from './menu.ts'
 import type { MenuTarget } from './menu.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
-  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, parseLayout, PLACE_KINDS, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, parseLayout, PLACE_KINDS, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
-import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
+import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutLabel, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
@@ -51,14 +51,17 @@ export interface ItemView {
   panel: string | null           // panel items: the panel id
   value: string | null           // value items: the commands value (the renderer may draw a slider)
   color: string | null
+  swatch: string | null          // a CSS colour for a dot (the item's `swatch`: a literal, or read from the state); null: none, or the state value is no colour
+  input: 'color' | null          // the item asks for a colour: draw a picker and `menu.activate(id, { value })` with it
   tint: ItemTint                 // `always`: `color` tints the item at rest too, not only while active
   compact: boolean
 }
 export type EntryView = { type: 'item'; item: ItemView } | { type: 'separator' } | { type: 'group'; items: ItemView[] }
 /** An entry of a context menu: an ordinary entry, or a submenu (`entries` only while it is `open`). */
-export type MenuEntry = EntryView | { type: 'submenu'; item: ItemView; open: boolean; entries: MenuEntry[] | null }
+export type MenuEntry = EntryView | { type: 'header'; id: string; label: string } | { type: 'submenu'; item: ItemView; open: boolean; entries: MenuEntry[] | null }
 /** An open context menu, as a renderer draws it (`layout.menu.view()`). Plain data. */
 export interface MenuView {
+  swatch: string | null          // a colour dot before the title (the menu's `swatch`); null: none
   title: string | null           // the resolved `label` of the menu of that target (null: none, or none in this language)
   target: MenuTarget | null      // what the menu is about (null: nothing under the pointer: the `"*"` menu)
   at: { x: number; y: number }   // where it was asked (client px)
@@ -77,6 +80,11 @@ export interface MenuProviderEntry {
   enabled?: boolean              // default true
   active?: boolean               // a checked entry
   key?: string                   // canonical shortcut to show
+  kind?: 'item' | 'header' | 'separator'   // default 'item'; a header only needs `id` and `label`, a separator nothing
+  color?: string                 // colour name (like an item's `color`)
+  swatch?: string                // a CSS colour for a dot (a literal, or a state key)
+  keepOpen?: boolean             // the menu stays open after the command
+  confirm?: boolean              // a second activation is needed
 }
 /** Lists the entries of a `provider` submenu for the target (sync). */
 export type MenuProvider = (target: MenuTarget | null) => MenuProviderEntry[]
@@ -95,8 +103,12 @@ export interface LayoutMenu {
   view(): MenuView | null
   /** Called after any change of `view()`, never twice for the same view; the argument is null when it closed. Returns unsubscribe. */
   subscribe(fn: (view: MenuView | null) => void): () => void
-  /** Uses an entry of the open levels: runs its command with `{ ...args, target, at, source: 'menu' }` then closes; opens a submenu; arms a `confirm` one. False when it is not there or disabled. */
-  activate(id: string): boolean
+  /**
+   * Uses an entry of the open levels: runs its command with `{ ...args, target, at, source: 'menu' }` then closes (unless `keepOpen`: it then
+   * stays, and the target is read again); opens a submenu; arms a `confirm` one. An `input: 'color'` entry needs `input.value` (`#rrggbb`),
+   * which goes to the command as `value`: without a valid one it is false. False too when the entry is not there or disabled.
+   */
+  activate(id: string, input?: { value?: unknown }): boolean
   /** Opens a submenu (and closes the ones that are not on its way). */
   openSubmenu(id: string): boolean
   /** The keyboard: ArrowUp/Down (skip disabled, wrap), Home/End, ArrowRight, ArrowLeft, Enter/Space, Escape. True when it was used. */
@@ -396,15 +408,25 @@ function parsePattern(pattern: string): [string, string] | null {
   return [pattern.slice(0, i), pattern.slice(i + 1)]
 }
 
+/** A CSS colour as a dot may show it: hex, a colour function or a plain name (nothing that could carry more than a colour). */
+const isCssColor = (v: string): boolean =>
+  /^#[0-9a-f]{3,8}$/i.test(v) || /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\([\w\s.,%/+-]*\)$/i.test(v) || /^[a-z]{3,30}$/i.test(v)
+
 /** Separators never lead, trail or double up. */
 function trimSeparators<T extends { type: string }>(list: T[]): T[] {
-  const out: T[] = []
-  for (const e of list) {
-    if (e.type === 'separator' && (out.length === 0 || out[out.length - 1].type === 'separator')) continue
-    out.push(e)
+  let cur = list
+  for (;;) {
+    const out: T[] = []
+    for (const e of cur) {
+      if (e.type === 'separator' && (out.length === 0 || out[out.length - 1].type === 'separator')) continue
+      out.push(e)
+    }
+    while (out.length > 0 && out[out.length - 1].type === 'separator') out.pop()
+    // a header with nothing under it (a separator, another header, the end) goes, and the separators around may then be too many
+    const next = out.filter((e, i) => !(e.type === 'header' && (i === out.length - 1 || out[i + 1].type === 'separator' || out[i + 1].type === 'header')))
+    if (next.length === out.length) return out
+    cur = next
   }
-  while (out.length > 0 && out[out.length - 1].type === 'separator') out.pop()
-  return out
 }
 
 const entryItems = (e: EntryView): ItemView[] => (e.type === 'item' ? [e.item] : e.type === 'group' ? e.items : [])
@@ -488,16 +510,46 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const appState = (): Record<string, unknown> => safe(() => opts.state?.() ?? {}, {})
   const fullState = (): Record<string, unknown> => ({ ...appState(), ...layoutState() })
 
-  const text = (t: LayoutText | undefined): string | null => {
-    if (t === undefined) return null
-    if (typeof t === 'string') return t
-    if (lang !== null) {
-      if (typeof t[lang] === 'string') return t[lang]
-      const short = lang.split('-')[0]
-      if (typeof t[short] === 'string') return t[short]
+  /**
+   * A label as shown: the plural form for the count (`st`), then the language, then `{key}` filled from `st` (a missing key gives '';
+   * `{{` is a literal brace). Without `st` nothing is filled in.
+   */
+  const text = (label: LayoutLabel | undefined, st?: Record<string, unknown>): string | null => {
+    if (label === undefined) return null
+    let t: LayoutText | undefined = label as LayoutText
+    if (isPlural(label)) {
+      const n = Number(st?.[label.count])
+      const count = Number.isFinite(n) ? n : NaN
+      t = count === 0 && label.zero !== undefined ? label.zero : count === 1 ? label.one : label.other
     }
-    const first = Object.keys(t)[0]
-    return first === undefined ? null : t[first]
+    let out: string | null
+    if (typeof t === 'string') out = t
+    else {
+      out = null
+      if (lang !== null) {
+        if (typeof t[lang] === 'string') out = t[lang]
+        else {
+          const short = lang.split('-')[0]
+          if (typeof t[short] === 'string') out = t[short]
+        }
+      }
+      if (out === null) {
+        const first = Object.keys(t)[0]
+        out = first === undefined ? null : t[first]
+      }
+    }
+    if (out === null || st === undefined) return out
+    return out.replace(/\{\{|\{([A-Za-z_][\w.-]*)\}/g, (m, k: string | undefined) => {
+      if (k === undefined) return '{'
+      const v = st[k]
+      return typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
+    })
+  }
+  /** A colour for a dot: `swatch` as a CSS colour (starts with `#`, or `rgb(`...), else the state key it names; null when that is no colour. */
+  const swatchOf = (swatch: string | undefined, st: Record<string, unknown>): string | null => {
+    if (swatch === undefined) return null
+    const v = /^(#|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/i.test(swatch) ? swatch : st[swatch]
+    return typeof v === 'string' && isCssColor(v.trim()) ? v.trim() : null
   }
 
   const ctxKey = (m: string | null = mode, n: boolean = narrow) => `${m ?? '*'}${n ? NARROW_SUFFIX : ''}`
@@ -632,7 +684,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   const itemView = (id: string, zone: string | null, st: Record<string, unknown>, key: string | null = null): ItemView | null => {
     const def = spec.items[id]
-    if (!def || !evalWhen(def.show, st)) return null
+    if (!def || def.type === 'header' || !evalWhen(def.show, st)) return null
     if (zone !== null && def.hideBelow !== undefined) {
       const room = roomOf(zone)
       if (room !== null && room < def.hideBelow) return null
@@ -642,9 +694,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return {
       id, type: def.type,
       icon: lit && def.activeIcon ? def.activeIcon : def.icon,
-      label: (lit && def.activeLabel !== undefined ? text(def.activeLabel) : text(def.label)) ?? id,
-      ariaLabel: text(lit && def.activeAriaLabel !== undefined ? def.activeAriaLabel : def.ariaLabel),
-      title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title),
+      label: (lit && def.activeLabel !== undefined ? text(def.activeLabel, st) : text(def.label, st)) ?? id,
+      ariaLabel: text(lit && def.activeAriaLabel !== undefined ? def.activeAriaLabel : def.ariaLabel, st),
+      title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title, st),
       key: def.key ?? key,
       keyLabel: (def.key ?? key) === null ? null : formatKey((def.key ?? key) as string),
       enabled: evalWhen(def.when, st),
@@ -659,6 +711,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       panel: def.type === 'panel' ? def.panel ?? id : null,
       value: def.type === 'value' ? def.value ?? id : null,
       color: def.color ?? null,
+      swatch: swatchOf(def.swatch, st),
+      input: def.input ?? null,
       tint: def.tint ?? 'active',
       compact: def.compact === true,
       drag: def.drag === true,
@@ -1120,7 +1174,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   // takes the same road as a tap. It yields to any command of the same name, made before or after, and comes back
   // when that command is removed.
   for (const id of Object.keys(spec.items)) {
-    if (spec.items[id].type === 'menu') continue   // a submenu is no command
+    if (spec.items[id].type === 'menu' || spec.items[id].type === 'header') continue   // a submenu or a header is no command
     const label = text(spec.items[id].label) ?? id
     unregister.push(commands.command(id, (e) => {
       // from `emit`: the handlers and the bindings have been asked already
@@ -1166,7 +1220,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return out
   }
 
-  type MenuAct = { kind: 'submenu' } | { kind: 'run'; command: string; args: Record<string, unknown>; confirm: boolean }
+  type MenuAct = { kind: 'submenu' } | { kind: 'run'; command: string; args: Record<string, unknown>; confirm: boolean; keepOpen: boolean; input: boolean }
   interface MenuBuild { st: Record<string, unknown>; keys: Map<string, string>; target: MenuTarget | null; path: string[]; found: string[]; acts: Map<string, MenuAct> }
 
   const menuLeaf = (id: string, b: MenuBuild): ItemView | null => {
@@ -1176,29 +1230,47 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const item = itemView(id, null, b.st, b.keys.get(def.command ?? id) ?? null)
     if (!item) return null
     const args = def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}
-    b.acts.set(id, { kind: 'run', command, args: { ...args, ...(def.args ?? {}) }, confirm: def.type === 'action' && def.confirm === true })
+    b.acts.set(id, { kind: 'run', command, args: { ...args, ...(def.args ?? {}) }, confirm: def.type === 'action' && def.confirm === true && def.input === undefined, keepOpen: def.keepOpen === true, input: def.input === 'color' })
     return item
   }
-  const providerEntries = (name: string, b: MenuBuild): EntryView[] => {
+  const providerEntries = (name: string, b: MenuBuild): MenuEntry[] => {
     const fn = opts.providers?.[name]
     const list = typeof fn === 'function' ? safe(() => fn(b.target ? { ...b.target } : null), []) : []
-    const out: EntryView[] = []
+    const out: MenuEntry[] = []
+    const seen = new Set<string>()
     for (const e of Array.isArray(list) ? list : []) {
-      if (!isRecord(e) || typeof e.id !== 'string' || e.id === '') continue
-      const label = typeof e.label === 'string' || isRecord(e.label) ? text(e.label as LayoutText) : null
+      if (!isRecord(e)) continue
+      const label = typeof e.label === 'string' || isRecord(e.label) ? text(e.label as LayoutLabel, b.st) : null
+      if (e.kind === 'separator') { out.push({ type: 'separator' }); continue }
+      if (typeof e.id !== 'string' || e.id === '' || seen.has(e.id) || b.acts.has(e.id)) continue   // the first of an id wins
+      seen.add(e.id)
+      if (e.kind === 'header') { out.push({ type: 'header', id: e.id, label: label ?? e.id }); continue }
       const key = typeof e.key === 'string' ? e.key : null
+      const confirm = e.confirm === true
       out.push({
         type: 'item',
         item: {
           id: e.id, type: e.active === undefined ? 'action' : 'toggle', icon: typeof e.icon === 'string' ? e.icon : '', label: label ?? e.id,
           ariaLabel: null, title: null, key, keyLabel: key === null ? null : formatKey(key), enabled: e.enabled !== false, active: e.active === true,
-          modified: false, armed: false, focused: false, badge: null, badgeColor: null, drag: false, expands: false, strip: null, panel: null,
-          value: null, color: null, tint: 'active', compact: false,
+          modified: false, armed: confirm && isArmed(e.id), focused: false, badge: null, badgeColor: null, drag: false, expands: false, strip: null, panel: null,
+          value: null, color: typeof e.color === 'string' ? e.color : null, swatch: typeof e.swatch === 'string' ? swatchOf(e.swatch, b.st) : null, input: null,
+          tint: 'active', compact: false,
         },
       })
-      b.acts.set(e.id, { kind: 'run', command: typeof e.command === 'string' && e.command !== '' ? e.command : e.id, args: isRecord(e.args) ? { ...e.args } : {}, confirm: false })
+      b.acts.set(e.id, {
+        kind: 'run', command: typeof e.command === 'string' && e.command !== '' ? e.command : e.id, args: isRecord(e.args) ? { ...e.args } : {},
+        confirm, keepOpen: e.keepOpen === true, input: false,
+      })
     }
     return out
+  }
+  /** Greys every entry of a list (an inline menu whose `when` does not hold). */
+  const disableAll = (list: MenuEntry[]) => {
+    for (const e of list) {
+      if (e.type === 'item') e.item.enabled = false
+      else if (e.type === 'group') for (const i of e.items) i.enabled = false
+      else if (e.type === 'submenu') { e.item.enabled = false; e.open = false; e.entries = null }
+    }
   }
   const menuLevel = (refs: readonly ItemRef[], b: MenuBuild, depth: number, onPath: boolean, trail: string[]): MenuEntry[] => {
     const out: MenuEntry[] = []
@@ -1211,6 +1283,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       }
       const def = spec.items[ref]
       if (!def) continue
+      if (def.type === 'header') {
+        if (evalWhen(def.show, b.st)) out.push({ type: 'header', id: ref, label: text(def.label, b.st) ?? ref })
+        continue
+      }
       if (def.type !== 'menu') {
         const item = menuLeaf(ref, b)
         if (item) out.push({ type: 'item', item })
@@ -1219,6 +1295,13 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (trail.includes(ref)) continue
       const item = itemView(ref, null, b.st)
       if (!item) continue
+      if (def.inline === true) {
+        // its entries stand in its place, at the same level
+        const flat = def.items ? menuLevel(def.items, b, depth, onPath && item.enabled, [...trail, ref]) : def.provider !== undefined ? providerEntries(def.provider, b) : []
+        if (!item.enabled) disableAll(flat)
+        out.push(...flat)
+        continue
+      }
       const open = onPath && item.enabled && b.path[depth] === ref
       if (open) b.found[depth] = ref
       const inner = def.items
@@ -1274,7 +1357,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       else if (e.type === 'group') for (const i of e.items) i.focused = i.id === m.focus
       else if (e.type === 'submenu') e.item.focused = e.item.id === m.focus
     }
-    const view: MenuView = { title: menu ? text(menu.label) : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus }
+    const view: MenuView = { swatch: menu ? swatchOf(menu.swatch, b.st) : null, title: menu ? text(menu.label, b.st) || null : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus }
     if (m.source !== undefined) view.source = m.source
     return { view, acts: b.acts }
   }
@@ -1322,7 +1405,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     }
     return false
   }
-  const menuActivate = (id: string, viaKey = false): boolean => {
+  const menuActivate = (id: string, viaKey = false, input?: { value?: unknown }): boolean => {
     const b = buildMenu()
     if (!b || !menuState) return false
     const levels = levelsOf(b.view.entries)
@@ -1330,13 +1413,25 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const act = b.acts.get(id)
     if (!here || !act) return false
     if (act.kind === 'submenu') return openSub(id, viaKey)
+    let value: string | undefined
+    if (act.input) {
+      const v = input?.value
+      if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return false
+      value = v
+    }
     if (act.confirm && !isArmed(id)) { menuArmed.add(id); arm(id); return true }
     disarm(id)
     menuArmed.delete(id)
     const m = menuState
-    const args = { ...act.args, target: m.target ? { ...m.target } : null, at: { ...m.at }, source: 'menu' }
+    const args = { ...act.args, ...(value !== undefined ? { value } : {}), target: m.target ? { ...m.target } : null, at: { ...m.at }, source: 'menu' }
     safe(() => commands.run(act.command, args), false)
-    closeMenu()
+    if (!act.keepOpen) { closeMenu(); return true }
+    // it stays open: the target is read again (the command may have changed what it holds)
+    if (menuState === m && opts.target) {
+      const t = cleanTarget(safe(() => opts.target?.(m.at, m.native as Event | undefined), null))
+      if (t && m.target && t.type === m.target.type && t.id === m.target.id) m.target = t
+    }
+    notifyMenu()
     return true
   }
   const menuApi: LayoutMenu = {
@@ -1367,7 +1462,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       menuSubs.add(fn)
       return () => { menuSubs.delete(fn) }
     },
-    activate: (id) => menuActivate(id),
+    activate: (id, input) => menuActivate(id, false, input),
     openSubmenu: (id) => openSub(id, false),
     key(k) {
       const b = buildMenu()

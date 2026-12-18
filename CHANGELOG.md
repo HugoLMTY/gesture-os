@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-rc.3 (2026-12-18)
+
+- Layout: context menus v1.1, all additive (`version` stays 1). The menu's `label` takes `{key}` fillers (state and `target.*`; `{{` is a literal brace) and a plural `{ count, one, other, zero? }` (`LayoutPlural`, `LayoutLabel`, also for item labels, titles and aria labels); `MenuSpec.swatch` and `MenuView.swatch` draw a colour dot before the title.
+- Layout: item `type: "header"` (a caption in a menu: `{ type: 'header', id, label }` in `MenuEntry`, no command, no focus; a header with nothing under it is dropped), `inline: true` on a `menu` item (its entries or its provider's are inserted in place), provider entries with `kind` (`'item' | 'header' | 'separator'`), `color`, `swatch`, `keepOpen` and `confirm`; a provider id listed twice keeps the first.
+- Layout: `swatch` on items and entries (`ItemView.swatch`, a CSS colour: a literal starting with `#` or `rgb(`..., else a state key; `null` when the value is no colour), `keepOpen: true` (the command runs, the menu stays open with its path and focus, the target is read again with `target(at, native)`), `input: "color"` on an action (`layout.menu.activate(id, { value: '#rrggbb' })`, false without a valid value; `ItemView.input`; not with `confirm`).
+- Layout: two items on one `key` are only reported when both are placed in a zone (menu-only items never conflict); `placedIds(spec)` lists the placed items. Docs: there is no default `menu` binding (the fix of a wrong sentence); the Teardown-like example. `touch2:tap` opens the menu at the centre of the fingers (tested). Additive.
+
 ## 0.9.0-rc.2 (2026-12-18)
 
 Holds 0.8.2 and 0.8.3 (the native context menu kept off GestureOS surfaces, Shift + right click lets it through) on top of 0.9.0-rc.1. Their sections are below, under 0.9.0-rc.0.

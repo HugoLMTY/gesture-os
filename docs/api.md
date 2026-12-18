@@ -4,7 +4,7 @@
 
 # API reference
 
-**Every export of gesture-os 0.9.0-rc.2, by entry point, with a link to the guide that explains it.**
+**Every export of gesture-os 0.9.0-rc.3, by entry point, with a link to the guide that explains it.**
 
 [`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
@@ -320,7 +320,7 @@ Docks, rails, strips, launchers, sheets, described in JSON. [Guide](layout.md)
 | `layout.emit(item, 'drag', input)` | method | The continuous `drag` gesture of an item with `drag: true` (`phase`, `dx`, `dy`, `cancelled`, `id`). [The drag stream](layout.md#the-drag-stream) |
 | `layout.placeOf(zone)` · `layout.grabZone(zone, e)` · `layout.homeZone(zone)` · `core.setZoneOut(zone, out)` | methods | Zones that leave the application (key `place`, option `createLayout({ place })`). [Guide](layout.md#zones-that-leave-the-application) |
 | `layoutKeepOut(() => layout)` | function | `keepOut` for `createPanels`, whatever is created first. |
-| `layout.menu` · `createLayout({ target, providers })` · `formatKey(key, { mac? })` | object · options · function | Context menus declared in the spec's `menus` (`open`, `close`, `view`, `subscribe`, `activate`, `openSubmenu`, `key`), the `menu` command as a fallback, and the shortcut labels (`ItemView.keyLabel`). [Guide](layout.md#context-menus) |
+| `layout.menu` · `createLayout({ target, providers })` · `formatKey(key, { mac? })` | object · options · function | Context menus declared in the spec's `menus` (`open`, `close`, `view`, `subscribe`, `activate`, `openSubmenu`, `key`), the `menu` command as a fallback, and the shortcut labels (`ItemView.keyLabel`); item `type: "header"`, `inline`, `swatch`, `keepOpen`, `input`, plural labels (`LayoutPlural`, `LayoutLabel`), `MenuView.swatch`, `activate(id, { value })`, `placedIds(spec)`. [Guide](layout.md#context-menus) |
 | `layoutCommands(layout, commands)` | function → unregister | The six `layout:*` navigation commands. |
 | `LAYOUT_BINDINGS` · `LAYOUT_NAV_BINDINGS` · `LAYOUT_KEY_BINDINGS` | const | Default navigation bindings (hands, keys, both). |
 | `zoneKindOf` · `zoneItemsOf` · `idsOf` · `idProblem` · `conditionProblem` · `canonicalKey` · `isDetentLargestOf` | function | Spec helpers. |

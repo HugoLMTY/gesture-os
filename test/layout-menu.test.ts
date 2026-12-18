@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createCommands } from '../src/commands.ts'
 import { resolveBindings } from '../src/bindings.ts'
-import { checkLayout, createLayoutCore, formatKey, parseLayout, type LayoutCoreOptions, type MenuEntry, type MenuView } from '../src/layout/index.ts'
+import { checkLayout, createLayoutCore, formatKey, parseLayout, type LayoutCoreOptions, type MenuEntry, type MenuProviderEntry, type MenuView } from '../src/layout/index.ts'
 
 const it = (type: string, over: Record<string, unknown> = {}) => ({ type, label: type, ...over })
 
@@ -453,4 +453,293 @@ test('menu command: Shift + right click leaves the native menu alone, Shift+F10 
   r.core.menu.close()
   assert.equal(commands.trigger('key:Shift+F10', { at, mods: { shift: true } }), true)
   assert.notEqual(r.core.menu.view(), null)
+})
+
+// ---- v1.1: titles, headers, inline, computed labels, swatches, keepOpen, input, duplicate keys, touch2 ----
+
+const v11 = (over: Record<string, unknown> = {}) => spec({
+  items: {
+    tool: it('tool', { icon: 'circle', key: 'Mod+Z' }),
+    h: it('header', { label: 'Fils' }),
+    h2: it('header', { label: 'Autre' }),
+    wires: it('menu', { provider: 'wires', inline: true }),
+    inl: it('menu', { items: ['red', 'blue'], inline: true, when: 'target.ok' }),
+    unbridge: it('action', {
+      color: 'danger', confirm: true,
+      label: { count: 'target.bridges', one: 'Retirer le pont', other: 'Retirer les {target.bridges} ponts' },
+    }),
+    undo: it('action', { label: 'Annuler', key: 'Mod+Z', keepOpen: true }),
+    tint: it('action', { label: 'Couleur', input: 'color', swatch: 'target.color', command: 'paint', keepOpen: true }),
+    red: it('action', { label: 'Rouge', swatch: '#ff0000', command: 'paint', args: { value: '#ff0000' } }),
+    blue: it('action', { label: 'Bleu', command: 'paint' }),
+    esc: it('action', { label: 'Pas {{x} {x}' }),
+  },
+  menus: {
+    piece: { label: '{target.name}', swatch: 'target.color', items: ['undo', '|', 'h', 'wires', '|', 'tint', 'unbridge', 'esc'] },
+    selection: { label: { count: 'target.count', one: '1 pièce choisie', other: '{target.count} pièces choisies', zero: 'Rien' }, items: ['tint'] },
+    inl: ['h2', 'inl'],
+    onlyhead: ['h', '|', 'h2'],
+    mix: ['red', 'h', '|', 'blue'],
+  },
+  ...over,
+})
+const wires = (): MenuProviderEntry[] => [
+  { id: 'w1', label: 'Fil 1', color: 'danger', swatch: '#00ff00', keepOpen: true, confirm: true, command: 'paint' },
+  { id: 'w1', label: 'dup' },
+  { id: 'hw', kind: 'header', label: 'Sous' },
+  { id: 'sep', label: '-', kind: 'separator' },
+  { id: 'w2', label: 'Fil 2' },
+]
+const items = (es: MenuEntry[]) => es.flatMap((e) => (e.type === 'item' ? [e.item] : []))
+
+test('v1.1: validation of the new fields, header, plural and inline', () => {
+  const E = (over: Record<string, unknown>, extra: Record<string, unknown> = {}) => checkLayout(v11({ items: { ...v11().items, ...over }, ...extra })).errors
+  const W = (over: Record<string, unknown>, extra: Record<string, unknown> = {}) => checkLayout(v11({ items: { ...v11().items, ...over }, ...extra })).warnings
+  assert.deepEqual(checkLayout(v11()).errors, [])
+  // plural
+  assert.ok(E({ a: it('action', { label: {} }) }).length > 0)
+  assert.ok(E({ a: it('action', { label: { count: 'n', one: 'x' } }) }).some((e) => e.includes('items.a.label') && e.includes('other')))
+  assert.ok(E({ a: it('action', { label: { count: '', one: 'x', other: 'y' } }) }).some((e) => e.includes('count')))
+  assert.ok(E({ a: it('action', { label: { count: 'n', one: 'x', other: 'y', many: 'z' } }) }).some((e) => e.includes('many')))
+  assert.deepEqual(E({ a: it('action', { activeLabel: { count: 'n', one: 'x', other: 'y' } }) }), [])
+  assert.deepEqual(E({ a: it('action', { ariaLabel: { count: 'n', one: 'x', other: 'y' } }) }), [])
+  assert.ok(E({ a: it('action', { title: { count: 'n', one: 'x' } }) }).some((e) => e.includes('items.a.title') && e.includes('other')))
+  assert.ok(E({}, { menus: { m: { label: { count: 'n', other: 'y' }, items: [] } } }).some((e) => e.includes('menus.m.label')))
+  // swatch, keepOpen, input
+  assert.ok(E({ a: it('action', { swatch: '' }) }).some((e) => e.includes('items.a.swatch')))
+  assert.ok(E({}, { menus: { m: { swatch: 3, items: [] } } }).some((e) => e.includes('menus.m.swatch')))
+  assert.ok(E({ a: it('action', { keepOpen: 'yes' }) }).some((e) => e.includes('items.a.keepOpen')))
+  assert.ok(W({ m2: it('menu', { items: ['red'], keepOpen: true }) }).some((e) => e.includes('items.m2.keepOpen') && e.includes('ignored')))
+  assert.ok(W({ h3: it('header', { keepOpen: true }) }).some((e) => e.includes('items.h3.keepOpen')))
+  assert.ok(E({ a: it('action', { input: 'date' }) }).some((e) => e.includes('items.a.input')))
+  assert.ok(E({ a: it('toggle', { input: 'color' }) }).some((e) => e.includes('items.a.input')))
+  assert.ok(E({ a: it('action', { input: 'color', confirm: true }) }).some((e) => e.includes('items.a.input') && e.includes('confirm')))
+  // inline
+  assert.ok(E({ a: it('action', { inline: true }) }).some((e) => e.includes('items.a.inline')))
+  assert.ok(E({ a: it('menu', { items: ['red'], inline: 1 }) }).some((e) => e.includes('items.a.inline')))
+  assert.ok(!E({ a: it('menu', { provider: 'p', inline: true, label: undefined }) }).some((e) => e.includes('items.a.label')))
+  assert.ok(E({ a: it('menu', { provider: 'p', label: undefined }) }).some((e) => e.includes('items.a.label')))
+  // header: no icon, no command; in a zone a warning, in a group an error; key/command/confirm ignored with a warning
+  assert.deepEqual(checkLayout(v11()).warnings.filter((w) => w.includes('header')), [])
+  const hz = checkLayout(v11({ zones: { bottom: { kind: 'dock', items: ['tool', 'h'] } } }))
+  assert.deepEqual(hz.errors, [])
+  assert.ok(hz.warnings.some((w) => w.includes('items.h') && w.includes('header')))
+  assert.ok(E({}, { menus: { m: [['h', 'red']] } }).some((e) => e.includes('header') && e.includes('group')))
+  const hw = W({ h4: it('header', { key: 'Mod+K', command: 'c', confirm: true }) }, { menus: { m: ['h4'] } })
+  for (const k of ['key', 'command', 'confirm']) assert.ok(hw.some((w) => w.includes(`items.h4.${k}`) && w.includes('ignored')), k)
+  assert.equal(parseLayout(v11({ items: { ...v11().items, h4: it('header', { key: 'Mod+K', command: 'c', confirm: true }) } })).items.h4.key, undefined)
+})
+
+test('v1.1: duplicate keys count only for items placed in a zone, placedIds', async () => {
+  const { placedIds } = await import('../src/layout/index.ts')
+  const dup = (zoneItems: string[]) => spec({
+    zones: { bottom: { kind: 'dock', items: zoneItems } },
+    items: { ...spec().items, a: it('action', { icon: 'x', key: 'Mod+K' }), b: it('action', { icon: 'x', key: 'Mod+K' }) },
+    menus: { m: ['a', 'b'] },
+  })
+  const both = checkLayout(dup(['a', 'b']))
+  assert.ok(both.warnings.some((w) => w.includes('is also the key of')))
+  assert.ok(!checkLayout(dup(['a'])).warnings.some((w) => w.includes('is also the key of')))   // b is only in a menu
+  assert.ok(!checkLayout(dup([])).warnings.some((w) => w.includes('is also the key of')))
+  assert.deepEqual([...placedIds(parseLayout(dup(['a'])))], ['a'])
+  // bindings: an item only in menus does not warn
+  const layer = { rename: ['key:Mod+K'] } as never
+  assert.ok(checkLayout(dup(['a']), { bindings: layer }).warnings.some((w) => w.includes('items.a.key') && w.includes('rename')))
+  assert.ok(!checkLayout(dup(['a']), { bindings: layer }).warnings.some((w) => w.includes('items.b.key')))
+})
+
+test('v1.1: menu title: {key}, plural, swatch, braces', () => {
+  const r = rig(v11() as never, { providers: { wires } })
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: { name: 'Roue', color: '#abcdef', bridges: 2 } } })
+  assert.equal(r.core.menu.view()?.title, 'Roue')
+  assert.equal(r.core.menu.view()?.swatch, '#abcdef')
+  r.core.menu.close()
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: { color: 'not a colour!', bridges: 2 } } })
+  assert.equal(r.core.menu.view()?.title, null)   // an empty title is no title
+  assert.equal(r.core.menu.view()?.swatch, null)
+  r.core.menu.close()
+  for (const [n, title] of [[0, 'Rien'], [1, '1 pièce choisie'], [3, '3 pièces choisies']] as const) {
+    r.core.menu.open({ at, target: { type: 'selection', data: { count: n } } })
+    assert.equal(r.core.menu.view()?.title, title)
+    r.core.menu.close()
+  }
+  // an absent count falls on `other`, an absent key is ''
+  r.core.menu.open({ at, target: { type: 'selection' } })
+  assert.equal(r.core.menu.view()?.title, ' pièces choisies')
+})
+
+test('v1.1: computed labels on items (plural, {{, language), swatch and color on item views', () => {
+  const r = rig(v11() as never, { providers: { wires } })
+  const labelOf = (id: string) => {
+    const e = r.core.menu.view()?.entries.flatMap((x) => (x.type === 'item' ? [x.item] : [])).find((i) => i.id === id)
+    return e
+  }
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: { name: 'N', color: '#123456', bridges: 1 } } })
+  assert.equal(labelOf('unbridge')?.label, 'Retirer le pont')
+  assert.equal(labelOf('unbridge')?.color, 'danger')
+  assert.equal(labelOf('esc')?.label, 'Pas {x} ')
+  assert.equal(labelOf('tint')?.swatch, '#123456')
+  assert.equal(labelOf('tint')?.input, 'color')
+  assert.equal(labelOf('undo')?.input, null)
+  r.state.target = 1
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: { bridges: 4, color: 'url(x)' } } })
+  assert.equal(labelOf('unbridge')?.label, 'Retirer les 4 ponts')
+  assert.equal(labelOf('tint')?.swatch, null)   // the state value is no colour (url(...) is not one)
+  // a literal swatch
+  r.core.menu.close()
+  r.core.menu.open({ at, target: { type: 'inl', data: { ok: true } } })
+  assert.equal(labelOf('red')?.swatch, '#ff0000')
+  assert.equal(labelOf('blue')?.swatch, null)
+})
+
+test('v1.1: headers and trimSeparators', () => {
+  const r = rig(v11() as never, { providers: { wires } })
+  const shape = (type: string, data: Record<string, unknown> = {}) => {
+    r.core.menu.close()
+    if (!r.core.menu.open({ at, target: { type, data } })) return null
+    return r.core.menu.view()?.entries.map((e) => (e.type === 'header' ? `H:${e.id}:${e.label}` : e.type === 'item' ? e.item.id : e.type === 'separator' ? '|' : e.type))
+  }
+  // header followed by entries stays; a header with a separator / header / the end after it goes (with the separators it leaves doubled)
+  assert.deepEqual(shape('mix'), ['red', '|', 'blue'])
+  assert.equal(shape('onlyhead'), null)   // nothing is left
+  assert.deepEqual(shape('inl', { ok: false }), ['H:h2:Autre', 'red', 'blue'])
+  // a header followed by an empty provider goes
+  const r2 = rig(v11() as never, { providers: { wires: () => [] } })
+  r2.core.menu.open({ at, target: { type: 'piece', id: 'p', data: {} } })
+  assert.ok(!r2.core.menu.view()?.entries.some((e) => e.type === 'header'))
+  // a header hidden by `show`
+  const r3 = rig(v11({ items: { ...v11().items, h: it('header', { label: 'Fils', show: 'target.on' }) } }) as never, { providers: { wires } })
+  r3.core.menu.open({ at, target: { type: 'piece', id: 'p', data: {} } })
+  assert.ok(!r3.core.menu.view()?.entries.some((e) => e.type === 'header'))
+  // a header is no focus target: the keyboard skips it
+  r.core.menu.close()
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: {} }, source: 'key' })
+  const seen: (string | null)[] = []
+  for (let i = 0; i < 8; i++) { seen.push(r.core.menu.view()?.focus ?? null); r.core.menu.key('ArrowDown') }
+  assert.ok(!seen.includes('h'))
+  assert.equal(r.core.menu.activate('h'), false)
+})
+
+test('v1.1: inline provider and inline items at the first level, show/when, provider entries fields and duplicate ids', () => {
+  const r = rig(v11() as never, { providers: { wires } })
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: { name: 'N' } } })
+  const es = r.core.menu.view()!.entries
+  const flat = es.map((e) => (e.type === 'header' ? `H:${e.label}` : e.type === 'item' ? e.item.id : e.type === 'separator' ? '|' : e.type))
+  assert.deepEqual(flat, ['undo', '|', 'H:Fils', 'w1', '|', 'w2', '|', 'tint', 'unbridge', 'esc'])
+  const w1 = items(es).find((i) => i.id === 'w1')!
+  assert.equal(w1.color, 'danger')
+  assert.equal(w1.swatch, '#00ff00')
+  assert.equal(items(es).filter((i) => i.id === 'w1').length, 1)
+  assert.equal(items(es).find((i) => i.id === 'w1')?.label, 'Fil 1')   // the first wins
+  // confirm of a provider entry: first activation arms, the second runs; keepOpen keeps the menu
+  assert.equal(r.core.menu.activate('w1'), true)
+  assert.equal(r.calls.length, 0)
+  assert.equal(items(r.core.menu.view()!.entries).find((i) => i.id === 'w1')?.armed, true)
+  assert.equal(r.core.menu.activate('w1'), true)
+  assert.equal(r.calls.length, 1)
+  assert.ok(r.core.menu.view())
+  // inline items: `when` false disables them all
+  r.core.menu.close()
+  r.core.menu.open({ at, target: { type: 'inl', data: { ok: false } } })
+  assert.deepEqual(items(r.core.menu.view()!.entries).map((i) => [i.id, i.enabled]), [['red', false], ['blue', false]])
+})
+
+test('v1.1: inline menu hidden by show leaves nothing', () => {
+  const r = rig(v11({ items: { ...v11().items, inl: it('menu', { items: ['blue'], inline: true, show: 'target.ok' }) }, menus: { inl: ['inl', 'red'] } }) as never, { providers: { wires } })
+  r.core.menu.open({ at, target: { type: 'inl', data: { ok: false } } })
+  assert.deepEqual(items(r.core.menu.view()!.entries).map((i) => i.id), ['red'])
+  r.core.menu.close()
+  r.core.menu.open({ at, target: { type: 'inl', data: { ok: true } } })
+  assert.deepEqual(items(r.core.menu.view()!.entries).map((i) => i.id), ['blue', 'red'])
+})
+
+test('v1.1: keepOpen keeps the menu, path, focus, and re-reads the target; others close', () => {
+  let live: { type: string; id: string; data: Record<string, unknown> } = { type: 'piece', id: 'p', data: { name: 'Avant', bridges: 1 } }
+  const r = rig(v11() as never, { providers: { wires }, target: () => live })
+  r.core.menu.open({ at, native: {}, source: 'key' })
+  assert.equal(r.core.menu.view()?.title, 'Avant')
+  r.core.menu.key('ArrowDown')
+  const focus = r.core.menu.view()?.focus
+  assert.ok(focus)
+  live = { type: 'piece', id: 'p', data: { name: 'Après', bridges: 3 } }
+  assert.equal(r.core.menu.activate('undo'), true)
+  assert.equal(r.calls.at(-1)?.name, 'undo')
+  assert.equal(r.core.menu.view()?.title, 'Après')
+  assert.equal(items(r.core.menu.view()!.entries).find((i) => i.id === 'unbridge')?.label, 'Retirer les 3 ponts')
+  assert.equal(r.core.menu.view()?.focus, focus)
+  // a different target id is not adopted
+  live = { type: 'piece', id: 'other', data: { name: 'Autre' } }
+  r.core.menu.activate('undo')
+  assert.equal(r.core.menu.view()?.title, 'Après')
+  // the args of the call still carry the target as it was
+  assert.equal((r.calls.at(-1)?.args.target as { id: string }).id, 'p')
+  // a command that is not keepOpen closes
+  r.core.menu.activate('esc')
+  assert.equal(r.core.menu.view(), null)
+  // notifications: no duplicate
+  const n = r.views.length
+  r.core.menu.close()
+  assert.equal(r.views.length, n)
+})
+
+test('v1.1: keepOpen inside a submenu keeps the path', () => {
+  const r = rig(v11({
+    items: { ...v11().items, sub: it('menu', { label: 'Sub', items: ['undo', 'blue'] }) },
+    menus: { piece: ['sub', 'red'] },
+  }) as never)
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p' } })
+  r.core.menu.openSubmenu('sub')
+  assert.deepEqual(r.core.menu.view()?.path, ['sub'])
+  r.core.menu.activate('undo')
+  assert.deepEqual(r.core.menu.view()?.path, ['sub'])
+})
+
+test('v1.1: input color: value required and valid, passed as value, never with confirm, keyboard needs the picker', () => {
+  const r = rig(v11() as never, { providers: { wires } })
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: { name: 'N' } } })
+  assert.equal(r.core.menu.activate('tint'), false)
+  assert.equal(r.core.menu.activate('tint', {}), false)
+  assert.equal(r.core.menu.activate('tint', { value: 'red' }), false)
+  assert.equal(r.core.menu.activate('tint', { value: '#12345' }), false)
+  assert.equal(r.core.menu.activate('tint', { value: 42 }), false)
+  assert.equal(r.calls.length, 0)
+  assert.equal(r.core.menu.activate('tint', { value: '#A1b2C3' }), true)
+  assert.equal(r.calls.length, 1)
+  assert.equal(r.calls[0].name, 'paint')
+  assert.equal(r.calls[0].args.value, '#A1b2C3')
+  assert.equal(r.calls[0].source, 'menu')
+  assert.ok(r.core.menu.view())   // keepOpen
+  // Enter on it (no picker here): false; the menu stays
+  r.core.menu.open({ at, target: { type: 'piece', id: 'p', data: {} }, source: 'key' })
+  const seen = []
+  for (let i = 0; i < 10 && r.core.menu.view()?.focus !== 'tint'; i++) { r.core.menu.key('ArrowDown'); seen.push(1) }
+  assert.equal(r.core.menu.key('Enter'), false)
+  // the input given to an ordinary action is ignored
+  assert.equal(r.core.menu.activate('undo', { value: '#ffffff' }), true)
+  assert.equal('value' in r.calls.at(-1)!.args, false)
+  // a value overrides the item's own args.value
+  r.core.menu.close()
+  r.core.menu.open({ at, target: { type: 'inl', data: { ok: true } } })
+  assert.equal(r.core.menu.activate('red'), true)
+  assert.equal(r.calls.at(-1)?.args.value, '#ff0000')
+})
+
+test('v1.1: touch2:tap opens the menu at the centre of the fingers (default menu command)', async () => {
+  const { createGestures } = await import('../src/gestures.ts')
+  const cfg = { tapPx: 5, touchFactor: 2.4, clickMs: 450, holdMs: 300, doubleMs: 320, doublePx: 40, multiTapMs: 450, multiTapPx: 14 }
+  let now = 0
+  const g = createGestures({ config: cfg, now: () => now, setTimer: () => 1, clearTimer: () => {}, ticker: () => () => {} })
+  const state: Record<string, unknown> = {}
+  const commands = createCommands({
+    gestures: g, bindings: resolveBindings({ menu: ['mouse:rightClick', { trigger: 'touch:hold', when: '!tool:lasso' }, 'touch2:tap', 'key:Shift+F10'] }),
+    mac: false, now: () => now, scale: () => 1000, ticker: () => () => {}, state: () => state,
+  })
+  const core = createLayoutCore(v11(), { commands, state: () => state, target: () => ({ type: 'piece', id: 'p', data: { name: 'T' } }) })
+  const NO = { shift: false, ctrl: false, alt: false, meta: false }
+  const f = (id: number, x: number, y: number) => ({ pointerId: id, kind: 'touch', button: 'left', x, y, mods: NO } as never)
+  g.pointerDown(f(1, 100, 40)); g.pointerDown(f(2, 200, 160)); now += 100
+  g.pointerUp({ pointerId: 1, x: 100, y: 40, mods: NO } as never); g.pointerUp({ pointerId: 2, x: 200, y: 160, mods: NO } as never)
+  assert.deepEqual(core.menu.view()?.at, { x: 150, y: 100 })
+  assert.equal(core.menu.view()?.title, 'T')
+  core.destroy()
 })

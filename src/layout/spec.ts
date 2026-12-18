@@ -5,9 +5,13 @@ import type { BindingsLayer } from '../bindings.ts'
 
 export type ZoneKind = 'dock' | 'rail' | 'panels' | 'strip' | 'launcher' | 'sheet'
 export type Side = 'top' | 'bottom' | 'left' | 'right'
-export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value' | 'menu'
+export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value' | 'menu' | 'header'
 /** A label: one string, or one string per language (`{ fr: 'Calques', en: 'Layers' }`). */
 export type LayoutText = string | Record<string, string>
+/** A label that follows a count of the state: `{ count: 'target.bridges', one: 'Retirer le pont', other: 'Retirer les {target.bridges} ponts' }`. `zero` is for 0. */
+export interface LayoutPlural { count: string; one: LayoutText; other: LayoutText; zero?: LayoutText }
+/** A label of an item or of a menu: a text, or a plural (recognized by `count` and `other`). `{key}` in it is filled from the state. */
+export type LayoutLabel = LayoutText | LayoutPlural
 /** A condition in `evalWhen` syntax (`name`, `!name`, `name:value`; a list: all must hold) against the app state. */
 export type Condition = string | string[]
 /** An item id, `"|"` (a separator) or a group of item ids (drawn together). Groups are one level deep. */
@@ -15,7 +19,7 @@ export type ItemRef = string | string[]
 
 export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet']
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
-export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu']
+export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header']
 export const SEPARATOR = '|'
 export const DEFAULT_NARROW = 600
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
@@ -85,13 +89,13 @@ export const FIT_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'strip', 'launche
 export interface ItemSpec {
   type: ItemType
   icon: string                   // '' for an item that is only used in menus and gives none
-  label: LayoutText
-  ariaLabel?: LayoutText         // the spoken name, when it must differ from the visible `label`
-  activeAriaLabel?: LayoutText   // ... while the item is active or armed, over `ariaLabel`
+  label: LayoutLabel             // a header or an inline menu: see their notes
+  ariaLabel?: LayoutLabel         // the spoken name, when it must differ from the visible `label`
+  activeAriaLabel?: LayoutLabel   // ... while the item is active or armed, over `ariaLabel`
   activeIcon?: string
-  activeLabel?: LayoutText
-  title?: LayoutText
-  activeTitle?: LayoutText       // the tooltip while active (or armed), over `title`
+  activeLabel?: LayoutLabel
+  title?: LayoutLabel
+  activeTitle?: LayoutLabel       // the tooltip while active (or armed), over `title`
   key?: string                   // canonical (`normalizeKey` syntax, modifiers first: `Mod+Z`)
   strip?: string                 // tools: the strip zone shown while active
   panel?: string                 // panel items: the panel id (default: the item id)
@@ -117,6 +121,10 @@ export interface ItemSpec {
   provider?: string              // menu items: the name of the app's provider (`createLayout({ providers })`) that lists its entries
   command?: string               // in a menu: the command it runs (default: the item id)
   args?: Record<string, unknown> // in a menu: the arguments of that command (a JSON object)
+  swatch?: string                // in a menu: a colour dot instead of the icon: a CSS colour (starts with `#`, or `rgb(`...), else a state key holding one
+  keepOpen?: boolean             // in a menu: the command runs and the menu stays open
+  input?: 'color'                // in a menu, actions: asks for a colour (`activate(id, { value: '#rrggbb' })`); not with `confirm`
+  inline?: boolean               // menu items, in a menu: the entries are inserted in place instead of opening a submenu
 }
 export type ItemTint = 'active' | 'always'
 export const ITEM_TINTS: readonly ItemTint[] = ['active', 'always']
@@ -132,7 +140,8 @@ export interface LayoutSpec {
 }
 /** A context menu: its entries and an optional title. In JSON a bare `ItemRef[]` is also accepted. */
 export interface MenuSpec {
-  label?: LayoutText
+  label?: LayoutLabel            // the title; `{target.name}` and plurals read the target's data
+  swatch?: string                // a colour dot before the title (like an item's `swatch`)
   items: ItemRef[]
 }
 
@@ -185,9 +194,23 @@ const jsonOk = (v: unknown): boolean => {
   try { return JSON.stringify(v) !== undefined } catch { return false }
 }
 
-const textProblem = (v: unknown): string | null => {
+/** A plural is an object with `count` and/or `other` (a language record never has them). */
+export const isPlural = (v: unknown): v is LayoutPlural => isRecord(v) && (isString(v.count) || 'count' in v) && 'other' in v
+
+const textProblem = (v: unknown, plural = false): string | null => {
   if (isString(v)) return v.trim() === '' ? 'must not be empty' : null
-  if (!isRecord(v) || Object.keys(v).length === 0) return 'must be a string or an object { <lang>: string }'
+  if (plural && isRecord(v) && ('count' in v || 'other' in v || 'one' in v || 'zero' in v)) {
+    if (!isString(v.count) || v.count.trim() === '') return '.count: must be a state key (a non-empty string)'
+    for (const k of Object.keys(v)) if (!['count', 'one', 'other', 'zero'].includes(k)) return `[${k}]: unknown key in a plural (count, one, other, zero)`
+    for (const k of ['one', 'other'] as const) if (v[k] === undefined) return `.${k}: is required in a plural`
+    for (const k of ['one', 'other', 'zero'] as const) {
+      if (v[k] === undefined) continue
+      const p = textProblem(v[k])
+      if (p) return `.${k}: ${p}`
+    }
+    return null
+  }
+  if (!isRecord(v) || Object.keys(v).length === 0) return plural ? 'must be a string, an object { <lang>: string } or a plural { count, one, other }' : 'must be a string or an object { <lang>: string }'
   for (const k of Object.keys(v)) if (!isString(v[k]) || (v[k] as string).trim() === '') return `[${k}] must be a non-empty string`
   return null
 }
@@ -222,7 +245,11 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
         if (Array.isArray(id)) sink.errors.push(`${gat}: groups cannot be nested`)
         else if (!isString(id)) sink.errors.push(`${gat}: must be an item id`)
         else if (id === SEPARATOR) sink.errors.push(`${gat}: a group cannot hold a separator`)
-        else { known(id, gat); group.push(id) }
+        else {
+          known(id, gat)
+          if (items && isRecord(items[id]) && (items[id] as Record<string, unknown>).type === 'header') sink.errors.push(`${gat}: a header cannot be in a group`)
+          group.push(id)
+        }
       })
       out.push(group)
     } else sink.errors.push(`${at}: must be an item id, "|" or a group (a list of item ids)`)
@@ -233,7 +260,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
 const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
-  'hideBelow', 'keep', 'items', 'provider', 'command', 'args']
+  'hideBelow', 'keep', 'items', 'provider', 'command', 'args', 'swatch', 'keepOpen', 'input', 'inline']
 
 function readZone(id: string, raw: unknown, items: Record<string, unknown> | null, sink: Sink): ZoneSpec | null {
   const path = `zones.${id}`
@@ -356,17 +383,23 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (isString(raw.activeIcon) && ICON_PATTERN.test(raw.activeIcon)) item.activeIcon = raw.activeIcon
     else sink.errors.push(`${path}.activeIcon: must be a Lucide icon name in kebab-case (got ${JSON.stringify(raw.activeIcon)})`)
   }
-  if (raw.label === undefined) sink.errors.push(`${path}.label: is required`)
+  const inlineMenu = t === 'menu' && raw.inline === true
+  if (raw.label === undefined) { if (!inlineMenu) sink.errors.push(`${path}.label: is required`) }
   else {
-    const p = textProblem(raw.label)
+    const p = textProblem(raw.label, true)
     if (p) sink.errors.push(`${path}.label: ${p}`)
-    else item.label = raw.label as LayoutText
+    else item.label = raw.label as LayoutLabel
   }
-  for (const k of ['ariaLabel', 'activeAriaLabel', 'activeLabel', 'title', 'activeTitle'] as const) {
+  if (raw.activeLabel !== undefined) {
+    const p = textProblem(raw.activeLabel, true)
+    if (p) sink.errors.push(`${path}.activeLabel: ${p}`)
+    else item.activeLabel = raw.activeLabel as LayoutLabel
+  }
+  for (const k of ['ariaLabel', 'activeAriaLabel', 'title', 'activeTitle'] as const) {
     if (raw[k] === undefined) continue
-    const p = textProblem(raw[k])
+    const p = textProblem(raw[k], true)
     if (p) sink.errors.push(`${path}.${k}: ${p}`)
-    else item[k] = raw[k] as LayoutText
+    else item[k] = raw[k] as LayoutLabel
   }
   if (raw.key !== undefined) {
     const k = canonicalKey(raw.key)
@@ -456,12 +489,32 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   }
   if (raw.confirm !== undefined) {
     if (typeof raw.confirm !== 'boolean') sink.errors.push(`${path}.confirm: must be true or false`)
-    else if (raw.confirm && t !== 'action') sink.errors.push(`${path}.confirm: only an action can be confirmed (this item is a ${t})`)
+    else if (raw.confirm && t !== 'action' && t !== 'header') sink.errors.push(`${path}.confirm: only an action can be confirmed (this item is a ${t})`)
     else if (raw.confirm) item.confirm = true
   }
   if (raw.color !== undefined) {
     if (isString(raw.color)) item.color = raw.color
     else sink.errors.push(`${path}.color: must be a string`)
+  }
+  if (raw.swatch !== undefined) {
+    if (isString(raw.swatch) && raw.swatch.trim() !== '') item.swatch = raw.swatch.trim()
+    else sink.errors.push(`${path}.swatch: must be a non-empty string (a CSS colour or a state key)`)
+  }
+  if (raw.keepOpen !== undefined) {
+    if (typeof raw.keepOpen !== 'boolean') sink.errors.push(`${path}.keepOpen: must be true or false`)
+    else if (raw.keepOpen && (t === 'menu' || t === 'header')) sink.warnings.push(`${path}.keepOpen: ignored (this item is a ${t})`)
+    else if (raw.keepOpen) item.keepOpen = true
+  }
+  if (raw.input !== undefined) {
+    if (raw.input !== 'color') sink.errors.push(`${path}.input: must be "color"`)
+    else if (t !== 'action') sink.errors.push(`${path}.input: only an action can ask for an input (this item is a ${t})`)
+    else if (raw.confirm === true) sink.errors.push(`${path}.input: cannot go with confirm`)
+    else item.input = 'color'
+  }
+  if (raw.inline !== undefined) {
+    if (typeof raw.inline !== 'boolean') sink.errors.push(`${path}.inline: must be true or false`)
+    else if (raw.inline && t !== 'menu') sink.errors.push(`${path}.inline: only a menu item can be inline (this item is a ${t})`)
+    else if (raw.inline) item.inline = true
   }
   if (raw.compact !== undefined) {
     if (typeof raw.compact === 'boolean') item.compact = raw.compact
@@ -470,6 +523,10 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   if (raw.drag !== undefined) {
     if (typeof raw.drag !== 'boolean') sink.errors.push(`${path}.drag: must be true or false`)
     else if (raw.drag) item.drag = true
+  }
+  if (t === 'header') {
+    for (const k of ['key', 'command', 'confirm', 'args'] as const) if (raw[k] !== undefined) sink.warnings.push(`${path}.${k}: ignored (a header has no command)`)
+    delete item.key; delete item.command; delete item.confirm; delete item.args
   }
   return item
 }
@@ -498,6 +555,21 @@ export function zoneItemsOf(spec: LayoutSpec, zone: string, mode: string | null,
 /** Every item id of a list of refs, groups flattened, separators left out. */
 export const idsOf = (refs: readonly ItemRef[]): string[] =>
   refs.flatMap((r) => (Array.isArray(r) ? r : r === SEPARATOR ? [] : [r]))
+
+/** The ids of the items placed in a zone, in any mode or narrow list (the ones used only in menus are not). */
+export function placedIds(spec: LayoutSpec): Set<string> {
+  const placed = new Set<string>()
+  for (const zone of Object.keys(spec.zones)) {
+    const z = spec.zones[zone]
+    for (const id of idsOf(z.items)) placed.add(id)
+    if (z.narrow && z.narrow.items) for (const id of idsOf(z.narrow.items)) placed.add(id)
+  }
+  for (const mode of Object.keys(spec.modes)) for (const zone of Object.keys(spec.modes[mode])) {
+    const refs = spec.modes[mode][zone]
+    if (refs) for (const id of idsOf(refs)) placed.add(id)
+  }
+  return placed
+}
 
 function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warnings: string[] } {
   const sink: Sink = { errors: [], warnings: [], noIcon: new Set() }
@@ -558,11 +630,15 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
           const m: MenuSpec = { items: rawMenu.items === undefined ? [] : readRefs(`menus.${type}.items`, rawMenu.items, rawItems, sink) }
           if (rawMenu.items === undefined) sink.errors.push(`menus.${type}.items: required (a list of items)`)
           if (rawMenu.label !== undefined) {
-            const p = textProblem(rawMenu.label)
+            const p = textProblem(rawMenu.label, true)
             if (p) sink.errors.push(`menus.${type}.label: ${p}`)
-            else m.label = rawMenu.label as LayoutText
+            else m.label = rawMenu.label as LayoutLabel
           }
-          for (const k of Object.keys(rawMenu)) if (k !== 'label' && k !== 'items') sink.warnings.push(`menus.${type}.${k}: unknown field, ignored`)
+          if (rawMenu.swatch !== undefined) {
+            if (isString(rawMenu.swatch) && rawMenu.swatch.trim() !== '') m.swatch = rawMenu.swatch.trim()
+            else sink.errors.push(`menus.${type}.swatch: must be a non-empty string (a CSS colour or a state key)`)
+          }
+          for (const k of Object.keys(rawMenu)) if (k !== 'label' && k !== 'items' && k !== 'swatch') sink.warnings.push(`menus.${type}.${k}: unknown field, ignored`)
           menus[type] = m
         } else menus[type] = { items: readRefs(`menus.${type}`, rawMenu, rawItems, sink) }
       }
@@ -595,28 +671,22 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
   sink.errors.push(...dup)
 
   // Defined but placed nowhere (no mode, no narrow list).
-  const placed = new Set<string>()
-  for (const zone of Object.keys(spec.zones)) {
-    const z = spec.zones[zone]
-    for (const id of idsOf(z.items)) placed.add(id)
-    if (z.narrow && z.narrow.items) for (const id of idsOf(z.narrow.items)) placed.add(id)
-  }
-  for (const mode of Object.keys(spec.modes)) for (const zone of Object.keys(spec.modes[mode])) {
-    const refs = spec.modes[mode][zone]
-    if (refs) for (const id of idsOf(refs)) placed.add(id)
-  }
+  const placed = placedIds(spec)
   // Used in a menu: listed by one, or by a submenu of one.
   const inMenus = new Set<string>()
   for (const type of Object.keys(spec.menus ?? {})) for (const id of idsOf((spec.menus as Record<string, MenuSpec>)[type].items)) inMenus.add(id)
   for (const id of Object.keys(spec.items)) { const sub = spec.items[id].items; if (sub) for (const m of idsOf(sub)) inMenus.add(m) }
   for (const id of Object.keys(spec.items)) {
-    if (spec.items[id].type === 'menu') {
+    if (spec.items[id].type === 'header') {
+      if (placed.has(id)) sink.warnings.push(`items.${id}: a header is only used in menus (it does nothing in a zone)`)
+      if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a header listed in no menu`)
+    } else if (spec.items[id].type === 'menu') {
       if (placed.has(id)) sink.warnings.push(`items.${id}: a menu item is only used in menus (it does nothing in a zone)`)
       if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
     } else if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
   }
   for (const id of sink.noIcon) {
-    if (spec.items[id] && placed.has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
+    if (spec.items[id] && spec.items[id].type !== 'header' && placed.has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
   }
   // A submenu that holds itself, however deep.
   const state = new Map<string, 1 | 2>()
@@ -633,9 +703,10 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
   for (const id of Object.keys(spec.items)) visit(id, [])
   sink.errors.push(...cyc)
 
-  // Two items on the same key.
+  // Two items on the same key (only the items placed in a zone count: one used only in menus is no rival).
   const keys = new Map<string, string>()
   for (const id of Object.keys(spec.items)) {
+    if (!placed.has(id)) continue
     const k = spec.items[id].key
     if (k === undefined) continue
     const other = keys.get(k)
@@ -656,9 +727,10 @@ export function checkLayout(json: unknown, opts: CheckLayoutOptions = {}): Layou
   if (r.spec && opts.bindings) {
     let bound: ReturnType<typeof resolveBindings> = {}
     try { bound = resolveBindings(opts.bindings) } catch { /* a layer that cannot be read has no keys */ }
+    const placed = placedIds(r.spec)
     for (const id of Object.keys(r.spec.items)) {
       const key = r.spec.items[id].key
-      if (key === undefined) continue
+      if (key === undefined || !placed.has(id)) continue
       for (const command of Object.keys(bound)) {
         if (command === id) continue
         if (bound[command].some((s) => s.trigger === `key:${key}`)) {

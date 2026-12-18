@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.2 (2026-12-18)
+
+The native context menu stays away from GestureOS surfaces, except where it is wanted. Additive over 0.8.1.
+
+- `attach`: `preventContextMenu` no longer prevents the menu when Shift is held, on editable fields (text-like `input`, `textarea`, `select`, `contenteditable`) or inside `[data-gos-native-menu]`. New option `shiftNativeMenu` (default true) turns the Shift exception off.
+- View: `createViewNav` and `createPlaneNav` take `preventContextMenu` (default true) and `menuGuardMs` (default 400). They block `contextmenu` on their element (same exceptions) and, while a pointer is held and for `menuGuardMs` after its release, on the window in the capture phase, so a right-drag released outside the element never opens the menu.
+- Bindings: unchanged, a `mouse:rightClick` binding still fires with Shift held (a binding needs the modifiers it lists); bind `mouse:Shift+rightClick` to give Shift its own command.
+
 ## 0.8.1 (2026-12-17)
 
 Socket link: a WebSocket transport and a pure hub for fast local links. Additive over 0.8.0.

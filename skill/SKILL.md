@@ -72,6 +72,7 @@ One press yields tap, hold, hold+drag (and plain drag) as events. Handlers are a
 5. Floating panels keep out of docked zones with `createPanels({ keepOut: layoutKeepOut(() => layout) })` and `layout.zone(el, id)`; do not subtract the menus' sizes by hand. Menu navigation is `layoutCommands` (`layout:next`, `layout:activate`...) with `LAYOUT_BINDINGS`.
 6. A user's arrangement is `layout.moveItem` and is saved with `layout.snapshot()` / `restore()`; a keyboard activation of a native button emits `tap` with `source: 'key'` from a `click` with `detail === 0`.
 7. A handle is an item with `"drag": true`: `layout.on('<item>:drag', e => ...)` or a `{ start, move, end }` command bound to `<item>:drag` follows `e.phase` / `e.dx` / `e.dy` (the taker of `start` owns the stream, `end.cancelled` on Escape); a plain tap still emits `tap`.
+8. A context menu is a `menus` key in the layout (`{ "piece": [...ids], "*": [...] }`), not hand-written UI: submenus are items of `type: "menu"` (`items` or `provider`), entries run `command` + `args`, conditions read `target`, `target.id`, `target.<key>`. Give `createLayout({ target, providers })` or mark elements `data-gos-target` / `data-gos-id`, render `layout.menu.view()` (`useLayoutMenu()`), feed keys to `layout.menu.key()`, and show `ItemView.keyLabel`.
 
 ## Hands (`gesture-os/hands`)
 

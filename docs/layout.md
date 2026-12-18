@@ -176,11 +176,12 @@ deep).
 
 | Item field | Meaning |
 |---|---|
-| `type`, `icon`, `label` | required. `label` is a string or `{ <lang>: string }`, picked by `setLang` |
+| `type`, `icon`, `label` | required (`icon` only for an item placed in a zone). `label` is a string or `{ <lang>: string }`, picked by `setLang`. `type: "menu"` is a submenu: see [Context menus](#context-menus) |
 | `activeIcon`, `activeLabel` | replace `icon` and `label` while the item is active **or armed** |
 | `title`, `activeTitle` | the tooltip, and its active form |
 | `ariaLabel`, `activeAriaLabel` | the spoken name when it must differ from the short visible `label` |
-| `key` | a shortcut in `key:` syntax (`Mod+Z`, `Shift+F10`); stored canonical; listed by `layout.bindings()` |
+| `key` | a shortcut in `key:` syntax (`Mod+Z`, `Shift+F10`); stored canonical; listed by `layout.bindings()`; shown as `ItemView.keyLabel` |
+| `items`, `provider`, `command`, `args` | menu entries only: a submenu's entries or provider, and the command (default the item id) with its arguments. See [Context menus](#context-menus) |
 | `strip` | tools: the `strip` zone shown while the tool is active |
 | `panel`, `value` | the panel id or value name (default: the item id) |
 | `setting` | `toggle` items: the name of a commands toggle (default: the item id). When one is registered under it, the item is active while it is on (an explicit `active` still wins) and a tap nobody took flips it, with no app state. With none registered the item reads `state[id]` as before; registering or removing one later is followed |
@@ -253,6 +254,64 @@ An item is placed **at most once** per context (base, each mode, wide and narrow
 exception: a `panel` item can be placed once as a **button** (`dock`, `rail`, `launcher`, `strip`) and once as its
 **window** (a `panels` or `sheet` zone), under the same id. Each placement has its own `ItemView`; `emit` uses the zone
 it is told (`zone`), else the first visible one.
+
+## Context menus
+
+A layout can also describe the menus that open on a right click, a long press or `Shift+F10`. GestureOS resolves them (which entries, which state, which keys, how the keyboard moves); a renderer draws `layout.menu.view()`. `version` stays 1.
+
+```json
+{
+  "items": {
+    "copy":   { "type": "action", "label": "Copy", "key": "Mod+C" },
+    "delete": { "type": "action", "label": { "fr": "Supprimer", "en": "Delete" }, "command": "remove", "args": { "hard": true }, "show": "!target.locked" },
+    "lock":   { "type": "toggle", "label": "Lock", "active": "target.locked", "command": "lockPiece" },
+    "wipe":   { "type": "action", "label": "Clear the wire", "confirm": true },
+    "rouge":  { "type": "action", "label": "Red",  "command": "paint", "args": { "couleur": "rouge" }, "active": "target.couleur:rouge" },
+    "bleu":   { "type": "action", "label": "Blue", "command": "paint", "args": { "couleur": "bleu" },  "active": "target.couleur:bleu" },
+    "colors": { "type": "menu", "label": "Colour", "items": ["rouge", "bleu"] },
+    "recent": { "type": "menu", "label": "Open recent", "provider": "recent" },
+    "paste":  { "type": "action", "label": "Paste", "key": "Mod+V" }
+  },
+  "menus": {
+    "piece": { "label": { "fr": "Pièce", "en": "Piece" }, "items": ["copy", "|", "delete", "lock", "|", "colors"] },
+    "fil":   ["copy", "|", "wipe"],
+    "*":     ["paste", "recent"]
+  }
+}
+```
+
+- `menus` maps a **target type** to a list of items (same refs as a zone: ids, `"|"`, one-level groups), or to `{ "label", "items" }` where the optional `label` (a string or `{ <lang>: string }`, picked by `setLang`) is the menu's title, exposed as `MenuView.title` (`null` without one). The bare list stays valid; `parseLayout` normalizes both to the object form. The menu of the target's type opens; a type with no menu, or no target, gets `"*"`. An item may be in several menus and in zones too (the "placed twice" check does not count menus).
+- `type: "menu"` is a submenu with either `items` (static) or `provider` (dynamic, the name of a function you give, see below); exactly one. Submenus nest; a loop is an error. A submenu with nothing visible is left out.
+- `command` (default the item id) and `args` (a JSON object) say what an entry runs. A `toggle` with `active` (or `setting`) is a check mark, `choice` + `option` a radio. `icon` is optional for an item only used in menus; an item placed in a zone still needs one. The id `menu` is reserved (it is the command).
+- Conditions (`show`, `when`, `active`, `modified`, `badge`) of a menu are read on the app state plus `target` (the type), `target.id` and `target.<key>` for each key of the target's `data`: `"target:piece"`, `"!target.locked"`, `"target.couleur:rouge"`.
+
+```ts
+const layout = createLayout(host, spec, {
+  commands: os,
+  state: () => appState,
+  // where was the menu asked? Optional: without it (or when it returns null) the nearest [data-gos-target] element
+  // of the native event is the target (`data-gos-target="piece"`, `data-gos-id="p1"`); none: the "*" menu
+  target: (at, native) => { const p = pieceAt(at); return p ? { type: 'piece', id: p.id, data: { locked: p.locked, couleur: p.couleur } } : null },
+  providers: { recent: (target) => recentFiles().map((f) => ({ id: `open:${f.id}`, label: f.name, command: 'open', args: { file: f.id } })) },
+})
+layout.menu.subscribe((menu) => render(menu))   // null once closed; or useLayoutMenu() in Vue
+```
+
+When the spec has `menus`, the layout registers `menu` as a fallback command: the default bindings (`mouse:rightClick`, `touch:hold`, `touch2:tap`, `key:Shift+F10`) open the menu at the event's point, with its native event. A `menu` command of your own wins. Shift + right click is left to the browser's native menu (the fallback `menu` declines it); `Shift+F10` still opens. `layout.menu.open({ at, target?, source?, native? })` does the same by hand and returns false when there is no menu or nothing in it is visible.
+
+| `layout.menu` | |
+|---|---|
+| `open(input)`, `close()` | `open` replaces an open menu; `close` drops pending confirmations |
+| `view()`, `subscribe(fn)` | `MenuView \| null`; `fn` is called after each change, never twice for the same view (null when closed) |
+| `activate(id)` | runs `os.run(command, { ...args, target, at, source: 'menu' })`, then closes. A submenu opens instead; a `confirm` action is armed by the first call and fired by the second |
+| `openSubmenu(id)` | opens a submenu (hover) and closes the ones not on its way |
+| `key(key)` | `ArrowUp` / `ArrowDown` (skip disabled entries, wrap), `Home` / `End`, `ArrowRight` / `Enter` / `Space` (open a submenu, or activate), `ArrowLeft` (close a level), `Escape` (a level, then the menu). True when the key was used |
+
+`MenuView` is `{ title, target, at, source?, entries, path, focus }`: `entries` are `EntryView`s (`item`, `separator`, `group`) plus `{ type: 'submenu', item, open, entries }` (`entries` only while open). Hidden items are gone, separators never lead, trail or double up, disabled entries stay with `enabled: false`. `path` lists the open submenus, `focus` the focused entry of the innermost level (the keyboard; a menu opened with `source: 'key'` focuses its first entry). Clicking outside, positioning and drawing are the renderer's.
+
+### Shortcuts shown
+
+Every `ItemView` has `key` (canonical, `Mod+D`) and `keyLabel` for the platform: `⇧⌘Z` on macOS, `Ctrl+Shift+Z` elsewhere. In a menu `key` is the item's `key`, else the first `key:` trigger bound to its command in the current bindings, so a rebinding shows up. `formatKey(key, { mac? })` formats any key (`mac` defaults to what `navigator` says).
 
 ## Triggers and the order of emit
 
@@ -695,6 +754,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 | `setZoneOut(zone, out)` | the zone left its window (`place` key only) |
 | `setObstacle(id, rect, { edge, insets })` | |
 | `setItemExtents(zone, extents, metrics)` | for `fit` |
+| `menu` | `open`, `close`, `view`, `subscribe`, `activate`, `openSubmenu`, `key`: [Context menus](#context-menus). Options `target` and `providers` |
 | `insets()`, `subscribeInsets(fn)` | |
 | `focusStart(zone?)`, `next()`, `prev()`, `nextZone()`, `prevZone()`, `activate(input?)`, `exit()` | navigation |
 | `snapshot()`, `restore(snapshot)`, `moveItem(item, zone, index)`, `resetItems(zone?)` | the user's arrangement |
@@ -723,6 +783,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 | `useLayoutZone(zone, elRef)` | registers a zone element while it exists |
 | `useLayoutItem(item, elRef, zone?)` | registers an item element while it exists |
 | `useLayoutObstacle(id, elRef, options?)` | tracks an obstacle while mounted |
+| `useLayoutMenu()` | `{ layout, menu }`, `menu` a shallow ref of the open `MenuView` (null when closed) |
 | `useLayoutPlace(zone)` | `{ el, out, can, grab(e), home() }` for a zone that may leave its window; inert without a DOM layout with `place` |
 | `layoutKey` | the injection key |
 
@@ -732,6 +793,7 @@ tolerances of the items, see [configuration](configuration.md#press)), `attach` 
 |---|---|
 | `checkLayout(json, { bindings })` | `{ errors, warnings }`, never throws |
 | `parseLayout(json)` | `LayoutSpec`, or throws `LayoutError` (`errors`, `warnings`) |
+| `formatKey(key, { mac? })` | a canonical key for display (`⇧⌘Z` / `Ctrl+Shift+Z`) |
 | `zoneKindOf(spec, zone, narrow)`, `zoneItemsOf(spec, zone, mode, narrow)`, `idsOf(refs)` | what a zone shows |
 | `idProblem(id)`, `conditionProblem(c)`, `canonicalKey(key)` | single checks |
 | `isDetentLargestOf(d)` | |

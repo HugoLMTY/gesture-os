@@ -407,3 +407,41 @@ test("two fingers 'zoom-pan': the centre keeps its point, spreading zooms in", (
   assert.equal(o.nav.active(), null)
   assert.equal(o.cam.set, 0)
 })
+
+test('contextmenu: blocked on the surface, Shift and fields pass, option false disables', () => {
+  const { el } = setup()
+  assert.equal(el.dispatch('contextmenu', { target: {} }).prevented, true)
+  assert.equal(el.dispatch('contextmenu', { target: {}, shiftKey: true }).prevented, false)
+  assert.equal(el.dispatch('contextmenu', { target: { tagName: 'TEXTAREA' } }).prevented, false)
+  assert.equal(setup({ preventContextMenu: false }).el.dispatch('contextmenu', { target: {} }).prevented, false)
+})
+
+test('contextmenu: the window blocks it during a drag and for menuGuardMs after, then lets go', () => {
+  const t = setup()
+  const menu = (ev: Record<string, unknown> = {}) => t.win.dispatch('contextmenu', { cancelable: true, target: {}, ...ev }).prevented
+  assert.equal(menu(), false)
+  t.down(1, 50, 50, { button: 2 })
+  assert.equal(menu({ shiftKey: true }), true)
+  assert.equal(menu({ cancelable: false }), false)
+  assert.equal(menu({ target: { tagName: 'INPUT', type: 'text' } }), false)
+  t.up(1, 200, 200, { button: 2 })
+  t.tick(399)
+  assert.equal(menu(), true)
+  t.tick(2)
+  assert.equal(menu(), false)
+  const custom = setup({ menuGuardMs: 50 })
+  custom.down(1, 50, 50); custom.up(1, 50, 50); custom.tick(60)
+  assert.equal(custom.win.dispatch('contextmenu', { cancelable: true, target: {} }).prevented, false)
+  const off = setup({ preventContextMenu: false })
+  off.down(1, 50, 50)
+  assert.equal(off.win.dispatch('contextmenu', { cancelable: true, target: {} }).prevented, false)
+})
+
+test('contextmenu: listeners are removed on destroy', () => {
+  const t = setup()
+  assert.equal(t.el.listeners.get('contextmenu')!.size, 1)
+  assert.equal(t.win.listeners.get('contextmenu')!.size, 1)
+  t.nav.destroy()
+  assert.equal(t.el.count(), 0)
+  assert.equal(t.win.count(), 0)
+})

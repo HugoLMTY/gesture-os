@@ -63,7 +63,9 @@ window in the bubble phase: a listener of yours that stops a press's or a move's
 `config`, `press` (read at each gesture), `allow(start)` (`kind`: `drag`, `pin`, `multi`, `wheel`, `pad-rotate`;
 `action`: `rotate`, `pan`, `pin`, `zoom`, `elevate`, `yaw`), `pivot()`, `retarget` (default true: the target goes on the
 line of sight at the depth of the point held, the image does not move), `minDistance()`, `maxDistance()`, `up`,
-`listenCapture`, `window`, `frame`, `now`, `onChange`, `onStart`, `onEnd`.
+`listenCapture`, `preventContextMenu`, `menuGuardMs`, `window`, `frame`, `now`, `onChange`, `onStart`, `onEnd`.
+
+The native context menu is blocked on the element (Shift, editable fields and `data-gos-native-menu` keep it; `preventContextMenu: false` turns it off), so a right-drag never ends in a menu. While a pointer is held and for `menuGuardMs` (default 400) after its release, `contextmenu` is also blocked on the window, since the release may happen outside the element.
 
 The controller: `swap(id, on?)`, `cancel(id?)` (the app took the pointer: stop at once, no coasting), `stop()`, `busy()`,
 `active()`, `destroy()`.
@@ -113,5 +115,5 @@ One pointer pans (the point pressed stays under it, past the click tolerance) an
 the point under their centre and zoom with their spread, and the finger left after a pinch carries on panning; the wheel
 zooms about the pointer (same `wheelStep`, `pinchGain`, `wheelMs` easing as the 3D view), Shift + wheel pans sideways and
 `padScroll: 'pan'` makes a trackpad scroll pan. `zoomBy(factor, x, y)` zooms at once (buttons, keys). `allow`, `cancel`,
-`stop`, `busy`, `active`, `destroy` as in `createViewNav`. Taps, double taps and selection boxes stay the app's own
+`stop`, `busy`, `active`, `destroy` as in `createViewNav`, and so are `preventContextMenu` and `menuGuardMs`. Taps, double taps and selection boxes stay the app's own
 (GestureOS presses, `marquee`).

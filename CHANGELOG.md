@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 (2026-12-18)
+
+Fix over 0.8.2.
+
+- View: Shift + right click opens the native menu on `createViewNav`/`createPlaneNav` surfaces: the window guard no longer blocks it while the press is held or within `menuGuardMs` after release.
+
 ## 0.8.2 (2026-12-18)
 
 The native context menu stays away from GestureOS surfaces, except where it is wanted. Additive over 0.8.1.

@@ -40,7 +40,7 @@ export function menuGuard(el: EventTarget, win: EventTarget | undefined, o: { pr
   let until = -Infinity
   const onEl = (ev: MouseEvent) => { if (o.prevent && !nativeMenuAllowed(ev)) ev.preventDefault() }
   const onWin = (ev: MouseEvent) => {
-    if (!o.prevent || ev.cancelable === false) return
+    if (!o.prevent || ev.cancelable === false || ev.shiftKey) return
     if ((o.held() || o.now() < until) && !isNativeMenuTarget(ev.target)) ev.preventDefault()
   }
   const bindings: Binding[] = [[el, 'contextmenu', onEl, {}]]

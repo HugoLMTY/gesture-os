@@ -156,7 +156,7 @@ test('contextmenu: the window blocks it during a drag and for menuGuardMs after,
   const menu = (ev: Record<string, unknown> = {}) => t.win.dispatch('contextmenu', { cancelable: true, target: {}, ...ev }).prevented
   assert.equal(menu(), false)
   t.down(1, 50, 50, { button: 2 })
-  assert.equal(menu({ shiftKey: true }), true)
+  assert.equal(menu({ shiftKey: true }), false)
   assert.equal(menu({ cancelable: false }), false)
   assert.equal(menu({ target: { tagName: 'INPUT', type: 'text' } }), false)
   t.up(1, 200, 200, { button: 2 })
@@ -170,6 +170,21 @@ test('contextmenu: the window blocks it during a drag and for menuGuardMs after,
   const off = setup({ preventContextMenu: false })
   off.down(1, 50, 50)
   assert.equal(off.win.dispatch('contextmenu', { cancelable: true, target: {} }).prevented, false)
+})
+
+test('contextmenu: Shift + right click passes on the window and the element, held or within menuGuardMs after release', () => {
+  const t = setup()
+  const win = (ev: Record<string, unknown> = {}) => t.win.dispatch('contextmenu', { cancelable: true, target: {}, ...ev }).prevented
+  const elm = (ev: Record<string, unknown> = {}) => t.el.dispatch('contextmenu', { cancelable: true, target: {}, ...ev }).prevented
+  t.down(1, 50, 50, { button: 2 })
+  assert.equal(win({ shiftKey: true }), false)
+  assert.equal(elm({ shiftKey: true }), false)
+  assert.equal(win(), true)
+  assert.equal(elm(), true)
+  t.up(1, 50, 50, { button: 2 })
+  t.tick(100)
+  assert.equal(win({ shiftKey: true }), false)
+  assert.equal(win(), true)
 })
 
 test('contextmenu: listeners are removed on destroy', () => {

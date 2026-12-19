@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.5 (2026-12-19)
+
+Spatial scenes, several screens: an element held from another screen, `connectSpaceLive` (a page shared through a canvas channel), and a press that does not move no longer magnetises a window. Everything else of rc.4 below is unchanged.
 
 - Space: a move grab that has not travelled is not magnetised: a press on a window's bar (`move()` at the grab's own point, then `drop()`) only raises it, instead of re-anchoring it to a neighbour or an edge of the view within `profile.snap`; `SpaceGrabState.anchor` stays `null` until the point has differed once. Fix.
 - Space: `SpaceGrabState.anchor` and `.size` (what a drop would propose) and `ended` in the `grab` event (`{ grabs, ended }`, the grabs that stopped and whether they were dropped). Additive.

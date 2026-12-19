@@ -329,6 +329,8 @@ interface Grab {
   detached: boolean
   /** Dropping now would put the zone back in its window. */
   attach: boolean
+  /** A `move` grab: the point given to `move()` has differed from the grab's point at least once (it is magnetised only from then on). */
+  travelled?: boolean
   api: SpaceGrab
 }
 
@@ -676,6 +678,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     if (g.kind === 'detach') { moveDetach(g, point, free_); return }
     if (g.kind === 'move') {
       let rect = carried(g, point)
+      if (point.x !== g.at.x || point.y !== g.at.y) g.travelled = true
       if (g.tiled) {
         g.rect = rect
         g.to = []
@@ -688,7 +691,12 @@ export function createSpace(o: SpaceOptions = {}): Space {
         g.attach = !free_ && profile.edit === 'full' && !!own && own.shown && !detachAt(rect, own.rect, profile.snap).detached
         if (g.attach) { g.rect = rect; g.to = [g.owner]; g.anchor = null; return }
       }
-      if (!free_) {
+      if (!g.travelled) {
+        // A grab that has not travelled is not magnetised: a press is only a raise.
+        rect = g.rect0
+        g.to = []
+        g.anchor = null
+      } else if (!free_) {
         const skip = dependents(g.id)
         skip.add(g.id)
         for (const other of grabsBy.values()) skip.add(other.id)

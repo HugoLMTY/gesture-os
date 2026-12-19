@@ -605,3 +605,16 @@ test('an element held from elsewhere carries data-gos-held, is not grabbed by a 
   assert.equal(a.props.get('transform'), 'translate3d(10px, 10px, 0)')
   off()
 })
+
+test('pointers: a press on a bar without moving only raises, even 6 px from a neighbour', () => {
+  const r = rig(page([win('a'), win('b', { at: { to: 'page', corner: 'top-left', x: 316, y: 10 } })]))
+  const commits: any[] = []
+  r.space.on('commit', (e) => commits.push(e))
+  start(r)
+  down(r, 100, 20)
+  r.host.fire('pointerup', { clientX: 100, clientY: 20 })
+  assert.equal(commits.length, 1)
+  assert.equal(commits[0].reason, 'raise')
+  assert.deepEqual(commits[0].page.elements.find((e: any) => e.id === 'a').at, { to: 'page', corner: 'top-left', x: 10, y: 10 })
+  assert.deepEqual(r.space.rectOf('a'), { x: 10, y: 10, width: 300, height: 200 })
+})

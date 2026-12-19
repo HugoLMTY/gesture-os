@@ -936,3 +936,57 @@ test('setActive emits budget once per real change and never for the same value',
   s.setActive(false)
   assert.equal(seen.length, 2)
 })
+
+test('a move grab that has not travelled is not magnetised: a press only raises', () => {
+  const near = () => page([win('a'), win('b', { at: at(316, 10) })])      // b is 6 px from a's right edge: inside snap (16)
+  const { space, w } = make(near())
+  const g = space.grab('a', { at: { x: 20, y: 20 } })!
+  g.move({ x: 20, y: 20 })
+  assert.deepEqual(space.rectOf('a'), { x: 10, y: 10, width: 300, height: 200 })
+  assert.deepEqual(space.grabs()[0]!.to, [])
+  assert.equal(space.grabs()[0]!.anchor, null)
+  assert.equal(g.drop(), true)
+  assert.equal(w.of('commit').length, 1)
+  assert.equal(w.of('commit')[0].reason, 'raise')
+  const a = w.of('commit')[0].page.elements.find((e: any) => e.id === 'a')
+  assert.deepEqual(a.at, at(10, 10))
+  assert.deepEqual(w.of('layout').filter((l: any) => l.elements?.some?.((p: any) => p.id === 'a' && p.rect.x !== 10)), [])
+
+  // already in front: nothing at all
+  const front = make(page([win('b', { at: at(316, 10) }), win('a')]))
+  const f = front.space.grab('a', { at: { x: 20, y: 20 } })!
+  f.move({ x: 20, y: 20 })
+  assert.equal(f.drop(), false)
+  assert.equal(front.w.of('commit').length, 0)
+
+  // the same grab moved by one pixel is magnetised, as before
+  const m = make(near())
+  const h = m.space.grab('a', { at: { x: 20, y: 20 } })!
+  h.move({ x: 21, y: 20 })
+  assert.deepEqual(m.space.rectOf('a'), { x: 8, y: 10, width: 300, height: 200 })   // stuck to b at the gap
+  assert.deepEqual(m.space.grabs()[0]!.to, ['b'])
+  assert.equal(h.drop(), true)
+  const ma = m.w.of('commit')[0].page.elements.find((e: any) => e.id === 'a')
+  assert.equal(m.w.of('commit')[0].reason, 'move')
+  assert.equal(ma.at.to, 'element')
+
+  // once it has travelled, coming back to the start keeps the magnet
+  const back = make(near())
+  const k = back.space.grab('a', { at: { x: 20, y: 20 } })!
+  k.move({ x: 21, y: 20 })
+  k.move({ x: 20, y: 20 })
+  assert.deepEqual(back.space.grabs()[0]!.to, ['b'])
+  k.cancel()
+})
+
+test('a resize grab or a detach grab that has not moved proposes nothing', () => {
+  const { space, w } = make(page([win('a'), win('b', { at: at(316, 10) })]))
+  const r = space.grab('a', { at: { x: 310, y: 100 }, kind: 'resize', edge: 'e' })!
+  r.move({ x: 310, y: 100 })
+  assert.equal(r.drop(), false)
+  assert.equal(w.of('commit').length, 0)
+  const z = space.grabZone('a', 'dock', { at: { x: 30, y: 110 }, rect: { x: 20, y: 100, width: 100, height: 40 } })!
+  z.move({ x: 30, y: 110 })
+  assert.equal(z.drop(), false)
+  assert.equal(w.of('commit').length, 0)
+})

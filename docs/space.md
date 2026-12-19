@@ -273,7 +273,7 @@ to give back at the next `createSpace({ states })`). An application registered l
 at a time per element (`busy`). A move follows the profile (free: clamped by the margin, then the magnet unless `free`; tiled:
 only the order of the windows; stack: refused), a resize is free layouts only (only the `ghost` profile leaves the element where it is until the drop, the rectangle being
 in the state of the grab alone; with `frozen` the rectangle follows the pointer as with `live`, and `mode: 'frozen'` in the state of
-the grab tells the renderer not to redraw the application until the end). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`).
+the grab tells the renderer not to redraw the application until the end). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`). A move grab is magnetised only once the point given to `move()` has differed from the grab's own point (one pixel is enough, and it stays so if the pointer comes back); until then the rectangle, `to` and `anchor` are untouched, so a press never re-anchors a window to a neighbour within `snap`.
 
 **Intentions.** `raise`, `max(id, on?)`, `pin(id, layer)`, `moveTo`, `resizeTo`, `open(app, { id?, at?, size?, options? })`,
 `close`, `detach(owner, zone, rect)`, `attach(zoneId)`, `ownLayout()`, `autoLayout()`: each returns a boolean or an id and proposes

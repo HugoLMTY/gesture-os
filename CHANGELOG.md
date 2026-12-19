@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Space: a move grab that has not travelled is not magnetised: a press on a window's bar (`move()` at the grab's own point, then `drop()`) only raises it, instead of re-anchoring it to a neighbour or an edge of the view within `profile.snap`; `SpaceGrabState.anchor` stays `null` until the point has differed once. Fix.
 - Space: `SpaceGrabState.anchor` and `.size` (what a drop would propose) and `ended` in the `grab` event (`{ grabs, ended }`, the grabs that stopped and whether they were dropped). Additive.
 - Space: `space.hold(id, hold | null, { keep? })`, `space.holds()` and a `hold` event: an element held from another screen is drawn at the held anchor, refuses local gestures with `busy`, and `createSpaceStage` writes `data-gos-held`. Types `SpaceHold`, `SpaceHoldState`, `SpaceGrabEnd`. Additive.
 - Space: `connectSpaceLive(space, canvas, { me, name? })` shares the grabs of a page between screens through a presence canvas channel (types-only import of presence). Guide *Several screens* in `docs/space.md`; example `examples/space-live/`.

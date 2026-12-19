@@ -19,7 +19,7 @@
 > controller (`createSpace`) and a DOM stage (`createSpaceStage`). No component: those come next (see [What comes next](#what-comes-next)).
 
 > Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/space/` (four applications as
-> windows, the four screen profiles, a page kept in `localStorage`, a second hand that drags a window while you drag another).
+> windows, the four screen profiles, a page kept in `localStorage`, a second hand that drags a window while you drag another). `/examples/space-live/` is the same page in two tabs: a window dragged in one moves live in the other.
 
 ## Concept
 
@@ -261,7 +261,7 @@ the same value again emits nothing.
 `mountOf(id)` (`animated`, `frozen`, `unmounted`, `null`: from the budget, `frozen` for everything when the page is not active),
 `embedOf(id)` (the `AppEmbed` of a window: the renderer calls `attach(el)`), `thumbnailOf(id)`, `hit(point)` (`{ id, part }`, `part`
 a bar, a body, an edge `n` `s` `e` `w`, a corner `nw`...). Events: `page`, `commit`, `layout`, `budget`, `embeds` (read `embedOf`
-again), `thumbnail`, `grab`, `refused`.
+again), `thumbnail`, `grab`, `hold`, `refused`.
 
 **Embeds.** A window shown or frozen gets `apps.embed(app, '<key>.<id>', { role: 'window' })`; the animated ones are active, the
 frozen ones paused. A window the budget leaves `unmounted` is suspended (its state and a thumbnail are kept) and wakes when it comes
@@ -273,7 +273,7 @@ to give back at the next `createSpace({ states })`). An application registered l
 at a time per element (`busy`). A move follows the profile (free: clamped by the margin, then the magnet unless `free`; tiled:
 only the order of the windows; stack: refused), a resize is free layouts only (only the `ghost` profile leaves the element where it is until the drop, the rectangle being
 in the state of the grab alone; with `frozen` the rectangle follows the pointer as with `live`, and `mode: 'frozen'` in the state of
-the grab tells the renderer not to redraw the application until the end). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`).
+the grab tells the renderer not to redraw the application until the end). `drop()` proposes the page (`move`, `resize`, `reorder`); without any movement it only raises (`raise`). A move grab is magnetised only once the point given to `move()` has differed from the grab's own point (one pixel is enough, and it stays so if the pointer comes back); until then the rectangle, `to` and `anchor` are untouched, so a press never re-anchors a window to a neighbour within `snap`.
 
 **Intentions.** `raise`, `max(id, on?)`, `pin(id, layer)`, `moveTo`, `resizeTo`, `open(app, { id?, at?, size?, options? })`,
 `close`, `detach(owner, zone, rect)`, `attach(zoneId)`, `ownLayout()`, `autoLayout()`: each returns a boolean or an id and proposes
@@ -305,6 +305,63 @@ connectSpaceField(space, field)                                 // drag on a bar
 event is the pointer of the grab, so two actors move two windows at once), `tap` and `doubleTap`. A drag that starts on a body is
 left to the application. Both functions return what undoes them.
 
+## Several screens
+
+Two screens that show the same page share the page through the host, as always (`commit` → the host's store → `setPage`). That is
+too slow for a drag: the other screen would see the window jump at the drop. `space.hold` and `connectSpaceLive` carry the
+**gesture** only, and nothing else: the page stays controlled and is never sent through the channel.
+
+**What a grab says.** `SpaceGrabState` has two more fields: `anchor` (the anchor the element would have if dropped now,
+`null` for a detach, a tiled or stacked profile, an attach, or a move that changes nothing) and `size` (the box, for a resize).
+The `grab` event is now `{ grabs, ended }`: `ended` lists the grabs that stopped since the last event (`{ id, pointer, dropped }`,
+`dropped` is true for a drop that proposed a change and false for a cancel, a `setPage` or a `setProfile` that cut the grab).
+At a drop the order is `layout?` (only if a rectangle changed), `grab` (with `ended`), then `commit`.
+
+**Holding.** `space.hold(id, { by, anchor, size? } | null, { keep? })` shows an element as held by someone else: it is drawn at
+that anchor (and size) and refuses every local grab, move, resize, close, pin, attach and detach with `busy` (`raise` stays
+allowed). The anchor is the one of the other screen's view, so it follows the corner or side on a smaller view. `null` ends the
+hold; with `keep: true` the element stays at the held rectangle until the next `setPage` (the drop was proposed and the host has
+not applied it yet: without it the window would go back to the old place for a few frames). Holds only apply to a free layout
+(`profile.windows === 'free'` or the profile's own layout); on an automatic layout they are stored but not drawn. A hold on an
+element that is not in the page, or that this screen is grabbing, or whose anchor would make a loop, is refused (`false`).
+`space.holds()` lists them and the `hold` event (`{ holds }`) fires at every change. `setPage` and `setProfile` drop the holds of
+elements that are gone. `createSpaceStage` writes `data-gos-held="<by>"` on a held element.
+
+**Connecting.** `connectSpaceLive` sends my grabs and applies the others'.
+
+```ts
+import { createPresence, createPlaces, createShared } from 'gesture-os/presence'
+import { createSpace, connectSpaceLive } from 'gesture-os/space'
+
+const canvas = places.canvas('page')                 // the canvas every screen of the page shows
+canvas.show(true)
+const off = connectSpaceLive(space, canvas, { me: presence.self.id, name: 'space' })
+```
+
+It uses the canvas channel `name` (default `space`). For each element I grab it sets `h:<id>` to `{ by, n, at, w?, h? }`
+(`at` an anchor in text form, `w` and `h` for a resize), at most 10 times a second (the channel's throttle), and at the end
+sends an `end` message `{ id, n, dropped }` then empties the key. On the other side it reads the channel's state, ignores my
+own keys and the keys of participants that left (`canvas.here()`), and calls `space.hold`. An `end` with `dropped: true` ends the
+hold with `keep: true`. It remembers the last `end` of each element (bounded) so a late state does not bring a finished hold
+back, and forgets it when the state stops carrying that `(by, n)`. It never throws; everything it reads is re-checked
+(`parseAnchor`, bounded sizes, ids). It returns `off()`, which empties my keys and drops the holds it shows. Used on the
+presence side only through the `PlaceCanvas` it is given: `gesture-os/space` imports presence as types.
+
+The host still shares the page, for example with `createShared`: on `commit` do `shared.set('page', e.page)`, on `change` call
+`space.setPage`. See `examples/space-live/`.
+
+**When two screens take the same element.** Each keeps its own grab (a held element refuses a local grab only when the hold
+was received before the press). The last drop that the host applies wins; both screens then see the page change through
+`setPage`. There is no arbitration.
+
+**Limits and notes.**
+- `by` is what the participant says; nothing authenticates it beyond the channel's roles (who may write).
+- A `tiled` or `stack` screen only shows that the element is held (`data-gos-held`), not its movement.
+- Calling `ownLayout()` while holds are active would capture the held positions in the new layout.
+- Keys emptied by `null` still count toward the channel's 64-key limit until the participant's state is replaced.
+- Not done: the drawing in Mastok, cursors inside a window (a sub-space `w:<id>`), sending a window to another screen
+  (`appView`, handoff), live `detach` grabs and zones leaving a window.
+
 ## Drawing it: `createSpaceStage`
 
 ```ts
@@ -317,7 +374,8 @@ pointers. It is plain DOM: no key listener, no timer, nothing at import. It does
 **Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
 would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
 (`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
-`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on a window stuck to a target
+`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on an element held from another screen
+`data-gos-held` (the holder's id, see [Several screens](#several-screens)), on a window stuck to a target
 `data-gos-magnet`, on a zone `data-gos-zone` (its name, the `zone` of the element, such as `dock`), `data-gos-owner` (the window it belongs to, or the one it was detached
 from), `data-gos-attach` (written on the zone and on its window while a zone being moved is within `profile.snap` of coming back, as measured above),
 `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a

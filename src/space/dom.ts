@@ -221,6 +221,8 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     let top = 0
     for (const p of list) if (p.order > top) top = p.order
     const grabs = space.grabs()
+    const heldBy = new Map<string, string>()
+    for (const h of space.holds()) heldBy.set(h.id, h.by)
     const attachIds = new Set<string>()
     for (const g of grabs) if (g.attach === true) { attachIds.add(g.id); if (g.owner !== undefined) attachIds.add(g.owner) }
     for (const p of list) ids.add(p.id)
@@ -233,6 +235,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       attr(n, 'hidden', p.shown ? null : '')
       const g = grabs.find((x) => x.id === p.id)
       attr(n, 'data-gos-grab', g ? g.kind : null)
+      attr(n, 'data-gos-held', heldBy.get(p.id) ?? null)
       attr(n, 'data-gos-magnet', g && g.to.length > 0 ? '' : null)
       attr(n, 'data-gos-attach', attachIds.has(p.id) ? '' : null)
       attr(n, 'data-gos-zone', e.kind === 'zone' ? e.zone : null)
@@ -313,7 +316,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
   }
 
   const offs: (() => void)[] = []
-  for (const type of ['layout', 'budget', 'embeds', 'thumbnail', 'grab', 'page'] as const) offs.push(space.on(type, sync))
+  for (const type of ['layout', 'budget', 'embeds', 'thumbnail', 'grab', 'hold', 'page'] as const) offs.push(space.on(type, sync))
 
   if (observer && opt.observe !== false) { hostObserved = true; try { observer.observe(hostEl as unknown as Element) } catch { hostObserved = false } }
   viewNow()

@@ -299,6 +299,8 @@ Free pages as data: windows of applications, zones of layout and controls of the
 | `spaceBudget(resolved, profile, { gl? })` | function → `{ animated, frozen, unmounted }` | What may run, from the front window to the back; `profile.contexts` bounds the GL windows. |
 | `reordered(page, id, index)` · `newWindow(page, app, o?)` | functions | Another place among its kind; a new window in front. |
 | `createSpace(options?)` | function → `Space` | The controller: the page (controlled: `setPage` / `commit`), view, reserved margins (`insets`, `setInsets`), profile, rectangles, window embeds, `mountOf`, `embedOf`, `thumbnailOf`, `hit`, grabs, `can` (a silent query: what a press may do now), intentions (`raise`, `max`, `pin`, `moveTo`, `resizeTo`, `open`, `close`, `detach`, `attach`, `grabZone(owner, zone, { at, rect, pointer?, layer? })` (a zone out of its window with the pointer; `can('detach', id)`), `ownLayout`, `autoLayout`), `snapshot`, `on`, `destroy`. |
+| `connectSpaceLive(space, canvas, { me, name? })` | function → undo | Shares the grabs of a page between screens through a presence canvas channel: sends mine, applies the others' with `space.hold`. [Guide](space.md#several-screens) |
+| `space.hold(id, hold \| null, { keep? })` · `space.holds()` | methods | An element held from another screen: drawn at the held anchor (and size), refuses local gestures (`busy`); `hold` event; `data-gos-held` on the stage. |
 | `connectSpace(space, home, pageId)` | function → undo | Keeps a space and a home page of kind `space` in step. |
 | `spaceTargetAt(space, o?)` · `connectSpaceField(space, field)` | functions | A pointer field moves, resizes, raises and maximises the windows. |
 | `createSpaceStage(host, space, o?)` | function → undo | Draws the resolved elements as `div`s of `host`, attaches the window embeds, observes sizes, drives the grabs from the pointers. Options `frame`, `update`, `bar`, `edge`, `pointers`, `observe`, `window`. [Guide](space.md#drawing-it-createspacestage) |
@@ -306,7 +308,7 @@ Free pages as data: windows of applications, zones of layout and controls of the
 | `sizesOf(app, rules?)` · `clampWindowSize` · `parseAnchor` · `fallbackAnchor` · `closesLoop` | functions | Helpers the operations use. |
 | `MAX_SPACE_ELEMENTS` (64) · `MAX_SPACE_ELEMENTS_LIMIT` (256) · `MAX_SPACE_BYTES` (16384) · `MAX_SPACE_LAYOUTS` (8) · `MAX_SPACE_OPTIONS_BYTES` (4096) · `MAX_SPACE_SIZE` (10000) · `MAX_SPACE_COORD` (100000) | consts | Limits. |
 
-Types: `SpaceStageOptions`, `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceGrabState`, `SpaceGrab`, `SpaceEditOptions`.
+Types: `SpaceStageOptions`, `SpacePage`, `SpaceElement`, `SpaceWindow`, `SpaceZone`, `SpaceControl`, `SpaceAnchor`, `SpaceCorner`, `SpaceSide`, `SpaceAlign`, `SpaceLayer`, `SpaceProfile`, `SpaceSizes`, `SpaceRules`, `SpacePlaced`, `SpaceResolved`, `SpaceMagnet`, `SpaceBudget`, `SpaceGrabState` (now with `anchor` and `size`), `SpaceGrabEnd`, `SpaceHold`, `SpaceHoldState`, `SpaceLiveOptions`, `SpaceGrab`, `SpaceEditOptions`.
 
 ## `gesture-os/layout`
 

@@ -19,7 +19,7 @@
 > controller (`createSpace`) and a DOM stage (`createSpaceStage`). No component: those come next (see [What comes next](#what-comes-next)).
 
 > Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/space/` (four applications as
-> windows, the four screen profiles, a page kept in `localStorage`, a second hand that drags a window while you drag another). `/examples/space-live/` is the same page in two tabs: a window dragged in one moves live in the other.
+> windows, the four screen profiles, a page kept in `localStorage`, a second hand that drags a window while you drag another). `/examples/space-live/` is the same page in two tabs: a window dragged in one moves live in the other. `/examples/space-send/` is two tabs with a page each: drag a window to the edge facing the other tab and it opens there.
 
 ## Concept
 
@@ -359,8 +359,74 @@ was received before the press). The last drop that the host applies wins; both s
 - A `tiled` or `stack` screen only shows that the element is held (`data-gos-held`), not its movement.
 - Calling `ownLayout()` while holds are active would capture the held positions in the new layout.
 - Keys emptied by `null` still count toward the channel's 64-key limit until the participant's state is replaced.
-- Not done: the drawing in Mastok, cursors inside a window (a sub-space `w:<id>`), sending a window to another screen
-  (`appView`, handoff), live `detach` grabs and zones leaving a window.
+- Not done: the drawing in Mastok, cursors inside a window (a sub-space `w:<id>`), live `detach` grabs and zones leaving a window.
+
+## Sending a window to another screen
+
+Where [Several screens](#several-screens) shows **one page** on several screens, this is the other case: each screen has **its own
+page**, and a window moves from one to the other. You take a window by its bar, drag it to the edge of the screen behind which the
+other one lies, and let go: the window closes here and opens there, with the same application, state and size. If the other screen
+cannot open it, it stays where you dropped it. The transfer is `gesture-os/handoff`'s; `gesture-os/space` provides the view and the
+wiring, with structural types only (`send.ts` does not import `gesture-os/handoff` at run time).
+
+```ts
+import { createHandoff, createHandoffSpatial, broadcastTransport } from 'gesture-os/handoff'
+import { createSpace, createSpaceStage, spaceWindowView, connectSpaceHandoff } from 'gesture-os/space'
+
+const space = createSpace({ page, view, apps })
+space.on('commit', (e) => space.setPage(e.page))                 // a controlled page: the host applies what is proposed
+createSpaceStage(host, space)
+
+const transport = broadcastTransport({ name: 'left' })
+const handoff = createHandoff({ transport })
+const spatial = createHandoffSpatial({ handoff, transport, device: 'left', size: () => ({ width: host.clientWidth, height: host.clientHeight }) })
+spatial.place({ x: 0, y: 0, width: 320, height: 200 }, 'left')   // the plan: this screen and its neighbour side by side
+spatial.place({ x: 330, y: 0, width: 320, height: 200 }, 'right')
+
+const windows = spaceWindowView(space)                            // the same code on both screens
+handoff.register(windows, windows)                                // under itself: the grab then names the window to send (`aim`)
+const off = connectSpaceHandoff(space, spatial, { view: windows })
+```
+
+**`spaceWindowView(space, { id?, at?, accept? })`** is a handoff view of kind `'space:window'`. A screen that registers it receives
+any window whose application it knows.
+- `serialize` chooses the window: the `id` option (a string, or a function read each time), else the one `aim` names, else the one
+  of a `move` grab in progress, else the window in front. It keeps that id (`close` closes *it*, not whichever is in front once the
+  other screen confirmed) and gives `{ v: 1, app, state?, size?, options? }`: the state is `space.snapshot().states[id]`, the size the
+  window's own size in its page, `options` its options. No window: it throws, and the transfer fails (`failed`).
+- `hydrate` reads the content again (an object, `v: 1`, `app` a string of 1 to 64 characters, a finite positive size, `options` an
+  object) and calls `space.open(app, { size, options, state, at })`. `at(content, ctx)` says where (a point of the view; default: the
+  page chooses) and `accept(content, ctx)` can refuse. When `open` answers `null` (unknown application, a full page, a profile that
+  does not edit) or `accept` is false, **`hydrate` rejects**: the target nacks and the source closes nothing. The handoff core logs
+  that rejection with `console.error`; it is the core's logging of any refused hydrate.
+- `preview` is `space.thumbnailOf` of the window that would be sent; `close` closes the window `serialize` chose, and never throws.
+- `aim(id | null)` names the window to send until the transfer is over.
+
+**`connectSpaceHandoff(space, spatial, { view, windows?, toSpatial? })`** follows the grabs of the page (`grab` events): a `move`
+grab of a window (the first one only) calls `spatial.start(point, { view })`, each new point `spatial.move(point)`, a drop
+`spatial.end(point)`, a cancel `spatial.cancel()`. `resize`, `detach`, zones and controls are ignored. `toSpatial` converts the page
+view's point into the one `spatial` expects (default: the same; with a stage whose host is what `spatial`'s `size` measures, nothing
+to convert). It names the grabbed window to the view with `aim` (`windows` when given, else `view` itself when it has an `aim`) and
+clears it when the transfer settles. It returns what undoes it; a drag in progress is cancelled.
+
+**The order at the drop.** The page proposes its own `move` first (the window rests where you let go, near the edge), then the
+handoff sends; only when the other screen confirmed does the view close the window (`space.close`, which proposes). A transfer that
+fails, or no edge aimed at, leaves the window where it was dropped.
+
+**`space.open(app, { state })`.** `open` takes a `state`: the application's `ctx.state` when the window mounts, like a state given
+to `createSpace({ states })`. It is kept under the new id before `commit`; the page being controlled, it lives until the host's
+`setPage`: if that page holds the window it mounts with the state, if not (the proposal was refused) it is forgotten by the next
+clean-up (a state left under an id by a proposal that never came is also dropped by the next `open` that gets that id). `SpaceGrabState.point` is the last point given to
+the grab (`grab()`, then each `move()`), in the view's frame, for the three kinds of grab.
+
+**What travels, and limits.**
+- The window's application, its state (what its `snapshot()` gives: JSON), its size in the page and its options. Not its place, its
+  layer, `max`, or the anchors that point to it: it arrives as a new window.
+- A drop that changes nothing (a window already against the edge, dragged further out) ends the grab with `dropped: false`, as a
+  cancel does, and the page cannot tell them apart: nothing is sent then.
+- A copy (`handoff.copy`, `spatial.start(…, { mode: 'copy' })`) keeps the window here; `connectSpaceHandoff` only starts moves.
+- The two screens must know the same applications under the same ids; the state is what the application gives, nothing checks it.
+- Checked in two tabs of one browser against `broadcastTransport` (`examples/space-send/`); not on two machines.
 
 ## Drawing it: `createSpaceStage`
 

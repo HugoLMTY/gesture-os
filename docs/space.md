@@ -313,8 +313,9 @@ too slow for a drag: the other screen would see the window jump at the drop. `sp
 
 **What a grab says.** `SpaceGrabState` has two more fields: `anchor` (the anchor the element would have if dropped now,
 `null` for a detach, a tiled or stacked profile, an attach, or a move that changes nothing) and `size` (the box, for a resize).
-The `grab` event is now `{ grabs, ended }`: `ended` lists the grabs that stopped since the last event (`{ id, pointer, dropped }`,
-`dropped` is true for a drop that proposed a change and false for a cancel, a `setPage` or a `setProfile` that cut the grab).
+The `grab` event is now `{ grabs, ended }`: `ended` lists the grabs that stopped since the last event (`{ id, pointer, kind, dropped, cancelled }`,
+`dropped` is true for a drop that proposed a change; `cancelled` is false for any `drop()`, even one that proposed nothing, and true for
+a grab that ended without a drop: `cancel()`, a `setPage` that removed the element or a `setProfile` that cut the grab).
 At a drop the order is `layout?` (only if a rectangle changed), `grab` (with `ended`), then `commit`.
 
 **Holding.** `space.hold(id, { by, anchor, size? } | null, { keep? })` shows an element as held by someone else: it is drawn at
@@ -422,8 +423,9 @@ the grab (`grab()`, then each `move()`), in the view's frame, for the three kind
 **What travels, and limits.**
 - The window's application, its state (what its `snapshot()` gives: JSON), its size in the page and its options. Not its place, its
   layer, `max`, or the anchors that point to it: it arrives as a new window.
-- A drop that changes nothing (a window already against the edge, dragged further out) ends the grab with `dropped: false`, as a
-  cancel does, and the page cannot tell them apart: nothing is sent then.
+- A drop that changes nothing (a window already against the edge, dragged further out) ends the grab with `dropped: false,
+  cancelled: false`: `connectSpaceHandoff` ends the drag (`spatial.end`) and the window is sent. Only a grab that ended without a drop
+  (`cancelled: true`: Escape, `cancel()`) cancels the transfer.
 - A copy (`handoff.copy`, `spatial.start(…, { mode: 'copy' })`) keeps the window here; `connectSpaceHandoff` only starts moves.
 - The two screens must know the same applications under the same ids; the state is what the application gives, nothing checks it.
 - Checked in two tabs of one browser against `broadcastTransport` (`examples/space-send/`); not on two machines.

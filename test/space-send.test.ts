@@ -402,6 +402,60 @@ test('connectSpaceHandoff with the real handoff: a refusal leaves the window whe
   assert.ok(A.space.rectOf('a')!.x > 400)                // it stayed where it was dropped
 })
 
+test('the end of a grab says whether it was cancelled: a drop that proposes, a drop that changes nothing, a cancel', () => {
+  const { space } = screenOf(two())
+  const ends: { dropped: boolean; cancelled: boolean }[] = []
+  space.on('grab', (e) => { for (const x of e.ended) ends.push({ dropped: x.dropped, cancelled: x.cancelled }) })
+  const g = space.grab('a', { at: { x: 30, y: 20 } })!
+  g.move({ x: 700, y: 60 })
+  g.drop()
+  const r = space.rectOf('a')!
+  const h = space.grab('a', { at: { x: r.x + 20, y: r.y + 10 } })!
+  h.move({ x: r.x + 400, y: r.y + 10 })
+  h.drop()
+  const c = space.grab('a', { at: { x: 30, y: 20 }, pointer: 'p2' })!
+  c.move({ x: 60, y: 60 })
+  c.cancel()
+  assert.deepEqual(ends, [{ dropped: true, cancelled: false }, { dropped: false, cancelled: false }, { dropped: false, cancelled: true }])
+})
+
+test('connectSpaceHandoff: a window already against the edge, dragged further, is ended (sent), not cancelled', () => {
+  const { space } = screenOf(two())
+  const g0 = space.grab('a', { at: { x: 30, y: 20 } })!
+  g0.move({ x: 700, y: 60 })
+  g0.drop()
+  const r = space.rectOf('a')!
+  const log: string[] = []
+  connectSpaceHandoff(space, fakeSpatial(log), { view: {} })
+  const g = space.grab('a', { at: { x: r.x + 20, y: r.y + 10 } })!
+  g.move({ x: r.x + 400, y: r.y + 10 })
+  g.drop()
+  assert.equal(log[log.length - 1]!.startsWith('end '), true, log.join())
+  assert.equal(log.includes('cancel'), false)
+})
+
+test('connectSpaceHandoff with the real handoff: a window already against the edge is sent when dragged further', async () => {
+  const hub = createMemoryHub()
+  const A = screenOf(two()); const B = screenOf(page([]))
+  const ha = createHandoff({ transport: hub.join({ id: 'a', name: 'A' }) })
+  const hb = createHandoff({ transport: hub.join({ id: 'b', name: 'B' }) })
+  const va = spaceWindowView(A.space)
+  ha.register(va, va)
+  hb.register({}, spaceWindowView(B.space))
+  const spatial: SpatialLike = { start: () => true, move: () => {}, cancel: () => {}, end: async () => ha.send('b', { view: va }) }
+  const g0 = A.space.grab('a', { at: { x: 30, y: 20 } })!
+  g0.move({ x: 700, y: 60 })
+  g0.drop()
+  const r = A.space.rectOf('a')!
+  connectSpaceHandoff(A.space, spatial, { view: va })
+  const g = A.space.grab('a', { at: { x: r.x + 20, y: r.y + 10 } })!
+  g.move({ x: r.x + 400, y: r.y + 10 })
+  g.drop()
+  for (let i = 0; i < 5; i++) await tick()
+  assert.deepEqual(A.space.page.elements.map((e) => e.id), ['b'])
+  assert.equal(B.space.page.elements.length, 1)
+})
+
 test('end to end: the counter keeps its value across the screens', async () => {
   const { A, B, ha } = pair(page([]), page([]))
   const id = A.space.open('counter', { state: { n: 5 } })!

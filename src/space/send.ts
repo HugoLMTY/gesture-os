@@ -168,8 +168,8 @@ export function spaceWindowView(space: Space, options: SpaceWindowViewOptions = 
  * (`close`), if it fails or no edge was aimed at the window stays where it was dropped. The window sent is the one grabbed, named to
  * the view with `aim` for the time of the transfer (see `SpaceHandoffOptions.windows`).
  *
- * A drop that changes nothing (a window already against the edge, dragged further) ends the grab with `dropped: false`, as a cancel does:
- * the page cannot tell them apart, so nothing is sent then.
+ * A drop that changes nothing (a window already against the edge, dragged further) ends the grab with `dropped: false, cancelled: false`:
+ * it is a drop, so the window is sent all the same; only a grab that ended without a drop (`cancelled`) cancels the transfer.
  */
 export function connectSpaceHandoff(space: Space, spatial: SpatialLike, options: SpaceHandoffOptions): () => void {
   const noop = () => {}
@@ -188,14 +188,14 @@ export function connectSpaceHandoff(space: Space, spatial: SpatialLike, options:
 
   const isWindowMove = (g: SpaceGrabState): boolean => g.kind === 'move' && windowOf(space, g.id) !== null
 
-  const onGrab = (e: { grabs: readonly SpaceGrabState[]; ended: readonly { id: string; pointer: string; kind: string; dropped: boolean }[] }): void => {
+  const onGrab = (e: { grabs: readonly SpaceGrabState[]; ended: readonly { id: string; pointer: string; kind: string; dropped: boolean; cancelled?: boolean }[] }): void => {
     if (dead) return
     for (const x of e.ended ?? []) {
       ignored.delete(x.pointer)
       if (!mine || mine.pointer !== x.pointer || mine.id !== x.id) continue
       const m = mine
       mine = null
-      if (x.dropped) {
+      if (x.cancelled !== true) {
         let done: Promise<unknown>
         try { done = Promise.resolve(spatial.end(m.last)) } catch { done = Promise.resolve() }
         void done.catch(() => {}).then(() => aim(null))

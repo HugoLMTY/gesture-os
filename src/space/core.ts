@@ -90,7 +90,7 @@ export interface SpaceGrab {
   cancel(): void
 }
 
-export interface SpaceGrabEnd { id: string; pointer: string; kind: 'move' | 'resize' | 'detach'; dropped: boolean }
+export interface SpaceGrabEnd { id: string; pointer: string; kind: 'move' | 'resize' | 'detach'; dropped: boolean; cancelled: boolean }
 
 export interface SpaceEvents {
   /** `setPage` replaced the page (not sent when the cleaned page is the same). */
@@ -107,8 +107,10 @@ export interface SpaceEvents {
   thumbnail: { id: string; thumbnail: string | null }
   /**
    * A grab started, moved or ended. `grabs` are the ones that go on. `ended` are the ones that ended with this event: `dropped` is
-   * true when `drop()` proposed a change (a `commit` follows this event, after `layout` and this one); false for a cancel (`cancel()`,
-   * a new grab of the same pointer), a drop that changed nothing, a grab that the page or the profile ended. Always there, empty when nothing ended.
+   * true when `drop()` proposed a change (a `commit` follows this event, after `layout` and this one). `cancelled` is false when the grab
+   * ended by `drop()`, whether it proposed something or not (a window already against the edge, dragged further: `dropped: false,
+   * cancelled: false`), and true when it ended without a drop (`cancel()` of the grab or the scene, a new grab of the same pointer, an
+   * element removed or hidden by `setPage`, a new profile, `destroy()`). Always there, empty when nothing ended.
    */
   grab: { grabs: readonly SpaceGrabState[]; ended: readonly SpaceGrabEnd[] }
   /** The elements held from elsewhere (`hold`) changed: one is held, or released, or its rectangle changed. */
@@ -590,7 +592,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (g.attach) s.attach = true
       return s
     })
-  const endOf = (g: Grab, dropped: boolean): SpaceGrabEnd => ({ id: g.id, pointer: g.pointer, kind: g.kind, dropped })
+  const endOf = (g: Grab, dropped: boolean, cancelled = true): SpaceGrabEnd => ({ id: g.id, pointer: g.pointer, kind: g.kind, dropped, cancelled })
   const tellGrabs = (ended: readonly SpaceGrabEnd[] = []) => emit('grab', { grabs: grabStates(), ended })
 
   const ownList = (): { layout: string } => ({ layout: profile.id })
@@ -828,7 +830,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
         // A reorder in a tiled layout keeps nothing: the window goes back to its slot until the host answers with the new order.
         if (result && !g.tiled) kept[g.id] = result.rect
         refresh()
-        tellGrabs([endOf(g, result !== null)])
+        tellGrabs([endOf(g, result !== null, false)])
         if (!result) return false
         commit(result.page, result.reason, g.id)
         return true

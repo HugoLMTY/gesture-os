@@ -13,10 +13,10 @@ import {
 } from './ops.ts'
 import type { SpaceBudget } from './ops.ts'
 import {
-  MAX_SPACE_LAYOUTS, SPACE_PROFILES, clampWindowSize, finite, hasOwnLayout, isElementId, isRecord, layoutOf, resolveSpaceProfile, sanitizeInsets,
-  sameElements, sameSpace, sanitizeSpace, sizesOf,
+  MAX_SPACE_LAYOUTS, MAX_SPACE_SIZE, SPACE_PROFILES, clampWindowSize, closesLoop, finite, hasOwnLayout, isElementId, isRecord, layoutOf, parseAnchor,
+  resolveSpaceProfile, sanitizeInsets, sameElements, sameSpace, sanitizeSpace, sizesOf,
 } from './model.ts'
-import type { SpaceElement, SpaceInsets, SpaceLayer, SpacePage, SpaceProfile, SpaceRules, SpaceZone } from './model.ts'
+import type { SpaceAnchor, SpaceElement, SpaceInsets, SpaceLayer, SpacePage, SpaceProfile, SpaceRules, SpaceZone } from './model.ts'
 
 export type SpaceEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 export type SpaceMount = 'animated' | 'frozen' | 'unmounted'
@@ -50,6 +50,10 @@ export interface SpaceGrabState {
   kind: 'move' | 'resize' | 'detach'
   /** Where the element would go if it were dropped now. */
   rect: Rect
+  /** Where the element would be anchored if it were dropped now (`at` of the element the drop proposes); `null` when a drop would not write an anchor (a reorder in a tiled layout, a `detach` grab, a zone that would go back into its window, a move that has not moved). */
+  anchor: SpaceAnchor | null
+  /** Its size if it were dropped now, for an element that has one (a window, a sized zone or control); else `null`. The same as `anchor`: what the proposed page would hold. */
+  size: Box | null
   /** `profile.resize` for a resize, `live` for a move. `ghost`: the element itself does not move until the drop (the rectangle is only here). `frozen`: the rectangle follows the pointer as in `live`, and the renderer does not redraw the application until the end. */
   mode: 'live' | 'frozen' | 'ghost'
   /** What the magnet holds: element ids, `view` for an edge of the view. */
@@ -64,6 +68,16 @@ export interface SpaceGrabState {
   /** Dropping now would put the zone back into its window (`to` is `[owner]`). */
   attach?: boolean
 }
+/** An element held from elsewhere (another screen): shown where that screen says, not grabbable here. */
+export interface SpaceHold {
+  /** Who holds it (a participant id): 1 to 100 characters. */
+  by: string
+  /** Where it would be anchored if it were dropped now. */
+  at: SpaceAnchor
+  /** Its size, for an element that has one; absent: the size it has. */
+  size?: Box
+}
+export interface SpaceHoldState { id: string; by: string; rect: Rect }
 export interface SpaceGrab {
   readonly id: string
   readonly kind: 'move' | 'resize' | 'detach'
@@ -73,6 +87,8 @@ export interface SpaceGrab {
   drop(): boolean
   cancel(): void
 }
+
+export interface SpaceGrabEnd { id: string; pointer: string; kind: 'move' | 'resize' | 'detach'; dropped: boolean }
 
 export interface SpaceEvents {
   /** `setPage` replaced the page (not sent when the cleaned page is the same). */
@@ -87,8 +103,14 @@ export interface SpaceEvents {
   embeds: { apps: Apps<any> | null }
   /** A thumbnail of a window changed. */
   thumbnail: { id: string; thumbnail: string | null }
-  /** A grab started, moved or ended. */
-  grab: { grabs: readonly SpaceGrabState[] }
+  /**
+   * A grab started, moved or ended. `grabs` are the ones that go on. `ended` are the ones that ended with this event: `dropped` is
+   * true when `drop()` proposed a change (a `commit` follows this event, after `layout` and this one); false for a cancel (`cancel()`,
+   * a new grab of the same pointer), a drop that changed nothing, a grab that the page or the profile ended. Always there, empty when nothing ended.
+   */
+  grab: { grabs: readonly SpaceGrabState[]; ended: readonly SpaceGrabEnd[] }
+  /** The elements held from elsewhere (`hold`) changed: one is held, or released, or its rectangle changed. */
+  hold: { holds: readonly SpaceHoldState[] }
   refused: { what: string; id: string; reason: SpaceRefusal }
 }
 export type SpaceEventType = keyof SpaceEvents
@@ -130,6 +152,27 @@ export interface Space {
 
   grab(id: string, o: { at: Point; pointer?: string; kind?: 'move' | 'resize'; edge?: SpaceEdge }): SpaceGrab | null
   grabs(): readonly SpaceGrabState[]
+  /**
+   * Shows the element `id` as held from elsewhere (another screen), or updates the hold; `null` ends it. `false`, with nothing changed
+   * and no `refused` event (it is not a gesture of the person here), when `id` is not an element of the layout in use, `by`, `at` or
+   * `size` are not valid (read as `sanitizeSpace` reads them: an element anchor must aim at another element of the layout, without a
+   * loop; a size is brought between the sizes of the application or the profile), or the element is held by a grab here (the grab here wins).
+   * `null` answers whether there was a hold to end.
+   *
+   * While it is held: in a free layout (the profile's `free` windows, or a layout of its own) `resolved` gives it the rectangle that `at`
+   * and `size` give in THIS view (the same computation as if the page held them: margins, bounds, what is anchored to it follows),
+   * and `page` does not change; in an automatic layout (`tiled`, `stack`) its rectangle does not change, only the hold is known.
+   * `grab` answers `null` with `refused` (`busy`), `can('move' | 'resize' | 'max' | 'detach', id)` is false, and `max`, `close`,
+   * `moveTo`, `resizeTo`, `pin`, `attach` and `detach` refuse (`busy`); `raise` stays allowed. `hold` is emitted at every start, change
+   * of rectangle and end.
+   *
+   * The end: `hold(id, null)` gives the element the rectangle of the page at once; `{ keep: true }` keeps the last held rectangle until
+   * the next `setPage` (as a rectangle dropped here waits for the host's answer; the element can be grabbed again). `setPage` and
+   * `setProfile` drop the holds of elements that are no longer in the layout; `setView`, `setInsets` and `measure` compute them again;
+   * `destroy` drops them all. `snapshot()` says nothing of them.
+   */
+  hold(id: string, hold: SpaceHold | null, o?: { keep?: boolean }): boolean
+  holds(): readonly SpaceHoldState[]
   /** Cancels the grab of this pointer, or every grab. */
   cancel(pointer?: string): void
 
@@ -290,6 +333,8 @@ interface Grab {
 }
 
 interface Held { app: string; embed: AppEmbed }
+/** An element held from elsewhere: the anchor and the size (`null`: its own) it is shown with. */
+interface Hold { by: string; at: SpaceAnchor; size: Box | null }
 
 export function createSpace(o: SpaceOptions = {}): Space {
   const opt: SpaceOptions = isRecord(o) ? o : {}
@@ -312,9 +357,12 @@ export function createSpace(o: SpaceOptions = {}): Space {
   const seeded = new Set<string>()
   const states = new Map<string, unknown>()
   const held = new Map<string, Held>()
+  /** The elements held from elsewhere (`hold`). */
+  const holdsBy = new Map<string, Hold>()
+  let holdsSig = ''
 
   const listeners: { [T in SpaceEventType]: Set<(e: never) => void> } = {
-    page: new Set(), commit: new Set(), layout: new Set(), budget: new Set(), embeds: new Set(), thumbnail: new Set(), grab: new Set(), refused: new Set(),
+    page: new Set(), commit: new Set(), layout: new Set(), budget: new Set(), embeds: new Set(), thumbnail: new Set(), grab: new Set(), hold: new Set(), refused: new Set(),
   }
   const emit = <T extends SpaceEventType>(type: T, e: SpaceEvents[T]) => {
     for (const fn of [...listeners[type]]) { try { (fn as (e: SpaceEvents[T]) => void)(e) } catch { /* a listener never breaks the controller */ } }
@@ -356,7 +404,36 @@ export function createSpace(o: SpaceOptions = {}): Space {
     const extra = provisional()
     let next = page
     for (const z of extra) next = withElement(next, z, { layout: profile.id, rules: eff })
-    return next
+    return withHolds(next)
+  }
+  /** The page as a free layout shows it while elements are held from elsewhere: those elements with the anchor and the size they are held with. */
+  const withHolds = (base: SpacePage): SpacePage => {
+    if (holdsBy.size === 0 || !free()) return base
+    const list = layoutOf(base, profile.id).map((e) => {
+      const h = holdsBy.get(e.id)
+      if (!h) return e
+      return (h.size && sized(e) ? { ...e, at: h.at, width: h.size.width, height: h.size.height } : { ...e, at: h.at }) as SpaceElement
+    })
+    return hasOwnLayout(base, profile.id) ? { ...base, layouts: { ...base.layouts, [profile.id]: list } } : { ...base, elements: list }
+  }
+  const holdStates = (): SpaceHoldState[] => {
+    const out: SpaceHoldState[] = []
+    for (const [id, h] of holdsBy) { const p = placed(id); if (p) out.push({ id, by: h.by, rect: { ...p.rect } }) }
+    return out
+  }
+  /** Tells the holds when the list, a holder or a rectangle changed. */
+  const tellHolds = (): void => {
+    const list = holdStates()
+    const sig = JSON.stringify(list)
+    if (sig === holdsSig) return
+    holdsSig = sig
+    emit('hold', { holds: list })
+  }
+  /** The holds of elements that are no longer in the layout in use fall. */
+  const pruneHolds = (): void => {
+    if (holdsBy.size === 0) return
+    const ids = new Set(layoutOf(page, profile.id).map((e) => e.id))
+    for (const id of [...holdsBy.keys()]) if (!ids.has(id)) holdsBy.delete(id)
   }
   const seed = (id: string, rect: Rect): void => {
     if (id in measured) return
@@ -384,6 +461,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     if (layoutChanged || force) emit('layout', { resolved })
     if (budgetChanged) emit('budget', { budget })
     syncEmbeds()
+    if (!destroyed) tellHolds()
   }
 
   // ---- embeds
@@ -493,14 +571,16 @@ export function createSpace(o: SpaceOptions = {}): Space {
 
   const grabStates = (): SpaceGrabState[] =>
     [...grabsBy.values()].map((g) => {
-      const s: SpaceGrabState = { pointer: g.pointer, id: g.id, kind: g.kind, rect: { ...g.rect }, mode: g.mode, to: [...g.to] }
+      const { anchor, size } = proposed(g)
+      const s: SpaceGrabState = { pointer: g.pointer, id: g.id, kind: g.kind, rect: { ...g.rect }, anchor, size, mode: g.mode, to: [...g.to] }
       if (g.index !== undefined) s.index = g.index
       if (g.owner !== undefined) { s.owner = g.owner; s.zone = g.zone }
       if (g.kind === 'detach') s.detached = g.detached
       if (g.attach) s.attach = true
       return s
     })
-  const tellGrabs = () => emit('grab', { grabs: grabStates() })
+  const endOf = (g: Grab, dropped: boolean): SpaceGrabEnd => ({ id: g.id, pointer: g.pointer, kind: g.kind, dropped })
+  const tellGrabs = (ended: readonly SpaceGrabEnd[] = []) => emit('grab', { grabs: grabStates(), ended })
 
   const ownList = (): { layout: string } => ({ layout: profile.id })
   const rectsOfResolved = (): Record<string, Rect> => {
@@ -630,6 +710,40 @@ export function createSpace(o: SpaceOptions = {}): Space {
     g.rect = resizedRect(g.rect0, g.edge!, point.x - g.at.x, point.y - g.at.y, view, profile.margin, s)
   }
 
+  /** Where a move would put the element (rectangle and anchor) if dropped now: the magnet's anchor, and the separation of windows when the page does not let them overlap. */
+  function movePlace(g: Grab): { rect: Rect; at: SpaceAnchor } {
+    let rect = g.rect
+    let at = g.anchor ?? nearestAnchor(rect, view, g.layer)
+    const e = placed(g.id)?.element
+    if (page.overlap === false && e && e.kind === 'window') {
+      const others = resolved.elements.filter((p) => p.id !== g.id && p.element.kind === 'window' && p.shown).map((p) => p.rect)
+      rect = separate(rect, others, view, { gap: profile.gap, margin: profile.margin })
+      at = nearestAnchor(rect, view, g.layer)
+    }
+    return { rect, at }
+  }
+
+  /** The anchor and the size a drop of `g` would write for its element: those of the page it would propose (the same calculation as `dropPage`). */
+  function proposed(g: Grab): { anchor: SpaceAnchor | null; size: Box | null } {
+    const none = { anchor: null, size: null }
+    try {
+      if (g.kind === 'detach' || g.tiled || g.attach) return none
+      let next: SpacePage
+      if (g.kind === 'move') {
+        if (g.rect.x === g.rect0.x && g.rect.y === g.rect0.y) return none
+        next = movedElement(page, g.id, movePlace(g).at, ownList())
+      } else {
+        const r = resizeResult(g.id, g.rect, g.layer)
+        if (!r) return none
+        next = r.page
+      }
+      if (next === page) return none
+      const e = layoutOf(next, profile.id).find((x) => x.id === g.id)
+      if (!e) return none
+      return { anchor: { ...e.at }, size: sized(e) ? { width: e.width as number, height: e.height as number } : null }
+    } catch { return none }
+  }
+
   /** The page as it would be with `g` dropped; `null` when it changes nothing. */
   function dropPage(g: Grab): { page: SpacePage; reason: SpaceCommitReason; rect: Rect; zone?: SpaceZone } | null {
     const edit = ownList()
@@ -654,14 +768,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
         const next = raised(page, g.id, edit)
         return next === page ? null : { page: next, reason: 'raise', rect: g.rect0 }
       }
-      let rect = g.rect
-      let at = g.anchor ?? nearestAnchor(rect, view, g.layer)
-      const e = placed(g.id)?.element
-      if (page.overlap === false && e && e.kind === 'window') {
-        const others = resolved.elements.filter((p) => p.id !== g.id && p.element.kind === 'window' && p.shown).map((p) => p.rect)
-        rect = separate(rect, others, view, { gap: profile.gap, margin: profile.margin })
-        at = nearestAnchor(rect, view, g.layer)
-      }
+      const { rect, at } = movePlace(g)
       const next = raised(movedElement(page, g.id, at, edit), g.id, edit)
       return next === page ? null : { page: next, reason: 'move', rect }
     }
@@ -703,7 +810,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
         // A reorder in a tiled layout keeps nothing: the window goes back to its slot until the host answers with the new order.
         if (result && !g.tiled) kept[g.id] = result.rect
         refresh()
-        tellGrabs()
+        tellGrabs([endOf(g, result !== null)])
         if (!result) return false
         commit(result.page, result.reason, g.id)
         return true
@@ -712,16 +819,16 @@ export function createSpace(o: SpaceOptions = {}): Space {
         if (destroyed || grabsBy.get(g.pointer) !== g) return
         endGrab(g)
         refresh()
-        tellGrabs()
+        tellGrabs([endOf(g, false)])
       },
     }
     return api
   }
 
   function cancelAll(pointer?: string): void {
-    let any = false
-    for (const g of [...grabsBy.values()]) if (pointer === undefined || g.pointer === pointer) { endGrab(g); any = true }
-    if (any) { refresh(); tellGrabs() }
+    const ended: SpaceGrabEnd[] = []
+    for (const g of [...grabsBy.values()]) if (pointer === undefined || g.pointer === pointer) { endGrab(g); ended.push(endOf(g, false)) }
+    if (ended.length > 0) { refresh(); tellGrabs(ended) }
   }
 
   // ---- proposals
@@ -756,7 +863,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     if (profile.edit === 'none') return 'edit'
     const e = p.element
     if (e.kind === 'window' && e.max === true) return 'max'
-    if (heldByOther(id, pointer)) return 'busy'
+    if (heldByOther(id, pointer) || holdsBy.has(id)) return 'busy'
     if (kind === 'move') {
       if (!free() && (profile.windows !== 'tiled' || e.kind !== 'window')) return 'profile'
     } else {
@@ -781,6 +888,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     const p = typeof id === 'string' ? placed(id) : undefined
     if (!p) return 'unknown'
     if (p.element.kind !== 'window' || (on !== undefined && typeof on !== 'boolean')) return 'invalid'
+    if (holdsBy.has(id)) return 'busy'
     return null
   }
 
@@ -805,6 +913,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
     const list = layoutOf(page, profile.id)
     if (typeof owner !== 'string' || !list.some((e) => e.kind === 'window' && e.id === owner)) return 'unknown'
     if (shown && placed(owner)?.shown !== true) return 'hidden'
+    if (holdsBy.has(owner)) return 'busy'
     return null
   }
   /** This zone of this window is already out of it in the layout, or about to be (proposed, not answered). */
@@ -849,16 +958,17 @@ export function createSpace(o: SpaceOptions = {}): Space {
         for (const id of [...lingering.keys()]) { lingering.delete(id); if (there.has(id)) seeded.delete(id); else unseed(id) }
       }
       // A grab whose element is gone, or no longer shown, ends; the others go on. A `detach` grab follows its window.
-      let ended = false
+      const ended: SpaceGrabEnd[] = []
       if (changed || hadKept) {
         const after = compute()
         for (const g of [...grabsBy.values()]) {
           const p = after.elements.find((q) => q.id === (g.kind === 'detach' ? g.owner : g.id))
-          if (!p || !p.shown) { endGrab(g); ended = true }
+          if (!p || !p.shown) { endGrab(g); ended.push(endOf(g, false)) }
         }
       }
+      pruneHolds()
       refresh()
-      if (ended) tellGrabs()
+      if (ended.length > 0) tellGrabs(ended)
       if (changed) emit('page', { page, previous })
     },
     propose(next) {
@@ -872,13 +982,14 @@ export function createSpace(o: SpaceOptions = {}): Space {
       profile = profileOf(p, profile)
       eff = rulesNow()
       kept = bag<Rect>()
-      const had = grabsBy.size > 0
+      const ended = [...grabsBy.values()].map((g) => endOf(g, false))
       lingering.clear()
       grabsBy.clear()
+      pruneHolds()
       for (const id of [...seeded]) unseed(id)
       // What a window may give or take (`can`) follows the profile's `edit`: `layout` is told even when the rectangles are the same, so a renderer asks again.
       refresh(before.id !== profile.id || before.edit !== profile.edit)
-      if (had) tellGrabs()
+      if (ended.length > 0) tellGrabs(ended)
     },
     get view() { return view },
     setView(v) {
@@ -1008,7 +1119,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       grab.api = makeGrab(grab)
       grabsBy.set(pointer, grab)
       refresh()
-      tellGrabs()
+      tellGrabs(prior ? [endOf(prior, false)] : [])
       return grab.api
     },
     grabZone(owner, zone, o2) {
@@ -1036,10 +1147,48 @@ export function createSpace(o: SpaceOptions = {}): Space {
       grab.api = makeGrab(grab)
       grabsBy.set(pointer, grab)
       refresh()
-      tellGrabs()
+      tellGrabs(prior ? [endOf(prior, false)] : [])
       return grab.api
     },
     grabs() { return grabStates() },
+    hold(id, h, o2) {
+      if (destroyed || typeof id !== 'string') return false
+      if (h === null) {
+        const was = holdsBy.get(id)
+        if (!was) return false
+        // `keep`: the last held rectangle stays (as a dropped one) until the next `setPage`; only in a layout that gives rectangles.
+        const last = isRecord(o2) && o2.keep === true && free() ? placed(id)?.rect : undefined
+        holdsBy.delete(id)
+        if (last) kept[id] = { ...last }
+        refresh()
+        return true
+      }
+      if (!isRecord(h) || typeof h.by !== 'string' || h.by.length < 1 || h.by.length > 100) return false
+      const at = parseAnchor(h.at)
+      if (!at) return false
+      const list = layoutOf(page, profile.id)
+      const e = list.find((x) => x.id === id)
+      if (!e) return false
+      for (const g of grabsBy.values()) if (g.id === id) return false
+      if (at.to === 'element') {
+        const others = list.map((x) => { const o3 = holdsBy.get(x.id); return o3 && x.id !== id ? ({ ...x, at: o3.at } as SpaceElement) : x })
+        if (!others.some((x) => x.id === at.id) || closesLoop(others, id, at.id)) return false
+      }
+      let size: Box | null = null
+      if (h.size !== undefined) {
+        if (!isBox(h.size) || !(h.size.width > 0) || !(h.size.height > 0)) return false
+        if (sized(e)) {
+          size = e.kind === 'window'
+            ? clampWindowSize(h.size, sizesOf(e.app, eff))
+            : { width: Math.min(Math.max(Math.round(h.size.width), 1), MAX_SPACE_SIZE), height: Math.min(Math.max(Math.round(h.size.height), 1), MAX_SPACE_SIZE) }
+        }
+      }
+      holdsBy.set(id, { by: h.by, at, size })
+      delete kept[id]
+      refresh()
+      return true
+    },
+    holds() { return holdStates() },
     cancel(pointer) {
       if (destroyed) return
       cancelAll(typeof pointer === 'string' ? pointer : undefined)
@@ -1085,6 +1234,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (to !== 'page' && to !== 'view') { refuse(what, id, 'invalid'); return false }
       if (!settleHidden(what, p)) return false
       if (!free()) { refuse(what, id, 'profile'); return false }
+      if (holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
       const next = withPin(page, id, to, p.rect, view, ownList())
       if (next === page) return false
       commit(next, 'pin', id)
@@ -1099,7 +1249,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (!settleHidden(what, p)) return false
       if (p.element.kind === 'window' && p.element.max === true) { refuse(what, id, 'max'); return false }
       if (!free()) { refuse(what, id, 'profile'); return false }
-      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      if (heldByOther(id) || holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
       const q = clampPosition(point, view, p.rect, profile.margin)
       const result = placeAt(p, { x: round(q.x), y: round(q.y), width: p.rect.width, height: p.rect.height })
       if (!result) return false
@@ -1118,7 +1268,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (p.element.kind === 'window' && p.element.max === true) { refuse(what, id, 'max'); return false }
       if (!free()) { refuse(what, id, 'profile'); return false }
       if (!sized(p.element)) { refuse(what, id, 'invalid'); return false }
-      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      if (heldByOther(id) || holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
       const e = p.element
       const rect = resizedRect(p.rect, 'se', size.width - p.rect.width, size.height - p.rect.height, view, profile.margin, e.kind === 'window' ? sizesOf(e.app, eff) : null)
       const result = resizeResult(id, rect, p.layer)
@@ -1160,7 +1310,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (!allowed(what, id, 'full')) return false
       const inPage = typeof id === 'string' && [page.elements, ...(isRecord(page.layouts) ? Object.values(page.layouts) : [])].some((l) => l.some((e) => e.id === id))
       if (!inPage) { refuse(what, id, 'unknown'); return false }
-      if (heldByOther(id)) { refuse(what, id, 'busy'); return false }
+      if (heldByOther(id) || holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
       const rects = rectsOfResolved()
       let next = withoutElement(page, id, { rects, view })
       if (next.layouts) for (const k of Object.keys(next.layouts)) next = withoutElement(next, id, { layout: k, rects, view })
@@ -1188,6 +1338,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       const e = typeof id === 'string' ? layoutOf(page, profile.id).find((x) => x.id === id) : undefined
       if (!e) { refuse(what, String(id), 'unknown'); return false }
       if (e.kind !== 'zone') { refuse(what, id, 'invalid'); return false }
+      if (holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
       const next = withoutElement(page, id, { ...ownList(), rects: rectsOfResolved(), view })
       if (next === page) return false
       commit(next, 'attach', id)
@@ -1248,6 +1399,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       appOffs = []
       for (const id of [...held.keys()]) stopHeld(id, false)
       grabsBy.clear()
+      holdsBy.clear()
       lingering.clear()
       seeded.clear()
       for (const [type, set] of Object.entries(listeners)) if (type !== 'refused') set.clear()

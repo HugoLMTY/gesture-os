@@ -317,7 +317,8 @@ pointers. It is plain DOM: no key listener, no timer, nothing at import. It does
 **Nodes.** One `div` child of `host` per element, made once, appended once, **never reordered or moved** (an iframe or a canvas
 would reload) and removed when the element leaves the page. Attributes: `data-gos-space` (the id), `data-gos-kind`
 (`window`, `zone`, `control`), `data-gos-layer` (`page` / `view`), on a window `data-gos-mount` (`animated`, `frozen`,
-`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on a window stuck to a target
+`unmounted`) and `data-gos-max`, on what is being moved `data-gos-grab` (`move` / `resize` / `detach`), on an element held from another screen
+`data-gos-held` (the holder's id, see [Several screens](#several-screens)), on a window stuck to a target
 `data-gos-magnet`, on a zone `data-gos-zone` (its name, the `zone` of the element, such as `dock`), `data-gos-owner` (the window it belongs to, or the one it was detached
 from), `data-gos-attach` (written on the zone and on its window while a zone being moved is within `profile.snap` of coming back, as measured above),
 `hidden` when the element is not shown, and `data-gos-thumb` plus `--gos-space-thumb: url("…")` when a

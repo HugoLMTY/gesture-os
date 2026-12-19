@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Space: `SpaceGrabState.anchor` and `.size` (what a drop would propose) and `ended` in the `grab` event (`{ grabs, ended }`, the grabs that stopped and whether they were dropped). Additive.
+- Space: `space.hold(id, hold | null, { keep? })`, `space.holds()` and a `hold` event: an element held from another screen is drawn at the held anchor, refuses local gestures with `busy`, and `createSpaceStage` writes `data-gos-held`. Types `SpaceHold`, `SpaceHoldState`, `SpaceGrabEnd`. Additive.
+- Space: `connectSpaceLive(space, canvas, { me, name? })` shares the grabs of a page between screens through a presence canvas channel (types-only import of presence). Guide *Several screens* in `docs/space.md`; example `examples/space-live/`.
+
 ## 0.9.0-rc.4 (2026-12-18)
 
 - Layout: three context-menu features, all additive (`version` stays 1). Item `type: "note"` is a non-clickable, never focused info line in a menu (`{ type: 'note', id, label, icon }` in `MenuEntry`, `{ kind: 'note' }` for provider entries); it takes `{key}` fillers and plurals, and unlike a header `trimSeparators` never drops it.

@@ -322,7 +322,7 @@ places.together(id)                                     // do we show at least o
   / `show(false)` after which I no longer show the canvas the one I follow is on (checked at the end of the turn, so swapping
   two views keeps the follow). While a `bring` is being honoured, hiding the old view never stops it, however late the asked
   one comes (a view loaded on demand); showing some other canvas instead does. `follow: false` leaves all of it to the app.
-- **Channels.** `canvas.channel(name)` is an ephemeral state shared by those who show the canvas; `places.channel(name)` is the
+- **Channels.** (A page shared between screens uses one: see [Several screens](space.md#several-screens), `connectSpaceLive` and `examples/space-live/`.) `canvas.channel(name)` is an ephemeral state shared by those who show the canvas; `places.channel(name)` is the
   channel of my main surface (`scope: 'place'`, emptied when it changes) or of everyone (`scope: 'session'`). A name is
   `[a-z0-9][a-z0-9:-]{0,63}`, and one presence message type, `x:ch:<name>`, serves every channel of that name, each message naming
   its surface. `set(patch)` merges per key (the last write wins, at most 64 keys, a message under `PRESENCE_LIMITS.body`) and sends

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.5 (2026-12-19)
+
+Spatial scenes, several screens: an element held from another screen, `connectSpaceLive` (a page shared through a canvas channel), and a press that does not move no longer magnetises a window. Everything else of rc.4 below is unchanged.
 
 - Space: `spaceWindowView(space, { id?, at?, accept? })` (a handoff view of kind `space:window`, structural types, nothing from `gesture-os/handoff` imported at run time) and `connectSpaceHandoff(space, spatial, { view, windows?, toSpatial? })`: drag a window of a free page to the edge of the screen and it opens on the neighbour with its application, state, size and options; a refusal leaves it where it was dropped. Guide *Sending a window to another screen* in `docs/space.md`; example `examples/space-send/`. Additive.
 - Space: `space.open(app, { state })` gives the application its `ctx.state` when the window mounts, and `SpaceGrabState.point` is the last point given to a grab. Additive.

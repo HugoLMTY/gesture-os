@@ -136,6 +136,11 @@ Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk b
 <b><a href="docs/home.md">Home</a></b><br/>
 A home screen as data: pages of tiles (an app icon or a widget), pages that are an app, backdrops, portrait and landscape from one document.
 </td>
+<td valign="top">
+<img src="docs/media/brand/icons/drag.svg" width="40" alt="" /><br/>
+<b><a href="docs/drag.md">Drag and drop</a></b><br/>
+Drag a card or a folder into a folder: refusals, ghost, hover to open, edge scrolling.
+</td>
 </tr>
 <tr>
 <td valign="top">
@@ -229,6 +234,7 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` |
 | `gesture-os/grid` | Controlled tile grid and pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` |
+| `gesture-os/drag` | Drag and drop of sources onto targets: lists, trees, libraries | nothing |
 | `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` |
 | `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, screen profiles, DOM stage, system commands, handoff view | nothing |

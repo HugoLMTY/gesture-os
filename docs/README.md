@@ -59,6 +59,7 @@ flowchart LR
 | `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` ^3.5 |
 | `gesture-os/grid` | Controlled tile grid + pure geometry for servers | nothing |
 | `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
+| `gesture-os/drag` | Drag and drop of sources onto targets: lists, trees, libraries; ghost, refusals, scrolling | nothing |
 | `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
 | `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
 | `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles, DOM stage, system commands, handoff view | nothing |
@@ -164,6 +165,11 @@ A home screen as data: pages of tiles, app pages, backdrops, portrait and landsc
 <b><a href="space.md">Space</a></b> <sup>experimental</sup><br/>
 Free pages as data: windows, zones and controls placed in pixels and anchored; resolution, magnet, profiles.
 </td>
+<td valign="top">
+<img src="media/brand/icons/drag.svg" width="40" alt="" /><br/>
+<b><a href="drag.md">Drag and drop</a></b><br/>
+Drag a card or a folder into a folder: refusals, ghost, hover to open, edge scrolling.
+</td>
 </tr>
 <tr>
 <td valign="top">
@@ -206,6 +212,7 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Draw a Figma-style selection rectangle | [Selection rectangle](marquee.md) |
 | Floating tool windows over a map, saved per user | [Panels](panels.md) |
 | An Apple-Home-like widget wall the user can edit | [Grid](grid.md) |
+| Drag items into nested folders (a library, a tree), with a finger too | [Drag and drop](drag.md) |
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
 | Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
 | Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |

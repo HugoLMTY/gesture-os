@@ -319,12 +319,22 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     x: dx < 0 ? el.scrollLeft > 0 : dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
     y: dy < 0 ? el.scrollTop > 0 : dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1,
   })
-  /** Scrolls the scroller under the pointer that has room to go the way the pointer asks, else the window; true when something moved. */
+  /** The scrollable ancestors of `el`, innermost first (the page itself is not one: the window is the last resort). */
+  const scrollersOf = (el: HTMLElement | null): HTMLElement[] => {
+    const out: HTMLElement[] = []
+    for (let p = el; p && doc && p !== doc.documentElement && p !== doc.body; p = p.parentElement) if (scrollable(p)) out.push(p)
+    return out
+  }
+  /**
+   * Scrolls the scroller that has room to go the way the pointer asks, else the window; true when something moved. The
+   * scrollers looked at are those around the element under the pointer, then those around the dragged source (a pointer
+   * that goes a little beyond the edge of a list, over its toolbar, still scrolls the list).
+   */
   const scrollStep = (c: Cur): boolean => {
     if (!scrollOpt || !doc || !win) return false
     const start = doc.elementFromPoint(c.x, c.y)
-    for (let p: HTMLElement | null = (isEl(start) ? start : root) as HTMLElement | null; p && p !== doc.documentElement && p !== doc.body; p = p.parentElement) {
-      if (!scrollable(p)) continue
+    const chain = [...scrollersOf(isEl(start) ? start : null), ...scrollersOf(c.src)]
+    for (const p of new Set(chain)) {
       const r = p.getBoundingClientRect()
       const band = { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height }
       const d = dragScrollDelta(c.x, c.y, band, scrollOpt.zone, scrollOpt.speed)

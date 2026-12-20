@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS drag demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 15px system-ui, sans-serif; color: #e8ecf4;
+      background: radial-gradient(80% 60% at 20% 10%, #24304a 0%, transparent 70%), radial-gradient(70% 60% at 90% 90%, #2b2540 0%, transparent 70%), #12161f }
+    body { display: grid; grid-template-rows: auto 1fr auto; overflow: hidden }
+    header { padding: 12px 16px; border-bottom: 1px solid rgb(255 255 255 / .08); background: rgb(255 255 255 / .04) }
+    header h1 { margin: 0; font-size: 16px }
+    header p { margin: 2px 0 0; color: #8d99b8; font-size: 13px }
+    #scroller { overflow: auto; padding: 12px 16px 80px; overscroll-behavior: contain }
+    #status { padding: 8px 16px; color: #8d99b8; font-size: 13px; border-top: 1px solid rgb(255 255 255 / .08); min-height: 1.4em }
+
+    ul { list-style: none; margin: 0; padding: 0 }
+    #lib { min-height: calc(100vh - 220px) }
+    ul.children { padding-left: 22px; margin-left: 10px; border-left: 1px solid rgb(255 255 255 / .1) }
+    /* a folder is a drop target (all of it), its header row is what you drag */
+    li.folder, #lib { border-radius: 12px; transition: background .15s, box-shadow .15s }
+    .row, li.card { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; margin: 4px 0; border-radius: 10px;
+      background: rgb(255 255 255 / .06); cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+    .row:hover, li.card:hover { background: rgb(255 255 255 / .1) }
+    .row .name, li.card .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .row small, li.card small { color: #8d99b8 }
+    .swatch { width: 26px; height: 26px; border-radius: 7px; flex: none }
+    li.folder > ul.children { display: none }
+    li.folder[data-open] > ul.children { display: block }
+    li.folder > .row .chev { transition: rotate .2s }
+    li.folder[data-open] > .row .chev { rotate: 90deg }
+    .empty { display: none; margin: 4px 0 4px 32px; color: #6c7794; font-size: 13px }
+    li.folder[data-open] > ul.children:empty + .empty { display: block }
+
+    /* the states GestureOS writes */
+    [data-gos-dragging] { opacity: .35 }
+    li.folder[data-gos-over]:not([data-gos-refused]) { background: rgb(61 107 229 / .22); box-shadow: inset 0 0 0 2px #3d6be5 }
+    #lib[data-gos-over]:not([data-gos-refused]) { background: rgb(61 107 229 / .12); box-shadow: inset 0 0 0 2px #3d6be5 }
+    [data-gos-drag-active] li.folder[data-gos-refused] > .row { opacity: .45 }
+    li.folder[data-gos-over][data-gos-refused] { box-shadow: inset 0 0 0 2px #f07167; cursor: not-allowed }
+    [data-gos-drag-active], [data-gos-drag-active] * { cursor: grabbing !important; user-select: none !important }
+    [data-gos-ghost] { box-shadow: 0 12px 32px rgb(0 0 0 / .4); background: #2b3550 !important }
+    .row, li.card { box-shadow: inset 0 0 0 2px rgb(61 107 229 / calc(var(--hold, 0) * .9)) }   /* the wait for a finger's hold */
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Library</h1>
+    <p>Drag a card or a folder into a folder, onto the root, or hold a folder over another to open it. A finger holds 400 ms first.</p>
+  </header>
+  <div id="scroller"><ul id="lib" data-gos-drop data-id="root"></ul></div>
+  <div id="status" role="status">Nothing moved yet.</div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

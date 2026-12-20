@@ -40,6 +40,10 @@
       "types": "./dist/grid/vue.d.ts",
       "default": "./dist/grid/vue.js"
     },
+    "./drag": {
+      "types": "./dist/drag/index.d.ts",
+      "default": "./dist/drag/index.js"
+    },
     "./pages": {
       "types": "./dist/pages/index.d.ts",
       "default": "./dist/pages/index.js"

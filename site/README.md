@@ -1,7 +1,7 @@
 # The public page
 
 A page for everyone, without code: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told
-as a day in five animated moments, then a gallery of [AnubisUI](https://www.npmjs.com/package/anubis-ui) themes and two
+as a day in five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two
 real demos. In French and in English.
 
 ```sh

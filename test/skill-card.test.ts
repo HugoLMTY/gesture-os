@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
-import { imageInfo, imageProblems, modulesIn, nextShotNumbers, parseCard, parseShotArgs, scanProject, SHOT, usesFrom } from '../skill/card/card.mjs'
+import { imageInfo, imageProblems, modulesIn, nextShotNumbers, parseCard, parseShotArgs, scanProject, SHOT, shotContext, shotFile, usesFrom } from '../skill/card/card.mjs'
 
 const full = {
   card: 1,
@@ -37,6 +37,15 @@ const errors = (over: Record<string, unknown>, id?: string): string => {
 
 test('a full card is read as it is', () => {
   assert.deepEqual(read({}, 'my-project'), { ok: true, card: full, warnings: [] })
+})
+
+test('a card without inputs passes with a warning', () => {
+  for (const inputs of [undefined, []]) {
+    const result = read({ inputs })
+    assert.ok(result.ok)
+    assert.equal(result.warnings.length, 1)
+    assert.match(result.warnings[0]!, /^inputs: empty, say how the project is driven \(mouse, touch, pen, keyboard, hands, phone, gamepad\)$/)
+  }
 })
 
 test('a bare string is the English text, and a missing fr is left missing', () => {
@@ -159,15 +168,23 @@ test('a screen that does not fit says why', () => {
 })
 
 test('the arguments of shots are read', () => {
-  assert.deepEqual(parseShotArgs(['http://localhost:1/', '--dark', '--wait', '10', '--selector', '.ready', '--dir', 'x', 'https://e.test/a']), {
+  assert.deepEqual(parseShotArgs(['http://localhost:1/', '--dark', '--motion', '--locale', 'fr-FR', '--wait', '10', '--selector', '.ready', '--dir', 'x', 'https://e.test/a']), {
     ok: true,
-    options: { urls: ['http://localhost:1/', 'https://e.test/a'], dark: true, wait: 10, selector: '.ready', dir: 'x' },
+    options: { urls: ['http://localhost:1/', 'https://e.test/a'], dark: true, motion: true, locale: 'fr-FR', wait: 10, selector: '.ready', dir: 'x' },
   })
   const bare = parseShotArgs(['http://localhost:1/'])
   assert.ok(bare.ok)
-  assert.deepEqual([bare.options.dark, bare.options.wait, bare.options.dir], [false, 1200, '.'])
-  for (const args of [[], ['--dark'], ['localhost:5173'], ['http://x/', '--wait', 'soon'], ['http://x/', '--wait'], ['http://x/', '--dir', '--dark'], ['http://x/', '--full']])
+  assert.deepEqual([bare.options.dark, bare.options.motion, bare.options.locale, bare.options.wait, bare.options.dir], [false, false, '', 1200, '.'])
+  for (const args of [[], ['--dark'], ['localhost:5173'], ['http://x/', '--wait', 'soon'], ['http://x/', '--wait'], ['http://x/', '--dir', '--dark'], ['http://x/', '--full'], ['http://x/', '--locale'], ['http://x/', '--locale', 'french'], ['http://x/', '--locale', 'fr_FR']])
     assert.equal(parseShotArgs(args).ok, false, args.join(' '))
+})
+
+test('the settings of a screen are the ones of shots', () => {
+  const plain = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: 'light', reducedMotion: 'reduce' }
+  assert.deepEqual(shotContext(), plain)
+  assert.deepEqual(shotContext({ dark: false, motion: false, locale: '' }), plain)
+  assert.deepEqual(shotContext({ dark: true, motion: true, locale: 'fr-FR' }), { ...plain, colorScheme: 'dark', reducedMotion: 'no-preference', locale: 'fr-FR' })
+  assert.deepEqual(shotFile(), { type: 'jpeg', quality: 80 })
 })
 
 test('screens are numbered after the ones already there', () => {
@@ -233,12 +250,15 @@ test('a project is scanned and its card checked against it', (t) => {
   assert.equal(draft.status, 'using')
   assert.deepEqual(draft.uses, ['gestures', 'hands', 'panels'])
   assert.deepEqual(draft.tagline, { en: '' })
+  assert.deepEqual(draft.inputs, [])
 
   assert.equal(cli(root, 'check').status, 1) // no card yet
   const card = (over: Record<string, unknown>) =>
     write(root, { 'gesture-os.card.json': JSON.stringify({ ...draft, tagline: 'A thing', description: 'It does.', ...over }) })
   card({})
-  assert.equal(cli(root, 'check').status, 0)
+  const undriven = cli(root, 'check')
+  assert.equal(undriven.status, 0)
+  assert.match(undriven.stderr, /^warning: inputs: empty/m)
   card({ uses: ['gestures', 'grid'] })
   const wrong = cli(root, 'check')
   assert.equal(wrong.status, 1)

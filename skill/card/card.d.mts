@@ -20,9 +20,29 @@ export interface ImageInfo {
   height: number
 }
 
+/** How a screen is taken, beyond `SHOT`. */
+export interface ShotSettings {
+  dark?: boolean
+  /** A BCP 47 tag such as `fr-FR`; the browser's own when absent. */
+  locale?: string
+  /** Keep motion: it is reduced by default. */
+  motion?: boolean
+}
+
+export interface ShotContext {
+  viewport: { width: number; height: number }
+  deviceScaleFactor: number
+  colorScheme: 'light' | 'dark'
+  reducedMotion: 'reduce' | 'no-preference'
+  locale?: string
+}
+
 export interface ShotOptions {
   urls: string[]
   dark: boolean
+  motion: boolean
+  /** Empty: the browser's own. */
+  locale: string
   wait: number
   selector: string
   dir: string
@@ -64,6 +84,8 @@ export const CARD_VERSION: 1
 export const CARD_FILE: string
 export const IMAGES_DIR: string
 export const SHOT: Readonly<{ width: number; height: number; scale: number; type: 'jpeg'; quality: number }>
+export function shotContext(options?: ShotSettings): ShotContext
+export function shotFile(options?: ShotSettings): { type: 'jpeg'; quality: number }
 export const STATUSES: readonly CardStatus[]
 export const WITH: readonly CardCompanion[]
 export const INPUTS: readonly CardInput[]

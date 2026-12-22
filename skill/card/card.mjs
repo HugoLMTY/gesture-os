@@ -15,6 +15,20 @@ export const CARD_FILE = 'gesture-os.card.json'
 export const IMAGES_DIR = 'gesture-os.card'
 /** How a screen is taken: 1280 × 800 at device scale 1.5, so a 1920 × 1200 JPEG. */
 export const SHOT = Object.freeze({ width: 1280, height: 800, scale: 1.5, type: 'jpeg', quality: 80 })
+/** What to give `browser.newContext()` so that a screen matches those of `shots`. */
+export function shotContext(options = {}) {
+  return {
+    viewport: { width: SHOT.width, height: SHOT.height },
+    deviceScaleFactor: SHOT.scale,
+    colorScheme: options.dark ? 'dark' : 'light',
+    reducedMotion: options.motion ? 'no-preference' : 'reduce',
+    ...(options.locale ? { locale: options.locale } : {}),
+  }
+}
+/** What to give `page.screenshot()`, with the path to add. */
+export function shotFile() {
+  return { type: SHOT.type, quality: SHOT.quality }
+}
 export const STATUSES = ['using', 'planned']
 export const WITH = ['mastok', 'anubis-ui']
 export const INPUTS = ['mouse', 'touch', 'pen', 'keyboard', 'hands', 'phone', 'gamepad']
@@ -44,6 +58,8 @@ const MODULE = /^[a-z][a-z0-9-]*$/
 // `<id>-<n>.<type>`: the id is compared with the card's own.
 const IMAGE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[1-9]\.(jpg|png|webp)$/
 const ACCENT = /^#[0-9a-fA-F]{6}$/
+// A BCP 47 tag, loosely: a language, then subtags.
+const LOCALE = /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i
 const TOOLING = ['vite', 'virtual']
 // Control characters and the marks that reorder text on screen: they could make a card read as something else.
 const HIDDEN_CHARACTERS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
@@ -241,6 +257,8 @@ export function parseCard(value, options = {}) {
   if (Array.isArray(value.uses) && (value.uses.length < 1 || value.uses.length > LIMITS.uses)) errors.push(`uses: 1 to ${LIMITS.uses} modules`)
   if (value.with !== undefined) card.with = listOf(value.with, 'with', errors, subsetOf(WITH))
   if (value.inputs !== undefined) card.inputs = listOf(value.inputs, 'inputs', errors, subsetOf(INPUTS))
+  if (value.inputs === undefined || (Array.isArray(value.inputs) && !value.inputs.length))
+    warnings.push(`inputs: empty, say how the project is driven (${INPUTS.join(', ')})`)
   if (value.url !== undefined) card.url = urlOf(value.url, 'url', errors)
   if (value.repository !== undefined) card.repository = urlOf(value.repository, 'repository', errors, REPOSITORY_HOSTS)
   if (value.images !== undefined) card.images = imagesOf(value.images, typeof id === 'string' && ID.test(id) ? id : undefined, errors)
@@ -374,6 +392,7 @@ function draft(dir) {
     description: { en: '' },
     uses: found.uses,
     ...(found.with.length ? { with: found.with } : {}),
+    inputs: [],
   }
   return { card, found }
 }
@@ -437,18 +456,20 @@ function check(file) {
 
 /** The arguments of `shots`, read: the addresses and the options. */
 export function parseShotArgs(args) {
-  const options = { urls: [], dark: false, wait: 1200, selector: '', dir: '.' }
+  const options = { urls: [], dark: false, motion: false, locale: '', wait: 1200, selector: '', dir: '.' }
   const fail = (error) => ({ ok: false, error })
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--dark') options.dark = true
-    else if (arg === '--wait' || arg === '--selector' || arg === '--dir') {
+    else if (arg === '--motion') options.motion = true
+    else if (arg === '--wait' || arg === '--selector' || arg === '--dir' || arg === '--locale') {
       const value = args[++i]
       if (value === undefined || value === '' || value.startsWith('--')) return fail(`${arg} needs a value`)
       if (arg === '--wait') {
         if (!/^\d+$/.test(value)) return fail(`--wait: ${show(value)} is not a number of milliseconds`)
         options.wait = Number(value)
-      } else options[arg.slice(2)] = value
+      } else if (arg === '--locale' && !LOCALE.test(value)) return fail(`--locale: ${show(value)} is not a language tag such as fr-FR`)
+      else options[arg.slice(2)] = value
     } else if (arg.startsWith('--')) return fail(`unknown option ${arg}`)
     else if (!/^(https?|file):\/\//i.test(arg) || !URL.canParse(arg)) return fail(`${show(arg)} is not an address such as http://localhost:5173/`)
     else options.urls.push(arg)
@@ -499,7 +520,7 @@ async function shots(args) {
     console.error(USAGE)
     return 1
   }
-  const { urls, dark, wait, selector, dir } = read.options
+  const { urls, wait, selector, dir } = read.options
   let browser
   try {
     if (!statSync(dir).isDirectory()) throw new Error(`${dir} is not a folder`)
@@ -514,12 +535,7 @@ async function shots(args) {
       return 1
     }
     browser = await chromium.launch()
-    const context = await browser.newContext({
-      viewport: { width: SHOT.width, height: SHOT.height },
-      deviceScaleFactor: SHOT.scale,
-      colorScheme: dark ? 'dark' : 'light',
-      reducedMotion: 'reduce',
-    })
+    const context = await browser.newContext(shotContext(read.options))
     await mkdir(folder, { recursive: true })
     let status = 0
     for (const [i, url] of urls.entries()) {
@@ -529,7 +545,7 @@ async function shots(args) {
       await page.goto(url, { waitUntil: 'load' })
       if (selector) await page.waitForSelector(selector)
       await page.waitForTimeout(wait)
-      await page.screenshot({ path, type: SHOT.type, quality: SHOT.quality })
+      await page.screenshot({ path, ...shotFile(read.options) })
       await page.close()
       const bytes = await readFile(path)
       const problems = imageProblems(imageInfo(bytes), bytes.length, name)
@@ -550,7 +566,8 @@ async function shots(args) {
 const USAGE = `usage: card.mjs scan [dir]     print a draft card
        card.mjs check [file]   validate ${CARD_FILE}
        card.mjs shots <url>…   take its screens into ${IMAGES_DIR}/
-                               [--dark] [--wait <ms>] [--selector <css>] [--dir <project>]`
+                               [--dark] [--locale <tag>] [--motion] [--wait <ms>]
+                               [--selector <css>] [--dir <project>]`
 
 async function main([command, ...args]) {
   if (command === 'shots') return shots(args)

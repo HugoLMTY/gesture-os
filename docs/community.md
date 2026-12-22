@@ -133,7 +133,7 @@ A card is one JSON file: `gesture-os.card.json` at the project's root, copied to
 | `description` | required | the same, at most 360 each |
 | `uses` | required | 1 to 16 module names: the sub-path of the import (`gesture-os/panels/vue` is `panels`), `gestures` for `gesture-os` itself; never `vite` or `virtual` |
 | `with` | | `mastok`, `anubis-ui` |
-| `inputs` | | `mouse`, `touch`, `pen`, `keyboard`, `hands`, `phone`, `gamepad` |
+| `inputs` | | `mouse`, `touch`, `pen`, `keyboard`, `hands`, `phone`, `gamepad`; `check` warns when it is empty |
 | `url` | | an `https` address, no credentials, no port, at most 200 |
 | `repository` | | the same, on github.com, gitlab.com or codeberg.org |
 | `images` | | 1 to 4 screens `{ "file", "alt" }`, the first is the cover (see below) |
@@ -154,10 +154,12 @@ node node_modules/gesture-os/skill/card/card.mjs check   # validates gesture-os.
 node node_modules/gesture-os/skill/card/card.mjs shots http://localhost:5173/   # takes a screen of each address
 ```
 
-`shots <url> [<url>…] [--dark] [--wait <ms>] [--selector <css>] [--dir <project>]` writes one 1920 × 1200 JPEG per
-address (1280 × 800 at scale 1.5, quality 80, reduced motion) into `gesture-os.card/`, numbered after the files already
+`shots <url> [<url>…] [--dark] [--locale <tag>] [--motion] [--wait <ms>] [--selector <css>] [--dir <project>]` writes one 1920 × 1200 JPEG per
+address (1280 × 800 at scale 1.5, quality 80, reduced motion unless `--motion`; `--locale fr-FR` sets the browser's language) into `gesture-os.card/`, numbered after the files already
 there, and prints each with its size and any problem. It does not edit the card. It uses the project's Playwright
-(`npm i -D playwright`, `npx playwright install chromium`).
+(`npm i -D playwright`, `npx playwright install chromium`). A script of your own, for a state that needs clicks, takes the
+same screens with `card.mjs`'s `shotContext({ dark, locale, motion })`, for `browser.newContext()`, and `shotFile()`, for
+`page.screenshot()`.
 
 An agent can do it all with the skill [`skill/card/`](../skill/card/SKILL.md): copy the folder to
 `.claude/skills/gesture-os-card/`. The tool and the skill are in the package from the version that first ships them.

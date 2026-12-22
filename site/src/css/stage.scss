@@ -1,0 +1,402 @@
+// The animated scenes. A scene is a stage of 640 × 400 units: `u(n)` is n of them, at any real size.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+
+.s-home {
+  --s-blue: #4d7cf3;
+  --s-coral: #ef6a4c;
+  --s-mint: #2fa883;
+  --s-violet: #8b5fe0;
+  max-width: 1120px;
+}
+.s-stage {
+  --u: calc(100cqw / 640);
+  position: relative;
+  aspect-ratio: 640 / 400;
+  overflow: clip;
+  color: var(--card-foreground);
+  font: 500 u(12) / 1.3 var(--s-sans);
+  user-select: none;
+  pointer-events: none;
+
+  p {
+    margin: 0;
+  }
+  svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+// ---- what the scenes are drawn with
+.s-o {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 0.85s $ease, width 0.7s $ease, height 0.7s $ease, opacity 0.35s ease, background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+.s-win,
+.s-tile {
+  overflow: clip;
+  border: 1px solid var(--s-line);
+  border-radius: u(12);
+  background: var(--card);
+  box-shadow: 0 u(6) u(16) rgb(0 0 0 / 0.1);
+}
+.s-lift {
+  box-shadow: 0 u(20) u(36) rgb(0 0 0 / 0.24);
+}
+.s-win__bar {
+  display: flex;
+  align-items: center;
+  gap: u(6);
+  height: u(29);
+  padding: 0 u(9) 0 u(11);
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+
+  b {
+    flex: 1;
+    overflow: hidden;
+    font-weight: 650;
+  }
+}
+.s-win--hot > .s-win__bar {
+  background: color-mix(in srgb, var(--primary) 45%, var(--card));
+}
+.s-win__tint {
+  width: u(9);
+  height: u(9);
+  border-radius: u(3);
+}
+.s-win__tools {
+  flex: none;
+  width: u(44);
+  opacity: 0.65;
+}
+.s-win__body {
+  position: relative;
+  height: calc(100% - #{u(29)});
+  padding: u(8) u(12);
+
+  > .s-map,
+  > .s-notes,
+  > .s-shots {
+    position: absolute;
+    inset: 0;
+  }
+}
+.s-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: u(26);
+}
+.s-toggle {
+  width: u(25);
+  height: u(14);
+  border-radius: u(7);
+  background: radial-gradient(circle at #{u(18)} 50%, var(--primary-foreground) #{u(4.6)}, transparent #{u(5)}) var(--primary);
+}
+.s-ln {
+  display: block;
+  height: u(6);
+  border-radius: u(3);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.s-score {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: u(6) 0 u(10);
+
+  b {
+    font: 650 u(28) / 1 var(--s-title);
+  }
+  span {
+    font-weight: 600;
+  }
+}
+.s-gauge {
+  display: block;
+  height: u(6);
+  border-radius: u(3);
+  background: var(--muted);
+
+  i {
+    display: block;
+    width: 62%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+  }
+}
+.s-wall {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--s-blue) 26%, var(--s-frame)), var(--s-frame) 45%, color-mix(in srgb, var(--s-coral) 24%, var(--s-frame)));
+}
+
+.s-pointer {
+  z-index: 50;
+  transition-duration: 0.8s;
+
+  svg {
+    width: u(20);
+    fill: currentColor;
+    stroke: var(--background);
+    transform-origin: 0 0;
+    transition: transform 0.2s;
+  }
+  &--down svg {
+    transform: scale(0.82);
+  }
+}
+.s-pointer__touch {
+  display: block;
+  width: u(26);
+  height: u(26);
+  margin: u(-13);
+  border: 1.5px solid var(--foreground);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  transition: 0.2s;
+
+  .s-pointer--down & {
+    background: color-mix(in srgb, var(--foreground) 38%, transparent);
+    transform: scale(0.8);
+  }
+}
+.s-pointer__name {
+  position: absolute;
+  top: u(18);
+  left: u(14);
+  padding: u(2) u(8);
+  border-radius: u(8);
+  color: #fff;
+}
+
+.s-map {
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, var(--s-frame) 70%, var(--card));
+}
+.s-map path {
+  stroke: none;
+}
+.s-map__block {
+  fill: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.s-map__park {
+  fill: color-mix(in srgb, var(--primary) 38%, transparent);
+}
+.s-map__water {
+  fill: color-mix(in srgb, var(--foreground) 13%, var(--s-frame));
+}
+.s-map .s-map__road path {
+  stroke: color-mix(in srgb, var(--card) 82%, var(--foreground) 6%);
+  stroke-width: 7;
+}
+.s-map path.s-map__route-edge {
+  stroke: #3c330e;
+  stroke-width: 7;
+}
+.s-map path.s-map__route {
+  stroke: #f5fb5f;
+  stroke-width: 4.5;
+}
+.s-map__stop {
+  fill: #f5fb5f;
+  stroke: #3c330e;
+}
+
+// ---- menus
+.s-house__top {
+  fill: var(--card);
+
+  &.on {
+    fill: var(--primary);
+  }
+}
+.s-house__left {
+  fill: color-mix(in srgb, var(--foreground) 10%, var(--card));
+}
+.s-house__right {
+  fill: color-mix(in srgb, var(--foreground) 20%, var(--card));
+}
+.s-stage kbd {
+  font: 500 u(10) var(--s-mono);
+  opacity: 0.6;
+}
+
+// ---- pages, home, apps
+.s-notes {
+  display: grid;
+  align-content: start;
+  gap: u(13);
+  padding: u(20);
+
+  .s-ln {
+    height: u(8);
+  }
+  .s-ln:first-child {
+    height: u(13);
+  }
+}
+.s-shots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4%;
+  height: 100%;
+  padding: 5%;
+
+  i {
+    border-radius: u(8);
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  }
+  i:nth-child(4n + 1) {
+    background: color-mix(in srgb, var(--s-blue) 55%, var(--card));
+  }
+  i.on {
+    background: var(--primary);
+  }
+}
+.s-tile {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: u(9);
+  padding: u(14);
+  border-radius: u(20);
+
+  b {
+    font: 650 u(40) / 1 var(--s-title);
+  }
+  svg {
+    width: 62%;
+  }
+  &.agenda {
+    justify-items: start;
+  }
+  &.lamp {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  &.sun {
+    background: var(--s-blue);
+    color: #fff;
+  }
+}
+.s-appicon {
+  border-radius: u(20);
+  box-shadow: 0 u(5) u(14) rgb(0 0 0 / 0.14);
+}
+
+// ---- presence
+.s-board {
+  background: radial-gradient(color-mix(in srgb, var(--foreground) 16%, transparent) #{u(1)}, transparent #{u(1.4)}) 0 0 / #{u(22)} #{u(22)};
+}
+.s-note {
+  display: grid;
+  align-content: center;
+  gap: u(9);
+  padding: u(14);
+  border: 1px solid var(--s-line);
+  border-radius: u(8);
+  box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.12);
+  color: var(--card-foreground);
+
+  &[style*='--primary'] {
+    color: var(--primary-foreground);
+  }
+}
+.s-say {
+  z-index: 40;
+  padding: u(7) u(12);
+  border-radius: u(4) u(14) u(14);
+  background: var(--s-coral);
+  color: #fff;
+  font-size: u(13);
+  white-space: nowrap;
+  transform-origin: 0 0;
+}
+.s-ping i {
+  position: absolute;
+  width: u(90);
+  height: u(90);
+  margin: u(-45);
+  border: u(3) solid var(--s-blue);
+  border-radius: 50%;
+  opacity: 0;
+}
+.s-ping.on i {
+  animation: s-ring 1.5s ease-out infinite;
+
+  &:nth-child(2) {
+    animation-delay: 0.35s;
+  }
+  &:nth-child(3) {
+    width: u(12);
+    height: u(12);
+    margin: u(-6);
+    background: var(--s-blue);
+    opacity: 1;
+    animation: none;
+  }
+}
+@keyframes s-ring {
+  from {
+    transform: scale(0.1);
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+// ---- handoff
+.s-idle {
+  opacity: 0.5;
+}
+.s-carry {
+  z-index: 40;
+  overflow: clip;
+  border: u(3) solid var(--card);
+  border-radius: u(12);
+  box-shadow: 0 u(18) u(34) rgb(0 0 0 / 0.3);
+}
+.s-glow {
+  border-radius: u(8);
+  background: var(--primary);
+  box-shadow: 0 0 u(26) u(8) var(--primary);
+}
+.s-wave::before,
+.s-wave::after {
+  content: '';
+  position: absolute;
+  width: u(420);
+  height: u(420);
+  margin: u(-210);
+  border: u(5) solid var(--primary);
+  border-radius: 50%;
+  opacity: 0;
+}
+.s-wave.on::before,
+.s-wave.on::after {
+  animation: s-ring 1.3s ease-out;
+}
+.s-wave.on::after {
+  animation-delay: 0.25s;
+}
+
+// ---- hands
+
+.s-stage--still * {
+  animation: none !important;
+  transition: none !important;
+}

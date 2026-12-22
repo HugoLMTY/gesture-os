@@ -602,6 +602,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 .d-stage {
   --mx: 0;
   --my: 0;
+  --mon: 0;
   --sy: 0;
 }
 // Depths, from the back to the front. In units: `--dx` and `--dy` with the mouse, `--ds` against the scroll.
@@ -615,16 +616,16 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   --dy: 3;
   --ds: 12;
 }
-// Between two and three: what travels from the tablet to the phone.
-.s-stage .d-zm {
-  --dx: 5.5;
-  --dy: 4;
-  --ds: 15;
-}
 .s-stage .d-z3 {
   --dx: 7;
   --dy: 5;
   --ds: 18;
+}
+// Between three and four: what travels from the tablet (three) to the phone (four).
+.s-stage .d-zm {
+  --dx: 8.5;
+  --dy: 6;
+  --ds: 21;
 }
 .s-stage .d-z4 {
   --dx: 10;
@@ -654,6 +655,12 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 // A light that goes to the mouse: `--fx` and `--fy` units at most.
 .s-stage .d-follow {
   translate: calc(var(--mx) * var(--fx) * var(--u)) calc(var(--my) * var(--fy) * var(--u));
+}
+// The lamp's light goes under the pointer while it is over the stage (`--mon`). Its box, 620 units at (-140, -110), has
+// its centre at home on (170, 200); `--mx` / `--my` put the pointer on (500 + mx * 500, 260 + my * 260) of the 1000 × 520
+// stage: the difference between the two is (330 + mx * 500, 60 + my * 260).
+.s-stage .d-torch {
+  translate: calc(var(--mon) * (330 + var(--mx) * 500) * var(--u)) calc(var(--mon) * (60 + var(--my) * 260) * var(--u));
 }
 // A device held in a hand turns a little around its centre (`--cx`, `--cy` on the stage). Only for one that `at()`
 // places without a turn or a scale, which this origin would change.

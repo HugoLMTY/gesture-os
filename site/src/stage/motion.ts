@@ -3,20 +3,24 @@
 // the loop stops as soon as every value has arrived.
 //   --mx, --my  the mouse from the centre of a stage, -1 to 1 (1 on its right or bottom edge, and beyond). Mouse only:
 //               on a touch screen they stay at 0.
+//   --mon       1 while the mouse is inside a stage, 0 otherwise, eased more slowly: what goes to the pointer itself
+//               (the lamp of 21:00) comes and goes home with it.
 //   --sy        the way of an element through the viewport, -1 (centre on the bottom edge) to 1 (on the top edge).
 //   --hx, --hy  the mouse in pixels from the corner of the hero.
 //   --lit       1 while the mouse is over the hero, less towards its bottom where the ground fades, 0 away from it.
 // Reduced motion: nothing is written and nothing listens. The pause button: everything eases back to 0.
 import { watch, type ObjectDirective } from 'vue'
 import { paused, still } from './beats'
-import { approach, pointerAxis, round3, scrollProgress } from './motion-math'
+import { approach, inside, pointerAxis, round3, scrollProgress } from './motion-math'
 
 /** `stage` follows the mouse and the scroll, `hero` the scroll and the dots under the mouse, `scroll` the scroll only. */
 export type Kind = 'stage' | 'hero' | 'scroll'
 
-type Name = 'mx' | 'my' | 'sy' | 'hx' | 'hy' | 'lit'
+type Name = 'mx' | 'my' | 'mon' | 'sy' | 'hx' | 'hy' | 'lit'
 interface Item {
   el: HTMLElement
+  /** What is measured: a stage's drawing, which on a phone is wider than the stage (page.scss). */
+  box: Element
   kind: Kind
   visible: boolean
   /** Just came on screen: takes its values at once, there is nothing to ease from. */
@@ -27,6 +31,8 @@ interface Item {
 }
 
 const TAU = 120
+/** The way to the pointer and back is longer than a parallax, so it takes more time. */
+const TAU_ON = 200
 /** Close enough, for a value from -1 to 1 and for a value in pixels. */
 const NEAR = 0.002
 const NEAR_PX = 0.5
@@ -68,7 +74,7 @@ function step(now: number) {
   last = now
   const shown = [...items.values()].filter((item) => item.visible)
   // Every read before the first write.
-  for (const item of shown) if (moved || !item.rect) item.rect = item.el.getBoundingClientRect()
+  for (const item of shown) if (moved || !item.rect) item.rect = item.box.getBoundingClientRect()
   moved = false
   const height = document.documentElement.clientHeight
 
@@ -76,8 +82,8 @@ function step(now: number) {
   for (const item of shown) {
     const rect = item.rect!
     const { values, kind, fresh } = item
-    const ease = (name: Name, target: number, near = NEAR) => {
-      values[name] = fresh ? target : approach(values[name], target, elapsed, TAU, near)
+    const ease = (name: Name, target: number, near = NEAR, tau = TAU) => {
+      values[name] = fresh ? target : approach(values[name], target, elapsed, tau, near)
       if (values[name] !== target) again = true
       write(item, name, values[name])
     }
@@ -86,6 +92,10 @@ function step(now: number) {
     if (kind === 'stage') {
       ease('mx', off || !mouse ? 0 : pointerAxis(mouse.x, rect.left, rect.width))
       ease('my', off || !mouse ? 0 : pointerAxis(mouse.y, rect.top, rect.height))
+      // A stage that arrives under the mouse still starts from home: the light would pop otherwise.
+      if (fresh) values.mon = 0
+      item.fresh = false
+      ease('mon', !off && mouse && inside(mouse.x, mouse.y, rect) ? 1 : 0, NEAR, TAU_ON)
     }
     if (kind === 'hero') {
       const x = mouse ? mouse.x - rect.left : 0
@@ -154,7 +164,7 @@ function stop() {
   }
 }
 
-const zero = (): Record<Name, number> => ({ mx: 0, my: 0, sy: 0, hx: 0, hy: 0, lit: 0 })
+const zero = (): Record<Name, number> => ({ mx: 0, my: 0, mon: 0, sy: 0, hx: 0, hy: 0, lit: 0 })
 
 function setUp() {
   onScreen = new IntersectionObserver(
@@ -178,7 +188,8 @@ function setUp() {
 
 function register(el: HTMLElement, kind: Kind) {
   if (!onScreen) setUp()
-  items.set(el, { el, kind, visible: false, fresh: true, values: zero(), written: {} })
+  const box = (kind === 'stage' && el.querySelector(':scope > .s-stage')) || el
+  items.set(el, { el, box, kind, visible: false, fresh: true, values: zero(), written: {} })
   onScreen!.observe(el)
 }
 

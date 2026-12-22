@@ -13,10 +13,11 @@ npm run dev
 - `src/Page.vue` and `src/content.ts`: the texts.
 - `src/scenes/`: one drawing per scene. A scene is a list of beats played in a loop (`src/stage/beats.ts`), and CSS does
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
-- `src/stage/motion.ts`: parallax with the scroll and reactions to the mouse. It writes `--mx`, `--my` and `--sy` on
-  what is on screen (`--hx`, `--hy`, `--lit` on the hero, for its dots), and the end of `src/css/page.scss` decides what
-  moves and how far (classes `d-z1` to `d-z4`, from the back to the front). One frame loop, stopped when nothing moves.
-  Off with reduced motion (nothing listens) and with the pause button (everything eases back); no mouse effect on touch.
+- `src/stage/motion.ts`: parallax with the scroll and reactions to the mouse. It writes `--mx`, `--my`, `--mon` (the
+  mouse is over the stage: the lamp of 21:00 goes to it) and `--sy` on what is on screen (`--hx`, `--hy`, `--lit` on the
+  hero, for its dots), and the end of `src/css/page.scss` decides what moves and how far (classes `d-z1` to `d-z4`, from
+  the back to the front). One frame loop, stopped when nothing moves. Off with reduced motion (nothing listens) and with
+  the pause button (everything eases back); no mouse effect on touch.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
   works out the other colours, readable in light and in dark.
 - `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that

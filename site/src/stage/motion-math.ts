@@ -8,6 +8,10 @@ export const clamp = (v: number) => Math.min(1, Math.max(-1, v))
  */
 export const pointerAxis = (pointer: number, start: number, size: number) => (size > 0 ? clamp((pointer - start - size / 2) / (size / 2)) : 0)
 
+/** Whether a point is in a box, its edges included. */
+export const inside = (x: number, y: number, box: { left: number; top: number; width: number; height: number }) =>
+  x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height
+
 /** Progress of a box through the viewport: -1 with its centre on the bottom edge, 0 centred, 1 on the top edge. */
 export const scrollProgress = (top: number, height: number, viewport: number) => (viewport > 0 ? clamp(1 - (2 * (top + height / 2)) / viewport) : 0)
 

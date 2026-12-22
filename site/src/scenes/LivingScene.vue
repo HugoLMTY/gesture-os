@@ -1,5 +1,5 @@
 <template>
-  <i class="s-o d-glowlamp d-follow" style="--fx: 130; --fy: 70" :style="at(-140, -110, 620, 620, { show: !dim })" />
+  <i class="s-o d-glowlamp d-torch" :style="at(-140, -110, 620, 620, { show: !dim })" />
   <div class="s-o d-tv d-z1" :style="at(220, 20, 560, 330)">
     <div class="s-o s-wall" :style="at(0, 0, 560, 330)" />
     <div v-for="(tile, i) in TILES" :key="i" class="s-o s-tile" :class="[tile.kind, { off: tile.kind === 'lamp' && dim }]" :style="at(tile.box[0], tile.box[1], tile.box[2], tile.box[3], { scale: i === focus && !film ? 1.06 : 1, show: !film })">

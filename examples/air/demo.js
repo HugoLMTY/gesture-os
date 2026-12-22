@@ -1,7 +1,7 @@
 // A cursor that is not the mouse (the ring, 160 px to the right of it) acting on a real page. The mouse button is its
 // "pinch", the arrows move it and Space presses. Build first: this imports `dist/`.
 // `node examples/air/check.cjs` drives this page in a headless browser.
-import { airLabel, attach, createAirPointer, createGestures, createVirtualPointer } from '../../dist/index.js'
+import { airLabel, attach, capturePointer, createAirPointer, createGestures, createVirtualPointer } from '../../dist/index.js'
 import { createLayout } from '../../dist/layout/index.js'
 
 const $ = (id) => document.getElementById(id)
@@ -41,6 +41,36 @@ const drag = (e) => {
 }
 gestures.on('drag', drag)
 gestures.on('holdDrag', drag)
+
+// A pill torn off at the press: the element that was pressed leaves the page, so the tray around it takes the pointer.
+const tray = $('tray')
+const pill = $('pill')
+let ghost = null
+const follow = (e) => { ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px` }
+tray.addEventListener('pointerdown', (e) => {
+  if (e.target !== pill || e.button !== 0) return
+  ghost = document.createElement('div')
+  ghost.id = 'ghost'
+  ghost.textContent = pill.textContent
+  follow(e)
+  document.body.append(ghost)
+  pill.remove()
+  capturePointer(tray, e.pointerId)
+})
+tray.addEventListener('pointermove', (e) => { if (ghost) follow(e) })
+const putDown = (e) => {
+  if (!ghost) return
+  ghost.remove()
+  ghost = null
+  tray.append(pill)
+  if (e.type !== 'pointerup') return
+  const r = tray.getBoundingClientRect()
+  pill.style.left = `${e.clientX - r.left - pill.offsetWidth / 2}px`
+  pill.style.top = `${e.clientY - r.top - pill.offsetHeight / 2}px`
+  say('pill put down')
+}
+tray.addEventListener('pointerup', putDown)
+tray.addEventListener('pointercancel', putDown)
 
 // A tiny layout: three items in a bar, drawn by hand. `layout.item` reads the pointer events of each button.
 let count = 0

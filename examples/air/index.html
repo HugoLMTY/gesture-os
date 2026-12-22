@@ -27,6 +27,10 @@
     #square { position: absolute; left: 20px; top: 20px; width: 80px; height: 80px; border-radius: 16px; background: var(--accent); color: var(--ink); display: grid; place-items: center; touch-action: none }
     #square[data-gos-air] { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent) }
     #square::after { content: ''; position: absolute; inset: -8px; border-radius: 20px; background: conic-gradient(var(--fg) calc(var(--p, 0) * 360deg), transparent 0); z-index: -1; opacity: .35 }
+    #tray { position: relative; height: 70px; touch-action: none }
+    #pill, #ghost { display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--ink); white-space: nowrap }
+    #pill { position: absolute; left: 0; top: 10px }
+    #ghost { position: fixed; transform: translate(-50%, -50%); opacity: .7; pointer-events: none }
     #dock { position: relative; height: 56px }
     #dock nav { display: flex; gap: 10px }
     canvas { display: block; width: 100%; height: 150px; border-radius: 10px; border: 1px dashed var(--line); touch-action: none }
@@ -81,6 +85,10 @@
     <section>
       <h2>Last events</h2>
       <div id="log"></div>
+    </section>
+    <section>
+      <h2>capturePointer: tear the pill off</h2>
+      <div id="tray"><div id="pill" role="button">Tear me off</div></div>
     </section>
   </main>
   <div id="shield" data-gos-no-air></div>

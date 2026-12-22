@@ -156,6 +156,10 @@ air.leave()       // the hand is gone: the press is cancelled, nothing stays hov
 The page draws the cursor: the air pointer draws nothing. A runnable page is in `examples/air/` (build first: it
 imports `dist/`).
 
+A gesture of your own may go on after the pressed element left the page (a handle that takes its block away). Take the
+press with `capturePointer(el, e.pointerId)` on an element that stays, not with `el.setPointerCapture`, which refuses
+the air pointer's ids.
+
 ### The viewfinder of the hands
 
 Give it to `createHands` as the pointer. A surface of your own (a 3D canvas) is often driven by a `Gestures` instance
@@ -413,7 +417,7 @@ function createAirPointer(o?: AirPointerOptions): AirPointer
 interface AirPointerOptions {
   document?: { elementFromPoint(x: number, y: number): Element | null }   // default: the global document
   window?: Window                     // the `view` of the events and their constructors. Default: the global window
-  pointerId?: number                  // default 9500, then 9501…
+  pointerId?: number                  // default 9500, then 9501… (of two with one id, the last created is captured)
   kind?: PointerKind                  // pointerType of the events. Default 'mouse'
   skip?: string                       // under these, nothing. Default '[data-gos-no-air]'
   controls?: string                   // what counts as something to press. Default AIR_CONTROLS
@@ -437,6 +441,7 @@ interface AirPointerOptions {
 | `over` | The element under the cursor. `null`: nothing, a skipped or `through` element, or gone. |
 | `control` | The nearest thing to press at or above `over` (`controls`). `null`: none, or disabled. |
 | `target` | The element that holds the press. `null` while up, and while the press is the fallback's. |
+| `capture` | The element that took the capture with `capturePointer`. `null`: none, or it left the page. |
 | `isDown` | The button is down **and** a press exists: false after a press over nothing. |
 | `pointerId` | The id of its events. |
 | `on('over', (now, was) => …)` | `{ el, control }` when either changed. Returns the unsubscribe. |
@@ -446,6 +451,14 @@ interface AirPointerOptions {
 `airLabel(el)` is a short name for what is under the cursor: the nearest `aria-label`, else `title`, else the control's
 own text (one line, 40 characters), else `''`. It does not look above the control.
 
+Three functions stand for the DOM's capture methods, and work with the real pointers too. None of them throws.
+
+| Function | Description |
+| --- | --- |
+| `capturePointer(el, pointerId)` | `el.setPointerCapture`. `true` when `el` holds the pointer. |
+| `releasePointer(el, pointerId)` | `el.releasePointerCapture`. |
+| `holdsPointer(el, pointerId)` | `el.hasPointerCapture`. |
+
 The events, in order. All are `bubbles`, `cancelable` and `composed` (the `enter` and `leave` ones neither bubble nor
 cancel). Each mouse event (with `mouse`) comes right after its pointer twin. Open shadow roots are looked into.
 
@@ -453,15 +466,20 @@ cancel). Each mouse event (with `mouse`) comes right after its pointer twin. Ope
 | --- | --- |
 | `move`, up | If the element changed: `pointerout`, `pointerleave` on each element left, `pointerover`, `pointerenter` on each gained. Then `pointermove`. |
 | `down` | The boundary events if the page changed, `pointerdown`, `mousedown`, focus, `input` on a range. |
-| `move`, pressed | `pointermove` on the pressed element (past `slop`), `input` on a range whose value changed. No boundary events. |
-| `up` | `pointerup`, `mouseup`, `click` (and `dblclick`), `change` on a range, then the boundary events. |
-| `cancel` | `pointercancel`, then the boundary events. No `mouseup`, no click. |
+| `move`, pressed | `pointermove` on the captor or the pressed element (past `slop`), `input` on a range whose value changed. No boundary events. |
+| `up` | `pointerup`, `mouseup`, `lostpointercapture` (with a capture), `click` (and `dblclick`), `change` on a range, then the boundary events. |
+| `cancel` | `pointercancel`, `lostpointercapture` (with a capture), then the boundary events. No `mouseup`, no click. |
 
-- **The capture** is the pointer's own (`setPointerCapture` refuses synthetic ids): moves, up and cancel go to the
-  pressed element, or to its document once it left the page.
+- **The capture.** Moves, up and cancel go to the element that took the capture, else to the pressed element, else
+  (once it left the page) to its document. `setPointerCapture` refuses synthetic ids, so take it with
+  `capturePointer`. It works for an air pointer only during a press of the page (not the `fallback`'s). As in a browser,
+  `gotpointercapture` and `lostpointercapture` are sent before the next event of the pointer, and
+  `lostpointercapture` after `pointerup` or `pointercancel`. A captor that left the page loses the capture and is told
+  nothing. The DOM modules of GestureOS all capture this way.
 - **The click** goes to the common ancestor of the pressed element and the one under the release; none over nothing, a
-  skipped or `through` element, or a disabled native control. A `touch` or `pen` pointer only clicks if it travelled
-  15 px (`AIR_TAP_PX`) at most.
+  skipped or `through` element, or a disabled native control. With a capture, the captor stands for the element under
+  the release, as in Chrome: a captor around the pressed element gets the click, and there is none once the pressed
+  element left the page. A `touch` or `pen` pointer only clicks if it travelled 15 px (`AIR_TAP_PX`) at most.
 - **Double click**: less than 500 ms and 6 px after the previous one, on the same element: `detail` 2, then `dblclick`.
   Then back to 1.
 - **Other buttons**: right sends `contextmenu` then `auxclick`, middle `auxclick`. No `click`.

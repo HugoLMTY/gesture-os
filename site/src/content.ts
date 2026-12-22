@@ -6,6 +6,23 @@ import LivingScene from './scenes/LivingScene.vue'
 import TeamScene from './scenes/TeamScene.vue'
 import TripScene from './scenes/TripScene.vue'
 
+/** What a person holds: it picks the icon of their button. */
+export type Input = 'mouse' | 'touch' | 'pen' | 'gamepad' | 'hand'
+
+/** Someone of a moment. Choosing them plays their loop of beats in the moment's scene. */
+export interface Person {
+  /** What the scene reads with `useScene().who`. */
+  id: string
+  name: Text
+  /** Where they are and with what, three or four words. */
+  how: Text
+  input: Input
+  beats: string[]
+  rest: string
+  /** One to three. `on`: the beats during which the action is the one being done; pressing it goes to the first. */
+  actions: { on: string[]; text: Text }[]
+}
+
 export interface Moment {
   hour: string
   place: Text
@@ -16,7 +33,48 @@ export interface Moment {
   rest: string
   /** Drawn larger on a phone: all of it happens in the middle. */
   close?: boolean
+  /** When given, their beats are played instead of the moment's: the first is chosen on load. */
+  people?: Person[]
 }
+
+const TEAM: [Person, ...Person[]] = [
+  {
+    id: 'ada',
+    name: { en: 'Ada', fr: 'Ada' },
+    how: { en: 'at the desk, with a mouse', fr: 'au bureau, à la souris' },
+    input: 'mouse',
+    beats: ['meet', 'point', 'ping', 'talk'],
+    rest: 'ping',
+    actions: [
+      { on: ['point', 'meet'], text: { en: 'Points at a spot: all three screens see it.', fr: 'Montre un endroit : les trois écrans le voient.' } },
+      { on: ['ping', 'talk'], text: { en: 'Leaves a word next to the pointer.', fr: 'Laisse un mot à côté du curseur.' } },
+    ],
+  },
+  {
+    id: 'lin',
+    name: { en: 'Lin', fr: 'Lin' },
+    how: { en: 'at the wall, with a pen', fr: 'devant le mur, au stylet' },
+    input: 'pen',
+    beats: ['free', 'take', 'carry', 'echo'],
+    rest: 'echo',
+    actions: [
+      { on: ['take', 'carry', 'free'], text: { en: 'Picks up a note and moves it.', fr: 'Attrape une note et la déplace.' } },
+      { on: ['echo'], text: { en: 'The note moves on the two other screens.', fr: 'La note bouge chez les deux autres.' } },
+    ],
+  },
+  {
+    id: 'sam',
+    name: { en: 'Sam', fr: 'Sam' },
+    how: { en: 'on the train, with a finger', fr: 'dans le train, au doigt' },
+    input: 'touch',
+    beats: ['free', 'press', 'added', 'shared'],
+    rest: 'shared',
+    actions: [
+      { on: ['press', 'added', 'free'], text: { en: 'A long press: one more note.', fr: 'Un appui long : une note de plus.' } },
+      { on: ['shared'], text: { en: 'It shows up on the wall and the tablet.', fr: 'Elle apparaît sur le mur et la tablette.' } },
+    ],
+  },
+]
 
 /** The day, from breakfast to the evening. Every gesture here exists in gesture-os; the applications are imagined. */
 export const DAY: Moment[] = [
@@ -42,8 +100,9 @@ export const DAY: Moment[] = [
       fr: 'Les curseurs des collègues bougent en direct sur le mur, la tablette et le téléphone. L’un montre un endroit, les autres suivent.',
     },
     scene: TeamScene,
-    beats: ['meet', 'ping', 'talk', 'add', 'move', 'done'],
-    rest: 'ping',
+    beats: TEAM[0].beats,
+    rest: TEAM[0].rest,
+    people: TEAM,
   },
   {
     hour: '14:00',

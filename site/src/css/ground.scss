@@ -30,9 +30,9 @@
   --g-dot-alpha: 14%;
   --g-line-alpha: 6%;
 }
-// Fainter in the dark, where a light speck stands out more.
+// Stronger in the dark: on a near-black ground only the light specks show, so half the grain is lost.
 body.body--dark {
-  --g-grain: #{grain(0.045, 0.12)};
+  --g-grain: #{grain(0.08, 0.12)};
   --g-dot-alpha: 12%;
   --g-line-alpha: 5%;
 }

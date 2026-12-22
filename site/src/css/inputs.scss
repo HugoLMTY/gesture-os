@@ -3,6 +3,8 @@
   @return calc(var(--u) * #{$n});
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+// GestureOS's duck blue, as it reads on the dark grounds of these scenes.
+$brand: #22aebd;
 
 .d-tools5 {
   width: 100%;
@@ -247,7 +249,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     stroke-width: 7;
   }
   &__plume {
-    fill: #f5fb5f;
+    fill: $brand;
     stroke: #181b33;
     stroke-width: 4;
   }
@@ -269,14 +271,14 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     opacity: 0;
 
     &.on {
-      border-color: #f5fb5f;
+      border-color: $brand;
     }
   }
 }
 .d-ring {
-  border: u(4) solid #f5fb5f;
+  border: u(4) solid $brand;
   border-radius: u(16);
-  box-shadow: 0 0 u(20) rgb(245 251 95 / 0.4);
+  box-shadow: 0 0 u(20) rgba($brand, 0.4);
 }
 .s-stage .d-shield {
   z-index: 3;
@@ -286,7 +288,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   filter: drop-shadow(0 u(8) u(8) rgb(0 0 0 / 0.4));
 
   &.worn {
-    filter: drop-shadow(0 0 u(16) #f5fb5f);
+    filter: drop-shadow(0 0 u(16) $brand);
   }
   path:last-child {
     fill: none;
@@ -315,7 +317,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     transition: transform 0.25s;
   }
   .d-gamepad__a.on {
-    fill: #f5fb5f;
+    fill: $brand;
   }
 }
 
@@ -335,7 +337,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   transition: stroke 0.4s;
 
   &.on {
-    stroke: #f5fb5f;
+    stroke: $brand;
     stroke-width: 3;
   }
 }
@@ -357,7 +359,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     transform: rotate(-18deg);
   }
   &.on {
-    box-shadow: 0 0 u(34) rgb(245 251 95 / 0.55);
+    box-shadow: 0 0 u(34) rgba($brand, 0.55);
   }
 }
 

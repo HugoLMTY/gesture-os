@@ -202,16 +202,16 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   stroke-width: 7;
 }
 .s-map path.s-map__route-edge {
-  stroke: #3c330e;
+  stroke: var(--primary-foreground);
   stroke-width: 7;
 }
 .s-map path.s-map__route {
-  stroke: #f5fb5f;
+  stroke: var(--primary);
   stroke-width: 4.5;
 }
 .s-map__stop {
-  fill: #f5fb5f;
-  stroke: #3c330e;
+  fill: var(--primary);
+  stroke: var(--primary-foreground);
 }
 
 // ---- menus

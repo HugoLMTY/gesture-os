@@ -80,8 +80,6 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 .d-hero {
   padding-top: clamp(110px, 15vh, 170px);
-  background: radial-gradient(62% 36% at 50% 64%, color-mix(in srgb, var(--primary) 55%, transparent), transparent);
-
   h1 {
     max-width: 11em;
   }
@@ -201,19 +199,19 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     transition: transform 0.7s $ease;
   }
   .tip {
-    fill: #f5fb5f;
-    stroke: #3c330e;
+    fill: var(--primary);
+    stroke: var(--primary-foreground);
   }
 }
 
 // ---- the day: one sky from the morning to the night
 .d-day {
   --night: #10131f;
-  background: linear-gradient(var(--background), #ffe1c7 5%, #fff3cf 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
+  background: linear-gradient(var(--background), #ffe1c7 5%, #ffeade 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
   color: #14181a;
 }
 .body--dark .d-day {
-  background: linear-gradient(var(--background), #4a2f27 5%, #45402a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
+  background: linear-gradient(var(--background), #4a2f27 5%, #44343a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
   color: #eceef0;
 }
 .d-moment {
@@ -234,8 +232,8 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     --foreground: #eceef0;
     --background: #0a0b0c;
     --muted: #22282b;
-    --primary: #e9f149;
-    --primary-foreground: #17180e;
+    --primary: #6fa8ff;
+    --primary-foreground: #04163a;
     --s-frame: #0f1214;
     --s-line: #2a3135;
     --s-dim: #abb5bb;
@@ -288,8 +286,8 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     stroke-width: 5;
   }
   &--1 {
-    background: #f5fb5f;
-    color: #3c330e;
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
   &--2 {
     background: #ef6a4c;
@@ -575,10 +573,10 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 .d-end {
   padding-block: clamp(90px, 16vh, 180px);
-  background: #f5fb5f;
-  --foreground: #17180e;
-  --background: #f5fb5f;
-  color: #17180e;
+  background: var(--primary);
+  --foreground: var(--primary-foreground);
+  --background: var(--primary);
+  color: var(--primary-foreground);
 }
 .d-tools {
   position: fixed;

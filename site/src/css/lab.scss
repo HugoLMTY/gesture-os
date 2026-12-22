@@ -4,7 +4,8 @@
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 $light: #7fe0ff;
-$sun: #f5fb5f;
+// GestureOS's cobalt, as it reads on the dark grounds of the scenes.
+$brand: #6fa8ff;
 $app: #0c1013;
 $accent: #edf24a;
 
@@ -15,7 +16,7 @@ $accent: #edf24a;
   padding: 0;
   border: 0;
   background: none;
-  color: #3c330e;
+  color: var(--primary-foreground);
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
@@ -28,7 +29,9 @@ $accent: #edf24a;
     display: block;
     padding: 4px 12px;
     border-radius: 16px;
-    background: linear-gradient(#ff9d5c, #ff9d5c) no-repeat 0 0 / 0 100% $sun;
+    background: linear-gradient(var(--held), var(--held)) no-repeat 0 0 / 0 100% var(--primary);
+    // Away from the text colour, so that it stays readable while the key fills.
+    --held: color-mix(in srgb, var(--primary) 60%, var(--foreground));
     font-style: normal;
     transition: background-size 0.25s;
   }
@@ -102,13 +105,10 @@ $accent: #edf24a;
 }
 
 .d-day.d-day--lab {
-  background:
-    linear-gradient(var(--background), transparent 70px),
-    linear-gradient(rgb(127 224 255 / 0.05) 1px, transparent 1px) 0 0 / 100% 56px,
-    linear-gradient(90deg, rgb(127 224 255 / 0.05) 1px, transparent 1px) 0 0 / 56px 100%,
-    radial-gradient(80% 12% at 50% 30%, #16385099, transparent),
-    radial-gradient(80% 12% at 50% 70%, #3a214f99, transparent),
-    #0a0f1c;
+  // The line grid of ground.scss, restated over the day's sky. The lab is dark in both themes.
+  --g-ink: #e6f4fa;
+  --g-line-alpha: 5%;
+  background: var(--g-layers) #0a0f1c;
   color: #e6f4fa;
 
   .d-moment {
@@ -116,8 +116,8 @@ $accent: #edf24a;
     --card-foreground: #e6f4fa;
     --foreground: #e6f4fa;
     --background: #0a0f1c;
-    --primary: #{$sun};
-    --primary-foreground: #17180e;
+    --primary: #{$brand};
+    --primary-foreground: #04163a;
     --s-line: #28405a;
     color: #e6f4fa;
   }
@@ -348,7 +348,7 @@ $accent: #edf24a;
     width: u(64);
     height: u(64);
     margin: u(-32);
-    border: u(4) solid $accent;
+    border: u(4) solid $brand;
     border-radius: 50%;
     opacity: 0;
     transform: scale(0.4);
@@ -366,7 +366,7 @@ $accent: #edf24a;
   outline-color: #2a3238;
 }
 .l-card.l-card {
-  border-color: $accent;
+  border-color: $brand;
 }
 .l-real.l-real {
   position: absolute;
@@ -406,9 +406,9 @@ $accent: #edf24a;
   white-space: nowrap;
 
   &.on {
-    border-color: $sun;
-    background: $sun;
-    color: #17180e;
+    border-color: $brand;
+    background: $brand;
+    color: #04163a;
   }
   &.d-tag--bad {
     border-color: #ff6f5c;

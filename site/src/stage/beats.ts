@@ -16,6 +16,8 @@ export interface Clock {
   is: (...beats: string[]) => boolean
   /** True from the first beat to the last one, both included. The last beat of the scene when `to` is left out. */
   span: (from: string, to?: string) => boolean
+  /** The beat of now, for a scene that moves by itself. */
+  beat: ComputedRef<string>
 }
 export const CLOCK: InjectionKey<Clock> = Symbol('clock')
 
@@ -83,6 +85,7 @@ export function useBeats(score: Score, root: Ref<HTMLElement | undefined>) {
   const clock: Clock = {
     is: (...list) => list.includes(beats[step.value]!),
     span: (from, to) => step.value >= beats.indexOf(from) && step.value <= (to ? beats.indexOf(to) : beats.length - 1),
+    beat: computed(() => beats[step.value]!),
   }
   return { step, current, clock, hold, release }
 }

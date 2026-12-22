@@ -214,7 +214,7 @@ $sun: #f5fb5f;
 }
 // Pulled off the page, and gone once it is.
 .d-bar.d-bar {
-  transition: transform 0.9s $ease, width 0.9s $ease, opacity 0.2s 0.7s;
+  transition: transform 0.9s $ease, width 0.9s $ease, opacity 0.25s 0.3s;
   background: #000;
 }
 .d-stamp {

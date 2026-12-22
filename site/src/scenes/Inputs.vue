@@ -16,11 +16,11 @@
           <i><svg viewBox="0 0 120 120"><path class="d-pen__body" d="M2 2l9-25L84-96a10 10 0 0 1 15 15L26-9z" transform="translate(0 0)" /><path class="d-pen__tip" d="M2 2l9-25L26-9z" /></svg></i>
         </div>
         <svg class="s-o d-gamepad" viewBox="0 0 200 130" :style="at(400, tool === 'pad' ? 396 : 440, 200, 130, { show: tool === 'pad' })">
-          <path class="d-pad__body" d="M52 14h96c24 0 38 18 42 44l7 38c5 28-24 38-40 18l-18-22H61l-18 22C27 134-2 124 3 96l7-38c4-26 18-44 42-44z" />
+          <path class="d-gamepad__body" d="M52 14h96c24 0 38 18 42 44l7 38c5 28-24 38-40 18l-18-22H61l-18 22C27 134-2 124 3 96l7-38c4-26 18-44 42-44z" />
           <path d="M52 38v24M40 50h24" />
-          <circle class="d-pad__well" cx="76" cy="74" r="13" />
-          <circle class="d-pad__stick" cx="76" cy="74" r="8" :style="{ transform: `translate(${stick[0]}px, ${stick[1]}px)` }" />
-          <circle class="d-pad__a" :class="{ on: moment === 2 || moment === 3 }" cx="146" cy="60" r="10" /><circle cx="146" cy="34" r="5" /><circle cx="124" cy="50" r="5" />
+          <circle class="d-gamepad__well" cx="76" cy="74" r="13" />
+          <circle class="d-gamepad__stick" cx="76" cy="74" r="8" :style="{ transform: `translate(${stick[0]}px, ${stick[1]}px)` }" />
+          <circle class="d-gamepad__a" :class="{ on: moment === 2 || moment === 3 }" cx="146" cy="60" r="10" /><circle cx="146" cy="34" r="5" /><circle cx="124" cy="50" r="5" />
         </svg>
         <Hand :x="hand[0]" :y="hand[1]" :pinch="moment === 2 || moment === 3" :size="220" :turn="moment === 1 ? 4 : -4" :show="tool === 'hand'" />
       </div>

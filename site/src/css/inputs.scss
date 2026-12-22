@@ -307,14 +307,14 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     fill: #6b757b;
     stroke: none;
   }
-  .d-pad__well {
+  .d-gamepad__well {
     fill: #101314;
   }
-  .d-pad__stick {
+  .d-gamepad__stick {
     fill: #f4f5f5;
     transition: transform 0.25s;
   }
-  .d-pad__a.on {
+  .d-gamepad__a.on {
     fill: #f5fb5f;
   }
 }

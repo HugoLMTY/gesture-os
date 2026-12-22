@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- The banner of the README: the name, what it is, and one press with everything that can make it around it. -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="art.css" />
+    <style>
+      .art { height: 375px; }
+      .left { position: absolute; left: 54px; top: 0; bottom: 0; width: 432px; display: flex; flex-direction: column; justify-content: center; }
+      .name { display: flex; align-items: center; gap: 16px; }
+      .mark { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 16px; background: var(--primary); color: var(--on-primary); }
+      .mark svg { width: 34px; height: 34px; }
+      h1 { font-size: 62px; line-height: 1; }
+      .what { margin-top: 28px; font-size: 21px; line-height: 1.4; }
+      .what b { display: block; font-weight: 500; }
+      .what span { color: var(--muted); }
+      .chips { display: flex; gap: 7px; margin-top: 30px; }
+
+      /* The five sources keep a colour each, as the layout diagram does for its zones; touch takes the brand's. */
+      :root { --c-mouse: #e5533d; --c-touch: var(--primary); --c-hand: #0e7c86; --c-pad: #db2777; --c-eye: #16935a; }
+      :root[data-theme='dark'] { --c-mouse: #ff8a75; --c-hand: #22aebd; --c-pad: #f472b6; --c-eye: #4ade80; }
+      .right { position: absolute; right: 18px; top: 0; width: 470px; height: 375px; }
+      .right svg.lines { position: absolute; inset: 0; }
+      .source { position: absolute; display: grid; place-items: center; width: 50px; height: 50px; margin: -25px 0 0 -25px; border: 2px solid var(--c); border-radius: 50%; background: var(--card); color: var(--c); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 16%, transparent); }
+      .source svg { width: 22px; height: 22px; }
+      .press { position: absolute; left: 250px; top: 176px; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px 0 0 -22px; color: var(--fg); }
+      .press svg { width: 40px; height: 40px; }
+    </style>
+  </head>
+  <body>
+    <div class="art">
+      <div class="left">
+        <div class="name">
+          <div class="mark"><i data-icon="mouse-pointer-click"></i></div>
+          <h1 class="title">GestureOS</h1>
+        </div>
+        <p class="what" lang="en"><b>The web interaction library.</b><span>Mouse, touch and bare hands: the same few gestures, one owner each.</span></p>
+        <p class="what" lang="fr"><b>La bibliothèque d’interaction du web.</b><span>Souris, doigt ou main nue : les mêmes gestes, un seul preneur chacun.</span></p>
+        <div class="chips" lang="en">
+          <span class="chip chip--on">gestures</span><span class="chip">hands</span><span class="chip">windows</span><span class="chip">home</span><span class="chip">screens</span>
+        </div>
+        <div class="chips" lang="fr">
+          <span class="chip chip--on">gestes</span><span class="chip">mains</span><span class="chip">fenêtres</span><span class="chip">accueil</span><span class="chip">écrans</span>
+        </div>
+      </div>
+
+      <div class="right">
+        <!-- One press in the middle (its ring is a hold in progress) and what can make it, all around: no words. The dashed
+             lines are almost straight: each bends by 3 to 5 px, to one side or the other, so the drawing is not stiff. -->
+        <svg class="lines" viewBox="0 0 470 375" fill="none" stroke-linecap="round">
+          <g stroke-width="1.5" stroke-dasharray="2 6">
+            <path d="M175.7 93.3 Q186.2 116.9 208.6 129.9" stroke="var(--c-mouse)" /><path d="M323.8 102.9 Q304.7 113.4 294.1 132.4" stroke="var(--c-touch)" /><path d="M355.9 201.1 Q331.0 204.5 310.3 190.3" stroke="var(--c-hand)" /><path d="M143.5 209.0 Q169.2 208.3 190.8 194.3" stroke="var(--c-pad)" /><path d="M255.3 280.0 Q248.2 259.3 253.1 237.9" stroke="var(--c-eye)" />
+          </g>
+          <circle cx="250" cy="176" r="52" fill="var(--card)" stroke="var(--border)" stroke-width="9" />
+          <path d="M250 124 A52 52 0 1 1 198.8 185.0" stroke="var(--primary)" stroke-width="9" />
+        </svg>
+        <div class="source" style="left: 153px; top: 68px; --c: var(--c-mouse)"><i data-icon="mouse"></i></div>
+        <div class="source" style="left: 348px; top: 79px; --c: var(--c-touch)"><i data-icon="pointer"></i></div>
+        <div class="source" style="left: 389px; top: 209px; --c: var(--c-hand)"><i data-icon="hand"></i></div>
+        <div class="source" style="left: 111px; top: 219px; --c: var(--c-pad)"><i data-icon="gamepad-2"></i></div>
+        <div class="source" style="left: 257px; top: 314px; --c: var(--c-eye)"><i data-icon="eye"></i></div>
+        <div class="press"><i data-icon="mouse-pointer-click"></i></div>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+  </body>
+</html>

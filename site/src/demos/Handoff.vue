@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="scene" :style="{ '--card-w': `${cardSize}px` }" @pointerdown.capture="stop?.()">
+  <div ref="root" class="scene g-dots" :style="{ '--card-w': `${cardSize}px` }" @pointerdown.capture="stop?.()">
     <figure v-for="(device, i) in devices" :key="device.id" class="device" :class="`device--${device.id}`">
       <div class="device__screen">
         <MHandoff ref="bands" :handoff="device.handoff" :band="width > 560">
@@ -119,10 +119,7 @@ onBeforeUnmount(() => {
   height: var(--demo-h, 560px);
   padding: clamp(8px, 3vw, 44px);
   container-type: size;
-  background:
-    radial-gradient(60% 80% at 12% 0%, color-mix(in srgb, var(--chart-2) 22%, transparent), transparent),
-    radial-gradient(60% 80% at 100% 100%, color-mix(in srgb, var(--primary) 26%, transparent), transparent),
-    var(--background);
+  background-color: var(--background);
   color: var(--foreground);
 }
 .device {

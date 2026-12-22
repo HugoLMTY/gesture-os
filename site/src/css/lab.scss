@@ -105,13 +105,10 @@ $accent: #edf24a;
 }
 
 .d-day.d-day--lab {
-  background:
-    linear-gradient(var(--background), transparent 70px),
-    linear-gradient(rgb(127 224 255 / 0.05) 1px, transparent 1px) 0 0 / 100% 56px,
-    linear-gradient(90deg, rgb(127 224 255 / 0.05) 1px, transparent 1px) 0 0 / 56px 100%,
-    radial-gradient(80% 12% at 50% 30%, #16385099, transparent),
-    radial-gradient(80% 12% at 50% 70%, #3a214f99, transparent),
-    #0a0f1c;
+  // The line grid of ground.scss, restated over the day's sky. The lab is dark in both themes.
+  --g-ink: #e6f4fa;
+  --g-line-alpha: 5%;
+  background: var(--g-layers) #0a0f1c;
   color: #e6f4fa;
 
   .d-moment {

@@ -10,7 +10,7 @@
     </header>
 
     <main>
-      <section class="d-hero">
+      <section class="d-hero g-dots g-fade">
         <h1>{{ fr ? 'Vos écrans, à portée de main.' : 'Your screens, within reach.' }}</h1>
         <p>{{ fr
           ? 'Attraper une fenêtre, la lancer vers l’écran d’à côté, tourner une page sans rien toucher. GestureOS comprend le geste, mastok lui donne une forme.'

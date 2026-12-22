@@ -201,11 +201,11 @@ Drag and drop of sources onto targets (lists, trees, libraries), on the press ma
 
 | Export | Kind | |
 |---|---|---|
-| `createDrag(root, options?)` | function → `Drag` | The DOM controller: `cancel()`, `recentlyDragged()`, `state`, `destroy()`. Sources `[data-gos-drag]`, targets `[data-gos-drop]`; `accept`, ghost, edge scrolling, open on hover. |
+| `createDrag(root, options?)` | function → `Drag` | The DOM controller: `cancel()`, `recentlyDragged()`, `state`, `destroy()`. Sources `[data-gos-drag]`, targets `[data-gos-drop]`; `accept`, ghost, edge scrolling, open on hover, several items with `multiple`. |
 | `createDragCore(options?)` | function → `DragCore` | The pure state machine (idle, pending, dragging), validation of every target, the open timer. |
 | `dragScrollDelta(x, y, band, zone?, speed?)` · `ghostOrigin(pointer, grab, scale)` | function | The numbers of scrolling and of the ghost. |
 
-Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragCancelInfo`, `DragHoldInfo`,
+Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragAddInfo`, `DragRemoveInfo`, `DragCancelInfo`, `DragHoldInfo`,
 `DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `ScrollBand`.
 
 ## `gesture-os/pages`

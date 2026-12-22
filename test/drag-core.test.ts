@@ -36,7 +36,7 @@ test('press then lift: pending, then dragging; nothing else moves it', () => {
   assert.equal(core.lift([g1]), false, 'a lift needs a press')
   assert.equal(core.press(card), true)
   assert.equal(core.press(card), false, 'one at a time')
-  assert.deepEqual({ ...core.state }, { phase: 'pending', source: card, over: null, accepted: false })
+  assert.deepEqual({ ...core.state }, { phase: 'pending', source: card, sources: [card], over: null, accepted: false })
   assert.equal(core.lift([g1]), true)
   assert.equal(core.state.phase, 'dragging')
   assert.deepEqual(types(), ['start'])
@@ -100,7 +100,7 @@ test('hover reports each change once, with the verdict; hovering nothing is a ch
   core.hover(null)
   const overs = log.filter((e) => e.type === 'over') as Extract<DragCoreEvent<S, T>, { type: 'over' }>[]
   assert.deepEqual(overs.map((e) => [e.target?.id ?? null, e.accepted]), [['g2', true], ['g1', false], [null, false]])
-  assert.deepEqual({ ...core.state }, { phase: 'dragging', source: card, over: null, accepted: false })
+  assert.deepEqual({ ...core.state }, { phase: 'dragging', source: card, sources: [card], over: null, accepted: false })
 })
 
 test('drop over an accepting target', () => {
@@ -178,4 +178,47 @@ test('dragScrollDelta: still in the middle, grows towards each edge, both axes',
 test('ghostOrigin keeps the grab point under the pointer once scaled', () => {
   assert.deepEqual(ghostOrigin({ x: 100, y: 100 }, { x: 50, y: 20 }, 0.6), { x: 70, y: 88 })
   assert.deepEqual(ghostOrigin({ x: 10, y: 10 }, { x: 5, y: 5 }, 1), { x: 5, y: 5 })
+})
+
+test('add and remove: a target accepts only if it accepts every source; a pair is asked once', () => {
+  const asked: string[] = []
+  const other: S = { id: 'zebra', parent: 'g2' }
+  const { core, log, types } = make((s, t) => { asked.push(`${s.id}>${t.id}`); return notHere(s, t) })
+  assert.equal(core.add(other), false, 'not dragging')
+  core.press(card)
+  assert.equal(core.add(other), false, 'pending')
+  core.lift([g1, g2])
+  core.hover(g2)
+  assert.equal(core.add(card), false, 'already there')
+  assert.equal(core.add(other), true)
+  assert.deepEqual(core.state.sources, [card, other])
+  assert.equal(core.accepts(g2), false, 'zebra is already in g2')
+  assert.equal(core.state.accepted, false)
+  assert.deepEqual(log.at(-1), { type: 'over', source: card, target: g2, accepted: false })
+  assert.equal(core.remove(card), false, 'the held one stays')
+  assert.equal(core.remove(other), true)
+  assert.equal(core.remove(other), false)
+  assert.equal(core.state.accepted, true)
+  core.add(other)
+  assert.deepEqual(asked.sort(), ['rose>g1', 'rose>g2', 'zebra>g2'], 'g1 is refused by the held one already')
+  assert.deepEqual(types(), ['start', 'over', 'over', 'over', 'over'], 'one over per change of mind')
+  assert.deepEqual(core.end(), { type: 'cancel', source: card, reason: 'refused' })
+  assert.deepEqual(core.state.sources, [])
+})
+
+test('add and remove: the open timer follows the verdict and keeps running when it does not change', () => {
+  const other: S = { id: 'zebra', parent: 'g2' }, free: S = { id: 'abc', parent: null }
+  const { core, c, types } = make(notHere)
+  core.press(card); core.lift([g2]); core.hover(g2)
+  c.advance(500)
+  core.add(free)
+  c.advance(300)
+  assert.equal(types().filter((t) => t === 'open').length, 1, 'not restarted')
+  core.add(other)
+  assert.equal(c.pending(), 0)
+  core.remove(other)
+  assert.equal(c.pending(), 1, 'armed again')
+  core.add(other)
+  c.advance(5000)
+  assert.equal(types().filter((t) => t === 'open').length, 1)
 })

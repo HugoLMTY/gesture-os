@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createGestures } from '../src/gestures.ts'
 import { createVirtualPointer } from '../src/virtual.ts'
 import { createDrag, type Drag, type DragOptions } from '../src/drag/index.ts'
+import { attach } from '../src/dom.ts'
 
 // ---- a fake DOM: just enough surface for the controller ----
 
@@ -23,15 +24,19 @@ class FakeEl {
   captured: number[] = []
   released: number[] = []
   doc: FakeDoc | null = null
+  capturing = new Map<string, Set<Fn>>()
+  /** Set on the root element only: events bubble on to the window, whose capture listeners run first. */
+  view: FakeEl | null = null
   tag: string
   constructor(tag = 'div') { this.tag = tag }
   append(c: FakeEl) { c.parentElement = this; c.doc = this.doc; this.children.push(c); return c }
   appendChild(c: FakeEl) { return this.append(c) }
   remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this); this.parentElement = null }
   get isConnected() { let x: FakeEl | null = this; while (x?.parentElement) x = x.parentElement; return x === this.doc?.documentElement }
-  addEventListener(type: string, fn: Fn) { if (!this.listeners.has(type)) this.listeners.set(type, new Set()); this.listeners.get(type)!.add(fn) }
-  removeEventListener(type: string, fn: Fn) { this.listeners.get(type)?.delete(fn) }
-  count() { return [...this.listeners.values()].reduce((n, s) => n + s.size, 0) }
+  private map(opts: unknown) { return opts === true || (opts as { capture?: boolean })?.capture === true ? this.capturing : this.listeners }
+  addEventListener(type: string, fn: Fn, opts?: unknown) { const m = this.map(opts); if (!m.has(type)) m.set(type, new Set()); m.get(type)!.add(fn) }
+  removeEventListener(type: string, fn: Fn, opts?: unknown) { this.map(opts).get(type)?.delete(fn) }
+  count() { return [...this.listeners.values(), ...this.capturing.values()].reduce((n, s) => n + s.size, 0) }
   hasAttribute(n: string) { return this.attrs.has(n) }
   getAttribute(n: string) { return this.attrs.get(n) ?? null }
   setAttribute(n: string, v: string) { this.attrs.set(n, v) }
@@ -61,9 +66,14 @@ class FakeEl {
       stopPropagation() { stopped = true }, preventDefault() { ev.prevented = true },
       ...props,
     }
-    for (let x: FakeEl | null = this; x && !stopped; x = x.parentElement) {
-      ev.currentTarget = x
-      for (const fn of [...(x.listeners.get(type) ?? [])]) fn(ev)
+    const path: FakeEl[] = []
+    for (let x: FakeEl | null = this; x; x = x.parentElement ?? x.view) path.push(x)
+    for (const [list, capture] of [[[...path].reverse(), true], [path, false]] as const) {
+      for (const x of list) {
+        if (stopped) return ev
+        ev.currentTarget = x
+        for (const fn of [...((capture ? x.capturing : x.listeners).get(type) ?? [])]) fn(ev)
+      }
     }
     return ev
   }
@@ -95,6 +105,7 @@ function build(opts: Partial<DragOptions> = {}, extra: { reduced?: boolean; shar
   const doc = new FakeDoc()
   const win: any = new FakeEl('window')
   win.document = doc
+  doc.documentElement.view = win
   win.innerWidth = 800; win.innerHeight = 600; win.scrollX = 0; win.scrollY = 0
   win.scrolled = [] as [number, number][]
   win.scrollBy = (dx: number, dy: number) => { win.scrolled.push([dx, dy]); win.scrollY += dy }
@@ -681,4 +692,241 @@ test('a callback that throws does not break the drag', () => {
     r.down(r.A, 20, 20); r.move(40, 20); r.move(250, 150); r.up(250, 150)
     assert.equal(r.of('drop').length, 1)
   } finally { console.error = quiet }
+})
+
+// ---- several items
+
+const EXTRA = { pointerType: 'touch', pointerId: 8, isPrimary: false }
+type Rig = ReturnType<typeof build>
+/** A rig with `multiple`, two more cards C and D, and A held by a finger. */
+function several(opts: Partial<DragOptions> = {}, extra: Parameters<typeof build>[1] = {}, lift = true) {
+  const added: any[] = []
+  const removed: any[] = []
+  const r = build({ multiple: true, onAdd: (e) => { added.push(e) }, onRemove: (e) => { removed.push(e) }, ...opts }, extra)
+  const [C, D] = ['C', 'D'].map((id, i) => {
+    const e = r.root.append(new FakeEl('div'))
+    e.setAttribute('data-gos-drag', ''); e.dataset.id = id; e.rect = { left: 0, top: 100 + 50 * i, width: 100, height: 40 }
+    return e
+  }) as [FakeEl, FakeEl]
+  if (lift) { r.down(r.A, 20, 20, TOUCH); r.advance(400) }
+  const tap = (el: FakeEl, props: Record<string, unknown> = {}) => {
+    const p = { ...EXTRA, clientX: el.rect.left + 5, clientY: el.rect.top + 5, ...props }
+    el.dispatch('pointerdown', p); el.dispatch('pointerup', p)
+  }
+  return { ...r, C, D, tap, added, removed }
+}
+const ids = (els: unknown[]) => (els as FakeEl[]).map((e) => e.dataset.id)
+const dragging = (r: { A: FakeEl; B: FakeEl; C: FakeEl; D: FakeEl }) => ids([r.A, r.B, r.C, r.D].filter((e) => e.hasAttribute('data-gos-dragging')))
+
+test('a tap of another finger adds a source before the first move; the drop moves everything', () => {
+  const r = several()
+  r.tap(r.B)
+  r.tap(r.C)
+  assert.equal(r.drag.state.phase, 'dragging')
+  assert.deepEqual(ids(r.drag.state.sources), ['A', 'B', 'C'])
+  assert.deepEqual(dragging(r), ['A', 'B', 'C'])
+  assert.equal(r.ghost()!.getAttribute('data-gos-count'), '3')
+  assert.deepEqual(r.win.vibrated, [15, 15, 15])
+  assert.deepEqual(r.added.map((e) => [e.added, ids(e.sources), e.source]), [[r.B, ['A', 'B'], r.A], [r.C, ['A', 'B', 'C'], r.A]])
+  r.move(30, 20, TOUCH)
+  r.move(250, 150, TOUCH)
+  r.up(250, 150, TOUCH)
+  assert.deepEqual(r.of('drop').map((e) => [e.source, e.data, ids(e.sources), e.items]), [[r.A, { id: 'A' }, ['A', 'B', 'C'], [{ id: 'A' }, { id: 'B' }, { id: 'C' }]]])
+  assert.equal(r.of('cancel').length, 0)
+  assert.deepEqual(dragging(r), [])
+  assert.deepEqual(r.drag.state.sources, [])
+})
+
+test('adding while moving; a second tap removes; the held source stays; extra fingers never move the ghost', () => {
+  const r = several()
+  r.move(30, 20, TOUCH)
+  r.move(250, 150, TOUCH)
+  const at = r.ghost()!.style.transform
+  r.tap(r.B)
+  r.tap(r.C)
+  r.tap(r.B)
+  r.tap(r.A)
+  assert.equal(r.ghost()!.style.transform, at)
+  assert.deepEqual(ids(r.drag.state.sources), ['A', 'C'])
+  assert.deepEqual(r.removed.map((e) => [e.removed, ids(e.sources), e.items]), [[r.B, ['A', 'C'], [{ id: 'A' }, { id: 'C' }]]])
+  assert.equal(r.B.hasAttribute('data-gos-dragging'), false)
+  assert.equal(r.ghost()!.getAttribute('data-gos-count'), '2')
+  r.tap(r.C)
+  assert.equal(r.ghost()!.getAttribute('data-gos-count'), null)
+  assert.equal(r.drag.state.phase, 'dragging')
+  r.up(250, 150, TOUCH)
+  assert.deepEqual(r.of('drop').map((e) => e.items), [[{ id: 'A' }]])
+})
+
+test('a target accepts only if it accepts every source; adding and removing update the hovered one', () => {
+  const asked: string[] = []
+  const r = several({ accept: (s, t) => { asked.push(s.dataset.id!); return !(s.dataset.id === 'B' && (t as unknown) === r.G2) } })
+  r.move(30, 20, TOUCH)
+  r.move(250, 150, TOUCH)
+  r.tap(r.B)
+  assert.equal(r.G2.hasAttribute('data-gos-refused'), true)
+  assert.equal(r.G1.hasAttribute('data-gos-refused'), false)
+  assert.equal(r.drag.state.accepted, false)
+  r.advance(2000)
+  assert.equal(r.of('open').length, 0, 'the open timer is stopped')
+  r.tap(r.B)
+  assert.equal(r.G2.hasAttribute('data-gos-refused'), false)
+  assert.deepEqual(r.of('over').map((e) => [e.accepted, ids(e.sources)]), [[true, ['A']], [false, ['A', 'B']], [true, ['A']]])
+  r.advance(800)
+  assert.equal(r.of('open').length, 1, 'and armed again')
+  r.tap(r.B)
+  assert.equal(asked.filter((s) => s === 'B').length, 3, 'once per pair')
+  r.up(250, 150, TOUCH)
+  assert.deepEqual(r.of('cancel').map((e) => [e.reason, ids(e.sources)]), [['refused', ['A', 'B']]])
+  assert.deepEqual(dragging(r), [])
+})
+
+test('multiple as a function says who may join; a throw refuses', () => {
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    const seen: string[] = []
+    const r = several({
+      multiple: (s, c) => {
+        seen.push(`${s.dataset.id}+${c.dataset.id}`)
+        if (c.dataset.id === 'C') throw new Error('boom')
+        return c.dataset.id !== 'B'
+      },
+    })
+    r.tap(r.B); r.tap(r.C); r.tap(r.D)
+    assert.deepEqual(seen, ['A+B', 'A+C', 'A+D'])
+    assert.deepEqual(ids(r.drag.state.sources), ['A', 'D'])
+  } finally { console.error = quiet }
+})
+
+test('an extra finger that slides, is cancelled, or lands on a control adds nothing', () => {
+  const r = several()
+  const p = { ...EXTRA, clientX: 5, clientY: 55 }
+  r.B.dispatch('pointerdown', p)
+  r.B.dispatch('pointermove', { ...p, clientX: 40 })
+  r.B.dispatch('pointerup', p)
+  r.B.dispatch('pointerdown', p)
+  r.B.dispatch('pointerup', { ...p, clientY: 70 })
+  r.B.dispatch('pointerdown', p)
+  r.B.dispatch('pointercancel', p)
+  const btn = r.B.append(new FakeEl('button'))
+  r.tap(btn)
+  r.tap(r.G1)
+  assert.deepEqual(ids(r.drag.state.sources), ['A'])
+  r.B.dispatch('pointerdown', p)
+  r.B.dispatch('pointerup', { ...p, clientX: 12 })
+  assert.deepEqual(ids(r.drag.state.sources), ['A', 'B'], 'a small wobble is still a tap')
+})
+
+test('extra fingers are kept from the app: no pointer event, no click, no menu, no scroll', () => {
+  const r = several()
+  const heard: string[] = []
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click', 'contextmenu']) r.B.addEventListener(type, () => heard.push(type))
+  r.tap(r.B)
+  r.B.dispatch('pointerdown', { ...EXTRA, clientY: 55 }); r.B.dispatch('pointermove', { ...EXTRA, clientY: 99 }); r.B.dispatch('pointerup', { ...EXTRA, clientY: 99 })
+  assert.equal(r.B.dispatch('click').prevented, true)
+  r.B.dispatch('contextmenu')
+  assert.deepEqual(heard, [])
+  assert.equal(r.B.dispatch('click', { isTrusted: false }).prevented, false, 'a click of the app itself passes')
+  assert.equal(r.win.dispatch('touchmove').prevented, true)
+  assert.equal(r.win.dispatch('touchend').prevented, true)
+  r.up(250, 150, TOUCH)
+  assert.equal(r.win.dispatch('touchend').prevented, false)
+  r.advance(400)
+  assert.equal(r.win.capturing.get('click')!.size, 0, 'only the one-shot guard of the drop remained')
+})
+
+test('the first finger up while another is down: a normal drop; the extra one adds nothing and leaves nothing', () => {
+  const r = several()
+  const before = () => [...r.win.listeners.values(), ...r.win.capturing.values()].reduce((n, s) => n + s.size, 0)
+  r.move(30, 20, TOUCH)
+  r.move(250, 150, TOUCH)
+  r.B.dispatch('pointerdown', { ...EXTRA, clientX: 5, clientY: 55 })
+  r.up(250, 150, TOUCH)
+  assert.deepEqual(r.of('drop').map((e) => ids(e.sources)), [['A']])
+  r.B.dispatch('pointerup', { ...EXTRA, clientX: 5, clientY: 55 })
+  assert.equal(r.added.length, 0)
+  assert.equal(r.B.dispatch('click').prevented, true, 'its click is swallowed too')
+  r.advance(1000)
+  // only what attach() of the private Gestures keeps for the life of the drag
+  const idle = build()
+  assert.equal(before(), idle.win.count())
+  r.down(r.A, 20, 20, TOUCH); r.advance(400)
+  assert.equal(r.drag.state.phase, 'dragging', 'the next drag is normal')
+  r.up(250, 150, TOUCH)
+})
+
+test('a finger whose up never came is forgotten at the next first finger; destroy removes everything', () => {
+  const r = several()
+  r.B.dispatch('pointerdown', { ...EXTRA, clientY: 55 })
+  r.up(250, 150, TOUCH)
+  r.advance(1000)
+  r.B.dispatch('pointerdown', { pointerType: 'touch', pointerId: 9, clientY: 55 })
+  assert.equal(r.win.capturing.get('pointerdown')!.size, 0)
+  const s = several()
+  s.B.dispatch('pointerdown', { ...EXTRA, clientY: 55 })
+  s.drag.destroy()
+  assert.equal(s.win.count(), 0)
+  assert.equal(s.root.count(), 0)
+  assert.deepEqual(dragging(s), [])
+})
+
+test('a second finger still cancels without multiple, and before the lift', () => {
+  const r = several({ multiple: false })
+  r.tap(r.B)
+  assert.deepEqual(r.of('cancel').map((e) => e.reason), ['multitouch'])
+  const q = several({}, {}, false)
+  q.down(q.A, 20, 20, TOUCH)
+  q.advance(100)
+  q.B.dispatch('pointerdown', { ...EXTRA, clientY: 55 })
+  assert.equal(q.drag.state.phase, 'idle')
+  q.advance(1000)
+  assert.equal(q.ghost(), null)
+  assert.equal(q.log.length, 0)
+})
+
+test('a shared Gestures fed by the app, even ahead of the drag: the extra finger does not cancel the lifted source', () => {
+  for (const early of [false, true]) {
+    const r = several({}, { shared: true }, false)
+    const off = attach((early ? r.win : r.root) as any, r.gestures!, { window: r.win, track: 'window', listenCapture: early })
+    r.down(r.A, 20, 20, TOUCH)
+    r.advance(400)
+    r.tap(r.B)
+    assert.equal(r.drag.state.phase, 'dragging', String(early))
+    assert.deepEqual(ids(r.drag.state.sources), ['A', 'B'], String(early))
+    r.move(30, 20, TOUCH)
+    r.move(250, 150, TOUCH)
+    r.up(250, 150, TOUCH)
+    assert.equal(r.of('drop').length, 1, String(early))
+    off()
+  }
+})
+
+test('an added source that leaves the DOM stays; the sources that took its place can be added', () => {
+  const r = several()
+  r.tap(r.B)
+  r.B.remove()
+  const n = r.root.append(new FakeEl('div'))
+  n.setAttribute('data-gos-drag', ''); n.dataset.id = 'N'; n.rect = { left: 0, top: 50, width: 100, height: 40 }
+  r.tap(n)
+  r.move(30, 20, TOUCH)
+  r.move(250, 150, TOUCH)
+  r.up(250, 150, TOUCH)
+  assert.deepEqual(r.of('drop').map((e) => ids(e.sources)), [['A', 'B', 'N']])
+  assert.equal(r.B.hasAttribute('data-gos-dragging'), false)
+})
+
+test('the mouse and a virtual pointer are unchanged by multiple', () => {
+  const r = several({}, {}, false)
+  r.down(r.A, 20, 20); r.move(40, 20)
+  r.tap(r.B)
+  assert.deepEqual(ids(r.drag.state.sources), ['A'])
+  assert.equal(r.win.capturing.get('pointerdown')?.size ?? 0, 0)
+  r.up(250, 150)
+  const v = several({}, { shared: true }, false)
+  const vp = createVirtualPointer(v.gestures!, { kind: 'touch', now: v.now })
+  vp.move(20, 20); vp.down(); v.advance(400)
+  assert.equal(v.drag.state.phase, 'dragging')
+  assert.equal(v.win.capturing.get('pointerdown')?.size ?? 0, 0)
+  vp.up()
 })

@@ -27,9 +27,11 @@ export interface DragCoreOptions<S, T> {
 export interface DragCoreState<S, T> {
   phase: DragPhase
   source: S | null
+  /** Everything dragged: `source` first, then what `add` brought, in order. Empty when idle. */
+  sources: S[]
   /** The hovered target (accepting or not), `null` over none. */
   over: T | null
-  /** The hovered target accepts the source. */
+  /** The hovered target accepts every source. */
   accepted: boolean
 }
 
@@ -44,7 +46,15 @@ export interface DragCore<S, T> {
   sync(targets: Iterable<T>): { added: T[]; removed: T[] }
   /** dragging: the target under the pointer (`null`: none). Emits `over` on a change and arms the open timer. */
   hover(target: T | null): void
-  /** Does the target accept the current source? A target met for the first time is validated on the spot. */
+  /**
+   * dragging: one more source goes with the drag. A target now accepts only if it accepts every source: all are evaluated
+   * again (a source and target pair only once per drag), `over` is emitted again when the hovered one changed its mind and
+   * the open timer follows. False when not dragging or already there.
+   */
+  add(source: S): boolean
+  /** dragging: an added source leaves the drag, with the same re-evaluation. False for the pressed one and for a stranger. */
+  remove(source: S): boolean
+  /** Does the target accept every current source? A target met for the first time is validated on the spot. */
   accepts(target: T): boolean
   /** dragging -> idle: `drop` over an accepting target, else `cancel` (reason `outside` or `refused`). */
   end(): DragCoreEvent<S, T> | null
@@ -61,10 +71,13 @@ export function createDragCore<S, T>(opts: DragCoreOptions<S, T> = {}): DragCore
 
   let phase: DragPhase = 'idle'
   let source: S | null = null
+  let sources: S[] = []
   let over: T | null = null
   let overOk = false
   let timer: unknown = null
-  let verdicts = new Map<T, boolean>()
+  let known = new Set<T>()
+  /** What `accept` said, per source and target: a pair is asked once per drag. */
+  let verdicts = new Map<S, Map<T, boolean>>()
   const listeners = new Set<(e: DragCoreEvent<S, T>) => void>()
 
   const emit = (e: DragCoreEvent<S, T>) => {
@@ -72,32 +85,57 @@ export function createDragCore<S, T>(opts: DragCoreOptions<S, T> = {}): DragCore
       try { fn(e) } catch (err) { console.error(err) }
     }
   }
-  const verdict = (t: T): boolean => {
-    const known = verdicts.get(t)
+  const pair = (s: S, t: T): boolean => {
+    let of = verdicts.get(s)
+    if (!of) verdicts.set(s, of = new Map())
+    const known = of.get(t)
     if (known !== undefined) return known
     let ok = true
-    if (opts.accept) { try { ok = opts.accept(source as S, t) !== false } catch (err) { console.error(err); ok = false } }
-    verdicts.set(t, ok)
+    if (opts.accept) { try { ok = opts.accept(s, t) !== false } catch (err) { console.error(err); ok = false } }
+    of.set(t, ok)
     return ok
+  }
+  const verdict = (t: T): boolean => {
+    known.add(t)
+    return sources.every((s) => pair(s, t))
   }
   const stopTimer = () => { if (timer !== null) { clearT(timer); timer = null } }
   const reset = () => {
     stopTimer()
-    phase = 'idle'; source = null; over = null; overOk = false
-    verdicts = new Map()
+    phase = 'idle'; source = null; sources = []; over = null; overOk = false
+    known = new Set(); verdicts = new Map()
+  }
+  const armOpen = () => {
+    if (over === null || !overOk || openMs === null || openMs <= 0) return
+    const armed = over
+    timer = setT(() => {
+      timer = null
+      if (phase === 'dragging' && over === armed) emit({ type: 'open', source: source as S, target: armed })
+    }, openMs)
+  }
+  /** The sources changed: every target is evaluated again, and the hovered one follows. */
+  const reconsider = () => {
+    for (const t of known) verdict(t)
+    if (over === null) return
+    const ok = verdict(over)
+    if (ok === overOk) return
+    stopTimer()
+    overOk = ok
+    emit({ type: 'over', source: source as S, target: over, accepted: ok })
+    if (timer === null) armOpen()
   }
 
   return {
     press(s) {
       if (phase !== 'idle') return false
-      phase = 'pending'; source = s
+      phase = 'pending'; source = s; sources = [s]
       return true
     },
     release() { if (phase === 'pending') reset() },
     lift(targets) {
       if (phase !== 'pending') return false
       phase = 'dragging'
-      verdicts = new Map()
+      known = new Set(); verdicts = new Map()
       for (const t of targets) verdict(t)
       emit({ type: 'start', source: source as S })
       return true
@@ -107,8 +145,13 @@ export function createDragCore<S, T>(opts: DragCoreOptions<S, T> = {}): DragCore
       const now = new Set(targets)
       const added: T[] = []
       const removed: T[] = []
-      for (const t of now) if (!verdicts.has(t)) { verdict(t); added.push(t) }
-      for (const t of [...verdicts.keys()]) if (!now.has(t)) { verdicts.delete(t); removed.push(t) }
+      for (const t of now) if (!known.has(t)) { verdict(t); added.push(t) }
+      for (const t of [...known]) {
+        if (now.has(t)) continue
+        known.delete(t)
+        for (const of of verdicts.values()) of.delete(t)
+        removed.push(t)
+      }
       return { added, removed }
     },
     hover(target) {
@@ -117,13 +160,20 @@ export function createDragCore<S, T>(opts: DragCoreOptions<S, T> = {}): DragCore
       over = target
       overOk = target !== null && verdict(target)
       emit({ type: 'over', source: source as S, target, accepted: overOk })
-      if (target !== null && overOk && openMs !== null && openMs > 0) {
-        const armed = target
-        timer = setT(() => {
-          timer = null
-          if (phase === 'dragging' && over === armed) emit({ type: 'open', source: source as S, target: armed })
-        }, openMs)
-      }
+      if (timer === null) armOpen()
+    },
+    add(s) {
+      if (phase !== 'dragging' || sources.includes(s)) return false
+      sources.push(s)
+      reconsider()
+      return true
+    },
+    remove(s) {
+      const i = sources.indexOf(s)
+      if (phase !== 'dragging' || i < 0 || s === source) return false
+      sources.splice(i, 1)
+      reconsider()
+      return true
     },
     accepts(target) { return phase === 'dragging' && verdict(target) },
     end() {
@@ -144,7 +194,7 @@ export function createDragCore<S, T>(opts: DragCoreOptions<S, T> = {}): DragCore
       if (was === 'dragging') emit({ type: 'cancel', source: s, reason })
     },
     on(fn) { listeners.add(fn); return () => { listeners.delete(fn) } },
-    get state() { return { phase, source, over, accepted: overOk } },
+    get state() { return { phase, source, sources: [...sources], over, accepted: overOk } },
   }
 }
 

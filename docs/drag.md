@@ -8,7 +8,7 @@
 
 <code>import { createDrag } from 'gesture-os/drag'</code>
 
-[Quick start](#quick-start) · [How a drag starts](#how-a-drag-starts) · [Options](#options) · [Callbacks](#callbacks) · [Attributes](#attributes-and-styles) · [Ghost](#the-ghost) · [Scrolling](#scrolling-at-the-edge) · [Virtual pointer](#with-a-virtual-pointer) · [Accessibility](#accessibility) · [Testing](#testing) · [API](#api-reference)
+[Quick start](#quick-start) · [How a drag starts](#how-a-drag-starts) · [Several items](#several-items) · [Options](#options) · [Callbacks](#callbacks) · [Attributes](#attributes-and-styles) · [Ghost](#the-ghost) · [Scrolling](#scrolling-at-the-edge) · [Virtual pointer](#with-a-virtual-pointer) · [Accessibility](#accessibility) · [Testing](#testing) · [API](#api-reference)
 
 </div>
 
@@ -76,6 +76,41 @@ A finger that is *held* and released without moving is a release in place: the d
 The click the browser sends after a real drag is swallowed once (`clickGuardMs`, 350), so a card does not open when you
 drop it; a press that never moved stays a click. The native HTML5 drag of images and links inside a source is turned off.
 
+## Several items
+
+With `multiple`, a finger that holds a source can gather others, as on iOS: **tap another source with a second finger**
+and it joins the drag, tap it again and it leaves. The drop moves everything.
+
+```ts
+createDrag(root, {
+  multiple: true,                                        // or (source, candidate) => boolean: may `candidate` join?
+  onAdd: ({ added, sources }) => console.log(sources.length, added),
+  onDrop: ({ items, target }) => moveAll(items, target.dataset.id!),
+})
+```
+
+- It works from the lift, before the first move too. Before the lift, a second finger still cancels the press (a pinch),
+  and without `multiple` it does so at any time until the drag starts.
+- `sources` is the held source first, then the others in the order added; `items[i]` is `data(sources[i])`, read when it
+  joined. `source` and `data` stay those of the held one, which cannot be removed. A cancelled ghost travels back to it.
+- A target accepts only when `accept(source, target)` says so for **every** source. Each add or remove updates
+  `data-gos-refused`, the hovered target (`onOver` again if `accepted` changed) and the open timer.
+- A tap is a finger that moves at most `holdCancelPx` and is not cancelled. What is a source follows the rules of a
+  press (controls, handles, inside the root).
+- While something is held, the extra fingers belong to the drag: they do not scroll or zoom, their pointer events are
+  stopped in the capture phase of the window, and no click reaches the app (a `click()` of your own code does).
+- An added source that leaves the DOM (a folder opened on hover) stays in the drag; add those that replaced it.
+- A finger or a pen holds. A mouse and a [virtual pointer](#with-a-virtual-pointer) drag one source.
+
+With `ghost: 'clone'` the ghost is a copy of the held source; it carries `data-gos-count` from 2 items, for a badge:
+
+```css
+[data-gos-ghost][data-gos-count]::after {
+  content: attr(data-gos-count); position: absolute; top: -10px; right: -10px;
+  min-width: 26px; line-height: 26px; border-radius: 13px; text-align: center; background: #e5484d; color: #fff;
+}
+```
+
 ## Options
 
 ```ts
@@ -86,7 +121,8 @@ createDrag(root: HTMLElement, options?: DragOptions): Drag
 |---|---|---|
 | `source` · `target` | `[data-gos-drag]` · `[data-gos-drop]` | Selectors. A target is found with `closest`: the innermost one under the pointer wins. |
 | `data(source)` | `{ ...dataset }` | The payload, read once when the drag starts, handed to every callback as `data`. |
-| `accept(source, target)` | always | May this source go there? Read **once per target and per drag**, at the start, for every target of the document, then for each target that appears. A throw counts as a refusal. |
+| `accept(source, target)` | always | May this source go there? Read **once per target and per drag**, at the start, for every target of the document, then for each target that appears. A throw counts as a refusal. With `multiple`, once per source and target pair. |
+| `multiple` | false | `true` or `(source, candidate) => boolean`: taps of a second finger add sources. See [Several items](#several-items). |
 | `holdMs` · `startPx` · `holdCancelPx` | 400 · 6 · 8 | See above. With a shared `gestures`, a mouse starts at the instance's `tapPx`. |
 | `ghost` | `'clone'` | `'clone'`, `(source) => HTMLElement` (yours, positioned for you) or `false`. |
 | `ghostScale` | 0.6 | Scale of the clone; the point you grabbed stays under the pointer. |
@@ -100,13 +136,15 @@ createDrag(root: HTMLElement, options?: DragOptions): Drag
 
 ## Callbacks
 
-Every callback receives one object (like the other layers' events), with `source`, `data`, `x`, `y` (the pointer, client
-px) and `pointer` (`'mouse' | 'touch' | 'pen'`), plus:
+Every callback receives one object (like the other layers' events), with `source`, `data`, `sources`, `items` (one entry
+each without `multiple`), `x`, `y` (the pointer, client px) and `pointer` (`'mouse' | 'touch' | 'pen'`), plus:
 
 | Callback | Extra fields | When |
 |---|---|---|
 | `onStart` | | The source is lifted; every target was validated. |
-| `onOver` | `target` (or `null`), `accepted` | The target under the pointer changed. Not called while it stays on one. |
+| `onOver` | `target` (or `null`), `accepted` | The target under the pointer changed, or `accepted` did after an add or a remove. Not called otherwise while it stays on one. |
+| `onAdd` | `added` | A source joined (`multiple`); `sources` and `items` already include it. |
+| `onRemove` | `removed` | An added source left. |
 | `onOpen` | `target` | The pointer stayed on an accepting target for `openDelayMs`. Once per hover; the drag goes on. |
 | `onDrop` | `target` | Released over an accepting target. The attributes are already removed. |
 | `onCancel` | `reason`, `target` | Anything else. `reason`: `outside` (released over no target), `refused` (over one that refuses, `target` is it), `escape`, `blur`, `pointercancel`, `multitouch`, `leave`, `api` (`drag.cancel()`, `destroy()`). |
@@ -123,11 +161,12 @@ GestureOS writes attributes for the length of a drag and always removes them; yo
 
 | Attribute | On | Means |
 |---|---|---|
-| `data-gos-dragging` | the source | It is being dragged (fade it). |
+| `data-gos-dragging` | the source, and each added one | It is being dragged (fade it). |
 | `data-gos-over` | a target | The pointer is on it (accepting or not). |
 | `data-gos-refused` | every target that does not accept | Set at the start for all of them, and for those that appear later. With `data-gos-over`: hovering a refusal. |
 | `data-gos-drag-active` | `<html>` | A drag runs; the value is the pointer kind. |
 | `data-gos-ghost` | the ghost | |
+| `data-gos-count` | the ghost | How many items are dragged, while more than one. |
 
 ```css
 [data-gos-dragging] { opacity: .35 }
@@ -214,18 +253,18 @@ test('a folder does not go into itself', () => {
 |---|---|
 | `cancel()` | Cancels the drag in progress (reason `api`). |
 | `recentlyDragged()` | A drag ended less than `clickGuardMs` ago. |
-| `state` | `{ phase: 'idle' \| 'pending' \| 'dragging', source, over, accepted }`. `pending`: a source is pressed. |
+| `state` | `{ phase: 'idle' \| 'pending' \| 'dragging', source, sources, over, accepted }`. `pending`: a source is pressed. `sources` is empty when idle. |
 | `destroy()` | Cancels, removes every listener, attribute and ghost; destroys its private Gestures. |
 
 ### Pure core
 
 | Export | |
 |---|---|
-| `createDragCore({ accept?, openDelayMs?, setTimer?, clearTimer? })` | `press(source)`, `release()`, `lift(targets)`, `sync(targets)`, `hover(target \| null)`, `accepts(target)`, `end()`, `cancel(reason)`, `on(fn)`, `state`. Sources and targets are any values. |
+| `createDragCore({ accept?, openDelayMs?, setTimer?, clearTimer? })` | `press(source)`, `release()`, `lift(targets)`, `add(source)`, `remove(source)`, `sync(targets)`, `hover(target \| null)`, `accepts(target)`, `end()`, `cancel(reason)`, `on(fn)`, `state`. Sources and targets are any values. |
 | `dragScrollDelta(x, y, band, zone?, speed?)` | Scroll per frame, on both axes. |
 | `ghostOrigin(pointer, grab, scale)` | Where a scaled ghost goes. |
 
-Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragCancelInfo`, `DragHoldInfo`,
+Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragAddInfo`, `DragRemoveInfo`, `DragCancelInfo`, `DragHoldInfo`,
 `DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `ScrollBand`.
 
 ---

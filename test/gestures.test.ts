@@ -802,3 +802,20 @@ test('holdDragPx 0: first moved pixel after held starts the holdDrag; null keeps
   move(b.g, 106, 100)
   assert.deepEqual(b.names(), ['holdDrag:start'])
 })
+
+test('keepOnMultitouch: asked when a second finger arrives; true keeps the press, false or a throw cancels', () => {
+  for (const [keep, kept] of [[() => true, true], [() => false, false], [() => { throw new Error('boom') }, false]] as const) {
+    const quiet = console.error
+    console.error = () => {}
+    try {
+      const r = rig()
+      r.g.on('press', () => ({ keepOnMultitouch: keep }))
+      r.watch('cancel')
+      const finger = (pointerId: number) => ({ pointerId, kind: 'touch' as const, button: 'left' as const, x: 0, y: 0, mods: NO })
+      r.g.pointerDown(finger(1))
+      r.g.pointerDown(finger(2))
+      assert.equal(r.g.pressed(1), kept)
+      assert.equal(r.events.length, kept ? 0 : 1)
+    } finally { console.error = quiet }
+  }
+})

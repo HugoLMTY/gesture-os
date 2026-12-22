@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- How a press is read: one press, four outcomes, and the two things that tell them apart (time and movement). -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="art.css" />
+    <style>
+      .art { height: 512px; }
+      svg.lines { position: absolute; inset: 0; }
+      .at { position: absolute; transform: translateY(-50%); }
+      .mid { transform: translate(-50%, -50%); }
+      .label { position: absolute; transform: translateY(-100%); padding-bottom: 7px; color: var(--muted); font-size: 15px; white-space: nowrap; }
+      .phases { position: absolute; color: var(--muted); font: 500 13px / 1 'Plex Mono', monospace; white-space: nowrap; }
+      .press { position: absolute; left: 86px; top: 196px; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+      .press svg { width: 24px; height: 24px; }
+      .cancel { position: absolute; left: 54px; right: 54px; top: 386px; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 15px; }
+      .cancel code { color: var(--fg); font: 500 14px / 1 'Plex Mono', monospace; }
+      .caption { position: absolute; left: 54px; top: 454px; }
+    </style>
+  </head>
+  <body>
+    <div class="art">
+      <svg class="lines" viewBox="0 0 1000 512" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <!-- The moment the press becomes a hold. -->
+        <path d="M590 74 V338" stroke="var(--strong)" stroke-width="1.5" stroke-dasharray="1 7" />
+        <g stroke="var(--strong)" stroke-width="1.5">
+          <path d="M112 196 H150" />
+          <path d="M150 196 V118 Q150 98 170 98 H352" />
+          <path d="M150 196 H352" />
+          <path d="M660 290 H690" />
+          <path d="M690 290 V268 Q690 248 710 248 H806" />
+          <path d="M690 290 V312 Q690 332 710 332 H806" />
+        </g>
+        <!-- Still pressed: the line that fills is holdProgress, from 0 to 1. -->
+        <path d="M150 196 V270 Q150 290 170 290 H616" stroke="var(--border)" stroke-width="5" />
+        <path d="M150 196 V270 Q150 290 170 290 H590" stroke="var(--primary)" stroke-width="5" />
+        <circle cx="638" cy="290" r="19" fill="var(--bg)" stroke="var(--primary)" stroke-width="5" />
+        <circle cx="638" cy="290" r="7" fill="var(--primary)" />
+      </svg>
+
+      <div class="press"><i data-icon="mouse-pointer-click"></i></div>
+      <span class="at mid chip" style="left: 86px; top: 246px">press</span>
+      <span class="at mid chip" style="left: 590px; top: 58px">holdMs</span>
+      <span class="at mid chip" style="left: 638px; top: 334px">held</span>
+
+      <span class="label" style="left: 176px; top: 98px"><span lang="en">released quickly</span><span lang="fr">relâché vite</span></span>
+      <span class="at chip chip--on" style="left: 356px; top: 98px">tap</span>
+
+      <span class="label" style="left: 176px; top: 196px"><span lang="en">moved</span><span lang="fr">a bougé</span></span>
+      <span class="at chip chip--on" style="left: 356px; top: 196px">drag</span>
+      <span class="phases" style="left: 424px; top: 190px">start · move · end</span>
+
+      <span class="label" style="left: 176px; top: 288px"><span lang="en">still pressed, did not move</span><span lang="fr">toujours appuyé, sans bouger</span></span>
+      <span class="phases" style="left: 176px; top: 304px">holdProgress 0 → 1</span>
+
+      <span class="label" style="left: 714px; top: 248px"><span lang="en">released</span><span lang="fr">relâché</span></span>
+      <span class="at chip chip--on" style="left: 810px; top: 248px">hold</span>
+
+      <span class="label" style="left: 714px; top: 332px"><span lang="en">moved</span><span lang="fr">a bougé</span></span>
+      <span class="at chip chip--on" style="left: 810px; top: 332px">holdDrag</span>
+      <span class="phases" style="left: 810px; top: 356px">start · move · end</span>
+
+      <div class="cancel">
+        <span class="chip">cancel</span>
+        <span lang="en">A second finger, Escape or a window that loses focus cancels the press. A drag then ends with <code>cancelled: true</code>.</span>
+        <span lang="fr">Un deuxième doigt, Échap ou une fenêtre quittée annule l’appui. Un glisser finit alors avec <code>cancelled: true</code>.</span>
+      </div>
+
+      <div class="caption">
+        <b>01</b>
+        <span lang="en">gestures · one press, four outcomes</span><span lang="fr">gestes · un appui, quatre issues</span>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+  </body>
+</html>

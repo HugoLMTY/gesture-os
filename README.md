@@ -9,14 +9,12 @@
 **Tap, long press and hold-and-drag from a single pointer, with one clear owner per gesture.**<br/>
 Mouse, touch, pen, a gamepad, a game character or bare hands: the same handlers.
 
-<!-- Ko-fi: replace YOUR_KOFI_ID with your Ko-fi page name here, in the Support section below and in .github/FUNDING.yml. -->
-
 [![npm](https://img.shields.io/npm/v/gesture-os?color=A78BFA&label=npm)](https://www.npmjs.com/package/gesture-os)
 [![MIT](https://img.shields.io/badge/license-MIT-60A5FA.svg)](LICENSE)
 ![zero dependencies](https://img.shields.io/badge/dependencies-0-2DD4BF.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
 ![framework free](https://img.shields.io/badge/framework-none-94A3B8.svg)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B.svg)](https://ko-fi.com/YOUR_KOFI_ID)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B.svg)](https://ko-fi.com/hugolmty)
 
 [**See what it makes possible**](https://hugolmty.github.io/gesture-os/) · [**Documentation**](docs/README.md) · [Getting started](docs/getting-started.md) · [API reference](docs/api.md) · [Examples](#used-in) · [Support](#support)
 
@@ -316,8 +314,7 @@ when taking the gesture. Copy it into your agent's skills folder (for Claude Cod
 GestureOS is free and MIT-licensed. If it saved you from writing one more long-press timer, you can buy me a coffee:
 it pays for the time spent on new modules, docs and demos.
 
-<!-- Replace YOUR_KOFI_ID with your Ko-fi page name (also in the badge at the top and in .github/FUNDING.yml). -->
-<a href="https://ko-fi.com/YOUR_KOFI_ID"><img src="docs/media/brand/kofi-button.svg" height="44" alt="Support GestureOS on Ko-fi" /></a>
+<a href="https://ko-fi.com/hugolmty"><img src="docs/media/brand/kofi-button.svg" height="44" alt="Support GestureOS on Ko-fi" /></a>
 
 Starring the repository, reporting a bug or sharing what you built with it helps just as much.
 

@@ -44,6 +44,6 @@ npm publish     # add --access public for a scoped name (@you/your-app)
 ```
 
 The keyword `gesture-os-app` in `package.json` puts the package on the
-[Community page](https://hugolmty.github.io/gesture-os/community/), which is rebuilt every day. To be featured, open an
+[Community page](https://gesture-os.com/community/), which is rebuilt every day. To be featured, open an
 issue on the gesture-os repository with the package name. More in
 [`docs/community.md`](https://github.com/HugoLMTY/gesture-os/blob/main/docs/community.md).

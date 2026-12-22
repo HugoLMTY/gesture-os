@@ -54,9 +54,9 @@
         <h2>{{ fr ? 'Et vous, vous en feriez quoi ?' : 'What would you make with it?' }}</h2>
         <div class="d-actions">
           <a class="d-cta" href="https://github.com/HugoLMTY/gesture-os" target="_blank" rel="noopener">GestureOS · GitHub</a>
-          <a class="d-cta d-cta--quiet" href="https://hugolmty.github.io/mastok/" target="_blank" rel="noopener">{{ fr ? 'Les composants mastok' : 'The mastok components' }}</a>
+          <a class="d-cta d-cta--quiet" href="https://mastok.gesture-os.com/" target="_blank" rel="noopener">{{ fr ? 'Les composants mastok' : 'The mastok components' }}</a>
           <a class="d-cta d-cta--quiet" href="https://www.npmjs.com/package/gesture-os" target="_blank" rel="noopener">GestureOS · npm</a>
-          <a class="d-cta d-cta--quiet" href="https://hugolmty.github.io/anubis-ui/" target="_blank" rel="noopener">AnubisUI</a>
+          <a class="d-cta d-cta--quiet" href="https://anubis-ui.gesture-os.com/" target="_blank" rel="noopener">AnubisUI</a>
           <a class="d-cta d-cta--quiet" href="./community/">{{ fr ? 'Communauté' : 'Community' }}</a>
         </div>
       </section>

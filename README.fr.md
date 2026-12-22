@@ -5,7 +5,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>Français</b><br>
-  <a href="#démarrer">Démarrer</a> · <a href="#points-dentrée">Points d'entrée</a> · <a href="#fait-avec">Fait avec</a> · <a href="#état-du-projet">État du projet</a> · <a href="#documentation">Documentation</a> · <a href="https://hugolmty.github.io/gesture-os/">Démo en ligne</a>
+  <a href="#démarrer">Démarrer</a> · <a href="#points-dentrée">Points d'entrée</a> · <a href="#fait-avec">Fait avec</a> · <a href="#état-du-projet">État du projet</a> · <a href="#documentation">Documentation</a> · <a href="https://gesture-os.com/">Démo en ligne</a>
 </p>
 
 <p align="center">

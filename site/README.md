@@ -1,7 +1,7 @@
 # The public page
 
 A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told as a day in
-five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
+five animated moments, then a gallery of [AnubisUI](https://anubis-ui.gesture-os.com/) themes and two real demos. It
 ends with a block for developers. In French and in English.
 
 ```sh
@@ -31,7 +31,7 @@ npm run dev
 - **Nothing leaves the page**: `tasks-vision` sends usage metrics to Google on its own; the build empties that address
   and the `Content-Security-Policy` of `index.html` lets scripts reach this site only. Check both when it is updated.
 
-`.github/workflows/site.yml` puts it online from `main`: https://hugolmty.github.io/gesture-os/
+`.github/workflows/site.yml` puts it online from `main`: https://gesture-os.com/
 
 ## Link preview
 

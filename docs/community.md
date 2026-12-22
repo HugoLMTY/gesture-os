@@ -14,7 +14,7 @@
 
 ---
 
-The [Community page](https://hugolmty.github.io/gesture-os/community/) lists applications that other people made with
+The [Community page](https://gesture-os.com/community/) lists applications that other people made with
 `gesture-os/apps`. It needs nothing new from the library: an application is already a portable object, so anyone can
 publish one on npm.
 

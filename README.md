@@ -5,7 +5,7 @@
 
 <p align="center">
   <b>English</b> · <a href="README.fr.md">Français</a><br>
-  <a href="#quick-start">Quick start</a> · <a href="#entry-points">Entry points</a> · <a href="#built-with-it">Built with it</a> · <a href="#status">Status</a> · <a href="#documentation">Documentation</a> · <a href="https://hugolmty.github.io/gesture-os/">Live demo</a>
+  <a href="#quick-start">Quick start</a> · <a href="#entry-points">Entry points</a> · <a href="#built-with-it">Built with it</a> · <a href="#status">Status</a> · <a href="#documentation">Documentation</a> · <a href="https://gesture-os.com/">Live demo</a>
 </p>
 
 <p align="center">

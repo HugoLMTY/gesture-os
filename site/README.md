@@ -15,6 +15,10 @@ npm run dev
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
   works out the other colours, readable in light and in dark.
+- `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that
+  carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
+  pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The
+  three house applications are in `src/community/apps/`. `npm test` covers the reading of npm's answer.
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 
 `.github/workflows/site.yml` puts it online from `main`: https://hugolmty.github.io/gesture-os/

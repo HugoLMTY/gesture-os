@@ -11,6 +11,10 @@ on:
     branches: [main]
     paths: ['site/**', '.github/workflows/site.yml']
   workflow_dispatch:
+  # The Community page lists the npm packages found when it is built: once a day, so that a package published today is on
+  # the page tomorrow without a push.
+  schedule:
+    - cron: '17 5 * * *'
 
 permissions:
   contents: read
@@ -28,6 +32,8 @@ jobs:
       - run: npm ci
         working-directory: site
       - run: npm run typecheck
+        working-directory: site
+      - run: npm test
         working-directory: site
       - run: npm run build
         working-directory: site

@@ -15,8 +15,28 @@
         </p>
         <h2>{{ tr(m.title) }}</h2>
         <p>{{ tr(m.text) }}</p>
+        <!-- A group for `v-rise`: the row and the lists each rise like the paragraph, however tall together. -->
+        <div v-if="m.people" class="d-people" data-rise-group>
+          <div class="d-people__who" role="group" :aria-label="fr ? 'Qui' : 'Who'">
+            <button v-for="(p, k) in m.people" :key="p.id" type="button" :aria-pressed="k === (chosen[i] ?? 0)" @click="chosen[i] = k">
+              <component :is="ICONS[p.input]" :size="18" aria-hidden="true" />{{ tr(p.name) }}
+            </button>
+          </div>
+          <!-- Everyone's list in one cell: the block is as tall as the tallest, so a choice moves nothing. -->
+          <div class="d-people__does">
+            <div v-for="(p, k) in m.people" :key="p.id" :class="{ on: k === (chosen[i] ?? 0) }" :inert="k !== (chosen[i] ?? 0)">
+              <p>{{ tr(p.how) }}</p>
+              <ul>
+                <li v-for="(a, n) in p.actions" :key="n">
+                  <button type="button" :class="{ now: k === (chosen[i] ?? 0) && a.on.includes(playing[i]!) }" @click="stages[i]?.go(a.on[0]!)">{{ tr(a.text) }}</button>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
-      <Stage :scene="m.scene" :beats="m.beats" :rest="m.rest" :close="m.close" />
+      <Stage :ref="(el) => (stages[i] = el as InstanceType<typeof Stage> | null)" :scene="m.scene" :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats"
+        :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id" :close="m.close" @beat="playing[i] = $event" />
     </article>
     <p v-if="!lab" class="d-honest">{{ fr
       ? 'Des scènes imaginées pour donner des idées. Les gestes existent déjà dans GestureOS et mastok ; ces applications, elles, restent à inventer.'
@@ -27,8 +47,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { DAY, fetchLab, LAB } from './content'
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { Gamepad2, Hand, MousePointer2, PenTool, Pointer } from '@lucide/vue'
+import { DAY, fetchLab, LAB, type Input } from './content'
 import DayRail from './DayRail.vue'
 import { tr } from './shell/i18n'
 import { locale } from './shell/prefs'
@@ -38,6 +59,12 @@ import Stage from './stage/Stage.vue'
 const fr = computed(() => locale.value === 'fr')
 const lab = ref(false)
 const turning = ref(false)
+
+const ICONS: Record<Input, typeof Hand> = { mouse: MousePointer2, touch: Pointer, pen: PenTool, gamepad: Gamepad2, hand: Hand }
+// By moment: who is chosen, the beat its scene is on, and the scene's stage.
+const chosen = reactive<number[]>([])
+const playing = reactive<string[]>([])
+const stages: (InstanceType<typeof Stage> | null)[] = []
 
 /** Long enough not to be found by accident. The key fills in the same time: `.d-key` in lab.scss. */
 const HOLD = 800

@@ -6,11 +6,18 @@
 </template>
 
 <script setup lang="ts">
-import { provide, ref, type Component } from 'vue'
-import { CLOCK, still, useBeats } from './beats'
+import { computed, provide, ref, watch, type Component } from 'vue'
+import { CLOCK, paused, still, useBeats, WHO } from './beats'
 import { vParallax } from './motion'
 
-const props = defineProps<{ scene: Component; beats: string[]; rest: string; close?: boolean }>()
+const props = defineProps<{ scene: Component; beats: string[]; rest: string; close?: boolean; who?: string }>()
+const emit = defineEmits<{ beat: [name: string] }>()
 const root = ref<HTMLElement>()
-provide(CLOCK, useBeats(props, root).clock)
+const { clock, go } = useBeats(props, root)
+provide(CLOCK, clock)
+provide(WHO, computed(() => props.who))
+watch(clock.beat, (name) => emit('beat', name), { immediate: true })
+// With people, the pause button shows the chosen one's picture: a gesture stopped half way says nothing.
+watch(paused, (value) => value && props.who && go(props.rest))
+defineExpose({ go })
 </script>

@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import { startStep, within } from './score'
 
 /**
  * A scene is a list of beats played in a loop. A beat carries the name of the component it shows; a component that
@@ -20,6 +21,8 @@ export interface Clock {
   beat: ComputedRef<string>
 }
 export const CLOCK: InjectionKey<Clock> = Symbol('clock')
+/** The person whose score is playing, next to the clock: a beat's name does not always tell. */
+export const WHO: InjectionKey<ComputedRef<string | undefined>> = Symbol('who')
 
 export const nameOf = (beat: string) => beat.split(':')[0]!
 
@@ -37,37 +40,52 @@ const BEAT = 1500
 const ALONE = 2100
 
 export function useBeats(score: Score, root: Ref<HTMLElement | undefined>) {
-  const { beats } = score
-  const step = ref(still.value ? beats.indexOf(score.rest) : 0)
+  // Read at each use: the score changes with the person chosen, and the scene stays.
+  const step = ref(startStep(score.beats, score.rest, still.value))
   const held = ref<string>()
   const visible = ref(false)
-  const count = (name: string) => beats.filter((b) => nameOf(b) === name).length
+  const count = (name: string) => score.beats.filter((b) => nameOf(b) === name).length
 
   let timer = 0
   function next() {
+    const { beats } = score
     const name = held.value
     let to = (step.value + 1) % beats.length
     if (name && nameOf(beats[to]!) !== name) to = beats.findIndex((b) => nameOf(b) === name)
     step.value = to
   }
-  // `step` is not enough to restart the timer: a held component with one beat stays on the same step.
+  function schedule() {
+    clearTimeout(timer)
+    if (!visible.value || stopped.value) return
+    timer = window.setTimeout(next, count(nameOf(score.beats[step.value]!)) > 1 ? BEAT : ALONE)
+  }
+  // Before the timer's watch, so that it never reads a step of the old list.
   watch(
-    [step, visible, stopped, held],
+    () => [score.beats, score.rest],
     () => {
-      clearTimeout(timer)
-      if (!visible.value || stopped.value) return
-      timer = window.setTimeout(next, count(nameOf(beats[step.value]!)) > 1 ? BEAT : ALONE)
+      held.value = undefined
+      step.value = startStep(score.beats, score.rest, stopped.value)
+      schedule()
     },
-    { immediate: true },
   )
-  watch(still, (value) => value && (step.value = beats.indexOf(score.rest)))
+  // `step` is not enough to restart the timer: a held component with one beat stays on the same step.
+  watch([step, visible, stopped, held], schedule, { immediate: true })
+  watch(still, (value) => value && (step.value = score.beats.indexOf(score.rest)))
+
+  /** Goes to a beat, which lasts its whole time even if it was already playing. */
+  function go(beat: string) {
+    const to = score.beats.indexOf(beat)
+    if (to < 0) return
+    step.value = to
+    schedule()
+  }
 
   /** Shows one component and loops on it, until `release`. */
   function hold(name: string) {
-    const first = beats.findIndex((b) => nameOf(b) === name)
+    const first = score.beats.findIndex((b) => nameOf(b) === name)
     if (first < 0) return
     held.value = name
-    if (nameOf(beats[step.value]!) !== name) step.value = first
+    if (nameOf(score.beats[step.value]!) !== name) step.value = first
   }
   const release = () => (held.value = undefined)
 
@@ -81,13 +99,13 @@ export function useBeats(score: Score, root: Ref<HTMLElement | undefined>) {
     clearTimeout(timer)
   })
 
-  const current: ComputedRef<string> = computed(() => nameOf(beats[step.value]!))
+  const current: ComputedRef<string> = computed(() => nameOf(score.beats[step.value]!))
   const clock: Clock = {
-    is: (...list) => list.includes(beats[step.value]!),
-    span: (from, to) => step.value >= beats.indexOf(from) && step.value <= (to ? beats.indexOf(to) : beats.length - 1),
-    beat: computed(() => beats[step.value]!),
+    is: (...list) => list.includes(score.beats[step.value]!),
+    span: (from, to) => within(score.beats, step.value, from, to),
+    beat: computed(() => score.beats[step.value]!),
   }
-  return { step, current, clock, hold, release }
+  return { step, current, clock, hold, release, go }
 }
 
 /** Places a thing on the 640 × 400 stage. `--u` is one unit of that stage, whatever its real size. */

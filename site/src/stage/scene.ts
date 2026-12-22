@@ -1,9 +1,10 @@
 import { computed, inject } from 'vue'
 import { locale } from '../shell/prefs'
-import { CLOCK } from './beats'
+import { CLOCK, WHO } from './beats'
 
-/** What a scene needs: its clock, and the language of the few words it shows. */
+/** What a scene needs: its clock, who is chosen if its moment has people, and the language of the few words it shows. */
 export function useScene() {
   const clock = inject(CLOCK)!
-  return { ...clock, fr: computed(() => locale.value === 'fr') }
+  const who = inject(WHO, computed(() => undefined))
+  return { ...clock, who, fr: computed(() => locale.value === 'fr') }
 }

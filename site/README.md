@@ -13,6 +13,12 @@ npm run dev
 ```
 
 - `src/Page.vue` and `src/content.ts`: the texts.
+- The people of a moment (`people` in `src/content.ts`, styles in `src/css/people.scss`): buttons under its text, one per
+  person, with the gestures they would do. Choosing one gives the scene their beats, without remounting it; the scene
+  reads who it is with `useScene().who`; the action being played is marked, and pressing one goes to it. To add people to
+  a moment: its `people` (the first is chosen on load, and `beats` / `rest` of the moment are then the first one's), and
+  in its scene the beats they name. A scene must not rely on a beat of another person's loop: `is` and `span` are false for
+  a beat that is not in the loop playing.
 - `src/scenes/`: one drawing per scene. A scene is a list of beats played in a loop (`src/stage/beats.ts`), and CSS does
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
 - `src/css/ground.scss`: the grounds, a dot or line grid over a light grain (noise in an inline SVG, gone when more

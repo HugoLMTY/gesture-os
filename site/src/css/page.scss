@@ -252,7 +252,8 @@ $scenery-y: 0.25;
   h2 {
     max-width: 15em;
   }
-  > p:last-child {
+  // The paragraph: not the last child in a moment with people.
+  > h2 + p {
     max-width: 600px;
     margin: 18px 0 0;
     font-size: clamp(17px, 1.6vw, 21px);

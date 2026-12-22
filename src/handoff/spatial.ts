@@ -304,6 +304,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     d.pending = null
     if (d.previewPeer === null) return
     send('preview-end', d.previewPeer, { id: d.id, reason })
+    d.imageSent.delete(d.previewPeer)                 // its card is gone: coming back sends the image again
     d.previewPeer = null
     d.lastSend = -Infinity
   }
@@ -365,7 +366,10 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
         let r: unknown
         try { r = view.preview() } catch (err) { console.error(err) }
         void Promise.resolve(r).then((img) => {
-          if (drag === d && typeof img === 'string' && img !== '' && img.length <= MAX_PREVIEW_IMAGE) d.image = img
+          if (drag !== d || typeof img !== 'string' || img === '' || img.length > MAX_PREVIEW_IMAGE) return
+          d.image = img
+          // The target already has the card: send the image now, a resting pointer would never send another preview.
+          if (d.previewPeer !== null) queuePreview(d)
         }, (err) => console.error(err))
       }
       track(d, at, undefined, opts.aim !== false)

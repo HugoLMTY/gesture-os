@@ -151,6 +151,11 @@ export interface Space {
   /** The embed of a window (`null`: no registry, application unknown, never mounted). */
   embedOf(id: string): AppEmbed | null
   thumbnailOf(id: string): string | null
+  /**
+   * A fresh thumbnail of a window (`AppEmbed.capture`): asked of the application now, else the one kept. `null` for an unknown
+   * window or one without an embed. A change is told by the `thumbnail` event. Never rejects.
+   */
+  captureThumbnail(id: string): Promise<string | null>
   /** The element at this point, the front one first (the `view` layer is above the `page` layer); `part`: an edge or corner within `edge` px (default 10) of the border of a window that can be resized, `bar` within `bar` px (default 36) of its top, else `body`. */
   hit(point: Point, o?: { bar?: number; edge?: number }): SpaceHit | null
 
@@ -1093,6 +1098,12 @@ export function createSpace(o: SpaceOptions = {}): Space {
       const h = typeof id === 'string' ? held.get(id) : undefined
       if (!h) return null
       try { return h.embed.thumbnail() } catch { return null }
+    },
+    captureThumbnail(id) {
+      const h = typeof id === 'string' ? held.get(id) : undefined
+      if (!h) return Promise.resolve(null)
+      // The event follows from the registry's `runs`, through `syncEmbeds`.
+      try { return h.embed.capture() } catch { return Promise.resolve(null) }
     },
     hit(point, o2) {
       if (destroyed || !isPoint(point)) return null

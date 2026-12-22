@@ -601,7 +601,24 @@ test('the image is asked once, never blocks the drag, and goes once per target, 
   const ok = 'data:image/png;base64,' + 'A'.repeat(64 * 1024 - 22)
   const g = await plusRig({ view: { preview: () => ok } })
   g.A.sp.start({ x: 990, y: 300 }); await tick(); g.clk.advance(100); g.A.sp.move({ x: 995, y: 300 }); await g.settle()
-  assert.equal(previews(g.B).at(-1)!.body.image, ok)
+  assert.deepEqual(previews(g.B).map((m) => m.body.image).filter((i) => i !== undefined), [ok])
+})
+
+test('an image that comes after the pointer rests still reaches the target, and again after the drag left and came back', async () => {
+  let release!: (s: string) => void
+  const { A, B, clk, settle } = await plusRig({ view: { preview: () => new Promise<string>((r) => { release = r }) } })
+  A.sp.start({ x: 950, y: 300 })
+  await settle()
+  assert.equal(lastIncoming(B)!.image, null)
+  release('data:image/png;base64,QUJD')
+  await tick()
+  clk.advance(100); await settle()                           // no move
+  assert.equal(lastIncoming(B)!.image, 'data:image/png;base64,QUJD')
+  clk.advance(100); A.sp.move({ x: 500, y: 300 }); await settle()
+  assert.equal(lastIncoming(B), null)
+  clk.advance(100); A.sp.move({ x: 950, y: 300 }); await settle()
+  assert.equal(lastIncoming(B)!.image, 'data:image/png;base64,QUJD')
+  A.sp.cancel()
 })
 
 test('destroy stops everything', async () => {

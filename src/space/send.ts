@@ -36,8 +36,8 @@ export interface SpaceWindowViewLike {
   serialize(): SpaceWindowContent
   /** Opens the window here, with the state, size and options; rejects (a short message) when it cannot be opened. */
   hydrate(content: unknown, ctx?: unknown): Promise<void>
-  /** The thumbnail of the window that would be sent, else `null`. */
-  preview(): string | null
+  /** A fresh thumbnail of the window that would be sent (`space.captureThumbnail`), `null` when there is no window. */
+  preview(): Promise<string | null> | null
   /** Closes the window `serialize` chose last. Never throws. */
   close(): void
   /** Names the window to send until `aim(null)` or the end of the transfer: what `connectSpaceHandoff` does at each grab. It wins over the `id` option's default but not over an explicit one. */
@@ -146,7 +146,7 @@ export function spaceWindowView(space: Space, options: SpaceWindowViewOptions = 
     },
     preview() {
       const id = resolve()
-      return id === null ? null : space.thumbnailOf(id)
+      return id === null ? null : space.captureThumbnail(id)
     },
     close() {
       const id = kept

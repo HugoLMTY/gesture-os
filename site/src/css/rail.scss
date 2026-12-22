@@ -1,0 +1,135 @@
+// The ruler of time down the day (DayRail.vue). It takes no room and no pointer: it lies over the day's sky.
+.d-rail {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  // Dark ink on the morning's sky and light ink on the night's. The fill is the colour of the hours beside it.
+  --ink: #14181a;
+  --ink-night: #eceef0;
+  --fill: var(--primary);
+  --on-fill: var(--primary-foreground);
+  --fill-night: #6fa8ff;
+  --on-fill-night: #04163a;
+  --i: var(--ink);
+  --f: var(--fill);
+  --on: var(--on-fill);
+
+  .night {
+    --i: var(--ink-night);
+    --f: var(--fill-night);
+    --on: var(--on-fill-night);
+  }
+}
+.body--dark .d-rail {
+  --ink: #eceef0;
+}
+.d-day.d-day--lab .d-rail {
+  --ink: #e6f4fa;
+  --ink-night: #e6f4fa;
+  --fill: #6fa8ff;
+  --on-fill: #04163a;
+}
+.d-rail__line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--rail-x) - 1px);
+  width: 2px;
+
+  i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+}
+// Both turn at once, at the height of the sky (`NIGHT` in DayRail.vue) where dark and light ink read equally badly: a
+// blend from one to the other would pass through the sky's own grey.
+.d-rail__faint {
+  left: 0.5px;
+  width: 1px;
+  background: linear-gradient(color-mix(in srgb, var(--ink) 28%, transparent) 75.5%, color-mix(in srgb, var(--ink-night) 28%, transparent) 0);
+}
+.d-rail__fill {
+  left: 0;
+  width: 2px;
+  background: linear-gradient(var(--fill) 75.5%, var(--fill-night) 0);
+  clip-path: inset(0 0 calc(100% - var(--rail-y, 0px)) 0);
+}
+.d-rail__tick,
+.d-rail__node {
+  position: absolute;
+  left: var(--rail-x);
+  translate: -50% -50%;
+}
+.d-rail__tick {
+  width: 5px;
+  height: 1px;
+  background: color-mix(in srgb, var(--i) 35%, transparent);
+}
+.d-rail__node {
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid color-mix(in srgb, var(--i) 70%, transparent);
+  border-radius: 50%;
+  transition: background-color 0.2s, border-color 0.2s;
+
+  &.passed {
+    border-color: var(--f);
+    background: var(--f);
+  }
+  // To the hour beside it. Its place is measured from inside the border.
+  b {
+    position: absolute;
+    top: 50%;
+    left: 11px;
+    height: 1px;
+    margin-top: -0.5px;
+    background: color-mix(in srgb, var(--i) 28%, transparent);
+  }
+}
+.d-rail__track {
+  position: absolute;
+  left: var(--rail-x);
+  width: 0;
+}
+.d-rail__now {
+  position: sticky;
+  top: 45vh;
+  height: 0;
+
+  span {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--f);
+    translate: -50% -50%;
+  }
+}
+.d-rail--chip .d-rail__now span {
+  width: 38px;
+  height: 20px;
+  border-radius: 10px;
+  color: var(--on);
+  font: 500 11px / 20px var(--s-mono);
+  text-align: center;
+}
+.d-rail--phone {
+  // No gutter there, and the drawings are as wide as the window: they pass over the line, not the marker.
+  z-index: auto;
+
+  .d-rail__track {
+    z-index: 1;
+  }
+  .d-rail__node {
+    width: 7px;
+    height: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-rail__node {
+    transition: none;
+  }
+}

@@ -1,6 +1,7 @@
 <!-- A day in five moments, and another one behind it: hold an hour long enough and the inventor's day takes its place. -->
 <template>
   <section id="day" class="d-day" :class="{ 'd-day--lab g-lines': lab, 'd-day--turn': turning }" tabindex="-1" :aria-label="lab ? (fr ? 'Une journée au labo' : 'A day in the lab') : (fr ? 'Une journée' : 'A day')">
+    <DayRail :hours="(lab ? LAB : DAY).map((m) => m.hour)" />
     <article v-for="(m, i) in lab ? LAB : DAY" :key="`${lab}-${i}`" class="d-moment" data-rise-group>
       <div class="d-moment__text" data-rise-group>
         <p class="d-hour">
@@ -27,6 +28,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { DAY, fetchLab, LAB } from './content'
+import DayRail from './DayRail.vue'
 import { tr } from './shell/i18n'
 import { locale } from './shell/prefs'
 import { still, stopped } from './stage/beats'

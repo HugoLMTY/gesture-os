@@ -128,10 +128,10 @@ import Inputs from './scenes/Inputs.vue'
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')
 
-// An `href` turns a credit into a link: Strive has no address yet.
+// An `href` turns a credit into a link.
 const credits: { name: string; mark: Component; href?: string }[] = [
   { name: 'Improba', mark: ImprobaMark, href: 'https://improba.fr/' },
-  { name: 'Strive', mark: StriveMark },
+  { name: 'Strive', mark: StriveMark, href: 'https://strive-airsoft.com/' },
 ]
 
 // Loaded apart: the page shows before the real components are there.

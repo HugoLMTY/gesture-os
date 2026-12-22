@@ -2,7 +2,8 @@
 
 A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told as a day in
 five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
-ends with a block for developers. In French and in English.
+ends with a block for developers. In French and in English. A ruler of time runs down the left of the day (`src/DayRail.vue`):
+a node at each moment's hour, and a marker that the scroll carries down with the time it is there.
 
 ```sh
 cd site

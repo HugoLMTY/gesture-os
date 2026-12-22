@@ -40,31 +40,13 @@ try {
     if (missing.length) throw new Error(`Fonts not loaded: ${missing.map((font) => font.family)}. Run npm install.`)
   }, `${address.host}${address.pathname}`.replace(/\/$/, ''))
   if (failed.length) throw new Error(`Not loaded: ${failed.join(', ')}`)
-  // Chromium dithers gradients, and that noise doubles the PNG: the channels are rounded to steps of 2, unseen.
-  const shot = await page.screenshot()
-  const smaller = await page.evaluate(async (source) => {
-    const image = new Image()
-    image.src = source
-    await image.decode()
-    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
-    const context = canvas.getContext('2d')
-    context.drawImage(image, 0, 0)
-    const pixels = context.getImageData(0, 0, image.width, image.height)
-    for (let i = 0; i < pixels.data.length; i++) pixels.data[i] = Math.min(255, Math.round(pixels.data[i] / 2) * 2)
-    context.putImageData(pixels, 0, 0)
-    return canvas.toDataURL('image/png')
-  }, `data:image/png;base64,${shot.toString('base64')}`)
-  // Screenshot again rather than keep the canvas's PNG: this one has no alpha channel.
-  await page.setContent(`<body style="margin:0"><img src="${smaller}" /></body>`, { waitUntil: 'load' })
   await page.screenshot({ path: join(site, 'public/og.png') })
 
-  // The tile's corners and its glossy rim are dropped: iOS draws its own.
-  const favicon = readFileSync(join(site, 'public/favicon.svg'), 'utf8')
-    .replace(/<rect x="1"[^>]*\/>/, '')
-    .replace(' rx="16"', '')
+  // The tile's corners are dropped: iOS draws its own.
+  const favicon = readFileSync(join(site, 'public/favicon.svg'), 'utf8').replace(' rx="16"', '')
   await page.setViewportSize({ width: 180, height: 180 })
   await page.setContent(
-    `<body style="margin:0;height:180px;display:grid;place-items:center;background:#127884">
+    `<body style="margin:0;height:180px;display:grid;place-items:center;background:#0E7C86">
       <img width="180" height="180" src="data:image/svg+xml,${encodeURIComponent(favicon)}" />`,
     { waitUntil: 'load' },
   )

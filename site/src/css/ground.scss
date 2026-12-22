@@ -1,0 +1,46 @@
+// The flat ground's texture, shared with the sister sites: dots 2px wide every 28px, in the text colour at 14% (light) or
+// 12% (dark), the first one 14px from the edge; or 1px lines every 56px (two dot pitches, on the dots), at 6% or 5%.
+// Flat colour only: the gradients below just draw the dots and lines.
+// `g-dots` and `g-lines` draw on an element's background. With `g-fade` the pattern is drawn behind the content and fades
+// out towards the bottom edge (`--g-fade-to` picks another). `--g-ink` replaces the text colour on a ground with its own.
+:root {
+  --g-pitch: 28px;
+  --g-dot: 2px;
+  --g-dot-alpha: 14%;
+  --g-line-alpha: 6%;
+}
+body.body--dark {
+  --g-dot-alpha: 12%;
+  --g-line-alpha: 5%;
+}
+
+// `--g-layers` is a list of `background` layers: a rule that must restate a ground writes `var(--g-layers) <colour>`.
+.g-dots {
+  --g-color: color-mix(in srgb, var(--g-ink, var(--foreground)) var(--g-dot-alpha), transparent);
+  --g-layers: radial-gradient(circle, var(--g-color) calc(var(--g-dot) / 2 - 0.25px), transparent calc(var(--g-dot) / 2 + 0.25px)) 0 0 /
+    var(--g-pitch) var(--g-pitch);
+}
+.g-lines {
+  --g-color: color-mix(in srgb, var(--g-ink, var(--foreground)) var(--g-line-alpha), transparent);
+  --g-layers:
+    linear-gradient(var(--g-color) 1px, transparent 1px) 0 calc(var(--g-pitch) / 2) / 100% calc(var(--g-pitch) * 2),
+    linear-gradient(90deg, var(--g-color) 1px, transparent 1px) calc(var(--g-pitch) / 2) 0 / calc(var(--g-pitch) * 2) 100%;
+}
+.g-dots:not(.g-fade),
+.g-lines:not(.g-fade) {
+  background: var(--g-layers);
+}
+.g-fade {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--g-layers);
+    mask-image: linear-gradient(var(--g-fade-to, to bottom), #000 60%, transparent);
+    pointer-events: none;
+  }
+}

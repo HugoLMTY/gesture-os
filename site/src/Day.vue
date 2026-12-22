@@ -1,6 +1,6 @@
 <!-- A day in five moments, and another one behind it: hold an hour long enough and the inventor's day takes its place. -->
 <template>
-  <section id="day" class="d-day" :class="{ 'd-day--lab': lab, 'd-day--turn': turning }" tabindex="-1" :aria-label="lab ? (fr ? 'Une journée au labo' : 'A day in the lab') : (fr ? 'Une journée' : 'A day')">
+  <section id="day" class="d-day" :class="{ 'd-day--lab g-lines': lab, 'd-day--turn': turning }" tabindex="-1" :aria-label="lab ? (fr ? 'Une journée au labo' : 'A day in the lab') : (fr ? 'Une journée' : 'A day')">
     <article v-for="(m, i) in lab ? LAB : DAY" :key="`${lab}-${i}`" class="d-moment">
       <div class="d-moment__text">
         <p class="d-hour">

@@ -160,13 +160,164 @@
   gap: 0;
   align-items: stretch;
 }
-.c-project__image {
+// The screens: one image per view, its place held by the ratio before it loads.
+.c-shots {
+  position: relative;
+  border-bottom: 1px solid var(--s-line);
+}
+.c-project .c-shots__strip {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+
+  li {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  // The card cuts what overflows it: the outline goes inside.
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: -2px;
+  }
+}
+.c-shots__open {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  border-bottom: 1px solid var(--s-line);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: -4px;
+  }
+}
+// A round button, a finger wide.
+.c-round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+}
+.c-shots__prev,
+.c-shots__next {
+  position: absolute;
+  top: calc(50% - 22px);
+}
+.c-shots__prev {
+  left: 8px;
+}
+.c-shots__next {
+  right: 8px;
+}
+.c-card .c-shots__count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  font: 500 12px var(--s-mono);
+  pointer-events: none;
+}
+
+// ---- one screen, large
+.c-viewer {
+  // As wide as the window allows, or as high: the image keeps 16:10, the two bars take about 150px.
+  width: max(280px, min(100vw - 16px, (100dvh - 150px) * 1.6));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  opacity: 0;
+  transition: opacity 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+
+  &::backdrop {
+    background: color-mix(in srgb, var(--background) 85%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  &[open],
+  &[open]::backdrop {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  figure,
+  p {
+    margin: 0;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: contain;
+    background: var(--s-frame);
+  }
+}
+.c-viewer__head,
+.c-viewer__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+}
+.c-viewer__name {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  font: 650 17px var(--s-title);
+  overflow-wrap: anywhere;
+}
+.c-viewer__count {
+  color: var(--s-dim);
+  font: 500 12px var(--s-mono);
+}
+.c-viewer figcaption {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 .c-project__body {
   display: flex;
@@ -459,6 +610,10 @@ a.c-chip:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .c-stage {
     animation: none;
+  }
+  .c-viewer,
+  .c-viewer::backdrop {
+    transition: none;
   }
   .c-stage__home,
   .c-stage__pause,

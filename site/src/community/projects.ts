@@ -1,6 +1,6 @@
 // The project cards of the Community page ("Built with GestureOS"): what the build and the page share. Pure. The cards
 // themselves are read by `skill/card/card.mjs`, the same reader a project uses on its own card.
-import type { CardInput, ProjectCard } from '../../../skill/card/card.mjs'
+import type { CardInput, LocalizedText, ProjectCard } from '../../../skill/card/card.mjs'
 import type { MastokLocale } from 'mastok'
 import { REPO } from './links.ts'
 
@@ -11,6 +11,9 @@ export function orderProjects(cards: ProjectCard[], order: string[]): ProjectCar
   const rank = (c: ProjectCard) => (order.includes(c.id) ? order.indexOf(c.id) : order.length)
   return [...cards].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'en'))
 }
+
+/** A card's text in the page's language, else English. French spaces its punctuation: no line starts with the mark. */
+export const localText = (value: LocalizedText, locale: MastokLocale): string => (value[locale] ?? value.en).replace(/ (?=[:;!?»])/g, '\u00a0')
 
 /** The modules that have a page in `docs/`. */
 const PAGES = ['gestures', 'panels', 'layout', 'hands', 'apps', 'home', 'grid', 'pages', 'presence', 'handoff', 'relay', 'view']

@@ -6,6 +6,7 @@
 
     <ul class="c-projects">
       <li v-for="p in projects" :key="p.id" class="c-card c-project" :style="p.accent ? { '--card-accent': p.accent } : undefined">
+        <ProjectShots v-if="p.images" :name="p.name" :images="p.images" @open="(i, from) => viewer?.open(p.name, p.images!, i, from)" />
         <div class="c-project__body">
           <p class="c-project__group">{{ [p.group, p.by && `${fr ? 'par' : 'by'} ${p.by}`].filter(Boolean).join(' · ') }}</p>
           <h3 class="c-project__name">
@@ -42,20 +43,24 @@
         </div>
       </li>
     </ul>
+
+    <ShotViewer ref="viewer" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { ArrowUpRight, Gamepad2, Hand, Keyboard, MousePointer2, PenTool, Pointer, Smartphone } from '@lucide/vue'
 import { projects } from 'virtual:community'
 import type { CardCompanion, CardInput, LocalizedText } from '../../../skill/card/card.mjs'
 import { locale } from '../shell/prefs'
-import { INPUT_LABELS, moduleDoc, moduleLabel } from './projects'
+import { INPUT_LABELS, localText, moduleDoc, moduleLabel } from './projects'
+import ProjectShots from './ProjectShots.vue'
+import ShotViewer from './ShotViewer.vue'
 
 const fr = computed(() => locale.value === 'fr')
-// French spaces its punctuation: the space must not let a line start with the mark.
-const text = (value: LocalizedText) => (value[locale.value] ?? value.en).replace(/ (?=[:;!?»])/g, '\u00a0')
+const text = (value: LocalizedText) => localText(value, locale.value)
+const viewer = ref<InstanceType<typeof ShotViewer>>()
 
 const ICONS: Record<CardInput, Component> = {
   mouse: MousePointer2,

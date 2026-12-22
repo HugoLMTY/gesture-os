@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { parseCard, type ProjectCard } from '../../../skill/card/card.mjs'
-import { moduleDoc, moduleLabel, orderProjects } from './projects.ts'
+import { localText, moduleDoc, moduleLabel, orderProjects } from './projects.ts'
 
 const card = (id: string, name = id) => ({ id, name }) as ProjectCard
 const ids = (cards: ProjectCard[]) => cards.map((c) => c.id)
@@ -40,4 +40,10 @@ test('our own cards all pass', () => {
       return result.card
     })
   assert.equal(orderProjects(cards, order).length, cards.length)
+})
+
+test('a text falls back to English, and French punctuation does not break off', () => {
+  assert.equal(localText({ en: 'A : b' }, 'fr'), 'A\u00a0: b')
+  assert.equal(localText({ en: 'x', fr: 'Une : chose' }, 'fr'), 'Une\u00a0: chose')
+  assert.equal(localText({ en: 'x', fr: 'y' }, 'en'), 'x')
 })

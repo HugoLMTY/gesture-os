@@ -52,6 +52,7 @@ interface Active {
   owner: Rec | null; dragType: 'drag' | 'holdDrag' | null
   timer: { h: unknown } | null
   inside: ((x: number, y: number) => boolean) | null
+  keep: (() => boolean) | null   // keepOnMultitouch
   prog: { cancel: (() => void) | null; started: boolean } | null   // holdProgress ticker of this press
 }
 // Multi-finger tap tracking (starts when a second finger cancels the primary press).
@@ -161,6 +162,10 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
   const callInside = (r: Active, x: number, y: number): boolean => {
     try { return r.inside ? r.inside(x, y) !== false : true } catch (err) { console.error(err); return true }
   }
+  /** A throwing `keepOnMultitouch` counts as false. */
+  const callKeep = (r: Active): boolean => {
+    try { return r.keep?.() === true } catch (err) { console.error(err); return false }
+  }
   const endPress = (r: Active) => { disarm(r); stopProgress(r); if (press === r) press = null }
 
   // ---- hold progress (only while a holdProgress handler listens and the press waits for its hold) ----
@@ -248,7 +253,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     const r: Active = {
       pointerId: i.pointerId, kind: i.kind, button: i.button,
       p: pressDown(i.kind, i.x, i.y, t, null), data: {}, target: i.target, native: i.native,
-      owner: null, dragType: null, timer: null, inside: null, prog: null,
+      owner: null, dragType: null, timer: null, inside: null, keep: null, prog: null,
     }
     press = r
     // 'press' handlers may override the hold delay and the click window: for each key, the first
@@ -260,6 +265,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       if (!res || typeof res !== 'object') continue
       const o = res as PressOverrides
       if (r.inside === null && typeof o.inside === 'function') r.inside = o.inside
+      if (r.keep === null && typeof o.keepOnMultitouch === 'function') r.keep = o.keepOnMultitouch
       if (o.sticky === true) sticky = true
       if (!gotHold && o.holdMs !== undefined) { holdMs = o.holdMs; gotHold = true }
       if (!gotClick && 'clickMs' in o) {
@@ -325,8 +331,8 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
         const first = touches.size === 0
         touches.set(i.pointerId, { x0: i.x, y0: i.y })
         if (press) {
-          // Extra finger: ignored while a handler owns the drag, otherwise it cancels the press.
-          if (press.kind === 'touch' && !press.owner) startMulti(press, t)
+          // Extra finger: ignored while a handler owns the drag or the press keeps itself, otherwise it cancels the press.
+          if (press.kind === 'touch' && !press.owner && !callKeep(press)) startMulti(press, t)
           return
         }
         if (multi) { multi.max = Math.max(multi.max, touches.size); multi.downs.push({ x0: i.x, y0: i.y }); return }

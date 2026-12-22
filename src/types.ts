@@ -66,6 +66,8 @@ export interface PressOverrides {
   holdMs?: number | null; clickMs?: number; inside?: (x: number, y: number) => boolean
   /** While the press waits, moving neither disarms the hold nor starts a drag; with `holdMs: null` it never holds and never drags. Default false. */
   sticky?: boolean
+  /** Asked when a second finger arrives on a press nobody owns yet: true keeps the press (the extra finger is ignored) instead of cancelling it. Default: cancel. */
+  keepOnMultitouch?: () => boolean
 }
 export type HandlerResult = boolean | void | PressOverrides
 export type Handler = (e: GestureEvent) => HandlerResult

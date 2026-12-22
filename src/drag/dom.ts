@@ -16,6 +16,10 @@ export interface DragInfo {
   source: HTMLElement
   /** `options.data(source)`, read once at the start (default: a copy of the source's `dataset`). */
   data: unknown
+  /** Everything dragged: `source` first, then the others in the order they were added (`multiple`). */
+  sources: HTMLElement[]
+  /** `items[i]` is `options.data(sources[i])`, read once when it joined. */
+  items: unknown[]
   /** Pointer position (client px). */
   x: number
   y: number
@@ -28,6 +32,8 @@ export interface DragOverInfo extends DragInfo {
   accepted: boolean
 }
 export interface DragTargetInfo extends DragInfo { target: HTMLElement }
+export interface DragAddInfo extends DragInfo { added: HTMLElement }
+export interface DragRemoveInfo extends DragInfo { removed: HTMLElement }
 export interface DragCancelInfo extends DragInfo {
   reason: DragCancelReason
   /** The target the pointer was over when it ended (`refused`), else `null`. */
@@ -44,6 +50,11 @@ export interface DragOptions {
   data?: (source: HTMLElement) => unknown
   /** May `source` be dropped on `target`? Evaluated at the start for every target of the page, and for each target that appears; a throw is a refusal. */
   accept?: (source: HTMLElement, target: HTMLElement) => boolean
+  /**
+   * While a finger (or a pen) holds a source, a tap of another finger on a source adds it to the drag, a tap on an added
+   * one removes it. A function says whether `candidate` may join the held `source` (a throw is a refusal). Default false.
+   */
+  multiple?: boolean | ((source: HTMLElement, candidate: HTMLElement) => boolean)
   /** A finger (or a pen) must stay still this long on a source before it follows. Default 400. A mouse needs no hold. */
   holdMs?: number
   /** A mouse moves this far before the drag starts (px). Default 6. With a shared `gestures` it is the instance's `tapPx` instead. */
@@ -75,6 +86,10 @@ export interface DragOptions {
   setTimeout?: (fn: () => void, ms: number) => unknown
   clearTimeout?: (handle: any) => void
   onStart?: (e: DragInfo) => void
+  /** A source joined the drag (`multiple`). */
+  onAdd?: (e: DragAddInfo) => void
+  /** An added source left the drag. */
+  onRemove?: (e: DragRemoveInfo) => void
   /** The target under the pointer changed (`target: null`: over none). */
   onOver?: (e: DragOverInfo) => void
   /** The pointer stayed on an accepting target for `openDelayMs`. The drag goes on. */
@@ -88,8 +103,10 @@ export interface DragOptions {
 export interface DragState {
   phase: 'idle' | 'pending' | 'dragging'
   source: HTMLElement | null
+  /** Everything dragged, `source` first. Empty when idle. */
+  sources: HTMLElement[]
   over: HTMLElement | null
-  /** `over` accepts the source. */
+  /** `over` accepts every source. */
   accepted: boolean
 }
 
@@ -139,6 +156,10 @@ interface Cur {
   grab: { x: number; y: number }
   lifted: boolean
   data: unknown
+  sources: HTMLElement[]
+  items: unknown[]
+  /** Extra fingers may add sources: `multiple`, held by a real finger or pen. */
+  multi: boolean
   ghost: Ghost | null
   frameCancel: (() => void) | null
   undo: (() => void)[]
@@ -157,6 +178,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
   const holdMs = options.holdMs ?? 400
   const startPx = options.startPx ?? 6
   const holdCancelPx = options.holdCancelPx ?? 8
+  const multiple = options.multiple ?? false
   const ghostOpt = options.ghost ?? 'clone'
   const ghostScale = options.ghostScale ?? 0.6
   const scrollOpt = options.scroll === false ? null : { zone: options.scroll?.zone ?? 60, speed: options.scroll?.speed ?? 18 }
@@ -190,7 +212,14 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     if (!fn) return
     try { fn(e) } catch (err) { console.error(err) }
   }
-  const info = (c: Cur): DragInfo => ({ source: c.src, data: c.data, x: c.x, y: c.y, pointer: c.kind })
+  const info = (c: Cur): DragInfo =>
+    ({ source: c.src, data: c.data, sources: [...c.sources], items: [...c.items], x: c.x, y: c.y, pointer: c.kind })
+  const readData = (el: HTMLElement): unknown => {
+    try { return options.data ? options.data(el) : { ...el.dataset } } catch (err) { console.error(err); return null }
+  }
+  const vibrate = (c: Cur) => {
+    if (c.kind !== 'mouse') { try { win?.navigator?.vibrate?.(15) } catch { /* no haptics */ } }
+  }
 
   // ---- finding things
 
@@ -246,6 +275,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     }
     el.setAttribute('aria-hidden', 'true')
     el.setAttribute('data-gos-ghost', '')
+    el.removeAttribute('data-gos-count')
     Object.assign(el.style, {
       position: 'fixed', left: '0', top: '0', margin: '0', zIndex: '10000', pointerEvents: 'none',
       transformOrigin: '0 0', transition: 'none', opacity: '0', willChange: 'transform, opacity',
@@ -380,6 +410,86 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     guardOff = off
   }
 
+  // ---- several sources: the extra fingers
+
+  const toggle = (c: Cur, el: HTMLElement) => {
+    if (el === c.src) return
+    const i = c.sources.indexOf(el)
+    if (i < 0) {
+      if (typeof multiple === 'function') {
+        try { if (!multiple(c.src, el)) return } catch (err) { console.error(err); return }
+      }
+      c.items.push(readData(el))
+      c.sources.push(el)
+      el.setAttribute('data-gos-dragging', '')
+    } else {
+      c.sources.splice(i, 1)
+      c.items.splice(i, 1)
+      el.removeAttribute('data-gos-dragging')
+    }
+    if (c.ghost) setAttr(c.ghost.el, 'data-gos-count', c.sources.length > 1 ? String(c.sources.length) : null)
+    if (i < 0) core.add(el); else core.remove(el)
+    if (cur !== c) return   // cancelled from `onOver`
+    markRefused(allTargets())
+    vibrate(c)
+    if (i < 0) call(options.onAdd, { ...info(c), added: el })
+    else call(options.onRemove, { ...info(c), removed: el })
+  }
+
+  /** The extra fingers that are down, with the source each one went down on. */
+  const fingers = new Map<number, { x: number; y: number; src: HTMLElement | null; slid: boolean }>()
+  let unwatch: (() => void) | null = null
+  const holding = (): Cur | null => (cur?.lifted && cur.multi ? cur : null)
+
+  /**
+   * Listens to the extra fingers, from the lift until the drag has ended and they are all up. In the capture phase of the
+   * window, and stopped there: the app, its buttons and the Gestures instance never hear of them.
+   */
+  const watchFingers = () => {
+    if (unwatch || !win) return
+    const slid = (f: { x: number; y: number }, ev: PointerEvent) => Math.hypot(ev.clientX - f.x, ev.clientY - f.y) > holdCancelPx
+    const onDown = (ev: PointerEvent) => {
+      const c = holding()
+      // A first finger once the drag is over: the fingers we knew are gone, even those whose `up` never came.
+      if (!c) { if (ev.isPrimary && ev.pointerType === 'touch') unwatch?.(); return }
+      if (ev.pointerType !== 'touch' || ev.pointerId === c.pointerId) return
+      ev.stopPropagation()
+      fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, src: sourceOf(ev.target), slid: false })
+    }
+    const onMove = (ev: PointerEvent) => {
+      const f = fingers.get(ev.pointerId)
+      if (!f) return
+      ev.stopPropagation()
+      if (slid(f, ev)) f.slid = true
+    }
+    const onEnd = (ev: PointerEvent) => {
+      const f = fingers.get(ev.pointerId)
+      if (!f) return
+      ev.stopPropagation()
+      fingers.delete(ev.pointerId)
+      const c = holding()
+      if (c) {
+        if (ev.type === 'pointerup' && f.src && !f.slid && !slid(f, ev)) toggle(c, f.src)
+      } else if (fingers.size === 0) { unwatch?.(); guardClick() }   // it outlived the drag: its click may still come
+    }
+    // While something is held: no click (a programmatic one passes) and no menu.
+    const onClick = (ev: Event) => { if (holding() && ev.isTrusted !== false) { ev.stopPropagation(); ev.preventDefault() } }
+    // No double-tap zoom and no click from a finger that taps.
+    const onTouchEnd = (ev: Event) => { if (holding() && ev.cancelable) ev.preventDefault() }
+    const bindings: [string, (ev: never) => void][] = [
+      ['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onEnd], ['pointercancel', onEnd],
+      ['click', onClick], ['contextmenu', onClick],
+    ]
+    for (const [type, fn] of bindings) win.addEventListener(type, fn as EventListener, true)
+    win.addEventListener('touchend', onTouchEnd, { passive: false })
+    unwatch = () => {
+      for (const [type, fn] of bindings) win.removeEventListener(type, fn as EventListener, true)
+      win.removeEventListener('touchend', onTouchEnd)
+      fingers.clear()
+      unwatch = null
+    }
+  }
+
   const tick = (c: Cur) => {
     c.frameCancel = null
     if (cur !== c || !c.lifted) return
@@ -399,7 +509,8 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     if (c.lifted) return true
     if (core.state.phase !== 'pending' || core.state.source !== c.src || !doc) return false
     c.x = e.x; c.y = e.y
-    try { c.data = options.data ? options.data(c.src) : { ...c.src.dataset } } catch (err) { console.error(err); c.data = null }
+    c.data = readData(c.src)
+    c.items = [c.data]
     c.lifted = true
     c.reduced = !!win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
     // The pointer is captured by the element it went down on; free it so the events stay reliable if that element goes away.
@@ -410,7 +521,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     c.src.setAttribute('data-gos-dragging', '')
     doc.documentElement.setAttribute('data-gos-drag-active', c.kind)
     c.undo.push(() => {
-      c.src.removeAttribute('data-gos-dragging')
+      for (const s of c.sources) s.removeAttribute('data-gos-dragging')
       doc.documentElement.removeAttribute('data-gos-drag-active')
     })
     const body = doc.body
@@ -420,7 +531,14 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
       body.style.cursor = 'grabbing'
       c.undo.push(() => { body.style.userSelect = before.userSelect; body.style.cursor = before.cursor })
     }
-    if (c.kind !== 'mouse') { try { win?.navigator?.vibrate?.(15) } catch { /* no haptics */ } }
+    vibrate(c)
+    if (c.multi) {
+      watchFingers()
+      c.undo.push(() => {
+        for (const f of fingers.values()) f.src = null   // still down at the end: adds nothing
+        if (fingers.size === 0) unwatch?.()
+      })
+    }
     const Obs = (win as unknown as { MutationObserver?: typeof MutationObserver } | undefined)?.MutationObserver ?? (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver
     if (Obs && body) {
       const mo = new Obs(() => { c.dirty = true })
@@ -476,15 +594,17 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
   }
 
   /** What blocks the page while a source is pressed: text selection, the touch long-press menu and (once held) the scroll. */
-  const arm = (c: Cur) => {
+  const arm = (c: Cur, touched: unknown) => {
     if (!win) return
     const block = (ev: Event) => { ev.preventDefault() }
     const blockScroll = (ev: Event) => { if (c.lifted && ev.cancelable) ev.preventDefault() }
     win.addEventListener('selectstart', block, true)
     win.addEventListener('contextmenu', block, true)
     // The browser reads whether a non-passive `touchmove` listener exists at the start of the touch: register it now,
-    // prevent only once the source is lifted.
-    if (c.kind !== 'mouse') win.addEventListener('touchmove', blockScroll, { passive: false } as AddEventListenerOptions)
+    // prevent only once the source is lifted. Touch events keep the node the finger went down on: once it leaves the DOM
+    // (a folder opened in its place) they no longer reach the window, so that node listens too (preventing twice is harmless).
+    const scrollFrom: EventTarget[] = c.kind === 'mouse' ? [] : isEl(touched) ? [win, touched] : [win]
+    for (const t of scrollFrom) t.addEventListener('touchmove', blockScroll, { passive: false })
     // A press that no handler resolved (another owner took it) must not leave us lifted.
     const end = (ev: Event) => {
       if ((ev as PointerEvent).pointerId !== c.pointerId) return
@@ -495,7 +615,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     c.undo.push(() => {
       win.removeEventListener('selectstart', block, true)
       win.removeEventListener('contextmenu', block, true)
-      win.removeEventListener('touchmove', blockScroll)
+      for (const t of scrollFrom) t.removeEventListener('touchmove', blockScroll)
       win.removeEventListener('pointerup', end)
       win.removeEventListener('pointercancel', end)
     })
@@ -525,15 +645,19 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
       const r = src.getBoundingClientRect()
       const c: Cur = {
         src, pointerId: e.pointerId, kind: e.kind, x: e.x, y: e.y, grab: { x: e.x - r.left, y: e.y - r.top },
-        lifted: false, data: null, ghost: null, frameCancel: null, undo: [], reduced: false, dirty: false,
+        lifted: false, data: null, sources: [src], items: [], ghost: null, frameCancel: null, undo: [], reduced: false, dirty: false,
+        multi: multiple !== false && e.kind !== 'mouse' && e.native !== undefined,   // a virtual pointer has no DOM event
       }
       cur = c
       e.data[OWNER] = c
-      arm(c)
+      arm(c, e.target)
       // A mouse drags as soon as it moves. A finger waits for its hold (a scroll before it is not ours), wherever it goes
       // within `holdCancelPx`.
       if (e.kind === 'mouse') return { holdMs: null }
-      return { holdMs, sticky: true, inside: (x: number, y: number) => c.lifted || Math.hypot(x - e.x0, y - e.y0) <= holdCancelPx }
+      return {
+        holdMs, sticky: true, inside: (x: number, y: number) => c.lifted || Math.hypot(x - e.x0, y - e.y0) <= holdCancelPx,
+        ...(c.multi ? { keepOnMultitouch: () => c.lifted } : {}),
+      }
     }, { priority, id: 'drag.press', label: 'Source pressed' }),
     // The hold of a finger lifts the source at once (ghost, haptics, scroll lock); the first move after it is the drag.
     g.on('held', (e) => { const c = ownerOf(e); if (c) lift(c, e) }, { priority, id: 'drag.held', label: 'Source held' }),
@@ -596,13 +720,14 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     get state() {
       reap()
       const s = core.state
-      return { phase: s.phase, source: s.source, over: s.over, accepted: s.accepted }
+      return { phase: s.phase, source: s.source, sources: s.sources, over: s.over, accepted: s.accepted }
     },
     destroy() {
       if (destroyed) return
       const c = cur
       if (c) abort(c, 'api')
       destroyed = true
+      unwatch?.()
       detach?.()
       root.removeEventListener('dragstart', onDragStart, true)
       for (const off of offs) off()

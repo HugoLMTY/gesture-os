@@ -65,7 +65,8 @@ stateDiagram-v2
 - **One active press at a time.** The first pointer down owns the press; other mouse or pen downs are ignored until it
   ends.
 - **A second finger cancels** a pending touch press (`cancel`, reason `multitouch`) and starts multi-tap tracking.
-  Once a drag is *owned*, extra fingers are ignored: the owner keeps it.
+  Once a drag is *owned*, extra fingers are ignored: the owner keeps it. A press can also keep itself before that
+  (`keepOnMultitouch`, [per-press overrides](#per-press-overrides)).
 - **Escape, window blur and `pointercancel`** cancel the press; a drag in progress gets an `end` with
   `cancelled: true` so you can undo.
 
@@ -165,6 +166,7 @@ wins.
 | `{ clickMs: number }` | Replace `clickMs` (the longest a tap may last) for this press. |
 | `{ inside: (x, y) => boolean }` | Cancel the press when the pointer leaves an area (see below). |
 | `{ sticky: true }` | While the press waits, moving neither disarms the hold nor starts a drag (for a trembling cursor); with `holdMs: null` it never holds and never drags. See [Holding without a button](virtual-pointer.md#holding-without-a-button). |
+| `{ keepOnMultitouch: () => boolean }` | Asked when a second finger arrives on a press nobody owns yet: `true` keeps the press (the extra finger is ignored), no `cancel`, no multi-tap. A lifted source of [drag and drop](drag.md#several-items) uses it. |
 
 ```ts
 gestures.on('press', (e) => (isSlider(e.target) ? { holdMs: null } : undefined))
@@ -338,6 +340,8 @@ interface PressOverrides {
   holdMs?: number | null
   clickMs?: number
   inside?: (x: number, y: number) => boolean
+  sticky?: boolean
+  keepOnMultitouch?: () => boolean
 }
 ```
 

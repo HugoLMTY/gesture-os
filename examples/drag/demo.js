@@ -53,7 +53,12 @@ refreshCounts()
 const itemOf = (src) => src.closest('li')
 const parentOf = (li) => li.parentElement.closest('li.folder, #lib')
 
+/** The dragged items, without those already inside another dragged one (they travel with it). */
+const itemsOf = (sources) => sources.map(itemOf).filter((li, _, all) => !all.some((o) => o !== li && o.contains(li)))
+
 const drag = createDrag(lib, {
+  // A finger holds one, taps of another finger add the rest.
+  multiple: true,
   // Folders accept everything except where the item already is, itself and what it contains.
   accept(src, dst) {
     const item = itemOf(src)
@@ -62,13 +67,13 @@ const drag = createDrag(lib, {
   data: (src) => ({ id: itemOf(src).dataset.id }),
   scroll: { zone: 60, speed: 18 },
   onOpen: ({ target }) => { if (target.matches('li.folder')) target.setAttribute('data-open', ''); say('Opened ' + target.querySelector('.name').textContent) },
-  onDrop({ source, target, data }) {
-    const item = itemOf(source)
+  onDrop({ sources, target }) {
+    const moved = itemsOf(sources)
     const into = target.id === 'lib' ? lib : target.querySelector(':scope > ul.children')
-    into.append(item)
+    into.append(...moved)
     if (target.matches('li.folder')) target.setAttribute('data-open', '')
     refreshCounts()
-    say(`${data.id} → ${target.id === 'lib' ? 'root' : target.dataset.id}`)
+    say(`${moved.map((li) => li.dataset.id).join(', ')} → ${target.id === 'lib' ? 'root' : target.dataset.id}`)
   },
   onCancel: ({ reason }) => say(`Cancelled (${reason}).`),
   onHoldProgress: ({ source, progress, phase }) => {

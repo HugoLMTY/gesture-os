@@ -15,6 +15,13 @@ npm run dev
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
   works out the other colours, readable in light and in dark.
+- `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that
+  carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
+  pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The
+  three house applications are in `src/community/apps/`. `npm test` covers the reading of npm's answer.
+- `src/community/projects/`: the cards of "Built with GestureOS", one JSON file per project and `order.json`, read at
+  build by `skill/card/card.mjs`; the screens of their `images` go in `public/community/projects/`. A wrong card stops the build
+  (`docs/community.md`, "Show your project").
 - `src/dev/`: the block for developers, with its install command and code sample.
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 - `src/demos/hands/`: "Use my hand". Nothing of it, nor the model (`public/mediapipe/`, 7.8 MB, committed) nor the

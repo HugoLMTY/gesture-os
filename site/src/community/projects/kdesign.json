@@ -1,0 +1,45 @@
+{
+  "card": 1,
+  "id": "kdesign",
+  "name": "KDesign",
+  "status": "planned",
+  "tagline": {
+    "en": "From a picture to an embroidery file",
+    "fr": "D'une image à un fichier de broderie"
+  },
+  "description": {
+    "en": "Turns a picture into stitches, with a workshop, a simulation and an export. Its library moves designs between groups by drag and drop, with a mouse, a finger or a pen. Next: hand that drag and drop over to GestureOS.",
+    "fr": "Transforme une image en points de broderie, avec un atelier, une simulation et un export. Sa bibliothèque range les motifs dans des groupes par glisser-déposer, à la souris, au doigt ou au stylet. La suite : confier ce glisser-déposer à GestureOS."
+  },
+  "uses": [
+    "drag"
+  ],
+  "inputs": [
+    "mouse",
+    "touch",
+    "pen"
+  ],
+  "images": [
+    {
+      "file": "kdesign-1.jpg",
+      "alt": {
+        "en": "The workshop: a flower picture with its settings, and the same flower turned into stitches in three threads",
+        "fr": "L'atelier : l'image d'une fleur et ses réglages, et la même fleur transformée en points de broderie à trois fils"
+      }
+    },
+    {
+      "file": "kdesign-2.jpg",
+      "alt": {
+        "en": "The library of designs, with a flower design being dragged onto the group named Fleurs",
+        "fr": "La bibliothèque de motifs, avec une broderie de fleur glissée sur le groupe Fleurs"
+      }
+    },
+    {
+      "file": "kdesign-3.jpg",
+      "alt": {
+        "en": "The simulation of a sailboat being sewn stitch by stitch, with the player controls and the list of threads",
+        "fr": "La simulation d'un voilier cousu point par point, avec les commandes de lecture et la liste des fils"
+      }
+    }
+  ]
+}

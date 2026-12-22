@@ -235,6 +235,11 @@ Le [guide de démarrage](docs/getting-started.md) continue avec le modèle menta
 framework. Chaque dossier de [`examples/`](examples) tourne depuis un clone : `npm ci && npm run build`, `npx serve .`,
 puis ouvrez `/examples/panels/`.
 
+Sans clone, le [projet de départ](examples/starter) (Vite, TypeScript, le paquet publié) s'ouvre dans le navigateur
+[sur StackBlitz](https://stackblitz.com/github/HugoLMTY/gesture-os/tree/main/examples/starter). Et si vous hésitez entre
+GestureOS et Hammer.js, @use-gesture, interact.js ou les Pointer Events bruts, la page [Comparé à](docs/compare.md) les
+met côte à côte (en anglais).
+
 ## Points d'entrée
 
 | Import | Ce qu'il apporte | Demande |
@@ -335,6 +340,7 @@ système fait pour un ordinateur : les entrées, les fenêtres, un accueil avec 
 | [Handoff](docs/handoff.md) · [Presence](docs/presence.md) · [Relay](docs/relay.md) | Plusieurs écrans, plusieurs personnes |
 | [Testing](docs/testing.md) | Gestes, commandes et mains dans un simple test Node |
 | [API reference](docs/api.md) | Chaque export de chaque point d'entrée |
+| [Compared to](docs/compare.md) | GestureOS à côté des Pointer Events, de Hammer.js, de @use-gesture et d'interact.js |
 
 L'[accueil de la documentation](docs/README.md) ajoute un schéma de l'ensemble et une liste de recettes, et
 [`SPEC.md`](SPEC.md) fait foi pour le comportement.

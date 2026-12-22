@@ -227,6 +227,11 @@ The [getting started guide](docs/getting-started.md) goes from there to the ment
 wiring. Each folder of [`examples/`](examples) runs from a clone: `npm ci && npm run build`, `npx serve .`, then open
 `/examples/panels/`.
 
+Without a clone, the [starter](examples/starter) (Vite, TypeScript, the published package) opens in the browser
+[on StackBlitz](https://stackblitz.com/github/HugoLMTY/gesture-os/tree/main/examples/starter). And if you are weighing
+GestureOS against Hammer.js, @use-gesture, interact.js or raw Pointer Events, [Compared to](docs/compare.md) lays them
+side by side.
+
 ## Entry points
 
 | Import | What it gives you | Needs |
@@ -323,6 +328,7 @@ input, windows, a home with its applications, and the link between screens.
 | [Handoff](docs/handoff.md) · [Presence](docs/presence.md) · [Relay](docs/relay.md) | Several screens, several people |
 | [Testing](docs/testing.md) | Gestures, commands and hands in a plain Node test |
 | [API reference](docs/api.md) | Every export of every entry point |
+| [Compared to](docs/compare.md) | GestureOS next to Pointer Events, Hammer.js, @use-gesture and interact.js |
 
 The [documentation home](docs/README.md) adds a map of how the pieces fit and a list of recipes, and
 [`SPEC.md`](SPEC.md) is the source of truth for the behaviour.

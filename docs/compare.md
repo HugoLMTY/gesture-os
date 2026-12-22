@@ -60,7 +60,7 @@ interact.js does much more with the dragged thing: resizing from edges, drop zon
 two-finger gestures with angle and scale, several interactions at once. It also has `tap`, `doubletap` and `hold` events,
 and a `hold` option that starts a drag or resize only after a delay.
 
-GestureOS does not resize or drop elements from its core (its `panels`, `grid` and, in 0.9, `drag` modules cover narrower
+GestureOS does not resize or drop elements from its core (its `panels` and `grid` modules (and `drag`, in the 0.9 release candidate) cover narrower
 cases). Its job is earlier: deciding what a press means and who gets it, for mouse, touch, pen or a
 [virtual pointer](virtual-pointer.md) driven by a gamepad or a hand.
 

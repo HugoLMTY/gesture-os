@@ -73,8 +73,26 @@
       </section>
     </main>
 
-    <footer class="d-foot">
-      <a href="https://improba.fr/" target="_blank" rel="noopener">{{ fr ? 'Propulsé par Improba' : 'Powered by Improba' }}</a>
+    <!-- Not `d-foot`: a drawn monitor's stand has that class (inputs.scss). -->
+    <footer class="d-credits">
+      <!-- One child, so the signature rises as one block (`v-rise`). -->
+      <div class="d-credits__line">
+        <span class="d-credits__label">{{ fr ? 'Propulsé par' : 'Powered by' }}</span>
+        <div class="d-credits__pair">
+          <component
+            :is="c.href ? 'a' : 'span'"
+            v-for="c in credits"
+            :key="c.name"
+            class="d-credits__one"
+            :href="c.href"
+            :target="c.href ? '_blank' : undefined"
+            :rel="c.href ? 'noopener' : undefined"
+          >
+            <component :is="c.mark" class="d-credits__mark" />
+            <span>{{ c.name }}</span>
+          </component>
+        </div>
+      </div>
     </footer>
 
     <div class="d-tools">
@@ -92,6 +110,8 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { ArrowUpRight, Moon, Pause, Play, Sun } from '@lucide/vue'
+import ImprobaMark from './brand/ImprobaMark.vue'
+import StriveMark from './brand/StriveMark.vue'
 import Developers from './dev/Developers.vue'
 import DemoBoundary from './shell/DemoBoundary.vue'
 import { t } from './shell/i18n'
@@ -107,6 +127,12 @@ import Inputs from './scenes/Inputs.vue'
 
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')
+
+// An `href` turns a credit into a link: Strive has no address yet.
+const credits: { name: string; mark: Component; href?: string }[] = [
+  { name: 'Improba', mark: ImprobaMark, href: 'https://improba.fr/' },
+  { name: 'Strive', mark: StriveMark },
+]
 
 // Loaded apart: the page shows before the real components are there.
 const windows = () => import('./demos/Windows.vue').then((m) => m.default as Component)

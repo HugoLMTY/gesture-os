@@ -25,7 +25,7 @@
       <section class="d-inputs">
         <h2>{{ fr ? 'Le même geste, avec ce que vous avez sous la main.' : 'The same gesture, with whatever is at hand.' }}</h2>
         <p>{{ fr ? 'Une souris, un doigt, un stylet, une manette, ou rien du tout.' : 'A mouse, a finger, a pen, a gamepad, or nothing at all.' }}</p>
-        <Stage :scene="InputsScene" :beats="['mouse', 'finger', 'pen', 'pad', 'hand']" rest="hand" />
+        <Inputs />
       </section>
 
       <section id="day" class="d-day" tabindex="-1" :aria-label="fr ? 'Une journée' : 'A day'">
@@ -94,7 +94,7 @@ import { DAY } from './content'
 import Themes from './themes/Themes.vue'
 import { chosen, liveStyle } from './themes/state'
 import HeroScene from './scenes/HeroScene.vue'
-import InputsScene from './scenes/InputsScene.vue'
+import Inputs from './scenes/Inputs.vue'
 
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')

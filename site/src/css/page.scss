@@ -202,36 +202,6 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   }
 }
 
-// ---- inputs
-.d-track {
-  border-radius: u(2);
-  background: var(--s-line);
-}
-.d-slot {
-  border: 1.5px dashed color-mix(in srgb, var(--foreground) 28%, transparent);
-  border-radius: u(14);
-}
-.d-tool {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: u(10);
-  border-radius: u(26);
-  color: var(--s-dim);
-
-  svg {
-    width: u(50);
-    stroke-width: 2;
-  }
-  b {
-    font-size: u(16);
-  }
-  &.on {
-    background: var(--primary);
-    color: var(--primary-foreground);
-  }
-}
-
 // ---- the day: one sky from the morning to the night
 .d-day {
   --night: #10131f;

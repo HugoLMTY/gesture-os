@@ -1,0 +1,301 @@
+// The Community page. It reuses the classes of page.scss (header, hero, sections, buttons, the frame of a demo).
+.c-page {
+  --s-target: 44px;
+  // Room for the theme button under the last links.
+  padding-bottom: 76px;
+
+  .s-langs button {
+    height: var(--s-target);
+  }
+  // One column that never grows past the page: without it a long package name widens the whole section, cut off unseen.
+  .d-try {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.c-brand {
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+// A link that stands alone, tall enough for a finger.
+.c-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}
+
+// ---- the examples
+.c-live {
+  // The height is kept while the stage loads.
+  --c-stage: 420px;
+  min-height: calc(var(--c-stage) + 2px);
+  max-width: 900px;
+}
+.c-stage {
+  display: flex;
+  flex-direction: column;
+  height: var(--c-stage);
+  animation: c-appear 0.3s ease both;
+}
+@keyframes c-appear {
+  from {
+    opacity: 0;
+  }
+}
+.c-stage__bar {
+  // The title stays in the middle whatever the two buttons measure.
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-bottom: 1px solid var(--s-line);
+}
+.c-stage__title {
+  text-align: center;
+  white-space: nowrap;
+  font: 650 15px var(--s-title);
+}
+// The two buttons keep their room and fade.
+.c-stage__home,
+.c-stage__pause {
+  transition: opacity 0.2s ease, visibility 0s;
+}
+.c-stage__home {
+  justify-self: start;
+}
+.c-stage__pause {
+  justify-self: end;
+}
+.c-stage .c-stage__home--away,
+.c-stage .c-stage__pause--away {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+}
+.c-stage__screen {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+
+  .ma-stage {
+    position: absolute;
+    inset: 0;
+    // Only the application in front takes the pointer: under the others is the launcher.
+    pointer-events: none;
+  }
+  .ma-app {
+    background: var(--card);
+  }
+}
+.c-stage__launcher {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 28px;
+  height: 100%;
+  padding: 16px;
+  text-align: center;
+
+  p {
+    max-width: 360px;
+    margin: 0;
+    color: var(--s-dim);
+  }
+}
+.c-stage__icons {
+  display: flex;
+  justify-content: center;
+  gap: clamp(20px, 6vw, 48px);
+}
+@media (max-width: 500px) {
+  .c-live {
+    --c-stage: 360px;
+  }
+}
+.c-sources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+// ---- npm
+.c-warning {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+
+  svg {
+    flex: none;
+    margin-top: 0.3em;
+  }
+}
+.d-try > .c-warning {
+  font-size: 16px;
+}
+.c-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 36px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.c-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--s-line);
+  border-radius: 20px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+
+  h3,
+  p {
+    max-width: 100%;
+    margin: 0;
+  }
+  h3 {
+    font-size: 19px;
+    line-height: 1.3;
+  }
+}
+.c-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.c-tag {
+  padding: 2px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  font: 500 12px var(--s-mono);
+}
+.c-tag--picked {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.c-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: auto !important;
+  padding-top: 8px;
+  color: var(--s-dim);
+  font-size: 13px;
+}
+.c-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 900px;
+  min-height: 240px;
+  margin-top: 36px;
+  padding: 28px 20px;
+  border: 1.5px dashed var(--s-line);
+  border-radius: 24px;
+
+  h3,
+  p {
+    margin: 0;
+  }
+  h3 {
+    font-size: 22px;
+  }
+  p {
+    color: var(--s-dim);
+  }
+  code {
+    font-family: var(--s-mono);
+    color: var(--foreground);
+  }
+}
+
+// ---- make yours
+.c-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  width: 100%;
+  max-width: 760px;
+  margin: 44px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font-size: 21px;
+  }
+  p {
+    margin: 8px 0 12px;
+    color: var(--s-dim);
+  }
+}
+.c-steps__number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 600 14px var(--s-mono);
+}
+.c-code {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+  background: var(--s-frame);
+  font: 13px / 1.6 var(--s-mono);
+  tab-size: 2;
+}
+.d-try > .c-next {
+  font-size: 16px;
+}
+
+// ---- footer
+.c-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 32px;
+  margin-top: 90px;
+  padding: 24px 16px 0;
+  border-top: 1px solid var(--s-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-stage {
+    animation: none;
+  }
+  .c-stage__home,
+  .c-stage__pause,
+  .c-stage .c-stage__home--away,
+  .c-stage .c-stage__pause--away {
+    transition: none;
+  }
+}

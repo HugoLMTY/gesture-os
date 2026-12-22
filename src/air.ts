@@ -369,7 +369,9 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
 
   const down = (o: { button?: Button; mods?: Partial<Mods> } = {}): void => {
     if (destroyed) return
-    if (press && !(press.type === 'fallback' && !fallback?.isDown)) return
+    // a press that does not exist (over nothing, or ended by the fallback) does not block the next one: `isDown` is
+    // false then, so a caller may well never release it
+    if (press && press.type !== 'void' && !(press.type === 'fallback' && !fallback?.isDown)) return
     press = null
     const button = o.button ?? 'left'
     const mods: Mods = { ...NO_MODS, ...o.mods }

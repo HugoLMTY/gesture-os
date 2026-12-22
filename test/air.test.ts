@@ -406,6 +406,18 @@ test('a press over nothing or a skipped element: nothing sent, isDown false, up 
   assert.equal(air.over, null)
 })
 
+test('a press over nothing never released does not block the next one', () => {
+  const { p } = bar()
+  const air = p.make()
+  air.move(2000, 2000)
+  air.down()
+  air.move(10, 10)
+  p.clear()
+  air.down()
+  assert.equal(air.isDown, true)
+  assert.ok(p.sent.some((s) => s.type === 'pointerdown'))
+})
+
 test('down finds the element again: the page may have changed', () => {
   const { p, a, b } = bar()
   const air = p.make()

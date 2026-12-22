@@ -448,6 +448,10 @@ A handle is how a view is dragged towards another screen: see [Handoff › Placi
 
 </details>
 
+A layout can also be driven by an [air pointer](virtual-pointer.md#on-the-page-the-air-pointer) (a hand, a gamepad)
+with nothing to change: it reads the same pointer events. A renderer only adds `[data-gos-air]` next to its `:hover`
+and `[data-gos-air="down"]` next to its `:active`.
+
 ## Commands, keys, navigation
 
 `createLayoutCore` makes its own [commands](commands.md) instance (`layout.commands`), or takes yours. The items' `key`s

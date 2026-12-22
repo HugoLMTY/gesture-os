@@ -277,6 +277,10 @@ of handlers (`field.on`), stamps `e.actor` on every event, and takes a `map` hoo
 wall) that cancels a press leaving it. See [Several pointers at once](docs/virtual-pointer.md#several-pointers-at-once)
 and `examples/field/`.
 
+**On the page.** `createAirPointer` is a cursor that is not the mouse (a hand, a gamepad) clicking and dragging what
+the page already draws, with synthetic `PointerEvent`s. See
+[On the page: the air pointer](docs/virtual-pointer.md#on-the-page-the-air-pointer) and `examples/air/`.
+
 ## Used in
 
 | | |

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+A cursor that is not the mouse can act on the page.
+
+- Air pointer: `createAirPointer` (root entry), a `VirtualPointer` that hovers, presses, drags and clicks DOM elements with synthetic `PointerEvent`s, holds its own capture, gives the focus, sets range inputs and mirrors `:hover` / `:active` with `data-gos-air`; with `airLabel`, `AIR_CONTROLS`, `AIR_TAP_PX`, `through` + `fallback` for the app's own surface. So layout items, panels and the other DOM modules work with a hand. Guide in `docs/virtual-pointer.md`, example `examples/air/`. Additive.
+- Virtual pointer: `VirtualPointer` has an optional `leave()` ("the cursor is gone"). Additive.
+- Hands: when the viewfinder stops (hand gone, source lost, `cancel()`, `destroy()`, the recognizer disabled or replaced), the pointer is cancelled and `leave()` is called. Fix: disabling or replacing `finder` while aiming used to leave the pointer as it was.
+
 ## 0.9.0-rc.9 (2026-12-22)
 
 Drag and drop with a finger: a fix, and several items at once. Everything else of rc.8 below is unchanged.

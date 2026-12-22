@@ -315,6 +315,16 @@ const hands = createHands({ config, pointer, screen: () => ({ width: innerWidth,
 hands.use('finder')
 ```
 
+To point at what the page already draws (buttons, layout items, panels) instead, give it an
+[air pointer](virtual-pointer.md#on-the-page-the-air-pointer): the lowered index is then a `click`. When the viewfinder
+stops, the pointer's `leave()` is called, so nothing stays hovered.
+
+```ts
+import { createAirPointer } from 'gesture-os'
+const hands = createHands({ config, pointer: createAirPointer({ slop: 8 }) })
+hands.use('finder')
+```
+
 ## Config
 
 Under `hands` in the [config file](configuration.md). `resolveHandsConfig(...layers)` reads `layer.hands`;

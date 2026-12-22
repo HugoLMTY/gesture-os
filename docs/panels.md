@@ -82,7 +82,7 @@ el.querySelector('[data-action=close]')!.addEventListener('click', () => logs.hi
 
 A press on a `button`, `a`, `input`, `select`, `textarea` or `[data-gos-no-drag]` inside the bar never starts a drag.
 The bar of a panel that is [out of its host](#leaving-the-host) is also a `data-gos-handle` of the page.
-`isolate` (default `true`) stops `pointerdown` at the root, so the map or canvas below does not also react. Pass your
+An [air pointer](virtual-pointer.md#on-the-page-the-air-pointer) drags a title bar like a mouse. `isolate` (default `true`) stops `pointerdown` at the root, so the map or canvas below does not also react. Pass your
 own `gestures` to share one instance with the app; otherwise a private one is used, whose tap tolerance is
 `panels.dragPx` (or `press.tapPx` when `null`).
 

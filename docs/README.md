@@ -6,7 +6,7 @@
 
 **Everything you need to turn raw input into gestures, commands, windows, grids and menus.**
 
-[Getting started](getting-started.md) · [Guides](#guides) · [API reference](api.md) · [Recipes](#recipes) · [Support](../README.md#support) · [Back to the project](../README.md)
+[Getting started](getting-started.md) · [Guides](#guides) · [API reference](api.md) · [Recipes](#recipes) · [Compared to](compare.md) · [Support](../README.md#support) · [Back to the project](../README.md)
 
 </div>
 

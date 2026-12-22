@@ -428,8 +428,9 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 
     button {
       min-height: 88px;
+      padding-inline: 0;
       border-radius: 18px;
-      font-size: clamp(11.5px, 3.4vw, 14px);
+      font-size: clamp(11px, 3.4vw, 14px);
     }
     svg {
       width: 34px;

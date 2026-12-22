@@ -1,10 +1,67 @@
 {
-  "card": 1, "id": "teardown", "name": "Teardown", "group": "Strive", "status": "using",
-  "tagline": { "en": "A 3D workbench for small electronic devices", "fr": "Un établi 3D pour les petits appareils électroniques" },
-  "description": {
-    "en": "Draw the circuit, build it on a breadboard, arrange the real boards in space, then wrap them in a case you can print. GestureOS runs its floating menus and layout, the two-finger view, hand tracking from a camera, and the shared canvas: several people on one project, and a canvas passed from one screen to the next.",
-    "fr": "Dessiner le circuit, le monter sur une plaque d'essai, placer les vraies cartes dans l'espace, puis les habiller d'un boîtier à imprimer. GestureOS y tient les menus flottants et la mise en page, la vue à deux doigts, le suivi des mains à la caméra et le canvas partagé : plusieurs personnes sur un projet, et un canvas qui passe d'un écran au voisin."
+  "card": 1,
+  "id": "teardown",
+  "name": "Teardown",
+  "group": "Strive",
+  "status": "using",
+  "tagline": {
+    "en": "A 3D workbench for small electronic devices",
+    "fr": "Un établi 3D pour les petits appareils électroniques"
   },
-  "uses": ["apps", "gestures", "handoff", "hands", "layout", "panels", "presence", "relay", "transport", "view"],
-  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch", "hands"], "accent": "#E9F149"
+  "description": {
+    "en": "Draw the circuit, build it on a breadboard, arrange the real boards in space, then hand the assembly to Foundry for its case. GestureOS runs its floating menus and layout, the two-finger view, hand tracking from a camera, and the shared canvas: several people on one project, and a canvas passed from one screen to the next.",
+    "fr": "Dessiner le circuit, le monter sur une plaque d'essai, placer les vraies cartes dans l'espace, puis passer le montage à Foundry pour son boîtier. GestureOS y tient les menus flottants et la mise en page, la vue à deux doigts, le suivi des mains à la caméra et le canvas partagé : plusieurs personnes sur un projet, et un canvas qui passe d'un écran au voisin."
+  },
+  "uses": [
+    "apps",
+    "gestures",
+    "handoff",
+    "hands",
+    "layout",
+    "panels",
+    "presence",
+    "relay",
+    "transport",
+    "view"
+  ],
+  "with": [
+    "mastok",
+    "anubis-ui"
+  ],
+  "inputs": [
+    "mouse",
+    "touch",
+    "hands"
+  ],
+  "accent": "#E9F149",
+  "images": [
+    {
+      "file": "teardown-1.jpg",
+      "alt": {
+        "en": "A breadboard circuit with a servo motor in the 3D bench, the parts library in a floating panel",
+        "fr": "Un circuit sur plaque d'essai avec un servomoteur au banc 3D, la bibliothèque dans un panneau flottant"
+      }
+    },
+    {
+      "file": "teardown-2.jpg",
+      "alt": {
+        "en": "Real boards in 3D with the Layers panel open and a second screen's cursor asking about the LEDs",
+        "fr": "Les vraies cartes en 3D, le panneau Calques ouvert et le curseur d'un second écran qui parle des LED"
+      }
+    },
+    {
+      "file": "teardown-3.jpg",
+      "alt": {
+        "en": "A hand aims at the NFC module in the 3D view, with the gesture camera panel showing the tracked hand",
+        "fr": "Une main vise le module NFC dans la vue 3D, le panneau de la caméra des gestes montre la main suivie"
+      }
+    },
+    {
+      "file": "teardown-4.jpg",
+      "alt": {
+        "en": "The wiring diagram with the parts library and a context menu open on a board pin",
+        "fr": "Le schéma de câblage, la bibliothèque et un menu contextuel ouvert sur une broche de la carte"
+      }
+    }
+  ]
 }

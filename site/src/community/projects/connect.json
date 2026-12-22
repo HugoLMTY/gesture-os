@@ -1,10 +1,53 @@
 {
-  "card": 1, "id": "connect", "name": "Connect", "group": "Strive", "status": "using",
-  "tagline": { "en": "Runs a live-action game on a map of the field", "fr": "Fait tourner un jeu grandeur nature sur la carte du terrain" },
-  "description": {
-    "en": "Badges, objectives and spawn points of a live-action game, followed over a radio network from a desktop app or a kiosk. GestureOS handles the long press on the map and the floating menus that arrange themselves around it.",
-    "fr": "Badges, objectifs et points de réapparition d'un jeu grandeur nature, suivis par radio depuis une application de bureau ou une borne. GestureOS y gère l'appui long sur la carte et les menus flottants qui se rangent autour."
+  "card": 1,
+  "id": "connect",
+  "name": "Connect",
+  "group": "Strive",
+  "status": "using",
+  "tagline": {
+    "en": "Runs a live-action game on a map of the field",
+    "fr": "Fait tourner un jeu grandeur nature sur la carte du terrain"
   },
-  "uses": ["gestures", "layout", "panels"],
-  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch"], "accent": "#E9F149"
+  "description": {
+    "en": "Badges, objectives and spawn points of a live-action game, followed over a radio network from a desktop app or a kiosk. GestureOS handles the long press on the map, with a mouse or a pen, and the floating windows that arrange themselves around it.",
+    "fr": "Badges, objectifs et points de réapparition d'un jeu grandeur nature, suivis par radio depuis une application de bureau ou une borne. GestureOS y gère l'appui long sur la carte, à la souris ou au stylet, et les fenêtres flottantes qui se rangent autour."
+  },
+  "uses": [
+    "gestures",
+    "layout",
+    "panels"
+  ],
+  "with": [
+    "mastok",
+    "anubis-ui"
+  ],
+  "inputs": [
+    "mouse",
+    "touch",
+    "pen"
+  ],
+  "accent": "#E9F149",
+  "images": [
+    {
+      "file": "connect-1.jpg",
+      "alt": {
+        "en": "A game in progress on a field plan: objectives and spawn points in team colours, with time, score and team windows",
+        "fr": "Une partie en cours sur le plan du terrain : objectifs et réapparitions aux couleurs des équipes, fenêtres Temps, Score et Équipes"
+      }
+    },
+    {
+      "file": "connect-2.jpg",
+      "alt": {
+        "en": "Floating windows over the game map, one being dragged, with the stack of window buttons unfolded",
+        "fr": "Des fenêtres flottantes sur la carte de la partie, l'une déplacée, et la pile de boutons des fenêtres déployée"
+      }
+    },
+    {
+      "file": "connect-3.jpg",
+      "alt": {
+        "en": "The menu opened by a long press on the map, listing the objectives and spawn points to place there",
+        "fr": "Le menu ouvert par un appui long sur la carte, avec les objectifs et réapparitions à placer à cet endroit"
+      }
+    }
+  ]
 }

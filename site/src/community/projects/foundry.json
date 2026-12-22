@@ -1,10 +1,67 @@
 {
-  "card": 1, "id": "foundry", "name": "Foundry", "group": "Strive", "status": "using",
-  "tagline": { "en": "Printable cases and parts, generated offline", "fr": "Boîtiers et pièces imprimables, générés hors ligne" },
+  "card": 1,
+  "id": "foundry",
+  "name": "Foundry",
+  "group": "Strive",
+  "status": "using",
+  "tagline": {
+    "en": "Printable cases and parts, generated offline",
+    "fr": "Boîtiers et pièces imprimables, générés hors ligne"
+  },
   "description": {
     "en": "A parametric generator for cases and parts: pick a model, set its dimensions, get exact solids to print. GestureOS runs the layout and floating menus, the drag and drop of the plate library, hand tracking, and presence between screens.",
     "fr": "Un générateur paramétrique de boîtiers et de pièces : choisir un modèle, régler ses cotes, obtenir des solides exacts à imprimer. GestureOS y tient la mise en page et les menus flottants, le glisser-déposer de la bibliothèque de planches, le suivi des mains et la présence entre écrans."
   },
-  "uses": ["drag", "gestures", "handoff", "hands", "layout", "panels", "presence", "transport", "view"],
-  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch", "hands"], "accent": "#E9F149"
+  "uses": [
+    "drag",
+    "gestures",
+    "handoff",
+    "hands",
+    "layout",
+    "panels",
+    "presence",
+    "transport",
+    "view"
+  ],
+  "with": [
+    "mastok",
+    "anubis-ui"
+  ],
+  "inputs": [
+    "mouse",
+    "touch",
+    "keyboard",
+    "hands"
+  ],
+  "accent": "#E9F149",
+  "images": [
+    {
+      "file": "foundry-1.jpg",
+      "alt": {
+        "en": "A generated case in 3D, lid open on its circuit board, with the inner dimensions in the settings panel",
+        "fr": "Un boîtier généré en 3D, ouvert sur sa carte électronique, avec les cotes intérieures dans le panneau de réglages"
+      }
+    },
+    {
+      "file": "foundry-2.jpg",
+      "alt": {
+        "en": "A magnetic plate being dragged from the plate library onto the lid of the case",
+        "fr": "Une planche aimantée glissée depuis la bibliothèque de planches vers le couvercle du boîtier"
+      }
+    },
+    {
+      "file": "foundry-3.jpg",
+      "alt": {
+        "en": "A tracked hand aiming at the lid: a ring names the part, with the hand's outline in the camera window",
+        "fr": "Une main suivie vise le couvercle : un anneau nomme la pièce, avec le tracé de la main dans la fenêtre caméra"
+      }
+    },
+    {
+      "file": "foundry-4.jpg",
+      "alt": {
+        "en": "A context menu open on the lid of the case, next to the floating settings panel",
+        "fr": "Un menu contextuel ouvert sur le couvercle du boîtier, à côté du panneau de réglages flottant"
+      }
+    }
+  ]
 }

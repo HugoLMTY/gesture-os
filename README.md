@@ -5,7 +5,7 @@
 
 <p align="center">
   <b>English</b> · <a href="README.fr.md">Français</a><br>
-  <a href="#quick-start">Quick start</a> · <a href="#entry-points">Entry points</a> · <a href="#built-with-it">Built with it</a> · <a href="#status">Status</a> · <a href="#documentation">Documentation</a> · <a href="https://hugolmty.github.io/gesture-os/">Live demo</a>
+  <a href="#quick-start">Quick start</a> · <a href="#entry-points">Entry points</a> · <a href="#built-with-it">Built with it</a> · <a href="#status">Status</a> · <a href="#documentation">Documentation</a> · <a href="https://hugolmty.github.io/gesture-os/docs/">API reference</a> · <a href="https://hugolmty.github.io/gesture-os/">Live demo</a>
 </p>
 
 <p align="center">
@@ -322,7 +322,7 @@ input, windows, a home with its applications, and the link between screens.
 | [Apps](docs/apps.md) · [Home](docs/home.md) | Applications and their home screen |
 | [Handoff](docs/handoff.md) · [Presence](docs/presence.md) · [Relay](docs/relay.md) | Several screens, several people |
 | [Testing](docs/testing.md) | Gestures, commands and hands in a plain Node test |
-| [API reference](docs/api.md) | Every export of every entry point |
+| [API reference](https://hugolmty.github.io/gesture-os/docs/) | Every export of every entry point, one page each, read from the sources ([as one file](docs/api.md)) |
 
 The [documentation home](docs/README.md) adds a map of how the pieces fit and a list of recipes, and
 [`SPEC.md`](SPEC.md) is the source of truth for the behaviour.

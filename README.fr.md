@@ -5,7 +5,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>Français</b><br>
-  <a href="#démarrer">Démarrer</a> · <a href="#points-dentrée">Points d'entrée</a> · <a href="#fait-avec">Fait avec</a> · <a href="#état-du-projet">État du projet</a> · <a href="#documentation">Documentation</a> · <a href="https://hugolmty.github.io/gesture-os/">Démo en ligne</a>
+  <a href="#démarrer">Démarrer</a> · <a href="#points-dentrée">Points d'entrée</a> · <a href="#fait-avec">Fait avec</a> · <a href="#état-du-projet">État du projet</a> · <a href="#documentation">Documentation</a> · <a href="https://hugolmty.github.io/gesture-os/docs/">Référence de l'API</a> · <a href="https://hugolmty.github.io/gesture-os/">Démo en ligne</a>
 </p>
 
 <p align="center">
@@ -334,7 +334,7 @@ système fait pour un ordinateur : les entrées, les fenêtres, un accueil avec 
 | [Apps](docs/apps.md) · [Home](docs/home.md) | Les applications et leur écran d'accueil |
 | [Handoff](docs/handoff.md) · [Presence](docs/presence.md) · [Relay](docs/relay.md) | Plusieurs écrans, plusieurs personnes |
 | [Testing](docs/testing.md) | Gestes, commandes et mains dans un simple test Node |
-| [API reference](docs/api.md) | Chaque export de chaque point d'entrée |
+| [API reference](https://hugolmty.github.io/gesture-os/docs/) | Chaque export de chaque point d'entrée, une page chacun, lu dans les sources ([en un seul fichier](docs/api.md)) |
 
 L'[accueil de la documentation](docs/README.md) ajoute un schéma de l'ensemble et une liste de recettes, et
 [`SPEC.md`](SPEC.md) fait foi pour le comportement.

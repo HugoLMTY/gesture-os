@@ -164,7 +164,8 @@ figcaption {
   gap: 4cqw;
   box-sizing: border-box;
   height: 100%;
-  padding: max(64px, 9cqw) 5cqw max(64px, 8cqw);
+  overflow: hidden;
+  padding: max(64px, 9cqw) 5cqw 0;
   font-size: clamp(9px, 2.2cqw, 16px);
 }
 .board header {
@@ -212,9 +213,18 @@ figcaption {
   color: var(--muted-foreground);
   font-size: 0.85em;
 }
+/* The round button stays at the bottom of the screen, whatever the font of the theme takes: a long list fades under it. */
+.board__days {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 110px), transparent calc(100% - 56px));
+}
 .board :deep(.mh-handle) {
-  flex: none;
-  margin-top: auto;
+  position: absolute;
+  bottom: 14px;
+  left: calc(50% - var(--mh-handle-size, 48px) / 2);
+  z-index: 2;
 }
 .scene :deep(.mh-edges) {
   --mh-in-w: var(--card-w);

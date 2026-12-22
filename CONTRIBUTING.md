@@ -1,7 +1,13 @@
 # Contributing
 
-Bug reports, documentation fixes and pull requests are welcome. GestureOS is maintained by one person: small, focused
-pull requests are the easiest to review.
+GestureOS is a side project, and for now I keep the code in my own hands: **pull requests from outside are not accepted
+yet**. What helps today:
+
+- an issue, for a bug, a question or an idea;
+- a fork: the project is MIT-licensed, so take it where you need it;
+- telling what you built with it.
+
+The rest of this page is for working on the code in a fork. It is also how the repository itself is worked on.
 
 ## Set up
 
@@ -15,7 +21,7 @@ npm ci
 
 `npm ci` also builds `dist/`.
 
-## Before a pull request
+## Check a change
 
 ```sh
 npm run typecheck
@@ -23,7 +29,7 @@ npm test
 npm run build
 ```
 
-CI runs the type check and the tests on every pull request. To run one test file: `node --test test/press.test.ts`.
+CI runs the type check and the tests on this repository's branches. To run one test file: `node --test test/press.test.ts`.
 
 If you changed the public page (`site/`), run these too:
 
@@ -48,7 +54,7 @@ npm run build
 ## Behaviour and API
 
 - [`SPEC.md`](SPEC.md) is the source of truth for the behaviour. If your change alters it, change the spec in the same
-  pull request.
+  change.
 - A change to the API comes with its documentation: the feature's guide in `docs/` and its line in
   [`docs/api.md`](docs/api.md).
 - A change of behaviour comes with a test.
@@ -59,7 +65,7 @@ npm run build
 
 ## Branches and releases
 
-Pull requests target `main`. Work for the coming minor version targets the branch `next`, which carries a release
+The current version lives on `main`. Work for the coming minor version goes to the branch `next`, which carries a release
 candidate.
 
 A release is a `version` bump: once a version that is not yet on npm is merged into `main`, the workflow publishes it,

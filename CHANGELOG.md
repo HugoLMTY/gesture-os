@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.8 (2026-12-22)
 
-The card of a window sent to another screen shows its picture.
+The card of a window sent to another screen shows its picture. Everything else of rc.7 below is unchanged.
 
 - Apps: `AppEmbed.capture()` asks the instance for a thumbnail now and resolves with it, else with the one kept (at the latest after `CAPTURE_TIMEOUT`, 400 ms; a late answer is still kept; `null` for a stopped embed; never rejects). An older answer no longer replaces a newer one. Additive (a type implementing `AppEmbed` by hand needs the method).
 - Space: `space.captureThumbnail(id)`, telling the `thumbnail` event. Additive.

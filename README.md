@@ -320,7 +320,8 @@ Starring the repository, reporting a bug or sharing what you built with it helps
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `npm test && npm run typecheck && npm run build` before opening one;
+Issues and pull requests are welcome: start with [`CONTRIBUTING.md`](CONTRIBUTING.md). Run
+`npm test && npm run typecheck && npm run build` before opening one;
 [`SPEC.md`](SPEC.md) is the source of truth for the behaviour, and the [docs](docs/README.md) explain each feature.
 A change to the API comes with its guide and its line in the [API reference](docs/api.md).
 

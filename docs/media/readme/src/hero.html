@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The strip under the opening clip: which input is driving</title>
+    <link rel="stylesheet" href="art.css" />
+    <style>
+      /* The same three sources as the banner, in the same colours; the one that drives the clip is filled. */
+      :root { --c-mouse: #e5533d; --c-touch: var(--primary); --c-hand: #0e7c86; }
+      body { width: 100vw; }
+      .strip { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100vw; height: 72px; border-top: 1px solid var(--border); background-color: var(--bg); background-image: radial-gradient(circle at center, var(--dot) 1px, transparent 1.35px); background-size: 28px 28px; background-position: center; }
+      .source { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--border); border-radius: 50%; background: var(--card); color: var(--strong); }
+      .source svg { width: 20px; height: 20px; }
+      .source--on { border-color: var(--c); background: var(--c); color: #fff; box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 16%, transparent); }
+      .link { width: 34px; height: 0; border-top: 2px dotted var(--strong); }
+    </style>
+  </head>
+  <body>
+    <div class="strip">
+      <div class="source" data-source="mouse" style="--c: var(--c-mouse)"><i data-icon="mouse"></i></div>
+      <div class="link"></div>
+      <div class="source" data-source="touch" style="--c: var(--c-touch)"><i data-icon="pointer"></i></div>
+      <div class="link"></div>
+      <div class="source" data-source="hand" style="--c: var(--c-hand)"><i data-icon="hand"></i></div>
+    </div>
+    <script src="icons.js"></script>
+    <script>
+      const on = new URLSearchParams(location.search).get('on')
+      document.querySelector(`[data-source="${on}"]`)?.classList.add('source--on')
+    </script>
+  </body>
+</html>

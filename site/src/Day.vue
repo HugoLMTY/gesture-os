@@ -19,7 +19,7 @@
     <p v-if="!lab" class="d-honest">{{ fr
       ? 'Des scènes imaginées pour donner des idées. Les gestes existent déjà dans GestureOS et mastok ; ces applications, elles, restent à inventer.'
       : 'Scenes imagined to give you ideas. The gestures already exist in GestureOS and mastok; these applications are yours to invent.' }}</p>
-    <p v-else class="d-honest"><button type="button" class="d-cta d-back" @click="turn(DAY.length - 1, $event.detail === 0)">{{ fr ? 'Je n’ai rien vu' : 'I saw nothing' }}</button></p>
+    <p v-else class="d-honest"><button type="button" class="d-cta d-back" @click="turn(LAB.length - 1, $event.detail === 0)">{{ fr ? 'Je n’ai rien vu' : 'I saw nothing' }}</button></p>
     <span class="s-sr" role="status">{{ lab ? (fr ? 'Vous avez trouvé le labo.' : 'You found the lab.') : '' }}</span>
   </section>
 </template>
@@ -75,7 +75,11 @@ function tap(i: number, event: MouseEvent) {
 let end = 0
 /** Goes to the other day, and keeps the same moment in front of the visitor. */
 async function turn(i: number, focus: boolean) {
-  const moment = () => document.querySelectorAll('.d-moment')[i]!
+  // The hidden day has one more moment.
+  const moment = () => {
+    const all = document.querySelectorAll('.d-moment')
+    return all[Math.min(i, all.length - 1)]!
+  }
   const top = moment().getBoundingClientRect().top
   almost.value = undefined
   if (!still.value) {

@@ -10,7 +10,7 @@ import { still, stopped } from '../../../stage/beats'
 import { shoot, studio, type Set3D } from './kit'
 
 const props = defineProps<{ build: () => Set3D; beat: string; /** Drawn until it settles, then left alone. */ picture?: boolean }>()
-/** Where the marks of the set are, in units of the stage. */
+/** Where the marks of the set are in its picture, from 0 to 1. */
 const marks = defineModel<Record<string, [number, number]>>('marks')
 const canvas = ref<HTMLCanvasElement>()
 
@@ -37,7 +37,7 @@ function draw(dt: number) {
     marks.value = Object.fromEntries(
       Object.entries(set.marks).map(([name, thing]) => {
         thing.getWorldPosition(point).project(set!.camera)
-        return [name, [(point.x + 1) * 500, (1 - point.y) * 260]]
+        return [name, [(point.x + 1) / 2, (1 - point.y) / 2]]
       }),
     )
   }

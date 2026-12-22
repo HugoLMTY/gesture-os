@@ -1,6 +1,6 @@
 import {
-  CanvasTexture, CircleGeometry, Color, DirectionalLight, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, Object3D,
-  PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Texture,
+  CanvasTexture, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, Object3D,
+  PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Scene, ShadowMaterial, SRGBColorSpace, Vector3, WebGLRenderer, type Texture,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
@@ -110,45 +110,59 @@ export function shoot(set: Set3D, canvas: HTMLCanvasElement) {
   page.drawImage(size, 0, size.height - height, width, height, 0, 0, width, height)
 }
 
-/** A table lit from the upper left, with a cold light behind. */
-export function table({ eye = [0, 3.6, 13], look = [0, 0.9, 0], floor = true }: { eye?: number[]; look?: number[]; floor?: boolean } = {}) {
+/** The view of Teardown and Foundry: a dark room, a grid on the ground, a light from the upper left. */
+export function room3D({ eye = [0, 3.6, 13], look = [0, 0.9, 0], grid = true }: { eye?: number[]; look?: number[]; grid?: boolean } = {}) {
   const scene = new Scene()
   scene.environment = room
-  scene.environmentIntensity = 0.75
-  const camera = new PerspectiveCamera(30, 1000 / 520, 0.5, 60)
+  scene.environmentIntensity = 0.8
+  const camera = new PerspectiveCamera(30, 1, 0.5, 80)
   camera.position.fromArray(eye)
   camera.lookAt(new Vector3().fromArray(look))
 
-  const key = new DirectionalLight('#fff1dc', 2.9)
+  const key = new DirectionalLight('#fff6ea', 2.6)
   key.position.set(-5, 9, 6)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
   key.shadow.radius = 5
   key.shadow.normalBias = 0.02
   Object.assign(key.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 1, far: 24 })
-  const rim = new PointLight('#8fd4ff', 130, 0, 2)
+  const rim = new PointLight('#bfe2ff', 60, 0, 2)
   rim.position.set(4.5, 4, -5)
   scene.add(key, rim)
 
-  if (floor) {
-    const top = new Mesh(new CircleGeometry(9, 72), new MeshStandardMaterial({ color: '#1c2b40', roughness: 0.62, metalness: 0.1, transparent: true, alphaMap: fade() }))
-    top.rotation.x = -Math.PI / 2
-    top.receiveShadow = true
-    scene.add(top)
+  const shade = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ opacity: 0.4 }))
+  shade.rotation.x = -Math.PI / 2
+  shade.receiveShadow = true
+  scene.add(shade)
+  if (grid) {
+    const lines = new Mesh(new PlaneGeometry(44, 44), new MeshBasicMaterial({ map: squares(), transparent: true, depthWrite: false }))
+    lines.rotation.x = -Math.PI / 2
+    lines.position.y = -0.01
+    scene.add(lines)
   }
   return { scene, camera }
 }
 
-/** The table has no edge: it goes out into the page. */
-function fade() {
-  return paint(256, 256, (c) => {
-    const light = c.createRadialGradient(128, 128, 20, 128, 128, 126)
-    light.addColorStop(0, '#fff')
-    light.addColorStop(0.45, '#999')
-    light.addColorStop(1, '#000')
-    c.fillStyle = light
-    c.fillRect(0, 0, 256, 256)
+/** Squares that go out before the horizon, every fifth line a little brighter. */
+function squares() {
+  const size = 4096
+  const cells = 60
+  const texture = paint(size, size, (c) => {
+    for (let i = 0; i <= cells; i++) {
+      c.fillStyle = i % 5 ? 'rgb(150 170 180 / 0.3)' : 'rgb(170 190 200 / 0.5)'
+      const at = (i / cells) * (size - 2)
+      c.fillRect(at, 0, 2, size)
+      c.fillRect(0, at, size, 2)
+    }
+    const fade = c.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.42)
+    fade.addColorStop(0, '#000')
+    fade.addColorStop(1, 'transparent')
+    c.globalCompositeOperation = 'destination-in'
+    c.fillStyle = fade
+    c.fillRect(0, 0, size, size)
   })
+  texture.anisotropy = 16
+  return texture
 }
 
 export function paint(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -200,4 +214,28 @@ export function mark(parent: Object3D, x: number, y: number, z: number) {
   point.position.set(x, y, z)
   parent.add(point)
   return point
+}
+
+const spot = new Vector3()
+/** A point in front of the camera, at that place of a picture of that shape. */
+export function inPicture(camera: PerspectiveCamera, x: number, y: number, shape = 700 / 430): [number, number, number] {
+  const eye = camera.clone()
+  eye.aspect = shape
+  eye.updateProjectionMatrix()
+  eye.updateMatrixWorld()
+  return new Vector3(x * 2 - 1, 1 - y * 2, 0.9).unproject(eye).toArray()
+}
+/** The point where a finger, a mouse or a stick acts: it goes somewhere, or stays on a thing that moves. */
+export class Tip {
+  readonly all = new Object3D()
+  private held = 0
+  constructor(private springs: Springs) {}
+  pose(at: [number, number, number], { hold = false, pull = 4 } = {}) {
+    this.springs.move('tip', this.all, at, undefined, { pull })
+    this.springs.value('tip.hold', hold ? 1 : 0, (v) => (this.held = v), { pull: hold ? 9 : 5 })
+  }
+  /** Called at each tick, after the springs. */
+  follow(thing: Object3D) {
+    if (this.held > 0.001) this.all.position.lerp(thing.getWorldPosition(spot), this.held)
+  }
 }

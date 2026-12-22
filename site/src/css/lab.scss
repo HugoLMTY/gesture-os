@@ -5,6 +5,8 @@
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 $light: #7fe0ff;
 $sun: #f5fb5f;
+$app: #0c1013;
+$accent: #edf24a;
 
 .d-key {
   position: relative;
@@ -119,6 +121,13 @@ $sun: #f5fb5f;
     --s-line: #28405a;
     color: #e6f4fa;
   }
+  .d-hand__palm,
+  .d-hand__flesh {
+    stroke: #29405c;
+  }
+  .d-hand__palm {
+    fill: #29405c;
+  }
 }
 .d-back {
   background: #e6f4fa;
@@ -132,15 +141,259 @@ $sun: #f5fb5f;
 .d-set {
   width: 100%;
   height: 100%;
-  // Nothing is cut by the edge of the picture: it fades.
-  mask:
-    linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent) intersect,
-    linear-gradient(#000 88%, transparent);
+}
+.l-fill {
+  overflow: clip;
+  border-radius: inherit;
+  background: $app;
+}
+// What follows the model at each frame has no transition of its own.
+.l-live.l-live,
+.l-hold {
+  transition: opacity 0.3s;
+}
 
-  &--over {
-    z-index: 60;
+// ---- Teardown and Foundry
+.l-app {
+  overflow: clip;
+  border-radius: u(16);
+  outline: u(7) solid #1b2126;
+  background: $app;
+  box-shadow: 0 u(30) u(60) rgb(0 0 0 / 0.4);
+  color: #eef1f2;
+  font-size: u(11);
+
+  svg {
+    width: u(14);
+    height: u(14);
+    stroke-width: 2;
   }
 }
+.l-bar {
+  position: absolute;
+  inset: u(10) u(10) auto;
+  display: flex;
+  gap: u(6);
+
+  > i {
+    flex: 1;
+  }
+}
+.l-chip {
+  display: flex;
+  align-items: center;
+  gap: u(6);
+  height: u(32);
+  padding: 0 u(10);
+  border: 1px solid #262d32;
+  border-radius: u(10);
+  background: #13181b;
+  color: #eef1f2;
+  font: 600 u(11.5) var(--s-title);
+  white-space: nowrap;
+}
+.l-logo {
+  padding: 0 u(8);
+  color: $accent;
+}
+.l-tabs {
+  gap: u(2);
+  padding: 0 u(3);
+
+  b {
+    display: grid;
+    place-items: center;
+    height: u(26);
+    padding: 0 u(8);
+    border-radius: u(7);
+    font-weight: 600;
+  }
+}
+.l-tabs .on,
+.l-dock .on,
+.l-panel__tabs .on {
+  background: $accent;
+  color: #14170a;
+}
+.l-axes.l-axes {
+  position: absolute;
+  bottom: u(14);
+  left: u(16);
+  width: u(38);
+  height: u(38);
+  stroke-width: 3;
+
+  circle {
+    stroke: none;
+  }
+}
+.l-dock {
+  position: absolute;
+  bottom: u(10);
+  left: 50%;
+  display: flex;
+  gap: u(2);
+  padding: u(3);
+  border: 1px solid #262d32;
+  border-radius: u(12);
+  background: #13181b;
+  transform: translateX(-50%);
+
+  span {
+    display: grid;
+    justify-items: center;
+    gap: u(2);
+    min-width: u(54);
+    padding: u(5) u(6) u(4);
+    border-radius: u(9);
+    font-size: u(9.5);
+    white-space: nowrap;
+    transition: background 0.3s, color 0.3s;
+  }
+}
+.l-panel {
+  overflow: clip;
+  border: 1px solid #262d32;
+  border-radius: u(12);
+  background: #12171aee;
+  font-size: u(11.5);
+  line-height: 1.35;
+
+  &__top {
+    display: flex;
+    align-items: center;
+    gap: u(7);
+    padding: u(9) u(12);
+    border-bottom: 1px solid #262d32;
+    background: #171d1f;
+    font: 600 u(12.5) var(--s-title);
+  }
+  &__tabs {
+    display: flex;
+    gap: u(4);
+    align-items: center;
+    padding: u(9) u(10) u(2);
+
+    > * {
+      padding: u(5) u(8);
+      border-radius: u(7);
+    }
+    em {
+      margin-left: u(5);
+      padding: 0 u(5);
+      border-radius: u(8);
+      background: #ff5c5c;
+      color: #fff;
+      font-style: normal;
+    }
+  }
+  &__line {
+    display: flex;
+    gap: u(7);
+    padding: u(10) u(12);
+
+    svg {
+      flex: none;
+    }
+    &.warn svg {
+      stroke: #f08a24;
+    }
+    &.good svg {
+      stroke: #6fdc8c;
+    }
+  }
+  &__part {
+    display: flex;
+    align-items: center;
+    gap: u(8);
+    padding: u(9) u(12) 0;
+
+    i {
+      display: grid;
+      place-items: center;
+      width: u(15);
+      height: u(15);
+      border-radius: u(4);
+      background: #b9bd38;
+      color: #14170a;
+    }
+    i svg {
+      width: u(11);
+      stroke-width: 3;
+    }
+    span {
+      margin-left: auto;
+      color: #99a4aa;
+      font: 500 u(10.5) var(--s-mono);
+    }
+  }
+}
+.l-size {
+  height: u(26);
+  font: 500 u(10.5) var(--s-mono);
+
+  span {
+    padding-left: u(7);
+    border-left: 1px solid #39434a;
+    color: #99a4aa;
+  }
+}
+// The time a finger has to stay.
+.l-hold {
+  z-index: 49;
+
+  &::before {
+    content: '';
+    position: absolute;
+    width: u(64);
+    height: u(64);
+    margin: u(-32);
+    border: u(4) solid $accent;
+    border-radius: 50%;
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  &.on::before {
+    opacity: 1;
+    transform: none;
+    transition: transform 1.1s linear, opacity 0.3s;
+  }
+}
+.l-phone,
+.l-tv,
+.l-card {
+  background: $app;
+  outline-color: #2a3238;
+}
+.l-card.l-card {
+  border-color: $accent;
+}
+.l-real.l-real {
+  position: absolute;
+  top: u(14);
+  left: 50%;
+  height: u(26);
+  background: rgb(15 19 22 / 0.75);
+  transform: translateX(-50%);
+}
+.l-sent {
+  color: #99a4aa;
+  font-size: u(13);
+  text-align: center;
+}
+.l-shutter {
+  position: absolute;
+  bottom: u(16);
+  left: 50%;
+  width: u(38);
+  height: u(38);
+  margin-left: u(-19);
+  border: u(3) solid #fff;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.35);
+  background-clip: content-box;
+}
+
 .d-tag.d-tag {
   z-index: 40;
   transition: opacity 0.35s;
@@ -178,9 +431,6 @@ $sun: #f5fb5f;
   background: #0e1a2b;
   box-shadow: 0 u(30) u(70) rgb(0 0 0 / 0.5);
 
-  &.top {
-    z-index: 2;
-  }
   &__top {
     color: $light;
     font: 500 u(16) var(--s-mono);

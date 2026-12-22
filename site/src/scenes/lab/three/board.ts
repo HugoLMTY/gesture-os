@@ -8,9 +8,9 @@ const box = (w: number, h: number, d: number, r = 0.03) => new RoundedBoxGeometr
 export function board(width: number, depth: number) {
   const tracks = paint(1024, Math.round((1024 * depth) / width), (c) => {
     const { width: w, height: h } = c.canvas
-    c.fillStyle = '#0d2f45'
+    c.fillStyle = '#2a86c8'
     c.fillRect(0, 0, w, h)
-    c.strokeStyle = '#1d5a78'
+    c.strokeStyle = '#4fa5de'
     c.lineWidth = 5
     for (let i = 0; i < 26; i++) {
       const [x, y] = [((i * 97) % 100) / 100, ((i * 61) % 100) / 100]
@@ -21,13 +21,13 @@ export function board(width: number, depth: number) {
       c.lineTo(x * w + long + 40, y * h + (i % 2 ? 40 : -40))
       c.lineTo(x * w + long + 130, y * h + (i % 2 ? 40 : -40))
       c.stroke()
-      c.fillStyle = '#d9b061'
+      c.fillStyle = '#e8e4d2'
       c.beginPath()
       c.arc(x * w, y * h, 8, 0, 7)
       c.fill()
     }
   })
-  const plate = new Mesh(new BoxGeometry(width, 0.07, depth), [0, 0, 1, 0, 0, 0].map((top) => new MeshPhysicalMaterial(top ? { map: tracks, roughness: 0.45, clearcoat: 0.4 } : { color: '#0a2536', roughness: 0.6 })))
+  const plate = new Mesh(new BoxGeometry(width, 0.07, depth), [0, 0, 1, 0, 0, 0].map((top) => new MeshPhysicalMaterial(top ? { map: tracks, roughness: 0.45, clearcoat: 0.4 } : { color: '#c9c3a4', roughness: 0.6 })))
   const chip = matter.chip()
   const steel = matter.steel()
   const gold = matter.gold()

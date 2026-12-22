@@ -6,9 +6,9 @@
       <div v-for="p in people" :key="p.name" class="s-o d-cursor" :style="at(p.at[0] * s.box[2], p.at[1] * s.box[3], undefined, undefined, { scale: s.zoom })">
         <svg viewBox="0 0 20 22" :style="{ color: p.color }"><path d="M2 2l15 7.500-6.600 1.800L7 18z" /></svg><span :style="{ background: p.color }">{{ p.name }}</span>
       </div>
+      <div class="s-o s-say" :style="say(s)">{{ fr ? 'on se retrouve là ?' : 'shall we meet here?' }}</div>
     </div>
   </div>
-  <div class="s-o s-say" :style="at(500, 210, undefined, undefined, { show: is('ping', 'talk'), scale: is('ping', 'talk') ? 1.25 : 0.7 })">{{ fr ? 'on se retrouve là ?' : 'shall we meet here?' }}</div>
 </template>
 
 <script setup lang="ts">
@@ -22,6 +22,12 @@ const SCREENS: { kind: string; box: [number, number, number, number]; zoom: numb
   { kind: 'd-tablet', box: [40, 250, 280, 190], zoom: 0.62 },
   { kind: 'd-phone', box: [770, 210, 170, 260], zoom: 0.6 },
 ]
+// What Ada says is on every screen, under Ada's name, moved to the left where the screen is too narrow.
+function say({ box: [, , w, h], zoom }: (typeof SCREENS)[number]) {
+  const show = is('ping', 'talk')
+  const scale = zoom * 1.25
+  return at(Math.min(0.5 * w, w - 146 * scale - 8), 0.46 * h + 50 * zoom, undefined, undefined, { show, scale: show ? scale : scale * 0.6 })
+}
 const NOTES: [number, number, number, string][] = [
   [0.08, 0.12, -3, 'var(--primary)'], [0.4, 0.16, 2, 'var(--card)'], [0.72, 0.1, -2, 'var(--card)'], [0.66, 0.66, 2, 'var(--primary)'], [0.12, 0.64, -2, 'var(--card)'],
 ]

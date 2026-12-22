@@ -46,6 +46,26 @@ function readable(color: string, to: string, on: string, least: number): string 
   return result
 }
 
+/** The same hue, lighter until it shows on a dark `on`. A grey simply becomes light. */
+function lifted(color: string, on: string): string {
+  const [r, g, b] = parts(color).map((v) => v / 255) as [number, number, number]
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)]
+  if (max - min < 0.08) return contrast(color, on) >= 4.5 ? color : mix(WHITE, on, 0.1)
+  let l = (max + min) / 2
+  // Softer than the original: a full saturation glares on a dark page.
+  const s = Math.min(0.85, (max - min) / (1 - Math.abs(2 * l - 1)))
+  const h = (max === r ? (g - b) / (max - min) + 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4) % 6
+  let result = color
+  while (contrast(result, on) < 4.5 && l < 1) {
+    l += 0.02
+    const c = (1 - Math.abs(2 * l - 1)) * s
+    const x = c * (1 - Math.abs((h % 2) - 1))
+    const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h)]!
+    result = `#${rgb.map((v) => Math.round(Math.min(1, v + l - c / 2) * 255).toString(16).padStart(2, '0')).join('')}`
+  }
+  return result
+}
+
 /** The text of a coloured button: white, or a dark tint of the theme's ink, or black when neither reads well enough. */
 const over = (color: string, ink: string) => [WHITE, mix(ink, '#000000', 0.45)].find((text) => contrast(color, text) >= 4.5) ?? '#000000'
 
@@ -56,7 +76,7 @@ export function palette(seed: Seed, mode: Mode): Palette {
   const card = mix(background, WHITE, dark ? 0.055 : 0.6)
   const muted = mix(background, foreground, dark ? 0.12 : 0.06)
   // A dark colour chosen for a light page is lifted until it shows on a dark one.
-  const lift = (color: string) => (dark ? readable(color, WHITE, background, 4.5) : color)
+  const lift = (color: string) => (dark ? lifted(color, background) : color)
   const primary = lift(seed.primary)
   const second = lift(seed.second)
   const third = lift(seed.third)

@@ -7,10 +7,15 @@
       : 'A museum, a school and a gym do not look alike. With AnubisUI, colours are chosen in one place and the whole interface follows, in light and in dark.' }}</p>
 
     <div class="k-studio">
-      <div class="k-frame" :style="style"><ThemeApp :theme="preset" /></div>
+      <div class="k-frame" :style="style"><ThemeApp :theme="preset" :font="FONTS[custom.font]" /></div>
 
       <div class="k-panel" role="group" :aria-label="fr ? 'Régler le thème' : 'Adjust the theme'">
         <p class="k-panel__name"><component :is="preset.icon" :size="20" aria-hidden="true" />{{ tr(preset.who) }}</p>
+
+        <div class="k-modes" role="group" :aria-label="fr ? 'Clair ou sombre' : 'Light or dark'">
+          <button type="button" :aria-pressed="custom.mode === 'light'" @click="setMode('light')"><Sun :size="16" aria-hidden="true" />{{ fr ? 'Clair' : 'Light' }}</button>
+          <button type="button" :aria-pressed="custom.mode === 'dark'" @click="setMode('dark')"><Moon :size="16" aria-hidden="true" />{{ fr ? 'Sombre' : 'Dark' }}</button>
+        </div>
 
         <div class="k-field">
           <span id="k-colour">{{ fr ? 'Couleur' : 'Colour' }}</span>
@@ -38,10 +43,6 @@
           </div>
         </div>
 
-        <div class="k-modes" role="group" :aria-label="fr ? 'Clair ou sombre' : 'Light or dark'">
-          <button type="button" :aria-pressed="custom.mode === 'light'" @click="adjust({ mode: 'light' })"><Sun :size="16" aria-hidden="true" />{{ fr ? 'Clair' : 'Light' }}</button>
-          <button type="button" :aria-pressed="custom.mode === 'dark'" @click="adjust({ mode: 'dark' })"><Moon :size="16" aria-hidden="true" />{{ fr ? 'Sombre' : 'Dark' }}</button>
-        </div>
 
         <button type="button" class="k-copy" @click="copy">
           <Check v-if="copied" :size="16" aria-hidden="true" /><Copy v-else :size="16" aria-hidden="true" />
@@ -67,16 +68,16 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Copy, Moon, Pipette, Sun } from '@lucide/vue'
 import { tr } from '../shell/i18n'
-import { locale } from '../shell/prefs'
+import { locale, theme as pageTheme } from '../shell/prefs'
 import { stopped } from '../stage/beats'
 import ThemeApp from './ThemeApp.vue'
 import { anubisConfig } from './palette'
-import { adjust, choose, chosen, custom, next, preset, seed, style, themeStyle } from './state'
+import { adjust, choose, chosen, custom, modeOf, next, preset, seed, setMode, style, themeStyle } from './state'
 import { FONTS, THEMES } from './themes'
 
 const fr = computed(() => locale.value === 'fr')
 const root = ref<HTMLElement>()
-const tiles = THEMES.map((t) => themeStyle(t.seed, t.mode, t.radius, t.font))
+const tiles = computed(() => THEMES.map((t) => themeStyle(t.seed, modeOf(t), t.radius, t.font)))
 const fontName = (family: string) => family.split("'")[1]!.replace(' Variable', '')
 
 const COLOURS = [
@@ -90,6 +91,9 @@ const COLOURS = [
   { hex: '#e6399b', name: { fr: 'Rose', en: 'Pink' } },
   { hex: '#22262b', name: { fr: 'Encre', en: 'Ink' } },
 ]
+
+// The page's own light or dark switch takes the themes with it.
+watch(pageTheme, setMode)
 
 // The tour: one theme after the other while the section is on screen, until someone chooses.
 const visible = ref(false)

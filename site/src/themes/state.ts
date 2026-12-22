@@ -9,14 +9,14 @@ export function themeStyle(seed: Seed, mode: Mode, radius: number, font: Font): 
   return {
     ...Object.fromEntries(Object.entries(colors).map(([name, value]) => [`--${name}`, value])),
     '--k-radius': `${radius}px`,
-    '--s-line': colors.border!,
-    '--s-frame': colors.muted!,
+    '--s-line': 'var(--border)',
+    '--s-frame': 'var(--muted)',
     '--glass-filter': `blur(18px) saturate(160%) brightness(${dark ? 0.72 : 1.08})`,
     '--glass-shadow': dark
       ? '0 12px 32px rgb(0 0 0 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.07)'
       : '0 12px 32px rgb(0 0 0 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.5)',
     colorScheme: mode,
-    color: colors.foreground!,
+    color: 'var(--foreground)',
     fontFamily: FONTS[font],
   }
 }
@@ -26,9 +26,13 @@ export const preset = shallowRef<ThemePreset>(THEMES[0]!)
 export const chosen = ref(false)
 export const custom = reactive({ primary: '', mode: 'light' as Mode, radius: 0, font: 'plex' as Font })
 
+/** Light or dark for every theme, once asked for. Until then, each one shows in the mode it was thought in. */
+export const mode = ref<Mode>()
+export const modeOf = (theme: ThemePreset) => mode.value ?? theme.mode
+
 function load(theme: ThemePreset) {
   preset.value = theme
-  Object.assign(custom, { primary: theme.seed.primary, mode: theme.mode, radius: theme.radius, font: theme.font })
+  Object.assign(custom, { primary: theme.seed.primary, mode: modeOf(theme), radius: theme.radius, font: theme.font })
 }
 load(THEMES[0]!)
 
@@ -39,6 +43,11 @@ export function choose(theme: ThemePreset) {
 export function adjust(change: Partial<typeof custom>) {
   chosen.value = true
   Object.assign(custom, change)
+}
+/** The tour goes on, in this mode. */
+export function setMode(value: Mode) {
+  mode.value = value
+  custom.mode = value
 }
 /** The next one of the tour. */
 export const next = () => load(THEMES[(THEMES.indexOf(preset.value) + 1) % THEMES.length]!)

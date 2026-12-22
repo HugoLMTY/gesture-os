@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useMastokLocale } from 'mastok'
 import { MHandoff, MHandoffHandle, MHandoffSpatial, useReducedMotion } from 'mastok/handoff'
 import type { HandoffDrag } from 'mastok/handoff'
 import { createDevicePair } from './data/fakeSpatial'
 import { autoplay } from './data/autoplay'
 import { board, boardThumbnail } from './data/board'
+import { liveStyle } from '../themes/state'
 
 const locale = useMastokLocale()
 const fr = locale.value === 'fr'
@@ -32,9 +33,19 @@ const width = ref(1000)
 const cardSize = computed(() => Math.round(Math.max(80, Math.min(224, width.value * 0.155))))
 let observer: ResizeObserver | undefined
 let stop: (() => void) | undefined
-onMounted(() => {
-  const thumbnail = boardThumbnail(getComputedStyle(root.value!))
+function draw() {
+  if (!root.value) return
+  const thumbnail = boardThumbnail(getComputedStyle(root.value))
   for (const screen of screens) (screen as { image: string }).image = thumbnail
+}
+// Drawn again once the new colours have settled.
+let settled = 0
+watch(liveStyle, () => {
+  clearTimeout(settled)
+  settled = window.setTimeout(draw, 1000)
+})
+onMounted(() => {
+  draw()
   observer = new ResizeObserver(([entry]) => (width.value = entry!.contentRect.width))
   observer.observe(root.value!)
   // The scene plays by itself until someone touches it.
@@ -48,6 +59,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   stop?.()
+  clearTimeout(settled)
   observer?.disconnect()
   offs.forEach((off) => off())
 })

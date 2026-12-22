@@ -6,9 +6,6 @@
         <div class="s-langs" role="group" :aria-label="t.language">
           <button v-for="l in LOCALES" :key="l" type="button" :aria-pressed="locale === l" :lang="l" @click="setLocale(l)">{{ l.toUpperCase() }}</button>
         </div>
-        <button type="button" class="s-btn s-btn--icon" :aria-label="theme === 'dark' ? t.toLight : t.toDark" @click="setTheme(theme === 'dark' ? 'light' : 'dark')">
-          <Sun v-if="theme === 'dark'" :size="18" aria-hidden="true" /><Moon v-else :size="18" aria-hidden="true" />
-        </button>
       </div>
     </header>
 
@@ -55,7 +52,7 @@
         <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`f-${locale}`" :load="windows" /></div>
         <h3>{{ fr ? 'Puis envoyez une vue à l’écran voisin.' : 'Then send a view to the screen next door.' }}</h3>
         <p>{{ fr ? 'Tirez le bouton rond jusqu’au bord. Le second écran est simulé dans la page.' : 'Drag the round button to the edge. The second screen is simulated in the page.' }}</p>
-        <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`h-${locale}-${chosen && preset.id}`" :load="handoff" /></div>
+        <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
       </section>
 
       <section class="d-facts">
@@ -73,10 +70,15 @@
       </section>
     </main>
 
-    <button v-if="!still" type="button" class="s-btn d-pause" @click="paused = !paused">
-      <Play v-if="paused" :size="16" aria-hidden="true" /><Pause v-else :size="16" aria-hidden="true" />
-      <span class="s-sr">{{ paused ? t.play : t.pause }}</span>
-    </button>
+    <div class="d-tools">
+      <button type="button" class="s-btn s-btn--icon" :aria-label="theme === 'dark' ? t.toLight : t.toDark" @click="setTheme(theme === 'dark' ? 'light' : 'dark')">
+        <Sun v-if="theme === 'dark'" :size="16" aria-hidden="true" /><Moon v-else :size="16" aria-hidden="true" />
+      </button>
+      <button v-if="!still" type="button" class="s-btn d-pause" @click="paused = !paused">
+        <Play v-if="paused" :size="16" aria-hidden="true" /><Pause v-else :size="16" aria-hidden="true" />
+        <span class="s-sr">{{ paused ? t.play : t.pause }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -90,7 +92,7 @@ import { paused, still } from './stage/beats'
 import Stage from './stage/Stage.vue'
 import { DAY } from './content'
 import Themes from './themes/Themes.vue'
-import { chosen, liveStyle, preset } from './themes/state'
+import { chosen, liveStyle } from './themes/state'
 import HeroScene from './scenes/HeroScene.vue'
 import InputsScene from './scenes/InputsScene.vue'
 

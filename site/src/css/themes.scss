@@ -8,6 +8,32 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   @return calc(var(--k-radius) * #{$part});
 }
 
+// The theme's variables are typed, so the browser can move from one value to the next. Everything drawn with them follows,
+// in step: the preview, the wall and the real components.
+$colours: background, foreground, card, card-foreground, popover, popover-foreground, primary, primary-foreground, secondary,
+  secondary-foreground, muted, muted-foreground, accent, accent-foreground, destructive, destructive-foreground, border, input,
+  ring, chart-1, chart-2, chart-3, chart-4, chart-5, sidebar, sidebar-foreground;
+@each $name in $colours {
+  @property --#{$name} {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+  }
+}
+@property --k-radius {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+$moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+@each $name in $colours {
+  $moves: $moves, --#{$name} 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.k-frame,
+.d-live {
+  transition: $moves;
+}
+
 .d-themes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -70,11 +96,6 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     display: block;
   }
 }
-.k-frame,
-.k-app,
-.k-app * {
-  transition: background-color 0.6s ease, border-color 0.6s ease, color 0.6s ease, border-radius 0.6s $ease;
-}
 .k-bar {
   display: flex;
   align-items: center;
@@ -85,6 +106,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   font-size: u(19);
 
   b {
+    display: grid;
     margin-right: auto;
   }
 }
@@ -139,6 +161,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     font-weight: 700;
     line-height: 1.1;
     letter-spacing: -0.01em;
+    display: grid;
   }
 }
 .k-foot {
@@ -153,8 +176,16 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   background: var(--primary);
   color: var(--primary-foreground);
   font-weight: 600;
-  white-space: nowrap;
+  display: grid;
+  justify-items: center;
 
+  // As wide for every theme: nothing around it moves.
+  &:first-child {
+    width: u(270);
+  }
+  .k-fade {
+    justify-items: center;
+  }
   &--quiet {
     display: grid;
     align-items: center;
@@ -168,107 +199,59 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     background: var(--muted-foreground);
   }
 }
-.k-gallery {
+.k-tiles {
   flex: 1;
   display: grid;
-  grid-template-columns: 1.3fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  grid-template-rows: 1fr 1.15fr;
   gap: u(12);
-  min-height: u(260);
+  min-height: u(290);
 }
 .k-art {
   position: relative;
   overflow: hidden;
   border-radius: r(0.8);
-  background: var(--accent);
 
   &::before,
   &::after {
     content: '';
     position: absolute;
-    transition: background-color 0.6s ease;
   }
   &--1 {
     grid-row: span 2;
     background: var(--chart-1);
-    &::before { left: 18%; bottom: 0; width: 64%; height: 62%; border-radius: 999px 999px 0 0; background: var(--chart-3); }
-    &::after { left: 34%; top: 14%; width: 32%; aspect-ratio: 1; border-radius: 50%; background: var(--background); }
+    &::before { left: 18%; bottom: 0; width: 64%; height: 58%; border-radius: 999px 999px 0 0; background: var(--chart-3); }
+    &::after { left: 34%; top: 16%; width: 32%; aspect-ratio: 1; border-radius: 50%; background: var(--background); }
   }
-  &--2::before { left: 22%; top: 18%; height: 64%; aspect-ratio: 1; border-radius: 50%; background: var(--chart-2); }
+  &--2 {
+    background: var(--accent);
+    &::before { left: 50%; top: 50%; height: 62%; aspect-ratio: 1; border-radius: 50%; background: var(--chart-2); transform: translate(-50%, -50%); }
+  }
   &--3 {
-    background: var(--chart-2);
-    &::before { inset: 50% 0 0; background: var(--chart-1); }
-  }
-  &--4 {
     background: var(--chart-3);
     &::before { right: -10%; top: -20%; height: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--chart-1); }
   }
-  &--5::before { inset: 24% 30% 0; border-radius: 999px 999px 0 0; background: var(--chart-1); }
-  // The sixth has no room in the grid of a wide preview.
-  &--6 { display: none; }
 }
 .k-chart {
-  flex: 1;
+  grid-column: span 2;
   display: flex;
   align-items: flex-end;
-  gap: u(12);
-  min-height: u(260);
-  padding: u(22);
+  gap: u(9);
+  padding: u(16) u(18) 0;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: r(1);
+  border-radius: r(0.8);
   background: var(--card);
 
   i {
     flex: 1;
-    border-radius: r(0.5) r(0.5) 0 0;
+    height: 100%;
     background: var(--chart-2);
     transform-origin: bottom;
-    animation: k-grow 0.7s $ease backwards;
-
-    @for $n from 1 through 8 {
-      &:nth-child(#{$n}) { animation-delay: #{$n * 40}ms; }
-    }
+    transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   }
   i.on {
     background: var(--primary);
-  }
-}
-@keyframes k-grow {
-  from { transform: scaleY(0.1); }
-}
-.k-agenda {
-  display: grid;
-  gap: u(12);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: u(16);
-    padding: u(20);
-    border: 1px solid var(--border);
-    border-radius: r(0.9);
-    background: var(--card);
-    font-size: u(20);
-  }
-  li.on {
-    border-color: var(--primary);
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-  i {
-    width: u(12);
-    height: u(34);
-    border-radius: r(0.3);
-    background: var(--chart-2);
-  }
-  li:nth-child(2) i { background: var(--primary); }
-  li:nth-child(3) i { background: var(--chart-3); }
-  b {
-    margin-left: auto;
-    white-space: nowrap;
   }
 }
 .k-win {
@@ -289,11 +272,14 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     border-bottom: 1px solid var(--border);
     font-size: u(16);
   }
-  span {
+  p > .k-fade {
     color: var(--muted-foreground);
   }
-  b {
-    white-space: nowrap;
+  p.on {
+    background: var(--accent);
+  }
+  p.on > .k-fade {
+    color: var(--accent-foreground);
   }
 }
 .k-win__bar {
@@ -345,12 +331,35 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   i.on { background: var(--primary); }
   i.on::after { left: u(24); background: var(--primary-foreground); }
 }
-.k-swap-enter-active,
-.k-swap-leave-active {
-  transition: opacity 0.2s ease, transform 0.3s $ease;
+// Both words share the same place while one melts into the other.
+.k-fade {
+  display: inline-grid;
+  white-space: nowrap;
+
+  > * {
+    grid-area: 1 / 1;
+  }
 }
-.k-swap-enter-from { opacity: 0; transform: translateY(u(14)); }
-.k-swap-leave-to { opacity: 0; }
+.k-win p b {
+  display: grid;
+}
+.k-win p b .k-fade {
+  justify-items: end;
+}
+.k-logo > * {
+  grid-area: 1 / 1;
+}
+// The first is nearly gone when the second comes, so the two are never read together.
+.k-fade-leave-active {
+  transition: opacity 0.28s ease;
+}
+.k-fade-enter-active {
+  transition: opacity 0.45s ease 0.24s;
+}
+.k-fade-enter-from,
+.k-fade-leave-to {
+  opacity: 0;
+}
 
 @media (max-width: 700px) {
   .k-app {
@@ -359,9 +368,13 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   .k-body {
     grid-template-columns: minmax(0, 1fr);
   }
-  .k-win,
-  .k-tab {
+  .k-app .k-tab,
+  .k-switches {
     display: none;
+  }
+  .k-win {
+    align-self: auto;
+    padding-bottom: u(18);
   }
 }
 
@@ -506,7 +519,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   background: var(--background);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.3s $ease, box-shadow 0.3s ease;
+  transition: $moves, transform 0.3s $ease;
 
   &:hover {
     transform: translateY(-4px);
@@ -611,8 +624,8 @@ body.body--dark {
 }
 @media (prefers-reduced-motion: reduce) {
   .k-frame,
-  .k-app,
   .k-app *,
+  .d-live,
   .k-tile {
     animation: none;
     transition: none;

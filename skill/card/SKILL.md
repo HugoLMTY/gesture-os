@@ -24,9 +24,9 @@ A card is `gesture-os.card.json` at the project's root: what the project is and 
    - Explore in a scratch folder (`--dir`), then copy the keepers to `gesture-os.card/` named `<id>-1…` with the cover first: `shots` numbers after the files already there.
    - No browser chrome, no dev overlay.
    - Look at every image before keeping it (open the file) and delete the ones that fail the rules above. Then list them in the card's `images`, cover first, each with an `alt`: what is on screen, in one plain sentence, English required, at most 140 characters.
-   - Show the screens to the owner with the card; they go into the pull request only with their say.
+   - Show the screens to the owner with the card; they go into the issue only with their say.
 7. Write `gesture-os.card.json` at the project's root, run `node node_modules/gesture-os/skill/card/card.mjs check`, fix until it passes; read its warnings.
-8. To be listed: a pull request on the gesture-os repository that adds `site/src/community/projects/<id>.json` and copies the files of `gesture-os.card/` to `site/public/community/projects/`. Only open it when the owner asks.
+8. To be listed: open an issue on the gesture-os repository with the "Project card" form, paste `gesture-os.card.json` and attach the files of `gesture-os.card/`. A maintainer adds them (`site/src/community/projects/<id>.json`, `site/public/community/projects/`). Only open it when the owner asks.
 
 ## Installing this skill
 

@@ -62,12 +62,12 @@ const showSteps = computed(() =>
     ? [
         { title: 'Installez le skill', text: 'Votre agent sait alors écrire la fiche. Sans agent, scan en affiche un brouillon.', label: 'Commandes d’installation et de scan', code: INSTALL },
         { title: 'Écrivez et vérifiez la fiche', text: 'gesture-os.card.json, à la racine du projet. shots prend ses écrans, avec le Playwright du projet.', label: 'Commandes de capture et de vérification', code: CHECK },
-        { title: 'Proposez-la', text: 'Une pull request sur gesture-os ajoute la fiche à cette page. C’est elle qui sert de relecture.', label: '', code: '' },
+        { title: 'Proposez-la', text: 'Ouvrez une issue sur gesture-os avec la fiche et ses écrans. Un mainteneur la relit et l’ajoute.', label: '', code: '' },
       ]
     : [
         { title: 'Install the skill', text: 'Your agent then knows how to write the card. Without an agent, scan prints a draft.', label: 'Install and scan commands', code: INSTALL },
         { title: 'Write and check the card', text: 'gesture-os.card.json, at the root of the project. shots takes its screens, with the project’s Playwright.', label: 'Screenshot and check commands', code: CHECK },
-        { title: 'Propose it', text: 'A pull request on gesture-os adds the card to this page. The pull request is the review.', label: '', code: '' },
+        { title: 'Propose it', text: 'Open an issue on gesture-os with the card and its screens. A maintainer reviews it and adds it.', label: '', code: '' },
       ],
 )
 

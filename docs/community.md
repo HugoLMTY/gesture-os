@@ -93,15 +93,15 @@ The `icon` of a definition is a [Lucide](https://lucide.dev) name: your host dec
 - **Nothing is reviewed.** Listing is automatic, and the page says so.
 - Only the name, description, version, date, publisher and repository are shown. A repository link is kept only for
   `https` addresses on GitHub, GitLab or Codeberg. At most 60 packages are listed, the newest first.
-- A maintainer **hides** a package or **features** one (shown first) with a one-line pull request on
+- A maintainer **hides** a package or **features** one (shown first) with a one-line change to
   [`site/src/community/hidden.json`](../site/src/community/hidden.json) or
-  [`featured.json`](../site/src/community/featured.json).
+  [`featured.json`](../site/src/community/featured.json). Anyone else asks for it in an issue.
 
 ## Show your project
 
 A whole project built with GestureOS, not a package, gets a **card** in the "Built with GestureOS" section of the
-page. A project may be private and carries no keyword, so cards are files of this repository, added by pull request:
-the pull request is the review.
+page. A project may be private and carries no keyword, so cards are files of this repository: you propose one in an
+issue, and a maintainer reviews it before adding it.
 
 A card is one JSON file: `gesture-os.card.json` at the project's root, copied to
 `site/src/community/projects/<id>.json` here.
@@ -167,8 +167,11 @@ An agent can do it all with the skill [`skill/card/`](../skill/card/SKILL.md): c
 **Never put in a card:** an address, a host name or IP, a token, a person's name without their say, an internal URL,
 anything from a private note. A private repository gets no `repository`. Screens are taken on demo data and show nothing private.
 
-To be listed, open a pull request that adds `site/src/community/projects/<id>.json`, and the files of
-`gesture-os.card/` under `site/public/community/projects/`.
+To be listed, open an issue with the
+[Project card](https://github.com/HugoLMTY/gesture-os/issues/new?template=project-card.yml) form: paste the card and
+attach the screens. A maintainer runs `check`, reviews it, and adds `site/src/community/projects/<id>.json` and the
+screens under `site/public/community/projects/`. Outside pull requests are not accepted yet; you are welcome to fork
+the repository.
 The order of the first cards is [`order.json`](../site/src/community/projects/order.json); the others follow by name.
 A card that does not pass stops the build of the site.
 

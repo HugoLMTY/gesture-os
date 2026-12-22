@@ -19,3 +19,12 @@ npm run dev
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 
 `.github/workflows/site.yml` puts it online from `main`: https://hugolmty.github.io/gesture-os/
+
+## Link preview
+
+The card a shared link shows, and the tags of `index.html` that point to it. The address of the site is set in one place,
+`VITE_SITE_URL` in [`.env`](.env) (with its trailing slash).
+
+`public/og.png` (drawn by `og/card.html`) and `public/apple-touch-icon.png` (from the favicon) are committed. To make
+them again, after a change of address, text or favicon: `npm run og` (needs Playwright installed globally,
+`npm i -g playwright && playwright install chromium`; it is not a dependency of the site).

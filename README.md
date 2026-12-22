@@ -344,9 +344,10 @@ Starring the repository, reporting a bug or sharing what you built with it helps
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `npm test && npm run typecheck && npm run build` before opening one.
-[`SPEC.md`](SPEC.md) is the source of truth for the behaviour, and a change to the API comes with its guide and its line
-in the [API reference](docs/api.md).
+GestureOS is a side project, and for now I keep the code in my own hands: pull requests from outside are not accepted
+yet. Issues are welcome, for a bug, a question or an idea. And feel free to fork the project: it is MIT-licensed.
+In a fork, [`SPEC.md`](SPEC.md) is the source of truth for the behaviour, and `npm test && npm run typecheck && npm run build`
+checks a change.
 
 ## Publishing
 

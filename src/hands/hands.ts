@@ -41,7 +41,7 @@ export interface ViewState { mode: GestureMode; hold: number; pick: number }
 export interface HandsOptions {
   /** Resolved config (`resolveHandsConfig(...)`), or a function read at every frame (live settings). Default: the defaults. */
   config?: HandsConfig | (() => HandsConfig)
-  /** The pointer the viewfinder drives (`createVirtualPointer(gestures)`); the `finder` recognizer and `view`'s L need it. */
+  /** The pointer the viewfinder drives (`createVirtualPointer(gestures)`, or `createAirPointer()` to act on the page); the `finder` recognizer and `view`'s L need it. */
   pointer?: VirtualPointer
   /** Size of the surface the pointer lives on, px; default: the window, or 1000 x 1000 without one. */
   screen?: () => { width: number; height: number }
@@ -127,6 +127,18 @@ export function createHands(options: HandsOptions = {}): Hands {
   })
   const emit = (e: HandEvent): boolean => bus.emit(e)
 
+  /** The viewfinder stops: its press is cancelled and the cursor is gone. */
+  const aimEnded = (pointer: VirtualPointer | undefined): void => {
+    if (pointer?.isDown) pointer.cancel()
+    pointer?.leave?.()
+  }
+  /** A reader that is dropped or replaced says nothing more: end its aim first. */
+  const dropAim = (reader: ReturnType<typeof createViewReader> | null): void => {
+    if (reader?.mode !== 'aim') return
+    finder.active = false
+    aimEnded(pointerOf())
+  }
+
   // ---- view recognizer: commands -> events
   let stream: { trigger: string; role: Role; gesture: string; actors: ViewActor[] } | null = null
   let cancelling = false // the view reader's `end` commands come from `cancel()`: events end `cancelled`
@@ -144,7 +156,7 @@ export function createHands(options: HandsOptions = {}): Hands {
         return
       }
       case 'end':
-        if (cmd.mode === 'aim') { finder.active = false; if (pointer?.isDown) pointer.cancel(); return }
+        if (cmd.mode === 'aim') { finder.active = false; aimEnded(pointer); return }
         if (stream) emit(make(stream.trigger, stream.role, stream.gesture, stream.actors, t, { phase: 'end', cancelled: cancelling }))
         stream = null
         return
@@ -328,16 +340,18 @@ export function createHands(options: HandsOptions = {}): Hands {
     on: (trigger, handler, opts) => bus.on(trigger, handler, opts),
     use(name: RecognizerName, opts?: ViewUse & WallUse & FinderUse): () => void {
       if (name === 'view') {
+        dropAim(view)
         viewUse = opts ?? {}
         viewActive = true
         view = null
         return () => { viewActive = false; cancelling = true; try { if (view) for (const c of view.cancel()) emitView(c, lastFrameT, pointerOf(), screenOf) } finally { cancelling = false }; view = null }
       }
       if (name === 'finder') {
+        dropAim(finderReader)
         finderUse.on = true
         finderUse.use = opts ?? {}
         finderReader = null
-        return () => { finderUse.on = false; finderReader = null; finder.active = false }
+        return () => { dropAim(finderReader); finderUse.on = false; finderReader = null; finder.active = false }
       }
       wallUse = opts ?? {}
       const wanted = wallUse.roles ?? ROLES

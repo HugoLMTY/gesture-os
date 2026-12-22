@@ -42,6 +42,17 @@
         <h3>{{ fr ? 'Puis envoyez une vue à l’écran voisin.' : 'Then send a view to the screen next door.' }}</h3>
         <p>{{ fr ? 'Tirez le bouton rond jusqu’au bord. Le second écran est simulé dans la page.' : 'Drag the round button to the edge. The second screen is simulated in the page.' }}</p>
         <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
+        <div class="d-mastok">
+          <div>
+            <h3>mastok</h3>
+            <p>{{ fr
+              ? 'Les fenêtres et le passage d’un écran à l’autre, juste au-dessus, viennent de mastok\u00a0: une bibliothèque Vue qui donne une forme aux gestes.'
+              : 'The windows and the move from one screen to the other, just above, come from mastok: a Vue library that gives gestures a shape.' }}</p>
+          </div>
+          <a class="d-cta d-cta--out" href="https://hugolmty.github.io/mastok/" target="_blank" rel="noopener">
+            {{ fr ? 'Voir les composants mastok' : 'See the mastok components' }}<ArrowUpRight :size="18" aria-hidden="true" />
+          </a>
+        </div>
       </section>
 
       <Developers />

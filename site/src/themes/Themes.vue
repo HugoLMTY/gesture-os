@@ -52,8 +52,20 @@
       </div>
     </div>
 
-    <h3>{{ fr ? `${THEMES.length} idées pour commencer` : `${THEMES.length} ideas to start from` }}</h3>
-    <div class="k-wall" role="group" :aria-label="fr ? 'Choisir un thème' : 'Choose a theme'">
+    <div class="k-head">
+      <h3>{{ fr ? `${THEMES.length} idées pour commencer` : `${THEMES.length} ideas to start from` }}</h3>
+      <div class="k-arrows">
+        <button ref="back" type="button" :disabled="atStart" :aria-label="fr ? 'Thèmes précédents' : 'Previous themes'" @click="page(-1)">
+          <ChevronLeft :size="22" aria-hidden="true" />
+        </button>
+        <button ref="forth" type="button" :disabled="atEnd" :aria-label="fr ? 'Thèmes suivants' : 'Next themes'" @click="page(1)">
+          <ChevronRight :size="22" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+    <div ref="row" class="k-wall" :class="{ 'k-wall--before': !atStart, 'k-wall--after': !atEnd }" role="group"
+      :aria-label="fr ? 'Choisir un thème' : 'Choose a theme'" @scroll.passive="edges" @wheel.passive="onWheel" @focusin="take"
+      @pointerdown="onPress" @touchstart.passive="onTouchStart" @touchmove.passive="onTouchMove">
       <button v-for="(theme, i) in THEMES" :key="theme.id" type="button" class="k-tile" :style="tiles[i]" :aria-pressed="preset.id === theme.id" @click="choose(theme)">
         <span class="k-tile__top"><component :is="theme.icon" :size="20" aria-hidden="true" /><i /><i /><i /></span>
         <b>{{ tr(theme.who) }}</b>
@@ -61,15 +73,20 @@
       </button>
     </div>
     <p class="k-note" :class="{ on: chosen }">{{ fr ? 'Les vrais composants, juste en dessous, prennent le thème choisi.' : 'The real components, right below, take the theme you choose.' }}</p>
+    <div class="k-more">
+      <a class="d-cta d-cta--out" href="https://hugolmty.github.io/anubis-ui/" target="_blank" rel="noopener">
+        {{ fr ? 'Découvrir AnubisUI' : 'Discover AnubisUI' }}<ArrowUpRight :size="18" aria-hidden="true" />
+      </a>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, Copy, Moon, Pipette, Sun } from '@lucide/vue'
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Moon, Pipette, Sun } from '@lucide/vue'
 import { tr } from '../shell/i18n'
 import { locale, theme as pageTheme } from '../shell/prefs'
-import { stopped } from '../stage/beats'
+import { still, stopped } from '../stage/beats'
 import ThemeApp from './ThemeApp.vue'
 import { anubisConfig } from './palette'
 import { adjust, choose, chosen, custom, modeOf, next, preset, seed, setMode, style, themeStyle } from './state'
@@ -91,6 +108,56 @@ const COLOURS = [
   { hex: '#e6399b', name: { fr: 'Rose', en: 'Pink' } },
   { hex: '#22262b', name: { fr: 'Encre', en: 'Ink' } },
 ]
+
+// The row of themes. It follows the tour, until someone moves it themselves.
+const row = ref<HTMLElement>()
+const back = ref<HTMLButtonElement>()
+const forth = ref<HTMLButtonElement>()
+const atStart = ref(true)
+const atEnd = ref(false)
+let taken = false
+const take = () => (taken = true)
+const behavior = () => (still.value ? 'instant' : 'smooth')
+
+function edges() {
+  const el = row.value!
+  atStart.value = el.scrollLeft <= 1
+  atEnd.value = el.scrollLeft >= el.scrollWidth - el.clientWidth - 1
+}
+// A button that reaches its end is disabled: the focus it holds goes to the other one, not to nowhere.
+watch([atStart, atEnd], () => {
+  if (atStart.value && document.activeElement === back.value) forth.value!.focus({ preventScroll: true })
+  if (atEnd.value && document.activeElement === forth.value) back.value!.focus({ preventScroll: true })
+}, { flush: 'post' })
+
+/** About one view, to the left or to the right. */
+function page(way: 1 | -1) {
+  take()
+  const el = row.value!
+  const { paddingLeft, paddingRight } = getComputedStyle(el)
+  el.scrollBy({ left: way * (el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)), behavior: behavior() })
+}
+// Only what scrolls the row sideways counts: a wheel or a finger going down the page passes through.
+const onWheel = (e: WheelEvent) => {
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) take()
+}
+const onPress = (e: PointerEvent) => {
+  if (e.button === 1) take() // The middle button scrolls by dragging.
+}
+let touch = { x: 0, y: 0 }
+const onTouchStart = (e: TouchEvent) => (touch = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })
+const onTouchMove = (e: TouchEvent) => {
+  const dx = Math.abs(e.touches[0]!.clientX - touch.x)
+  if (dx > 8 && dx > Math.abs(e.touches[0]!.clientY - touch.y)) take()
+}
+// The row only: `scrollIntoView` would move the page too.
+watch(preset, () => {
+  if (taken || chosen.value) return
+  const el = row.value!
+  const tile = el.children[THEMES.indexOf(preset.value)] as HTMLElement
+  el.scrollTo({ left: tile.offsetLeft - (el.clientWidth - tile.offsetWidth) / 2, behavior: behavior() })
+})
+let resized: ResizeObserver | undefined
 
 // The page's own light or dark switch takes the themes with it.
 watch(pageTheme, setMode)
@@ -115,12 +182,15 @@ onMounted(() => {
     void import('./fonts')
   }, { rootMargin: '1200px' })
   near.observe(root.value!)
+  resized = new ResizeObserver(edges)
+  resized.observe(row.value!)
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
   clearTimeout(done)
   seen?.disconnect()
   near?.disconnect()
+  resized?.disconnect()
 })
 
 const copied = ref(false)

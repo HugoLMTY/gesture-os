@@ -1,0 +1,81 @@
+// The two sister libraries put forward: mastok under its demos, AnubisUI at the end of its section. Each keeps a small flat
+// mark in its own colour, nowhere else.
+body {
+  --d-mastok: #4b4fd9;
+  --d-anubis: #9242c4;
+}
+body.body--dark {
+  --d-mastok: #98a2ff;
+  --d-anubis: #c98cef;
+}
+.d-cta--out {
+  gap: 8px;
+  justify-content: center;
+  text-align: center;
+}
+
+.d-mastok {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 40px;
+  width: 100%;
+  max-width: 1240px;
+  margin-top: 36px;
+  padding: clamp(24px, 3vw, 36px);
+  border: 1px solid var(--s-line);
+  border-radius: 24px;
+  background: var(--card);
+  text-align: left;
+
+  > div {
+    flex: 1 1 420px;
+  }
+  // Over the headings of the section (`.d-try h3`).
+  .d-try & h3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+
+    &::before {
+      content: '';
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: var(--d-mastok);
+    }
+  }
+  p {
+    max-width: 620px;
+    margin: 10px 0 0;
+    color: var(--s-dim);
+    font-size: clamp(16px, 1.4vw, 19px);
+    text-wrap: pretty;
+  }
+}
+@media (max-width: 700px) {
+  .d-mastok > div {
+    flex-basis: 100%;
+  }
+  .d-mastok .d-cta {
+    width: 100%;
+    padding-inline: 16px;
+  }
+}
+
+.k-more {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  margin-top: 30px;
+
+  &::before {
+    content: '';
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--d-anubis);
+  }
+}

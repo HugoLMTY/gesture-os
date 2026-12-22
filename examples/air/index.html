@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS air pointer demo</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f4f5f7; --card: #fff; --fg: #171b26; --muted: #606a80; --line: #d9dde6; --accent: #3d6be5; --ink: #fff }
+    @media (prefers-color-scheme: dark) { :root { --bg: #12161f; --card: #1a2030; --fg: #e8ecf4; --muted: #8d99b8; --line: #2c344a; --accent: #8fb4ff; --ink: #0a1730 } }
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: var(--fg); background: var(--bg); overflow: hidden; user-select: none }
+    aside { position: absolute; top: 16px; left: 16px; width: 150px; color: var(--muted); line-height: 1.5 }
+    aside b { color: var(--fg) }
+    #stage { position: absolute; top: 16px; left: 180px; right: 16px; bottom: 16px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; gap: 14px; align-content: start }
+    section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px }
+    h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+    button, a.link { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 999px; min-height: 40px; padding: 0 18px; display: inline-flex; align-items: center; text-decoration: none }
+    /* :hover and :active do not follow synthetic events: mirror them with data-gos-air */
+    button:hover, button[data-gos-air], a.link:hover, a.link[data-gos-air] { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent) }
+    button:active, button[data-gos-air="down"], a.link:active, a.link[data-gos-air="down"] { background: var(--accent); color: var(--ink) }
+    label { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 8px }
+    label[data-gos-air] { background: color-mix(in srgb, var(--accent) 14%, transparent) }
+    input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent) }
+    input[type="range"] { width: 240px; accent-color: var(--accent) }
+    output { font-variant-numeric: tabular-nums; min-width: 3ch }
+    #pad { position: relative; height: 150px }
+    #square { position: absolute; left: 20px; top: 20px; width: 80px; height: 80px; border-radius: 16px; background: var(--accent); color: var(--ink); display: grid; place-items: center; touch-action: none }
+    #square[data-gos-air] { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent) }
+    #square::after { content: ''; position: absolute; inset: -8px; border-radius: 20px; background: conic-gradient(var(--fg) calc(var(--p, 0) * 360deg), transparent 0); z-index: -1; opacity: .35 }
+    #dock { position: relative; height: 56px }
+    #dock nav { display: flex; gap: 10px }
+    canvas { display: block; width: 100%; height: 150px; border-radius: 10px; border: 1px dashed var(--line); touch-action: none }
+    #log { grid-column: 1 / -1; font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); height: 1.5em; overflow: hidden; white-space: nowrap }
+    /* The shield takes the real mouse, so that only the drawn cursor acts on the page. */
+    #shield { position: fixed; inset: 0; cursor: crosshair; touch-action: none }
+    #ring { position: fixed; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid var(--fg); pointer-events: none; visibility: hidden }
+    #ring.on { visibility: visible }
+    #ring.control { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent) }
+    #ring.down { background: color-mix(in srgb, var(--accent) 55%, transparent); border-color: var(--fg) }
+    #ring span { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; background: var(--fg); color: var(--bg); padding: 2px 8px; border-radius: 999px }
+    #ring span:empty { display: none }
+  </style>
+</head>
+<body>
+  <aside>
+    <p><b>The ring is the cursor</b>, 160 px to the right of the mouse.</p>
+    <p>The mouse button is its pinch.</p>
+    <p>Arrows move it, <b>Space</b> presses.</p>
+    <p>The real mouse never reaches the page.</p>
+  </aside>
+  <main id="stage">
+    <section>
+      <h2>Buttons</h2>
+      <div class="row">
+        <button type="button" id="hello">Say hello</button>
+        <button type="button" id="off" disabled>Disabled</button>
+        <a class="link" href="#anchor" id="link">Anchor link</a>
+      </div>
+    </section>
+    <section>
+      <h2>Controls</h2>
+      <div class="row">
+        <label for="check" id="checklabel"><input type="checkbox" id="check" aria-label="Lamp on">Lamp on</label>
+        <input type="range" id="range" min="0" max="100" step="1" value="20" aria-label="Level">
+        <output id="level">20</output>
+      </div>
+    </section>
+    <section>
+      <h2>attach: tap, hold, drag</h2>
+      <div id="pad"><div id="square" role="button" aria-label="Square">drag</div></div>
+    </section>
+    <section>
+      <h2>A layout (gesture-os/layout)</h2>
+      <div id="dock"></div>
+      <div>Count: <output id="count">0</output></div>
+    </section>
+    <section id="anchor">
+      <h2>through: a canvas for the fallback pointer</h2>
+      <canvas id="canvas"></canvas>
+    </section>
+    <section>
+      <h2>Last events</h2>
+      <div id="log"></div>
+    </section>
+  </main>
+  <div id="shield" data-gos-no-air></div>
+  <div id="ring" data-gos-no-air><span id="name"></span></div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

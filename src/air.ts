@@ -359,7 +359,10 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
   // ---- the press
 
   /** Where the events of a press go: the pressed element, or the document once it left the page. */
-  const holder = (p: PagePress): unknown => ((p.target as { isConnected?: boolean }).isConnected === false ? doc() : p.target)
+  const holder = (p: PagePress): unknown => {
+    const t = p.target as { isConnected?: boolean; ownerDocument?: unknown }
+    return t.isConnected === false ? t.ownerDocument ?? doc() : t
+  }
 
   const info = (p: PagePress | { button: Button; mods: Mods }, target: Element | null, at: { x: number; y: number }, fell: boolean): AirPress =>
     ({ x: at.x, y: at.y, target, button: p.button, mods: { ...p.mods }, fallback: fell })

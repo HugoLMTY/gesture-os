@@ -12,7 +12,7 @@
     </header>
 
     <main>
-      <section class="d-hero">
+      <section class="d-hero g-dots g-fade">
         <h1>{{ fr ? 'Communauté' : 'Community' }}</h1>
         <p>{{ fr
           ? 'Des applications faites avec la bibliothèque par d’autres personnes, que vous ajoutez à votre propre écran avec un seul register.'

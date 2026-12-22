@@ -57,6 +57,7 @@
           <a class="d-cta d-cta--quiet" href="https://mastok.gesture-os.com/" target="_blank" rel="noopener">{{ fr ? 'Les composants mastok' : 'The mastok components' }}</a>
           <a class="d-cta d-cta--quiet" href="https://www.npmjs.com/package/gesture-os" target="_blank" rel="noopener">GestureOS · npm</a>
           <a class="d-cta d-cta--quiet" href="https://anubis-ui.gesture-os.com/" target="_blank" rel="noopener">AnubisUI</a>
+          <a class="d-cta d-cta--quiet" href="./community/">{{ fr ? 'Communauté' : 'Community' }}</a>
         </div>
       </section>
     </main>

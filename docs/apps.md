@@ -23,6 +23,7 @@ The core (`createApps`) never touches the DOM: the host gives each run its eleme
 optional: [the stage](#the-stage) (a DOM element per run), [the system commands](#system-commands-and-claims) on the
 commands layer, [a handoff view](#sending-an-app-to-another-screen) and [the Vue binding](#vue)
 (`gesture-os/apps/vue`). A running demo is in `examples/apps/`.
+An application can be published on npm for others to install: see [Community applications](community.md).
 
 > Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/apps/` (open the counter, go
 > home, reopen it with its count, open the clock, switch to the kiosk profile).

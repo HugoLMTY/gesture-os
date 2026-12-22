@@ -4,8 +4,12 @@
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 
-.d-page {
+// Over `.s-home`'s width (stage.scss). Two classes: with two entries, the built CSS does not keep the import order.
+.s-home.d-page {
   max-width: none;
+}
+
+.d-page {
   overflow-x: clip;
 
   h1,

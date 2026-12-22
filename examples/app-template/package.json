@@ -1,0 +1,28 @@
+{
+  "name": "my-gesture-app",
+  "version": "0.1.0",
+  "description": "An application for GestureOS: counts the time you keep it on screen.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["gesture-os-app"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "dev": "vite demo",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "gesture-os": ">=0.9.0-rc.8 <1"
+  },
+  "devDependencies": {
+    "gesture-os": ">=0.9.0-rc.8 <1",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0"
+  }
+}

@@ -278,7 +278,8 @@ a run, or the id of a registered application that is not running. It is `null` w
 ```ts
 import { appView } from 'gesture-os/apps'
 
-handoff.register(appView(apps, 'counter')!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
+// the first argument is any object of yours that stands for the view: the stage's element, for example
+handoff.register(stageEl, appView(apps, 'counter')!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
 ```
 
 - **Both screens register the view**: the one that sends it, and the one that receives it (a target only receives the

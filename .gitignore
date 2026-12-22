@@ -3,3 +3,4 @@ dist
 .drop/
 *.tgz
 gesture-os-*.tgz
+site/src/generated/

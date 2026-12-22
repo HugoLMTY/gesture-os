@@ -10,8 +10,8 @@ export default defineConfig({
   plugins: [vue(), community(), mediapipeWasm(import.meta.dirname)],
   build: {
     rollupOptions: {
-      // Two pages: the public one and the Community one.
-      input: ['index.html', 'community/index.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))),
+      // Three pages: the public one, the Community one and the API reference.
+      input: ['index.html', 'community/index.html', 'docs/index.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))),
     },
   },
   // mastok ships its Vue sources: Vite compiles them like the ones of this folder.

@@ -55,7 +55,8 @@ const code = computed<[string, string?][]>(() => [
 const links = computed(() => [
   { href: `${DOCS}/getting-started.md`, label: fr.value ? 'Premiers pas' : 'Getting started' },
   { href: `${DOCS}/README.md`, label: 'Documentation' },
-  { href: `${DOCS}/api.md`, label: fr.value ? 'Référence de l’API' : 'API reference' },
+  // The reference is a page of this site.
+  { href: './docs/', label: fr.value ? 'Référence de l’API' : 'API reference' },
 ])
 
 const copied = ref(false)

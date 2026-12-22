@@ -1,6 +1,6 @@
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/banner-dark.webp">
-  <img src="docs/media/readme/banner-light.webp" alt="GestureOS, the web interaction library: a mouse, a finger, a pen, a gamepad and a hand all make the same press, which becomes a tap, a hold, a drag or a hold and drag" width="100%">
+  <img src="docs/media/readme/banner-light.webp" alt="GestureOS, the web interaction library: one press in the middle, and around it what can make it: a mouse, a finger, a hand, a gamepad, the eyes" width="100%">
 </picture></p>
 
 <p align="center">

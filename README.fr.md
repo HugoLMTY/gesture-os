@@ -1,6 +1,6 @@
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/banner-fr-dark.webp">
-  <img src="docs/media/readme/banner-fr-light.webp" alt="GestureOS, la bibliothèque d’interaction du web : une souris, un doigt, un stylet, une manette et une main font le même appui, qui devient un tap, un hold, un drag ou un holdDrag" width="100%">
+  <img src="docs/media/readme/banner-fr-light.webp" alt="GestureOS, la bibliothèque d’interaction du web : un appui au centre et, autour, ce qui peut le faire : une souris, un doigt, une main, une manette, les yeux" width="100%">
 </picture></p>
 
 <p align="center">

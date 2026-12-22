@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Drag: a finger drag is no longer cancelled when the touched element leaves the DOM (a folder opened in `onOpen` that renders its content in its place): that element blocks the scroll too. Fix.
+
 ## 0.9.0-rc.8 (2026-12-22)
 
 The card of a window sent to another screen shows its picture. Everything else of rc.7 below is unchanged.

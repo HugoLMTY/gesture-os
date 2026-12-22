@@ -151,7 +151,8 @@ the source while fading (200 ms). With `prefers-reduced-motion` it does not trav
 (`ghost: (src) => el`) is placed and removed the same way, at scale 1. Ghosts are not looked for as sources or targets.
 
 Do not re-create the source element while a drag runs (a re-render that replaces it loses `data-gos-dragging`); change
-what it contains, or move it. Opening a folder in `onOpen` by toggling a class or an attribute is fine.
+what it contains, or move it. Opening a folder in `onOpen` by toggling a class or an attribute is fine. Removing the
+touched element (the folder's content shown in its place) is safe too: the drag goes on, with a finger as well.
 
 ## Scrolling at the edge
 

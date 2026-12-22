@@ -380,6 +380,42 @@ test('a finger that holds 400 ms lifts the source (ghost, haptics, no scroll); i
   assert.equal(r.win.dispatch('touchmove', {}).prevented, false, 'the scroll is back')
 })
 
+test('the touched element may leave the DOM during a finger drag: its touchmove is still prevented', () => {
+  // Touch events keep their first target: from a detached node they no longer reach the window.
+  const r = build()
+  const label = r.A.append(new FakeEl('span')); label.rect = { left: 0, top: 0, width: 50, height: 40 }
+  r.down(label, 20, 20, TOUCH)
+  assert.equal(label.dispatch('touchmove').prevented, false, 'before the hold the scroll is free')
+  r.advance(400)
+  r.A.remove()
+  assert.equal(label.dispatch('touchmove').prevented, true)
+  assert.equal(label.dispatch('touchmove', { cancelable: false }).prevented, false, 'a scroll already running is left alone')
+  r.move(250, 150, TOUCH)
+  r.up(250, 150, TOUCH)
+  assert.deepEqual(r.of('drop').map((e) => e.target), [r.G2])
+  assert.equal(r.of('cancel').length, 0)
+})
+
+test('the touchmove listener of the touched element is removed when the press ends', () => {
+  for (const [name, end] of [
+    ['drop', (r: ReturnType<typeof build>) => r.up(250, 150, TOUCH)],
+    ['cancel()', (r: ReturnType<typeof build>) => r.drag.cancel()],
+    ['destroy()', (r: ReturnType<typeof build>) => r.drag.destroy()],
+  ] as const) {
+    const r = build()
+    r.down(r.A, 20, 20, TOUCH)
+    r.advance(400)
+    r.A.remove()
+    end(r)
+    assert.equal(r.A.listeners.get('touchmove')?.size ?? 0, 0, name)
+    assert.equal(r.A.dispatch('touchmove').prevented, false, name)
+  }
+  const r = build()
+  r.down(r.A, 20, 20, TOUCH)
+  r.up(20, 20, TOUCH)
+  assert.equal(r.A.listeners.get('touchmove')?.size ?? 0, 0, 'tap')
+})
+
 test('a finger that stays within 8 px keeps its hold; one that leaves 8 px does not', () => {
   const r = build()
   r.down(r.A, 20, 20, TOUCH)

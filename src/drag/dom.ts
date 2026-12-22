@@ -476,15 +476,17 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
   }
 
   /** What blocks the page while a source is pressed: text selection, the touch long-press menu and (once held) the scroll. */
-  const arm = (c: Cur) => {
+  const arm = (c: Cur, touched: unknown) => {
     if (!win) return
     const block = (ev: Event) => { ev.preventDefault() }
     const blockScroll = (ev: Event) => { if (c.lifted && ev.cancelable) ev.preventDefault() }
     win.addEventListener('selectstart', block, true)
     win.addEventListener('contextmenu', block, true)
     // The browser reads whether a non-passive `touchmove` listener exists at the start of the touch: register it now,
-    // prevent only once the source is lifted.
-    if (c.kind !== 'mouse') win.addEventListener('touchmove', blockScroll, { passive: false } as AddEventListenerOptions)
+    // prevent only once the source is lifted. Touch events keep the node the finger went down on: once it leaves the DOM
+    // (a folder opened in its place) they no longer reach the window, so that node listens too (preventing twice is harmless).
+    const scrollFrom: EventTarget[] = c.kind === 'mouse' ? [] : isEl(touched) ? [win, touched] : [win]
+    for (const t of scrollFrom) t.addEventListener('touchmove', blockScroll, { passive: false })
     // A press that no handler resolved (another owner took it) must not leave us lifted.
     const end = (ev: Event) => {
       if ((ev as PointerEvent).pointerId !== c.pointerId) return
@@ -495,7 +497,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     c.undo.push(() => {
       win.removeEventListener('selectstart', block, true)
       win.removeEventListener('contextmenu', block, true)
-      win.removeEventListener('touchmove', blockScroll)
+      for (const t of scrollFrom) t.removeEventListener('touchmove', blockScroll)
       win.removeEventListener('pointerup', end)
       win.removeEventListener('pointercancel', end)
     })
@@ -529,7 +531,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
       }
       cur = c
       e.data[OWNER] = c
-      arm(c)
+      arm(c, e.target)
       // A mouse drags as soon as it moves. A finger waits for its hold (a scroll before it is not ours), wherever it goes
       // within `holdCancelPx`.
       if (e.kind === 'mouse') return { holdMs: null }

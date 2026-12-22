@@ -596,3 +596,108 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     transition: none;
   }
 }
+
+// ---- parallax: stage/motion.ts writes the numbers, these rules say what they move. They use `translate` and `rotate`,
+// which add to the `transform` of `at()` and are not eased by `.s-o`'s transitions: the numbers already are.
+.d-stage {
+  --mx: 0;
+  --my: 0;
+  --sy: 0;
+}
+// Depths, from the back to the front. In units: `--dx` and `--dy` with the mouse, `--ds` against the scroll.
+.s-stage .d-z1 {
+  --dx: 2;
+  --dy: 1.5;
+  --ds: 6;
+}
+.s-stage .d-z2 {
+  --dx: 4;
+  --dy: 3;
+  --ds: 12;
+}
+// Between two and three: what travels from the tablet to the phone.
+.s-stage .d-zm {
+  --dx: 5.5;
+  --dy: 4;
+  --ds: 15;
+}
+.s-stage .d-z3 {
+  --dx: 7;
+  --dy: 5;
+  --ds: 18;
+}
+.s-stage .d-z4 {
+  --dx: 10;
+  --dy: 7;
+  --ds: 24;
+}
+// The hero's window: in front, then as deep as the phone once it sits on it. `--dock` eases from one to the other.
+@property --dock {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.s-stage .d-lands {
+  --dx: calc(10 - 3 * var(--dock));
+  --dy: calc(7 - 2 * var(--dock));
+  --ds: calc(24 - 6 * var(--dock));
+  // The list of `.s-o` (stage.scss), and `--dock`.
+  transition: transform 0.85s $ease, width 0.7s $ease, height 0.7s $ease, opacity 0.35s ease, background-color 0.3s, border-color 0.3s, box-shadow 0.3s, --dock 0.85s ease;
+
+  &--on {
+    --dock: 1;
+  }
+}
+.s-stage :is(.d-z1, .d-z2, .d-zm, .d-z3, .d-z4, .d-lands) {
+  translate: calc(var(--mx) * var(--dx) * var(--u)) calc((var(--my) * var(--dy) - var(--sy) * var(--ds)) * var(--u));
+}
+// A light that goes to the mouse: `--fx` and `--fy` units at most.
+.s-stage .d-follow {
+  translate: calc(var(--mx) * var(--fx) * var(--u)) calc(var(--my) * var(--fy) * var(--u));
+}
+// A device held in a hand turns a little around its centre (`--cx`, `--cy` on the stage). Only for one that `at()`
+// places without a turn or a scale, which this origin would change.
+.s-stage .d-held {
+  transform-origin: calc(var(--cx) * var(--u)) calc(var(--cy) * var(--u));
+  rotate: calc(var(--mx) * var(--turn) * 1deg);
+}
+
+// The text of a moment goes the other way from its drawing. Not on a phone, where one is right above the other.
+.d-moment__text {
+  translate: 0 calc(var(--sy, 0) * 8px);
+
+  @media (max-width: 700px) {
+    translate: none;
+  }
+}
+
+// The hero's dots lag behind the page. A second grid, the same one in the brand colour, shows around the mouse.
+.d-page .d-hero {
+  --drift: calc(var(--sy, 0) * 40px);
+
+  &::before {
+    translate: 0 var(--drift);
+  }
+  // A square that follows the mouse, not a mask over the whole hero: that one repainted all of it at every move. Its
+  // dots are shifted back by as much as it is moved, so they stay on those of the ground.
+  &::after {
+    --left: calc(var(--hx, 0) * 1px - 140px);
+    --top: calc(var(--hy, 0) * 1px - 140px);
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: 280px;
+    height: 280px;
+    translate: var(--left) var(--top);
+    // Same centres as the dots below, half as large again so the light is seen.
+    background: radial-gradient(circle, var(--primary) calc(var(--g-dot) * 0.75 - 0.25px), transparent calc(var(--g-dot) * 0.75 + 0.25px));
+    background-position: calc(-1 * var(--left)) calc(var(--drift) - var(--top));
+    background-size: var(--g-pitch) var(--g-pitch);
+    mask-image: radial-gradient(closest-side, #000 35%, transparent);
+    opacity: var(--lit, 0);
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+  }
+}

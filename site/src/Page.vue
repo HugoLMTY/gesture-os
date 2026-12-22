@@ -11,7 +11,7 @@
     </header>
 
     <main>
-      <section class="d-hero g-dots g-fade">
+      <section v-parallax="'hero'" class="d-hero g-dots g-fade">
         <h1>{{ fr ? 'Vos écrans, à portée de main.' : 'Your screens, within reach.' }}</h1>
         <p>{{ fr
           ? 'Attraper une fenêtre, la lancer vers l’écran d’à côté, tourner une page sans rien toucher. GestureOS comprend le geste, mastok lui donne une forme.'
@@ -86,6 +86,7 @@ import DemoBoundary from './shell/DemoBoundary.vue'
 import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'
 import { paused, still } from './stage/beats'
+import { vParallax } from './stage/motion'
 import Stage from './stage/Stage.vue'
 import Day from './Day.vue'
 import Themes from './themes/Themes.vue'

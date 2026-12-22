@@ -2,7 +2,7 @@
 <template>
   <section id="day" class="d-day" :class="{ 'd-day--lab g-lines': lab, 'd-day--turn': turning }" tabindex="-1" :aria-label="lab ? (fr ? 'Une journée au labo' : 'A day in the lab') : (fr ? 'Une journée' : 'A day')">
     <article v-for="(m, i) in lab ? LAB : DAY" :key="`${lab}-${i}`" class="d-moment">
-      <div class="d-moment__text">
+      <div v-parallax="!lab && 'scroll'" class="d-moment__text">
         <p class="d-hour">
           <button type="button" class="d-key" :class="{ held: held === i, hint: !lab && i === DAY.length - 1 && !stopped }" :aria-label="m.hour"
             @pointerdown="press(i, $event)" @pointerup="release" @pointerleave="release" @pointercancel="release" @contextmenu.prevent
@@ -30,6 +30,7 @@ import { DAY, fetchLab, LAB } from './content'
 import { tr } from './shell/i18n'
 import { locale } from './shell/prefs'
 import { still, stopped } from './stage/beats'
+import { vParallax } from './stage/motion'
 import Stage from './stage/Stage.vue'
 
 const fr = computed(() => locale.value === 'fr')

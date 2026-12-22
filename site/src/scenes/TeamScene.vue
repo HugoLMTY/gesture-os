@@ -1,5 +1,5 @@
 <template>
-  <div v-for="(s, i) in SCREENS" :key="i" class="s-o" :class="s.kind" :style="at(...s.box)">
+  <div v-for="(s, i) in SCREENS" :key="i" class="s-o" :class="[s.kind, s.depth]" :style="at(...s.box)">
     <div class="s-o s-board" :style="at(0, 0, s.box[2], s.box[3])">
       <div v-for="(n, k) in NOTES" :key="k" class="s-o s-note" :style="[at(n[0] * s.box[2], n[1] * s.box[3] + (k === 3 && moved ? -0.3 * s.box[3] : 0), 0.19 * s.box[2], 0.2 * s.box[3], { turn: n[2], show: k < 4 || added }), { background: n[3] }]"><i class="s-ln" /></div>
       <i class="s-o s-ping" :class="{ on: is('ping') }" :style="at(0.5 * s.box[2], 0.46 * s.box[3], 0, 0, { scale: s.zoom, show: is('ping') })"><i /><i /><i /></i>
@@ -17,10 +17,10 @@ import { at } from '../stage/beats'
 import { useScene } from '../stage/scene'
 
 const { is, span, fr } = useScene()
-const SCREENS: { kind: string; box: [number, number, number, number]; zoom: number }[] = [
-  { kind: 'd-tv', box: [250, 24, 500, 320], zoom: 1 },
-  { kind: 'd-tablet', box: [40, 250, 280, 190], zoom: 0.62 },
-  { kind: 'd-phone', box: [770, 210, 170, 260], zoom: 0.6 },
+const SCREENS: { kind: string; box: [number, number, number, number]; zoom: number; depth: string }[] = [
+  { kind: 'd-tv', box: [250, 24, 500, 320], zoom: 1, depth: 'd-z1' },
+  { kind: 'd-tablet', box: [40, 250, 280, 190], zoom: 0.62, depth: 'd-z2' },
+  { kind: 'd-phone', box: [770, 210, 170, 260], zoom: 0.6, depth: 'd-z3' },
 ]
 // What Ada says is on every screen, under Ada's name, moved to the left where the screen is too narrow.
 function say({ box: [, , w, h], zoom }: (typeof SCREENS)[number]) {

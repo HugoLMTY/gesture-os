@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Move, throw, share, open: screens you can pick up, with a mouse, a finger or a bare hand." />
+    <meta name="color-scheme" content="light dark" />
+    <title>GestureOS × mastok</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body class="body--light">
+    <script>
+      // Before the first paint, so a dark page never flashes white.
+      try {
+        var theme = localStorage.getItem('gestureos-site.theme')
+        if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.body.className = 'body--' + theme
+      } catch (e) {}
+    </script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

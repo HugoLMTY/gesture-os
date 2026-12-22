@@ -1,0 +1,628 @@
+// The public page. Its scenes are 1000 × 520 units and share the drawings of stage.scss.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+
+.d-page {
+  max-width: none;
+  overflow-x: clip;
+
+  h1,
+  h2 {
+    margin: 0;
+    font-family: var(--s-title);
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: clamp(42px, 8vw, 104px);
+  }
+  h2 {
+    font-size: clamp(30px, 4.6vw, 60px);
+  }
+  h3 {
+    font-family: var(--s-title);
+    font-weight: 650;
+  }
+  section:focus {
+    outline: none;
+  }
+}
+.d-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  padding: 14px clamp(16px, 4vw, 48px);
+}
+.d-brand {
+  display: flex;
+  gap: 8px;
+  font: 650 17px var(--s-title);
+  white-space: nowrap;
+
+  i {
+    font-style: normal;
+    opacity: 0.5;
+  }
+}
+@media (max-width: 400px) {
+  .d-brand {
+    font-size: 14px;
+    gap: 5px;
+  }
+}
+
+.d-hero,
+.d-inputs,
+.d-try,
+.d-end {
+  display: grid;
+  justify-items: center;
+  padding: 0 clamp(16px, 4vw, 48px);
+  text-align: center;
+
+  > p {
+    max-width: 620px;
+    margin: 20px 0 0;
+    color: var(--s-dim);
+    font-size: clamp(17px, 1.6vw, 21px);
+    text-wrap: pretty;
+  }
+}
+.d-hero {
+  padding-top: clamp(110px, 15vh, 170px);
+  background: radial-gradient(62% 36% at 50% 64%, color-mix(in srgb, var(--primary) 55%, transparent), transparent);
+
+  h1 {
+    max-width: 11em;
+  }
+  .d-stage {
+    margin-top: clamp(36px, 6vh, 64px);
+  }
+}
+.d-inputs {
+  padding-block: clamp(90px, 14vh, 160px) clamp(60px, 10vh, 120px);
+}
+.d-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 30px;
+}
+.d-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 26px;
+  border: 1.5px solid var(--foreground);
+  border-radius: 26px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.25s $ease;
+
+  &:hover {
+    transform: translateY(-2px) scale(1.02);
+  }
+  &--quiet {
+    background: transparent;
+    color: var(--foreground);
+  }
+}
+
+.d-stage {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+
+  .s-stage {
+    --u: calc(100cqw / 1000);
+    aspect-ratio: 1000 / 520;
+    overflow: visible;
+  }
+}
+@media (max-width: 700px) {
+  .d-stage {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+
+    // A scene that happens in its middle is drawn larger than the page, and its sides are cut.
+    &--close .s-stage {
+      --u: calc(100cqw / 720);
+      width: u(1000);
+      margin-left: u(-140);
+    }
+  }
+}
+
+// ---- furniture
+.d-tv,
+.d-tablet,
+.d-phone {
+  overflow: clip;
+  border-radius: u(16);
+  outline: u(7) solid #16191b;
+  background: color-mix(in srgb, var(--s-frame) 60%, var(--card));
+  box-shadow: 0 u(30) u(60) rgb(0 0 0 / 0.28);
+}
+.d-phone {
+  border-radius: u(22);
+}
+.d-front {
+  z-index: 30;
+}
+.d-hand {
+  z-index: 60;
+  transition-duration: 1s;
+
+  svg {
+    width: 100%;
+    overflow: visible;
+  }
+  .mirror {
+    transform: scaleX(-1);
+  }
+  &__palm,
+  &__flesh {
+    stroke: #1d2225;
+    transition: d 0.7s $ease;
+  }
+  .d-hand__palm {
+    fill: #1d2225;
+    stroke-width: 34;
+  }
+  .d-hand__flesh {
+    stroke-width: 30;
+  }
+  svg {
+    filter: drop-shadow(0 u(10) u(12) rgb(0 0 0 / 0.25));
+  }
+  .d-hand__bone {
+    stroke: rgb(255 255 255 / 0.75);
+    stroke-width: 2.5;
+    transition: d 0.7s $ease;
+  }
+  circle {
+    fill: #fff;
+    stroke: none;
+    transition: transform 0.7s $ease;
+  }
+  .tip {
+    fill: #f5fb5f;
+    stroke: #3c330e;
+  }
+}
+
+// ---- inputs
+.d-track {
+  border-radius: u(2);
+  background: var(--s-line);
+}
+.d-slot {
+  border: 1.5px dashed color-mix(in srgb, var(--foreground) 28%, transparent);
+  border-radius: u(14);
+}
+.d-tool {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: u(10);
+  border-radius: u(26);
+  color: var(--s-dim);
+
+  svg {
+    width: u(50);
+    stroke-width: 2;
+  }
+  b {
+    font-size: u(16);
+  }
+  &.on {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+// ---- the day: one sky from the morning to the night
+.d-day {
+  --night: #10131f;
+  background: linear-gradient(var(--background), #ffe1c7 5%, #fff3cf 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
+  color: #14181a;
+}
+.body--dark .d-day {
+  background: linear-gradient(var(--background), #4a2f27 5%, #45402a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
+  color: #eceef0;
+}
+.d-moment {
+  display: grid;
+  align-content: center;
+  gap: clamp(28px, 5vh, 56px);
+  min-height: min(100vh, 1100px);
+  padding: 80px clamp(16px, 4vw, 48px);
+
+  @media (max-width: 700px) {
+    min-height: 0;
+    padding-block: 56px;
+  }
+
+  &:nth-of-type(n + 5) {
+    --card: #15181a;
+    --card-foreground: #eceef0;
+    --foreground: #eceef0;
+    --background: #0a0b0c;
+    --muted: #22282b;
+    --primary: #e9f149;
+    --primary-foreground: #17180e;
+    --s-frame: #0f1214;
+    --s-line: #2a3135;
+    --s-dim: #abb5bb;
+    color: #eceef0;
+  }
+}
+.d-moment__text {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+
+  h2 {
+    max-width: 15em;
+  }
+  > p:last-child {
+    max-width: 600px;
+    margin: 18px 0 0;
+    font-size: clamp(17px, 1.6vw, 21px);
+    text-wrap: pretty;
+  }
+}
+.d-hour {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  font: 500 15px var(--s-mono);
+
+  time {
+    padding: 4px 12px;
+    border-radius: 16px;
+    background: #f5fb5f;
+    color: #3c330e;
+  }
+}
+.d-honest {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px 90px;
+  color: #c6ccd4;
+  text-align: center;
+}
+
+.d-recipe {
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  background: var(--card);
+}
+.d-recipe__art {
+  display: grid;
+  place-items: center;
+  background: #ffd9b8;
+  color: #6b3417;
+
+  svg {
+    width: 58%;
+    stroke-width: 5;
+  }
+  &--1 {
+    background: #f5fb5f;
+    color: #3c330e;
+  }
+  &--2 {
+    background: #ef6a4c;
+    color: #fff;
+  }
+}
+.d-recipe__text {
+  display: grid;
+  align-content: start;
+  gap: u(15);
+  padding: u(34) u(28);
+
+  em {
+    font: 500 u(13) var(--s-mono);
+    opacity: 0.6;
+  }
+  b {
+    font: 650 u(27) / 1.15 var(--s-title);
+  }
+  .s-ln {
+    height: u(8);
+  }
+}
+.d-timer {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 u(8) u(24) rgb(0 0 0 / 0.25);
+
+  svg {
+    position: absolute;
+    inset: 0;
+    stroke: color-mix(in srgb, var(--foreground) 15%, transparent);
+    stroke-width: 9;
+  }
+  b {
+    font: 600 u(17) var(--s-mono);
+  }
+  &__fill {
+    stroke: var(--s-coral);
+    stroke-dasharray: 0 100;
+    transform: rotate(-90deg);
+
+    &.on {
+      stroke-dasharray: 100 0;
+      transition: stroke-dasharray 1.4s linear;
+    }
+  }
+}
+.d-counter {
+  border-radius: u(12);
+  background: linear-gradient(#d9a878, #c08d5e);
+}
+.d-still {
+  stroke: none !important;
+
+  .a {
+    fill: #ef6a4c;
+  }
+  .b {
+    fill: #fff2dd;
+  }
+}
+.d-cursor {
+  z-index: 40;
+  transform-origin: 0 0;
+
+  svg {
+    width: u(24);
+    fill: currentColor;
+    stroke: #fff;
+  }
+  span {
+    position: absolute;
+    top: u(20);
+    left: u(16);
+    padding: u(3) u(10);
+    border-radius: u(10);
+    color: #fff;
+    font-size: u(14);
+  }
+}
+.d-tv .s-board,
+.d-tablet .s-board,
+.d-phone .s-board {
+  background-color: var(--card);
+}
+.d-page .s-say {
+  z-index: 50;
+}
+.d-halo {
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.75), transparent);
+
+  .body--dark & {
+    background: radial-gradient(closest-side, rgb(255 255 255 / 0.12), transparent);
+  }
+}
+.d-model {
+  overflow: visible;
+
+  g {
+    transition: transform 1s $ease;
+  }
+  path {
+    stroke: color-mix(in srgb, var(--foreground) 60%, transparent);
+  }
+  .picked .s-house__top {
+    fill: var(--primary);
+  }
+  g:last-of-type .s-house__top {
+    fill: #ef6a4c;
+  }
+  g:last-of-type .s-house__left {
+    fill: #d95a3d;
+  }
+  g:last-of-type .s-house__right {
+    fill: #b9472d;
+  }
+}
+.d-model .d-model__shade {
+  fill: rgb(0 0 0 / 0.16);
+  stroke: none;
+  transition: rx 1s;
+}
+.d-label {
+  padding: u(6) u(14);
+  border-radius: u(14);
+  background: var(--card);
+  box-shadow: 0 u(4) u(14) rgb(0 0 0 / 0.12);
+  font-size: u(15);
+  white-space: nowrap;
+
+  &.on {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+.d-tripart {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--card);
+
+  .s-map {
+    flex: 1;
+    min-height: 0;
+  }
+  > div {
+    display: grid;
+    gap: u(8);
+    padding: u(12) u(14);
+  }
+  b {
+    font: 650 u(15) var(--s-title);
+  }
+}
+.d-glowlamp {
+  background: radial-gradient(closest-side, rgb(255 196 107 / 0.42), transparent);
+  transition-duration: 1.2s;
+}
+.d-focus {
+  border: u(4) solid #fff;
+  border-radius: u(25);
+  transition: transform 0.55s $ease, width 0.55s $ease, height 0.55s $ease, opacity 0.3s;
+}
+.d-page .s-tile {
+  &.film {
+    background: linear-gradient(135deg, #8b5fe0, #ef6a4c);
+    color: #fff;
+
+    svg {
+      width: 30%;
+    }
+  }
+  &.off {
+    background: var(--card);
+    color: var(--s-dim);
+  }
+}
+.d-film {
+  overflow: clip;
+  z-index: 5;
+  background: linear-gradient(#2b1f52, #ef6a4c 75%, #ffd08a);
+
+  i {
+    position: absolute;
+    top: 34%;
+    left: 60%;
+    width: u(70);
+    height: u(70);
+    border-radius: 50%;
+    background: #ffe9b0;
+  }
+  i:nth-child(n + 2) {
+    top: 12%;
+    left: 20%;
+    width: u(4);
+    height: u(4);
+  }
+  i:nth-child(3) {
+    top: 20%;
+    left: 38%;
+  }
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: #1a1230;
+    stroke: none;
+  }
+}
+.s-stage .d-sofa {
+  fill: #2c3350;
+  stroke: none;
+
+  .line {
+    fill: none;
+    stroke: #1d2238;
+    stroke-width: 4;
+  }
+}
+.s-stage .d-pad {
+  z-index: 10;
+  fill: #eceef0;
+  stroke: none;
+
+  .line {
+    stroke: #15181a;
+    stroke-width: 5;
+  }
+  circle {
+    fill: #15181a;
+  }
+  .on {
+    fill: #ef6a4c;
+  }
+}
+
+// ---- try, facts, end
+.d-try {
+  padding-block: clamp(90px, 14vh, 150px) 40px;
+
+  h3 {
+    margin: 80px 0 0;
+    font-size: clamp(22px, 2.6vw, 32px);
+    letter-spacing: -0.02em;
+  }
+}
+.d-live {
+  // Keeps the windows of a demo under the pause button.
+  isolation: isolate;
+  width: 100%;
+  max-width: 1240px;
+  margin-top: 36px;
+  overflow: clip;
+  border: 1px solid var(--s-line);
+  border-radius: 24px;
+  background: var(--s-frame);
+  font-size: 14px;
+  line-height: normal;
+  text-align: left;
+}
+.d-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 32px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 90px clamp(16px, 4vw, 48px);
+
+  h3 {
+    margin: 0;
+    font-size: 20px;
+  }
+  p {
+    margin: 8px 0 0;
+    color: var(--s-dim);
+    font-size: 16px;
+  }
+}
+.d-end {
+  padding-block: clamp(90px, 16vh, 180px);
+  background: #f5fb5f;
+  --foreground: #17180e;
+  --background: #f5fb5f;
+  color: #17180e;
+}
+.d-pause {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 90;
+  border-radius: 24px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-cta {
+    transition: none;
+  }
+}

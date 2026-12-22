@@ -3,6 +3,7 @@
 // (what the plan would be, where the dragged tile is), `commit` (the app applies it), `refused`, `select`, `cell`, `cancel`.
 // Nothing here touches the DOM at import time; every access happens in setHost() / mount() / beginPlace().
 import { attach } from '../dom.ts'
+import { capturePointer, releasePointer } from '../air.ts'
 import { DEFAULT_PRESS } from '../config.ts'
 import { createGestures, type Gestures } from '../gestures.ts'
 import type { GestureEvent, PressConfig } from '../types.ts'
@@ -906,7 +907,7 @@ export function createGrid(options: GridOptions): Grid {
     s.inside = false
     s.spotOk = true
     const target = event.currentTarget as HTMLElement | null
-    try { target?.setPointerCapture?.(event.pointerId) } catch { /* not capturable: the window still follows it */ }
+    if (target) capturePointer(target, event.pointerId)   // if it cannot, the window still follows it
     const mine = (ev: PointerEvent) => ev.pointerId === event.pointerId
     const onMove = (ev: PointerEvent) => { if (mine(ev)) update(s, { x: ev.clientX, y: ev.clientY }) }
     const onUp = (ev: PointerEvent) => { if (mine(ev)) { s.pointer = { x: ev.clientX, y: ev.clientY }; finish(s, false) } }
@@ -924,7 +925,7 @@ export function createGrid(options: GridOptions): Grid {
       win.removeEventListener('pointercancel', onCancel as EventListener)
       win.removeEventListener('blur', onBlur)
       win.removeEventListener('keydown', onKey as EventListener)
-      try { target?.releasePointerCapture?.(event.pointerId) } catch { /* already released */ }
+      if (target) releasePointer(target, event.pointerId)
     })
     startSession(s)
     update(s, s.pointer)

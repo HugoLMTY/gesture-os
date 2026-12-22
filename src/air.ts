@@ -1,7 +1,7 @@
 // Air pointer: a cursor that is not the mouse (a hand, a gamepad) acting on the page the way a mouse does. It hit
 // tests with `elementFromPoint`, sends real (synthetic) `PointerEvent`s with a pointer id of its own, keeps the
-// pressed element for the whole press (`setPointerCapture` refuses synthetic ids, so it holds the capture itself)
-// and sends the `click` at the end. It has the shape of a `VirtualPointer`. Nothing touches the DOM at import:
+// pressed element for the whole press and sends the `click` at the end. `setPointerCapture` refuses synthetic ids, so
+// it holds the captures itself: `capturePointer` reaches them. It has the shape of a `VirtualPointer`. Nothing touches the DOM at import:
 // everything is read at the call and can be injected. What it cannot do: scroll, open a native `select`, reach into
 // an `iframe`, or set `:hover` / `:active` (it mirrors them with `data-gos-air`).
 import type { Button, Mods, PointerKind } from './types.ts'
@@ -12,7 +12,8 @@ export interface AirPointerOptions {
   document?: { elementFromPoint(x: number, y: number): Element | null }
   /** The `view` of the events and where their constructors are read (`PointerEvent`, `MouseEvent`, `Event`). Default: the global window. */
   window?: Window
-  /** Default: 9500, then 9501… one per air pointer created (never the id of a real pointer, nor 9001 / 9100+ of the virtual pointer and the field). */
+  /** Default: 9500, then 9501… one per air pointer created (never the id of a real pointer, nor 9001 / 9100+ of the virtual pointer and the field).
+   *  `capturePointer` finds the pointer by this id: with two air pointers of one id, the last one created answers. */
   pointerId?: number
   /** `pointerType` of the events. Default 'mouse'. */
   kind?: PointerKind
@@ -79,6 +80,8 @@ export interface AirPointer extends VirtualPointer {
   readonly control: Element | null
   /** The element that holds the press (null while up, and while the press is the fallback's). */
   readonly target: Element | null
+  /** The element that took the press's capture with `capturePointer` (null: none, or it left the page). */
+  readonly capture: Element | null
   readonly pointerId: number
   on(type: 'over', fn: (now: AirHit, was: AirHit) => void): () => void
   on(type: 'down' | 'up' | 'click' | 'cancel', fn: (e: AirPress) => void): () => void
@@ -171,6 +174,49 @@ function count(el: Element, was: Mark | undefined, now: Mark | undefined): void 
   else el.removeAttribute?.(MARK)
 }
 
+// ---- the capture: by pointer id, so that any element can take the press of an air pointer
+
+interface Captor {
+  take(el: Element): boolean
+  give(el: Element): void
+  holds(el: Element): boolean
+}
+const captors = new Map<number, Captor[]>()   // the living air pointers, the last created of an id answers
+const captorOf = (pointerId: number): Captor | undefined => {
+  const same = captors.get(pointerId)
+  return same?.[same.length - 1]
+}
+const connected = (el: unknown): boolean => (el as { isConnected?: boolean }).isConnected !== false
+
+/** `el.setPointerCapture(pointerId)` that an air pointer understands too: from then on its moves, its release and its
+ *  cancel go to `el`. True when `el` holds the pointer. Never throws. */
+export function capturePointer(el: Element, pointerId: number): boolean {
+  try {
+    const air = captorOf(pointerId)
+    if (air) return air.take(el)
+    if (!el.setPointerCapture) return false
+    el.setPointerCapture(pointerId)
+    return true
+  } catch { return false }
+}
+
+/** `el.releasePointerCapture(pointerId)`, air pointers included. Never throws. */
+export function releasePointer(el: Element, pointerId: number): void {
+  try {
+    const air = captorOf(pointerId)
+    if (air) air.give(el)
+    else el.releasePointerCapture?.(pointerId)
+  } catch { /* not captured */ }
+}
+
+/** Whether `el` holds the pointer: the browser's capture, or an air pointer's. Never throws. */
+export function holdsPointer(el: Element, pointerId: number): boolean {
+  try {
+    const air = captorOf(pointerId)
+    return air ? air.holds(el) : el.hasPointerCapture?.(pointerId) === true
+  } catch { return false }
+}
+
 // ---- the pointer
 
 interface PagePress {
@@ -184,6 +230,8 @@ interface PagePress {
   compat: boolean              // mouse events are sent (`pointerdown` was not prevented)
   rank: 1 | 2                  // of the click to come
   range: HTMLInputElement | null
+  capture: Element | null      // asked with `capturePointer`
+  got: Element | null          // the one that was told `gotpointercapture`: the events go there
 }
 type Press = PagePress | { type: 'fallback'; button: Button; mods: Mods } | { type: 'void' }
 
@@ -205,6 +253,7 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
 
   let x = 0, y = 0
   let press: Press | null = null
+  let ending: PagePress | null = null   // during its `pointerup` / `pointercancel`, a press still has its capture
   let over: Element | null = null
   let overChain: Element[] = []
   let control: Element | null = null
@@ -233,11 +282,12 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
   const send = (to: any, type: string, shape: 'pointer' | 'mouse' | 'plain', e: Extra = {}): boolean => {
     if (!to || typeof to.dispatchEvent !== 'function') return true
     const boundary = type.endsWith('enter') || type.endsWith('leave')
+    const taken = type.endsWith('pointercapture')
     const plain = shape === 'plain'
     const at = e.at ?? { x, y }
     const mods = e.mods ?? (press && press.type !== 'void' ? press.mods : NO_MODS)
     const init: AirEventInit = {
-      bubbles: !boundary, cancelable: !boundary && !plain, composed: true,
+      bubbles: !boundary, cancelable: !boundary && !taken && !plain, composed: true,
       detail: e.detail ?? 0,
       clientX: at.x, clientY: at.y, screenX: at.x, screenY: at.y,
       button: e.button ?? (shape === 'mouse' ? 0 : -1), buttons: e.buttons ?? 0,
@@ -358,11 +408,52 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
 
   // ---- the press
 
-  /** Where the events of a press go: the pressed element, or the document once it left the page. */
+  /** Where the events of a press go: the element with the capture, else the pressed element, else (both left the
+   *  page) its document. */
   const holder = (p: PagePress): unknown => {
-    const t = p.target as { isConnected?: boolean; ownerDocument?: unknown }
-    return t.isConnected === false ? t.ownerDocument ?? doc() : t
+    if (p.got && connected(p.got)) return p.got
+    return connected(p.target) ? p.target : p.target.ownerDocument ?? doc()
   }
+
+  const tellCapture = (p: PagePress, to: Element, type: 'gotpointercapture' | 'lostpointercapture', buttons: number): void => {
+    send(to, type, 'pointer', { mods: p.mods, buttons })
+  }
+
+  /** As a browser does before each event of a pointer: a capture asked or released since the last one takes effect.
+   *  An element that left the page loses it, and is told nothing. */
+  const passCapture = (p: PagePress): void => {
+    if (p.capture && !connected(p.capture)) p.capture = null
+    const was = p.got
+    const next = p.capture
+    if (was === next) return
+    p.got = next
+    if (was && connected(was)) tellCapture(p, was, 'lostpointercapture', BUTTON_BIT[p.button])
+    if (next) tellCapture(p, next, 'gotpointercapture', BUTTON_BIT[p.button])
+  }
+
+  /** The capture ends with the press. */
+  const endCapture = (p: PagePress): void => {
+    const was = p.got
+    p.got = p.capture = null
+    if (was && connected(was)) tellCapture(p, was, 'lostpointercapture', 0)
+  }
+
+  const holding = (): PagePress | null => (press?.type === 'page' ? press : ending)
+  const captor: Captor = {
+    take(el) {
+      if (press?.type !== 'page' || !connected(el)) return false
+      press.capture = el
+      return true
+    },
+    give(el) {
+      const p = holding()
+      if (p && p.capture === el) p.capture = null
+    },
+    holds: (el) => holding()?.capture === el && connected(el),
+  }
+  const same = captors.get(pointerId)
+  if (same) same.push(captor)
+  else captors.set(pointerId, [captor])
 
   const info = (p: PagePress | { button: Button; mods: Mods }, target: Element | null, at: { x: number; y: number }, fell: boolean): AirPress =>
     ({ x: at.x, y: at.y, target, button: p.button, mods: { ...p.mods }, fallback: fell })
@@ -393,6 +484,7 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
       && Math.hypot(x - prev.x, y - prev.y) < DOUBLE_PX && chainOf(el).includes(prev.el)
     const p: PagePress = {
       type: 'page', target: el, button, mods, x0: x, y0: y, moved: false, travel: 0, compat: mouse, rank: again ? 2 : 1, range: null,
+      capture: null, got: null,
     }
     press = p
     const at = { at: { x, y }, button: BUTTON_CODE[button], buttons: BUTTON_BIT[button], mods }
@@ -431,6 +523,8 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
       p.travel = Math.max(p.travel, d)
       if (!p.moved && d <= slop) return
       p.moved = true
+      passCapture(p)
+      if (press !== p) return
       const to = holder(p)
       const e = { buttons: BUTTON_BIT[p.button] }
       send(to, 'pointermove', 'pointer', { ...e, pressure: 0.5 })
@@ -448,10 +542,12 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
     tell()
   }
 
-  /** The click a mouse would send for this release. Returns the element of a `click`, if one left. */
-  const clickOf = (p: PagePress, at: { x: number; y: number }): Element | null => {
+  /** The click a mouse would send for this release. Returns the element of a `click`, if one left.
+   *  `taken` had the capture at the release: it then stands for what is under the cursor, as in Chrome. */
+  const clickOf = (p: PagePress, at: { x: number; y: number }, taken: Element | null): Element | null => {
     if (kind !== 'mouse' && p.travel > AIR_TAP_PX) return null
-    const hit = hitAt(at.x, at.y).el
+    if (taken && (!connected(taken) || !connected(p.target))) return null
+    const hit = taken ?? hitAt(at.x, at.y).el
     const held = chainOf(p.target)
     const el = chainOf(hit).find((e) => held.includes(e))
     if (!el || nativeDisabled(el)) return null
@@ -483,11 +579,16 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
       return
     }
     const at = p.moved ? { x, y } : { x: p.x0, y: p.y0 }
+    ending = p
+    passCapture(p)
     const to = holder(p)
+    const taken = to === p.got ? p.got : null
     const e = { at, mods: p.mods, button: BUTTON_CODE[p.button] }
     send(to, 'pointerup', 'pointer', e)
     if (p.compat) send(to, 'mouseup', 'mouse', { ...e, detail: p.rank })
-    const clicked = clickOf(p, at)
+    endCapture(p)
+    ending = null
+    const clicked = clickOf(p, at, taken)
     if (p.range) send(p.range, 'change', 'plain')
     if (epoch === gone && !press && !destroyed) settle(hitAt(x, y).el)
     emit('up', info(p, p.target, at, false))
@@ -506,7 +607,11 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
       return
     }
     const epoch = gone
+    ending = p
+    passCapture(p)
     send(holder(p), 'pointercancel', 'pointer', { mods: p.mods })
+    endCapture(p)
+    ending = null
     if (rehover && epoch === gone && !press) settle(hitAt(x, y).el)
     else paint()
     emit('cancel', info(p, p.target, { x, y }, false))
@@ -540,6 +645,12 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
       leave()
       destroyed = true
       listeners.clear()
+      const all = captors.get(pointerId)
+      if (all) {
+        const i = all.indexOf(captor)
+        if (i >= 0) all.splice(i, 1)
+        if (!all.length) captors.delete(pointerId)
+      }
     },
     pointerId,
     get x() { return x },
@@ -548,5 +659,6 @@ export function createAirPointer(options: AirPointerOptions = {}): AirPointer {
     get over() { return over },
     get control() { return control },
     get target() { return press?.type === 'page' ? press.target : null },
+    get capture() { return press?.type === 'page' && press.capture && connected(press.capture) ? press.capture : null },
   } as AirPointer
 }

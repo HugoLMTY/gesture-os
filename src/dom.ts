@@ -1,6 +1,7 @@
 // DOM adapter: maps PointerEvents on an element (plus window keys/blur) to a Gestures instance.
 import type { Gestures } from './gestures.ts'
 import type { Button, Mods, PointerKind } from './types.ts'
+import { capturePointer } from './air.ts'
 import { nativeMenuAllowed } from './menu-guard.ts'
 import { attachCanvas } from './presence/dom.ts'
 import type { CanvasLike } from './presence/dom.ts'
@@ -9,7 +10,7 @@ export interface AttachOptions {
   preventContextMenu?: boolean    // default true: preventDefault on 'contextmenu' on el, except on editable fields, [data-gos-native-menu] and with Shift
   shiftNativeMenu?: boolean       // default true: Shift + right click opens the native menu. false: no Shift exception
   ctrlClickIsRight?: boolean      // default: true on macOS. ctrl+left becomes 'right'; mods.ctrl stays true
-  capture?: boolean               // default true: setPointerCapture on down
+  capture?: boolean               // default true: capture the pointer on down (capturePointer)
   escapeCancels?: boolean         // default true
   blurCancels?: boolean           // default true: window blur cancels the press
   window?: Window                 // default globalThis.window
@@ -49,7 +50,7 @@ export function attach(el: HTMLElement, g: Gestures, opts: AttachOptions = {}): 
     let button = BUTTONS[ev.button]
     if (!button) return  // other buttons are ignored
     if (ctrlRight && button === 'left' && ev.ctrlKey) button = 'right'
-    if (capture) { try { el.setPointerCapture(ev.pointerId) } catch { /* not capturable: fine */ } }
+    if (capture) capturePointer(el, ev.pointerId)
     if (trackWindow) down.add(ev.pointerId)
     g.pointerDown({
       pointerId: ev.pointerId, kind: KINDS[ev.pointerType] ?? 'mouse', button,

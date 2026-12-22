@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AIR_CONTROLS, AIR_TAP_PX, airLabel, createAirPointer } from '../src/air.ts'
+import { AIR_CONTROLS, AIR_TAP_PX, airLabel, capturePointer, createAirPointer, holdsPointer, releasePointer } from '../src/air.ts'
 import type { AirPointer, AirPointerOptions } from '../src/air.ts'
 import { attach } from '../src/dom.ts'
 import { createGestures } from '../src/gestures.ts'
@@ -776,6 +776,239 @@ test('airLabel: aria-label, else title, else the control text, no further than t
   assert.equal(airLabel(p.add(p.body, 'div', [200, 0, 1, 1]) as never), '')
   assert.equal(airLabel(null), '')
   assert.match(AIR_CONTROLS, /data-gos-air-target/)
+})
+
+// ---- the capture
+
+/** Pressed on a, with the log emptied. */
+function pressed(opts: Partial<AirPointerOptions> = {}) {
+  const s = bar()
+  const air = s.p.make(opts)
+  air.move(10, 10)
+  air.down()
+  s.p.clear()
+  return { ...s, air, id: air.pointerId }
+}
+const capture = (el: FakeEl, id: number) => capturePointer(el as never, id)
+const release = (el: FakeEl, id: number) => releasePointer(el as never, id)
+const holds = (el: FakeEl, id: number) => holdsPointer(el as never, id)
+
+test('capture: from the next event on, moves and the release go to the captor, told in the order of a browser', () => {
+  const { p, air, empty, id } = pressed()
+  assert.equal(capture(empty, id), true)
+  assert.equal(holds(empty, id), true)
+  assert.equal(air.capture, empty as never)
+  assert.deepEqual(p.log(() => true), [], 'nothing is sent in the call')
+  air.move(30, 30)
+  assert.deepEqual(p.log(() => true), ['gotpointercapture@empty', 'pointermove@empty', 'mousemove@empty'])
+  air.move(40, 40)
+  assert.deepEqual(p.log(), ['pointermove@empty'])
+  air.up()
+  // no common ancestor under body: the click is on it
+  assert.deepEqual(p.log().slice(0, 3), ['pointerup@empty', 'lostpointercapture@empty', 'click@body'])
+  assert.equal(air.capture, null)
+  assert.equal(holds(empty, id), false)
+})
+
+test('capture events bubble, are not cancelable and carry the pointer', () => {
+  const { p, air, nav, id } = pressed()
+  capture(nav, id)
+  air.move(30, 30)
+  air.up()
+  const sent = p.sent.filter((s) => s.type.endsWith('pointercapture'))
+  assert.deepEqual(sent.map((s) => [s.type, s.e.bubbles, s.e.cancelable, s.e.pointerId, s.e.buttons]),
+    [['gotpointercapture', true, false, id, 1], ['lostpointercapture', true, false, id, 0]])
+})
+
+test('capture: asked and released just before the release or a cancel, the pending events come first', () => {
+  const up = pressed()
+  capture(up.empty, up.id)
+  up.air.up()
+  assert.deepEqual(up.p.log().slice(0, 3), ['gotpointercapture@empty', 'pointerup@empty', 'lostpointercapture@empty'])
+  const cut = pressed()
+  capture(cut.empty, cut.id)
+  cut.air.cancel()
+  assert.deepEqual(cut.p.log().slice(0, 3), ['gotpointercapture@empty', 'pointercancel@empty', 'lostpointercapture@empty'])
+  const gone = pressed()
+  capture(gone.empty, gone.id)
+  gone.air.move(30, 30)
+  gone.p.clear()
+  gone.air.leave()
+  assert.deepEqual(gone.p.log().slice(0, 2), ['pointercancel@empty', 'lostpointercapture@empty'])
+  assert.equal(holds(gone.empty, gone.id), false)
+})
+
+test('capture: another captor, and a release, take effect before the next event', () => {
+  const { p, air, nav, empty, id } = pressed()
+  capture(empty, id)
+  air.move(20, 20)
+  p.clear()
+  capture(nav, id)
+  assert.equal(holds(empty, id), false)
+  air.move(30, 30)
+  assert.deepEqual(p.log(), ['lostpointercapture@empty', 'gotpointercapture@nav', 'pointermove@nav'])
+  release(nav, id)
+  assert.equal(air.capture, null)
+  air.move(40, 40)
+  assert.deepEqual(p.log(), ['lostpointercapture@nav', 'pointermove@a'])
+})
+
+test('capture then release with no event between: nothing is told; a release by another element does nothing', () => {
+  const { p, air, nav, empty, id } = pressed()
+  capture(empty, id)
+  release(empty, id)
+  air.move(20, 20)
+  assert.deepEqual(p.log(), ['pointermove@a'])
+  capture(empty, id)
+  release(nav, id)
+  assert.equal(holds(empty, id), true)
+  air.move(30, 30)
+  assert.deepEqual(p.log(), ['gotpointercapture@empty', 'pointermove@empty'])
+})
+
+test('capture: during pointerup it still holds, a release there changes nothing, the click stays with the captor', () => {
+  const { p, air, nav, b, id } = pressed()
+  capture(nav, id)
+  air.move(130, 30)
+  const seen: boolean[] = []
+  nav.addEventListener('pointerup', () => { seen.push(holds(nav, id)); release(nav, id); seen.push(holds(nav, id), capture(b, id)) })
+  nav.addEventListener('click', () => seen.push(holds(nav, id)))
+  p.clear()
+  air.up()
+  assert.deepEqual(seen, [true, false, false, false])
+  assert.deepEqual(p.log().slice(0, 3), ['pointerup@nav', 'lostpointercapture@nav', 'click@nav'])
+})
+
+test('capture: none outside a press, on a press over nothing, on the fallback press, or after destroy', () => {
+  const { p, empty } = bar()
+  const g = createGestures({ now: () => 0, setTimer: () => 0, clearTimer: () => {} })
+  const air = p.make({ through: (el) => el.id === 'empty', fallback: createVirtualPointer(g) })
+  const id = air.pointerId
+  const none = () => {
+    p.clear()
+    assert.equal(capture(empty, id), false)
+    assert.equal(holds(empty, id), false)
+    release(empty, id)
+    assert.equal(air.capture, null)
+    assert.equal(p.sent.length, 0)
+  }
+  air.move(10, 10)
+  none()
+  air.move(2000, 2000)
+  air.down()
+  none()
+  air.up()
+  air.move(550, 550)
+  air.down()
+  assert.equal(air.isDown, true)
+  none()
+  air.up()
+  air.destroy()
+  none()                     // the id is unknown again: the browser refuses it
+})
+
+test('capture: an element outside the page cannot take it', () => {
+  const { air, id } = pressed()
+  const loose = new FakeEl('div')
+  assert.equal(capture(loose, id), false)
+  assert.equal(air.capture, null)
+})
+
+test('capture: a captor that left the page loses it, untold; then the pressed element, then the document', () => {
+  const { p, air, a, empty, id } = pressed()
+  capture(empty, id)
+  air.move(20, 20)
+  p.clear()
+  empty.remove()
+  assert.equal(holds(empty, id), false)
+  assert.equal(air.capture, null)
+  air.move(30, 30)
+  assert.deepEqual(p.log(() => true), ['pointermove@a', 'mousemove@a'])
+  a.remove()
+  air.move(40, 40)
+  air.up()
+  assert.deepEqual(p.docLog, ['pointermove', 'mousemove', 'pointerup', 'mouseup'])
+})
+
+test('capture: the pressed element leaves the page, the captor goes on; no click', () => {
+  const { p, air, a, empty, id } = pressed()
+  capture(empty, id)
+  a.remove()
+  p.clear()
+  air.move(30, 30)
+  air.up()
+  assert.deepEqual(p.log().slice(0, 4), ['gotpointercapture@empty', 'pointermove@empty', 'pointerup@empty', 'lostpointercapture@empty'])
+  assert.deepEqual(p.docLog, [])
+  assert.ok(!p.sent.some((s) => s.type === 'click'))
+})
+
+test('click with a capture: the common ancestor of the pressed element and the captor, whatever is under the release', () => {
+  const run = (to: (s: ReturnType<typeof pressed>) => FakeEl, at: [number, number]) => {
+    const s = pressed()
+    capture(to(s), s.id)
+    s.air.move(...at)
+    s.p.clear()
+    s.air.up()
+    return s.p.log((x) => x.type === 'click')
+  }
+  assert.deepEqual(run((s) => s.a, [2000, 2000]), ['click@a'], 'over nothing')
+  assert.deepEqual(run((s) => s.nav, [10, 10]), ['click@nav'], 'retargeted')
+  assert.deepEqual(run((s) => s.b, [10, 10]), ['click@nav'])
+  assert.deepEqual(run(() => new FakeEl('div'), [10, 10]), ['click@a'], 'a capture that was refused changes nothing')
+  // no common ancestor
+  const s = pressed()
+  const other = new FakeEl('div')
+  other.attached = true
+  capture(other, s.id)
+  s.air.up()
+  assert.ok(!s.p.sent.some((x) => x.type === 'click'))
+})
+
+test('capture: an id of no air pointer goes to the browser, which may refuse', () => {
+  const calls: string[] = []
+  let held = false
+  const el = {
+    setPointerCapture: (id: number) => { calls.push(`set ${id}`); held = true },
+    releasePointerCapture: (id: number) => { calls.push(`release ${id}`); held = false },
+    hasPointerCapture: (id: number) => { calls.push(`has ${id}`); return held },
+  }
+  assert.equal(capturePointer(el as never, 3), true)
+  assert.equal(holdsPointer(el as never, 3), true)
+  releasePointer(el as never, 3)
+  assert.equal(holdsPointer(el as never, 3), false)
+  assert.deepEqual(calls, ['set 3', 'has 3', 'release 3', 'has 3'])
+  const no = () => { throw new Error('NotFoundError') }
+  const refuses = { setPointerCapture: no, releasePointerCapture: no, hasPointerCapture: no }
+  assert.equal(capturePointer(refuses as never, 3), false)
+  assert.equal(holdsPointer(refuses as never, 3), false)
+  assert.doesNotThrow(() => releasePointer(refuses as never, 3))
+  assert.equal(capturePointer({} as never, 3), false)
+  assert.equal(holdsPointer({} as never, 3), false)
+})
+
+test('capture: each air pointer has its own; of one id the last created answers', () => {
+  const { p, a, nav, empty } = bar()
+  const one = p.make()
+  const two = p.make()
+  one.move(10, 10); one.down()
+  two.move(130, 30); two.down()
+  capture(empty, one.pointerId)
+  capture(nav, two.pointerId)
+  assert.equal(one.capture, empty as never)
+  assert.equal(two.capture, nav as never)
+  one.up(); two.up()
+  const first = p.make({ pointerId: 4242 })
+  const last = p.make({ pointerId: 4242 })
+  first.move(10, 10); first.down()
+  assert.equal(capture(a, 4242), false, 'the last one is not pressed')
+  last.move(10, 10); last.down()
+  assert.equal(capture(a, 4242), true)
+  assert.equal(last.capture, a as never)
+  assert.equal(first.capture, null)
+  last.destroy()
+  assert.equal(capture(a, 4242), true, 'the earlier one answers again')
+  assert.equal(first.capture, a as never)
+  first.destroy()
 })
 
 // ---- end to end

@@ -17,7 +17,7 @@ npm run dev
   works out the other colours, readable in light and in dark.
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 
-`.github/workflows/site.yml` puts it online from `main`: https://hugolmty.github.io/gesture-os/
+`.github/workflows/site.yml` puts it online from `main`: https://gesture-os.com/
 
 ## Link preview
 

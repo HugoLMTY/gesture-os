@@ -20,7 +20,7 @@
     </ul>
     <p class="d-dev__vue">
       {{ fr ? 'Avec Vue\u00a0?' : 'Using Vue?' }}
-      <a href="https://hugolmty.github.io/mastok/" target="_blank" rel="noopener">mastok</a>
+      <a href="https://mastok.gesture-os.com/" target="_blank" rel="noopener">mastok</a>
       {{ fr ? 'fournit les composants\u00a0:' : 'gives you the components:' }}
       <code>npm install mastok@next gesture-os@next</code>
     </p>

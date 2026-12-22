@@ -26,7 +26,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { DAY, LAB } from './content'
+import { DAY, fetchLab, LAB } from './content'
 import { tr } from './shell/i18n'
 import { locale } from './shell/prefs'
 import { still, stopped } from './stage/beats'
@@ -50,6 +50,7 @@ function press(i: number, event?: PointerEvent) {
   almost.value = undefined
   held.value = i
   since = performance.now()
+  fetchLab()
   timer = window.setTimeout(() => {
     held.value = undefined
     void turn(i, !event)

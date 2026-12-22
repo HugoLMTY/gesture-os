@@ -119,13 +119,6 @@ $sun: #f5fb5f;
     --s-line: #28405a;
     color: #e6f4fa;
   }
-  .d-hand__palm,
-  .d-hand__flesh {
-    stroke: #29405c;
-  }
-  .d-hand__palm {
-    fill: #29405c;
-  }
 }
 .d-back {
   background: #e6f4fa;
@@ -135,151 +128,22 @@ $sun: #f5fb5f;
   cursor: pointer;
 }
 
-// ---- drawn with light
-.d-floor {
-  background: radial-gradient(closest-side, rgb(127 224 255 / 0.28), transparent);
-}
-.s-stage .d-holo {
-  overflow: visible;
-  stroke: $light;
-  stroke-width: 2.6;
-  filter: drop-shadow(0 0 u(7) rgb(127 224 255 / 0.55));
-
-  g {
-    transition: transform 1s $ease, opacity 0.5s;
-  }
-  .gone {
-    opacity: 0;
-  }
-  .skin {
-    fill: rgb(70 150 190 / 0.2);
-  }
-  .chip {
-    fill: #1d5876;
-  }
-  .hot {
-    stroke: #ffb35c;
-  }
-  .holes {
-    stroke-width: 4;
-    stroke-dasharray: 0.1 14;
-    opacity: 0.7;
-  }
-  .wire {
-    stroke-width: 6;
-    transition: d 0.85s $ease, stroke 0.3s;
-
-    &.a {
-      stroke: #ff6f5c;
-    }
-    &.b {
-      stroke: $sun;
-    }
-    &.c {
-      stroke: #7dffb0;
-    }
-    &.bad {
-      stroke: #7f8ea3;
-    }
-  }
-  .alarm {
-    fill: #ff6f5c;
-    stroke: none;
-    animation: d-alarm 0.7s ease-in-out infinite alternate;
-  }
-  .picked {
-    stroke: $sun;
-
-    .skin {
-      fill: rgb(245 251 95 / 0.24);
-      transition: fill 0.5s;
-    }
-  }
-  .d-toast path:first-child {
-    fill: rgb(255 179 92 / 0.25);
-    stroke: #ffb35c;
-  }
-  .d-toast path:last-child {
-    stroke: #ffb35c;
-    stroke-width: 6;
-  }
-  .scan {
-    fill: rgb(245 251 95 / 0.35);
-    stroke: $sun;
-    opacity: 0;
-
-    &.on {
-      animation: d-scan 1.4s ease-in-out;
-    }
-  }
-}
-@keyframes d-alarm {
-  to {
-    opacity: 0.2;
-  }
-}
-@keyframes d-scan {
-  from {
-    transform: translateY(110px);
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 0;
-  }
-}
-.s-stage .d-gadget {
-  overflow: visible;
+// ---- the sets
+.d-set {
   width: 100%;
-  stroke: $light;
-  stroke-width: 3;
-  filter: drop-shadow(0 0 u(6) rgb(127 224 255 / 0.5));
+  height: 100%;
+  // Nothing is cut by the edge of the picture: it fades.
+  mask:
+    linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent) intersect,
+    linear-gradient(#000 88%, transparent);
 
-  .body,
-  .bulb {
-    fill: #14304a;
-  }
-  .rotor {
-    fill: rgb(127 224 255 / 0.12);
-  }
-  .eye {
-    fill: #28405a;
-    transition: fill 0.4s;
-  }
-  &.fly .body {
-    fill: $sun;
-    stroke: #17180e;
-  }
-  &.on .eye,
-  &.on .bulb {
-    fill: #fff3b0;
-  }
-  &.on .rotor {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: d-rotor 0.12s linear infinite alternate;
+  &--over {
+    z-index: 60;
   }
 }
-.d-gadget .d-gadget__beam {
-  fill: rgb(255 243 176 / 0.2);
-  stroke: none;
-  opacity: 0;
-  transition: opacity 0.5s;
-
-}
-.d-gadget.on .d-gadget__beam {
-  opacity: 1;
-}
-@keyframes d-rotor {
-  to {
-    transform: scaleX(0.7);
-  }
-}
-.d-tag {
+.d-tag.d-tag {
   z-index: 40;
+  transition: opacity 0.35s;
   padding: u(7) u(15);
   border: 1px solid $light;
   border-radius: u(8);
@@ -293,31 +157,17 @@ $sun: #f5fb5f;
     background: $sun;
     color: #17180e;
   }
-  &--bad {
+  &.d-tag--bad {
     border-color: #ff6f5c;
     background: #ff6f5c;
     color: #17080a;
   }
 }
-.d-tablet--lab.d-tablet--lab {
-  outline-color: #35536f;
-  background: #101d30;
-}
-.s-carry.d-tablet--lab {
-  border-color: $light;
-}
-.d-takeoff {
-  display: grid;
-  place-items: center;
-  border: u(3) solid $light;
-  border-radius: 50%;
-  font: 650 u(26) var(--s-title);
-
-  &.on {
-    border-color: $sun;
-    background: $sun;
-    color: #17180e;
-  }
+// What a label would have said.
+.d-ink {
+  display: block;
+  height: u(18);
+  background: #000;
 }
 
 // ---- the leak
@@ -328,6 +178,9 @@ $sun: #f5fb5f;
   background: #0e1a2b;
   box-shadow: 0 u(30) u(70) rgb(0 0 0 / 0.5);
 
+  &.top {
+    z-index: 2;
+  }
   &__top {
     color: $light;
     font: 500 u(16) var(--s-mono);
@@ -344,12 +197,13 @@ $sun: #f5fb5f;
   }
 }
 .s-stage .d-file__peek {
+  overflow: clip;
   filter: blur(u(15));
-  opacity: 0.8;
+  opacity: 0.85;
   transition: filter 0.7s, opacity 0.7s;
 
   &.clear {
-    filter: blur(u(2.5));
+    filter: blur(u(2));
     opacity: 1;
   }
 }
@@ -358,7 +212,9 @@ $sun: #f5fb5f;
     translate: u(8) 0;
   }
 }
-.d-bar {
+// Pulled off the page, and gone once it is.
+.d-bar.d-bar {
+  transition: transform 0.9s $ease, width 0.9s $ease, opacity 0.2s 0.7s;
   background: #000;
 }
 .d-stamp {

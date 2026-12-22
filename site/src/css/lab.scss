@@ -1,0 +1,383 @@
+// The hours of the day, and the day hidden behind them.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+$light: #7fe0ff;
+$sun: #f5fb5f;
+
+.d-key {
+  position: relative;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #3c330e;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  time,
+  i {
+    display: block;
+    padding: 4px 12px;
+    border-radius: 16px;
+    background: linear-gradient(#ff9d5c, #ff9d5c) no-repeat 0 0 / 0 100% $sun;
+    font-style: normal;
+    transition: background-size 0.25s;
+  }
+  i {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    background: #14182b;
+    color: $light;
+    opacity: 0;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  &.held time {
+    background-size: 100% 100%;
+    transition: background-size 0.8s linear;
+  }
+  // Now and then, the last hour slips.
+  &.hint i {
+    animation: d-slip 7s steps(1) infinite;
+  }
+  &:focus-visible {
+    outline-offset: 0;
+    border-radius: 16px;
+  }
+}
+@keyframes d-slip {
+  0%,
+  92%,
+  94%,
+  100% {
+    opacity: 0;
+  }
+  91%,
+  93%,
+  95% {
+    opacity: 1;
+  }
+  98% {
+    opacity: 0;
+  }
+}
+
+.d-day {
+  position: relative;
+}
+// The light that covers the page while one day takes the place of the other.
+.d-day--turn::after {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: linear-gradient(transparent, rgb(127 224 255 / 0.35) 20%, #e9fbff 45%, #e9fbff 55%, rgb(127 224 255 / 0.35) 80%, transparent) 0 0 / 100% 300%;
+  content: '';
+  animation: d-sweep 1.05s cubic-bezier(0.5, 0, 0.5, 1) both;
+  pointer-events: none;
+}
+@keyframes d-sweep {
+  from {
+    background-position: 0 100%;
+    opacity: 0;
+  }
+  36%,
+  50% {
+    background-position: 0 50%;
+    opacity: 1;
+  }
+  to {
+    background-position: 0 0;
+    opacity: 0;
+  }
+}
+
+.d-day.d-day--lab {
+  background:
+    linear-gradient(var(--background), transparent 70px),
+    linear-gradient(rgb(127 224 255 / 0.05) 1px, transparent 1px) 0 0 / 100% 56px,
+    linear-gradient(90deg, rgb(127 224 255 / 0.05) 1px, transparent 1px) 0 0 / 56px 100%,
+    radial-gradient(80% 12% at 50% 30%, #16385099, transparent),
+    radial-gradient(80% 12% at 50% 70%, #3a214f99, transparent),
+    #0a0f1c;
+  color: #e6f4fa;
+
+  .d-moment {
+    --card: #111a2b;
+    --card-foreground: #e6f4fa;
+    --foreground: #e6f4fa;
+    --background: #0a0f1c;
+    --primary: #{$sun};
+    --primary-foreground: #17180e;
+    --s-line: #28405a;
+    color: #e6f4fa;
+  }
+  .d-hand__palm,
+  .d-hand__flesh {
+    stroke: #29405c;
+  }
+  .d-hand__palm {
+    fill: #29405c;
+  }
+}
+.d-back {
+  background: #e6f4fa;
+  border-color: #e6f4fa;
+  color: #0a0f1c;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+// ---- drawn with light
+.d-floor {
+  background: radial-gradient(closest-side, rgb(127 224 255 / 0.28), transparent);
+}
+.s-stage .d-holo {
+  overflow: visible;
+  stroke: $light;
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 u(7) rgb(127 224 255 / 0.55));
+
+  g {
+    transition: transform 1s $ease, opacity 0.5s;
+  }
+  .gone {
+    opacity: 0;
+  }
+  .skin {
+    fill: rgb(70 150 190 / 0.2);
+  }
+  .chip {
+    fill: #1d5876;
+  }
+  .hot {
+    stroke: #ffb35c;
+  }
+  .holes {
+    stroke-width: 4;
+    stroke-dasharray: 0.1 14;
+    opacity: 0.7;
+  }
+  .wire {
+    stroke-width: 6;
+    transition: d 0.85s $ease, stroke 0.3s;
+
+    &.a {
+      stroke: #ff6f5c;
+    }
+    &.b {
+      stroke: $sun;
+    }
+    &.c {
+      stroke: #7dffb0;
+    }
+    &.bad {
+      stroke: #7f8ea3;
+    }
+  }
+  .alarm {
+    fill: #ff6f5c;
+    stroke: none;
+    animation: d-alarm 0.7s ease-in-out infinite alternate;
+  }
+  .picked {
+    stroke: $sun;
+
+    .skin {
+      fill: rgb(245 251 95 / 0.24);
+      transition: fill 0.5s;
+    }
+  }
+  .d-toast path:first-child {
+    fill: rgb(255 179 92 / 0.25);
+    stroke: #ffb35c;
+  }
+  .d-toast path:last-child {
+    stroke: #ffb35c;
+    stroke-width: 6;
+  }
+  .scan {
+    fill: rgb(245 251 95 / 0.35);
+    stroke: $sun;
+    opacity: 0;
+
+    &.on {
+      animation: d-scan 1.4s ease-in-out;
+    }
+  }
+}
+@keyframes d-alarm {
+  to {
+    opacity: 0.2;
+  }
+}
+@keyframes d-scan {
+  from {
+    transform: translateY(110px);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+.s-stage .d-gadget {
+  overflow: visible;
+  width: 100%;
+  stroke: $light;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 u(6) rgb(127 224 255 / 0.5));
+
+  .body,
+  .bulb {
+    fill: #14304a;
+  }
+  .rotor {
+    fill: rgb(127 224 255 / 0.12);
+  }
+  .eye {
+    fill: #28405a;
+    transition: fill 0.4s;
+  }
+  &.fly .body {
+    fill: $sun;
+    stroke: #17180e;
+  }
+  &.on .eye,
+  &.on .bulb {
+    fill: #fff3b0;
+  }
+  &.on .rotor {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: d-rotor 0.12s linear infinite alternate;
+  }
+}
+.d-gadget .d-gadget__beam {
+  fill: rgb(255 243 176 / 0.2);
+  stroke: none;
+  opacity: 0;
+  transition: opacity 0.5s;
+
+}
+.d-gadget.on .d-gadget__beam {
+  opacity: 1;
+}
+@keyframes d-rotor {
+  to {
+    transform: scaleX(0.7);
+  }
+}
+.d-tag {
+  z-index: 40;
+  padding: u(7) u(15);
+  border: 1px solid $light;
+  border-radius: u(8);
+  background: #10263a;
+  color: #e6f4fa;
+  font-size: u(17);
+  white-space: nowrap;
+
+  &.on {
+    border-color: $sun;
+    background: $sun;
+    color: #17180e;
+  }
+  &--bad {
+    border-color: #ff6f5c;
+    background: #ff6f5c;
+    color: #17080a;
+  }
+}
+.d-tablet--lab.d-tablet--lab {
+  outline-color: #35536f;
+  background: #101d30;
+}
+.s-carry.d-tablet--lab {
+  border-color: $light;
+}
+.d-takeoff {
+  display: grid;
+  place-items: center;
+  border: u(3) solid $light;
+  border-radius: 50%;
+  font: 650 u(26) var(--s-title);
+
+  &.on {
+    border-color: $sun;
+    background: $sun;
+    color: #17180e;
+  }
+}
+
+// ---- the leak
+.d-file {
+  overflow: clip;
+  border: 1px solid #3b5a78;
+  border-radius: u(14);
+  background: #0e1a2b;
+  box-shadow: 0 u(30) u(70) rgb(0 0 0 / 0.5);
+
+  &__top {
+    color: $light;
+    font: 500 u(16) var(--s-mono);
+  }
+  &__name {
+    font: 700 u(68) / 1 var(--s-title);
+    letter-spacing: -0.02em;
+  }
+  &__line {
+    font-size: u(20);
+  }
+  &.cut > :not(.d-static) {
+    animation: d-shake 0.16s steps(2) 4;
+  }
+}
+.s-stage .d-file__peek {
+  filter: blur(u(15));
+  opacity: 0.8;
+  transition: filter 0.7s, opacity 0.7s;
+
+  &.clear {
+    filter: blur(u(2.5));
+    opacity: 1;
+  }
+}
+@keyframes d-shake {
+  50% {
+    translate: u(8) 0;
+  }
+}
+.d-bar {
+  background: #000;
+}
+.d-stamp {
+  display: grid;
+  place-items: center;
+  border: u(4) solid #ff6f5c;
+  border-radius: u(8);
+  color: #ff8d7d;
+  font: 700 u(18) var(--s-mono);
+  transition: transform 0.25s ease-in, opacity 0.15s;
+}
+.d-static {
+  display: grid;
+  place-items: center;
+  background: repeating-linear-gradient(#0b1220 0 #{u(3)}, #1a2a40 #{u(3)} #{u(5)});
+  font: 500 u(22) var(--s-mono);
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-key time {
+    transition: none !important;
+  }
+}

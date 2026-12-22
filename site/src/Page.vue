@@ -28,19 +28,7 @@
         <Inputs />
       </section>
 
-      <section id="day" class="d-day" tabindex="-1" :aria-label="fr ? 'Une journée' : 'A day'">
-        <article v-for="m in DAY" :key="m.hour" class="d-moment">
-          <div class="d-moment__text">
-            <p class="d-hour"><time>{{ m.hour }}</time>{{ tr(m.place) }}</p>
-            <h2>{{ tr(m.title) }}</h2>
-            <p>{{ tr(m.text) }}</p>
-          </div>
-          <Stage :scene="m.scene" :beats="m.beats" :rest="m.rest" :close="m.close" />
-        </article>
-        <p class="d-honest">{{ fr
-          ? 'Des scènes imaginées pour donner des idées. Les gestes existent déjà dans GestureOS et mastok ; ces applications, elles, restent à inventer.'
-          : 'Scenes imagined to give you ideas. The gestures already exist in GestureOS and mastok; these applications are yours to invent.' }}</p>
-      </section>
+      <Day />
 
       <Themes />
 
@@ -86,11 +74,11 @@
 import { computed, type Component } from 'vue'
 import { Moon, Pause, Play, Sun } from '@lucide/vue'
 import DemoBoundary from './shell/DemoBoundary.vue'
-import { t, tr } from './shell/i18n'
+import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'
 import { paused, still } from './stage/beats'
 import Stage from './stage/Stage.vue'
-import { DAY } from './content'
+import Day from './Day.vue'
 import Themes from './themes/Themes.vue'
 import { chosen, liveStyle } from './themes/state'
 import HeroScene from './scenes/HeroScene.vue'

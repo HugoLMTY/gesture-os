@@ -38,7 +38,8 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  padding: clamp(90px, 14vh, 150px) clamp(16px, 4vw, 48px) 0;
+  --k-pad: clamp(16px, 4vw, 48px);
+  padding: clamp(90px, 14vh, 150px) var(--k-pad) 0;
   text-align: center;
 
   > p {
@@ -47,11 +48,6 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
     color: var(--s-dim);
     font-size: clamp(17px, 1.6vw, 21px);
     text-wrap: pretty;
-  }
-  > h3 {
-    margin: 64px 0 0;
-    font-size: clamp(22px, 2.6vw, 32px);
-    letter-spacing: -0.02em;
   }
 }
 
@@ -498,21 +494,93 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
 }
 
-// ---- the wall of themes
-.k-wall {
-  display: grid;
-  // 24 themes: full rows at both widths.
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
+// ---- the row of themes
+.k-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   width: 100%;
   max-width: 1240px;
-  margin-top: 28px;
+  margin-top: 64px;
+  text-align: left;
+
+  h3 {
+    margin: 0;
+    font-size: clamp(22px, 2.6vw, 32px);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+}
+.k-arrows {
+  display: flex;
+  gap: 8px;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--s-line);
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--foreground);
+    cursor: pointer;
+    transition: opacity 0.25s ease;
+
+    // Nothing that way: it keeps its room.
+    &:disabled {
+      opacity: 0.3;
+      pointer-events: none;
+    }
+  }
+}
+// How far each edge of the row fades: nothing when there is nothing more that way.
+@property --k-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --k-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+// One line that reaches the edges of the section; the first tile starts under the heading.
+.k-wall {
+  position: relative;
+  justify-self: stretch;
+  display: flex;
+  gap: 14px;
+  margin: 16px calc(-1 * var(--k-pad)) 0;
+  // Room above and below for the lifted tile, the mark of the chosen one and the focus ring.
+  padding: 12px calc(var(--k-pad) + max(0px, (100% - 1240px) / 2));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: max(var(--k-pad), (100% - 1240px) / 2);
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent, #000 var(--k-fade-start), #000 calc(100% - var(--k-fade-end)), transparent);
+  transition: --k-fade-start 0.25s ease, --k-fade-end 0.25s ease;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  &--before {
+    --k-fade-start: var(--k-pad);
+  }
+  &--after {
+    --k-fade-end: var(--k-pad);
+  }
 }
 .k-tile {
   display: flex;
+  flex: 0 0 196px;
   flex-direction: column;
   gap: 14px;
   min-height: 148px;
+  scroll-snap-align: start;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: r(1);
@@ -578,27 +646,10 @@ body.body--dark {
   i:first-child { flex: 1.4; background: var(--primary); }
   i:last-child { flex: 1; border: 1px solid var(--border); background: var(--card); }
 }
-@media (max-width: 1000px) {
-  .k-wall {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
 @media (max-width: 700px) {
-  // Three rows to swipe through, rather than a very long page.
-  .k-wall {
-    grid-template: repeat(3, auto) / none;
-    grid-auto-flow: column;
-    grid-auto-columns: 158px;
-    width: calc(100% + 32px);
-    margin-inline: -16px;
-    padding: 8px 16px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding: 16px;
-  }
   .k-tile {
+    flex-basis: 158px;
     min-height: 124px;
-    scroll-snap-align: start;
   }
 }
 .d-themes > .k-note {
@@ -626,6 +677,8 @@ body.body--dark {
   .k-frame,
   .k-app *,
   .d-live,
+  .k-wall,
+  .k-arrows button,
   .k-tile {
     animation: none;
     transition: none;

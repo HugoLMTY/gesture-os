@@ -21,7 +21,8 @@ npm run dev
   the back to the front). One frame loop, stopped when nothing moves. Off with reduced motion (nothing listens) and with
   the pause button (everything eases back); no mouse effect on touch.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
-  works out the other colours, readable in light and in dark.
+  works out the other colours, readable in light and in dark. The themes are one row that scrolls sideways
+  (`Themes.vue`): it keeps the theme of the tour in view until someone moves it or picks a theme.
 - `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that
   carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
   pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The

@@ -6,7 +6,7 @@
 
 **Every export of gesture-os 0.9.0-rc.4, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/drag`](#gesture-osdrag) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
 
 </div>
 
@@ -194,6 +194,19 @@ Types: `Grid`, `GridOptions`, `GridMount`, `GridMountParts`, `GridEvents`, `Grid
 | `gridKey` · `gridTilesKey` | Injection keys. |
 
 [Guide](grid.md#vue)
+
+## `gesture-os/drag`
+
+Drag and drop of sources onto targets (lists, trees, libraries), on the press machine. [Guide](drag.md)
+
+| Export | Kind | |
+|---|---|---|
+| `createDrag(root, options?)` | function → `Drag` | The DOM controller: `cancel()`, `recentlyDragged()`, `state`, `destroy()`. Sources `[data-gos-drag]`, targets `[data-gos-drop]`; `accept`, ghost, edge scrolling, open on hover. |
+| `createDragCore(options?)` | function → `DragCore` | The pure state machine (idle, pending, dragging), validation of every target, the open timer. |
+| `dragScrollDelta(x, y, band, zone?, speed?)` · `ghostOrigin(pointer, grab, scale)` | function | The numbers of scrolling and of the ghost. |
+
+Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragCancelInfo`, `DragHoldInfo`,
+`DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `ScrollBand`.
 
 ## `gesture-os/pages`
 

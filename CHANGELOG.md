@@ -6,6 +6,12 @@
 - Space: `space.open(app, { state })` gives the application its `ctx.state` when the window mounts, and `SpaceGrabState.point` is the last point given to a grab. Additive.
 - Space: `SpaceGrabEnd.cancelled` is false for any `drop()`, even one that proposes nothing, and true for a grab that ended without a drop; `connectSpaceHandoff` sends on `cancelled: false`, so a window already against the edge and pushed further is sent instead of being treated as a cancel. Additive.
 
+## 0.9.0-rc.6 (2026-12-20)
+
+Drag and drop: the new entry `gesture-os/drag`. Everything else of rc.5 below is unchanged.
+
+- Drag: new entry `gesture-os/drag`, drag and drop of sources onto targets (a library of nested folders, a tree, a list), built on the press machine so the priority between gestures and virtual pointers apply. `createDrag(root, { source, target, data, accept, ghost, scroll, openDelayMs, onStart, onOver, onOpen, onDrop, onCancel, ... })` with `[data-gos-drag]` / `[data-gos-drop]`, a mouse threshold (6 px), a finger hold (400 ms, a move over 8 px before it is a scroll), `accept` evaluated at the start for every target (`data-gos-refused`, `data-gos-over`, `data-gos-dragging`, `data-gos-drag-active`), a ghost that fades and travels back on a cancel (no travel with reduced motion), edge scrolling of the scroller under the pointer, open on hover, a swallowed click after a drag. Pure parts: `createDragCore`, `dragScrollDelta`, `ghostOrigin`. Guide `docs/drag.md`, example `examples/drag/`. Additive; nothing in `press` changed.
+
 ## 0.9.0-rc.5 (2026-12-19)
 
 Spatial scenes, several screens: an element held from another screen, `connectSpaceLive` (a page shared through a canvas channel), and a press that does not move no longer magnetises a window. Everything else of rc.4 below is unchanged.

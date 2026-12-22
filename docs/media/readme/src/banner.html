@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The banner of the README: the name, what it is, and one press with everything that can make it. -->
+<!-- The banner of the README: the name, what it is, and one press with everything that can make it around it. -->
 <html>
   <head>
     <meta charset="UTF-8" />
@@ -16,13 +16,15 @@
       .what span { color: var(--muted); }
       .chips { display: flex; gap: 7px; margin-top: 30px; }
 
+      /* The five sources keep a colour each, as the layout diagram does for its zones; touch takes the brand's. */
+      :root { --c-mouse: #e5533d; --c-touch: var(--primary); --c-hand: #0e7c86; --c-pad: #db2777; --c-eye: #16935a; }
+      :root[data-theme='dark'] { --c-mouse: #ff8a75; --c-hand: #22aebd; --c-pad: #f472b6; --c-eye: #4ade80; }
       .right { position: absolute; right: 18px; top: 0; width: 470px; height: 375px; }
       .right svg.lines { position: absolute; inset: 0; }
-      .source { position: absolute; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--fg); }
+      .source { position: absolute; display: grid; place-items: center; width: 50px; height: 50px; margin: -25px 0 0 -25px; border: 2px solid var(--c); border-radius: 50%; background: var(--card); color: var(--c); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 16%, transparent); }
       .source svg { width: 22px; height: 22px; }
-      .press { position: absolute; left: 236px; top: 188px; display: grid; place-items: center; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+      .press { position: absolute; left: 250px; top: 176px; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px 0 0 -22px; color: var(--fg); }
       .press svg { width: 40px; height: 40px; }
-      .out { position: absolute; }
     </style>
   </head>
   <body>
@@ -43,27 +45,20 @@
       </div>
 
       <div class="right">
-        <!-- Five sources on the left, one press in the middle (its ring is a hold in progress), four gestures out. -->
+        <!-- One press in the middle (its ring is a hold in progress) and what can make it, all around: no words. -->
         <svg class="lines" viewBox="0 0 470 375" fill="none" stroke-linecap="round">
-          <g stroke="var(--strong)" stroke-width="1.5" stroke-dasharray="1 7">
-            <path d="M70 52 L175 138" /><path d="M42 120 L162 162" /><path d="M34 188 L158 188" /><path d="M42 256 L162 214" /><path d="M70 324 L175 238" />
+          <g stroke-width="1.5" stroke-dasharray="2 6">
+            <path d="M175.7 93.3 L208.6 129.9" stroke="var(--c-mouse)" /><path d="M323.8 102.9 L294.1 132.4" stroke="var(--c-touch)" /><path d="M355.9 201.1 L310.3 190.3" stroke="var(--c-hand)" /><path d="M143.5 209.0 L190.8 194.3" stroke="var(--c-pad)" /><path d="M255.3 280.0 L253.1 237.9" stroke="var(--c-eye)" />
           </g>
-          <circle cx="236" cy="188" r="66" stroke="var(--border)" stroke-width="7" />
-          <path d="M236 122 a66 66 0 1 1 -62.8 86.4" stroke="var(--primary)" stroke-width="7" />
-          <g stroke="var(--primary)" stroke-width="1.5">
-            <path d="M302 188 C332 188 326 86 356 86" /><path d="M302 188 C326 188 330 154 356 154" /><path d="M302 188 C326 188 330 222 356 222" /><path d="M302 188 C332 188 326 290 356 290" />
-          </g>
+          <circle cx="250" cy="176" r="52" fill="var(--card)" stroke="var(--border)" stroke-width="9" />
+          <path d="M250 124 A52 52 0 1 1 198.8 185.0" stroke="var(--primary)" stroke-width="9" />
         </svg>
-        <div class="source" style="left: 70px; top: 52px"><i data-icon="mouse"></i></div>
-        <div class="source" style="left: 42px; top: 120px"><i data-icon="pointer"></i></div>
-        <div class="source" style="left: 34px; top: 188px"><i data-icon="pen"></i></div>
-        <div class="source" style="left: 42px; top: 256px"><i data-icon="gamepad-2"></i></div>
-        <div class="source" style="left: 70px; top: 324px"><i data-icon="hand"></i></div>
+        <div class="source" style="left: 153px; top: 68px; --c: var(--c-mouse)"><i data-icon="mouse"></i></div>
+        <div class="source" style="left: 348px; top: 79px; --c: var(--c-touch)"><i data-icon="pointer"></i></div>
+        <div class="source" style="left: 389px; top: 209px; --c: var(--c-hand)"><i data-icon="hand"></i></div>
+        <div class="source" style="left: 111px; top: 219px; --c: var(--c-pad)"><i data-icon="gamepad-2"></i></div>
+        <div class="source" style="left: 257px; top: 314px; --c: var(--c-eye)"><i data-icon="eye"></i></div>
         <div class="press"><i data-icon="mouse-pointer-click"></i></div>
-        <span class="out chip chip--line" style="left: 356px; top: 71px">tap</span>
-        <span class="out chip chip--line" style="left: 356px; top: 139px">hold</span>
-        <span class="out chip chip--line" style="left: 356px; top: 207px">drag</span>
-        <span class="out chip chip--line" style="left: 356px; top: 275px">holdDrag</span>
       </div>
     </div>
     <script src="icons.js"></script>

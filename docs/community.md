@@ -115,7 +115,10 @@ A card is one JSON file: `gesture-os.card.json` at the project's root, copied to
   "tagline": { "en": "What it is, in one line", "fr": "Ce que c’est, en une ligne" },
   "description": { "en": "What it is, then what GestureOS does in it.", "fr": "Ce que c’est, puis ce que GestureOS y fait." },
   "uses": ["gestures", "panels"],
-  "inputs": ["mouse", "touch"]
+  "inputs": ["mouse", "touch"],
+  "images": [
+    { "file": "my-project-1.jpg", "alt": { "en": "The plan with two panels open", "fr": "Le plan avec deux fenêtres ouvertes" } }
+  ]
 }
 ```
 
@@ -133,25 +136,37 @@ A card is one JSON file: `gesture-os.card.json` at the project's root, copied to
 | `inputs` | | `mouse`, `touch`, `pen`, `keyboard`, `hands`, `phone`, `gamepad` |
 | `url` | | an `https` address, no credentials, no port, at most 200 |
 | `repository` | | the same, on github.com, gitlab.com or codeberg.org |
-| `image` | | a file name (`webp`, `png`, `jpg`) in `site/public/community/projects/`: one screenshot, 16:10, at least 1280 px wide |
+| `images` | | 1 to 4 screens `{ "file", "alt" }`, the first is the cover (see below) |
 | `accent` | | `#rrggbb`, decoration only |
 
 Any other key is refused, and so is a text over its limit.
 
-Two commands, from the project (no dependency, no network):
+**Screens.** `file` is `<id>-<n>.jpg` (or `.png`, `.webp`), with the card's own id and `n` from 1 to 9, listed once.
+`alt` says what is on screen: `en` required, `fr` optional, at most 140 characters. In a project the files are in
+`gesture-os.card/`, next to `gesture-os.card.json`; in the gallery, in `site/public/community/projects/`. Each one is
+16:10, at least 1280 px wide, at most 500 KB, and of the type its extension says.
+
+Three commands, from the project (the tool has no dependency; `scan` and `check` use no network):
 
 ```sh
 node node_modules/gesture-os/skill/card/card.mjs scan    # a draft card on stdout, read from the imports
-node node_modules/gesture-os/skill/card/card.mjs check   # validates gesture-os.card.json against the format and the code
+node node_modules/gesture-os/skill/card/card.mjs check   # validates gesture-os.card.json against the format, the code and the screens
+node node_modules/gesture-os/skill/card/card.mjs shots http://localhost:5173/   # takes a screen of each address
 ```
+
+`shots <url> [<url>…] [--dark] [--wait <ms>] [--selector <css>] [--dir <project>]` writes one 1920 × 1200 JPEG per
+address (1280 × 800 at scale 1.5, quality 80, reduced motion) into `gesture-os.card/`, numbered after the files already
+there, and prints each with its size and any problem. It does not edit the card. It uses the project's Playwright
+(`npm i -D playwright`, `npx playwright install chromium`).
 
 An agent can do it all with the skill [`skill/card/`](../skill/card/SKILL.md): copy the folder to
 `.claude/skills/gesture-os-card/`. The tool and the skill are in the package from the version that first ships them.
 
 **Never put in a card:** an address, a host name or IP, a token, a person's name without their say, an internal URL,
-anything from a private note. A private repository gets no `repository`. A screenshot shows nothing private.
+anything from a private note. A private repository gets no `repository`. Screens are taken on demo data and show nothing private.
 
-To be listed, open a pull request that adds `site/src/community/projects/<id>.json`, and the image if there is one.
+To be listed, open a pull request that adds `site/src/community/projects/<id>.json`, and the files of
+`gesture-os.card/` under `site/public/community/projects/`.
 The order of the first cards is [`order.json`](../site/src/community/projects/order.json); the others follow by name.
 A card that does not pass stops the build of the site.
 

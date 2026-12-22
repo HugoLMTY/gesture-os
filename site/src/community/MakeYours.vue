@@ -54,17 +54,19 @@ npm publish`
 const TOOL = 'node node_modules/gesture-os/skill/card/card.mjs'
 const INSTALL = `cp -r node_modules/gesture-os/skill/card .claude/skills/gesture-os-card
 ${TOOL} scan`
+const CHECK = `${TOOL} shots http://localhost:5173/
+${TOOL} check`
 
 const showSteps = computed(() =>
   fr.value
     ? [
         { title: 'Installez le skill', text: 'Votre agent sait alors écrire la fiche. Sans agent, scan en affiche un brouillon.', label: 'Commandes d’installation et de scan', code: INSTALL },
-        { title: 'Écrivez et vérifiez la fiche', text: 'gesture-os.card.json, à la racine du projet.', label: 'Commande de vérification', code: `${TOOL} check` },
+        { title: 'Écrivez et vérifiez la fiche', text: 'gesture-os.card.json, à la racine du projet. shots prend ses écrans, avec le Playwright du projet.', label: 'Commandes de capture et de vérification', code: CHECK },
         { title: 'Proposez-la', text: 'Une pull request sur gesture-os ajoute la fiche à cette page. C’est elle qui sert de relecture.', label: '', code: '' },
       ]
     : [
         { title: 'Install the skill', text: 'Your agent then knows how to write the card. Without an agent, scan prints a draft.', label: 'Install and scan commands', code: INSTALL },
-        { title: 'Write and check the card', text: 'gesture-os.card.json, at the root of the project.', label: 'Check command', code: `${TOOL} check` },
+        { title: 'Write and check the card', text: 'gesture-os.card.json, at the root of the project. shots takes its screens, with the project’s Playwright.', label: 'Screenshot and check commands', code: CHECK },
         { title: 'Propose it', text: 'A pull request on gesture-os adds the card to this page. The pull request is the review.', label: '', code: '' },
       ],
 )

@@ -347,7 +347,7 @@ Starring the repository, reporting a bug or sharing what you built with it helps
 GestureOS is a side project, and for now I keep the code in my own hands: pull requests from outside are not accepted
 yet. Issues are welcome, for a bug, a question or an idea. And feel free to fork the project: it is MIT-licensed.
 In a fork, [`SPEC.md`](SPEC.md) is the source of truth for the behaviour, and `npm test && npm run typecheck && npm run build`
-checks a change.
+checks a change. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the set-up and where things are.
 
 ## Publishing
 

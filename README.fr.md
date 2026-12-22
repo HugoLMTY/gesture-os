@@ -360,7 +360,8 @@ Mettre une étoile au dépôt, signaler un bug ou montrer ce que vous avez const
 GestureOS est un projet personnel, mené à côté du reste, et pour l'instant je garde la main sur le code : les pull
 requests extérieures ne sont pas encore acceptées. Les tickets sont les bienvenus, pour un bug, une question ou une idée.
 Et vous êtes libre de forker le projet : il est sous licence MIT. Dans un fork, [`SPEC.md`](SPEC.md) fait foi pour le
-comportement, et `npm test && npm run typecheck && npm run build` vérifie un changement.
+comportement, et `npm test && npm run typecheck && npm run build` vérifie un changement. [`CONTRIBUTING.md`](CONTRIBUTING.md)
+(en anglais) donne l'installation et où se trouve quoi.
 
 ## Publier
 

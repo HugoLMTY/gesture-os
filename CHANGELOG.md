@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+The card of a window sent to another screen shows its picture.
+
+- Apps: `AppEmbed.capture()` asks the instance for a thumbnail now and resolves with it, else with the one kept (at the latest after `CAPTURE_TIMEOUT`, 400 ms; a late answer is still kept; `null` for a stopped embed; never rejects). An older answer no longer replaces a newer one. Additive (a type implementing `AppEmbed` by hand needs the method).
+- Space: `space.captureThumbnail(id)`, telling the `thumbnail` event. Additive.
+- Space: `spaceWindowView(...).preview()` is now a promise of a fresh thumbnail (`null` without a window) instead of the one kept, which a window never suspended did not have. `SpaceWindowViewLike.preview` returns `Promise<string | null> | null`.
+- Handoff: a preview image that arrives after the drag's first preview is sent at once, without waiting for the pointer to move, and is sent again when the drag leaves a neighbour's edge and comes back. Fix.
+- Example `examples/space-send/`: its applications have a `thumbnail()`, and it draws the card under the pointer and the incoming one.
+
 ## 0.9.0-rc.7 (2026-12-22)
 
 Spatial scenes: a window of a free page sent to another screen. Everything else of rc.6 below is unchanged.

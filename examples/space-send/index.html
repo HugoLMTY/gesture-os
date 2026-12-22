@@ -27,6 +27,13 @@
     #space[data-gos-handoff="incoming"][data-gos-handoff-edge="left"] { box-shadow: 0 0 0 2px var(--line), inset 24px 0 0 0 rgb(61 107 229 / .5) }
     #space[data-gos-handoff="incoming"][data-gos-handoff-edge="right"] { box-shadow: 0 0 0 2px var(--line), inset -24px 0 0 0 rgb(61 107 229 / .5) }
 
+    /* The cards of a window being sent (drawn by demo.js): over the windows, never in the way of the pointer. */
+    .card { position: absolute; left: 0; top: 0; z-index: 2000; width: 176px; padding: 8px; display: grid; gap: 6px; justify-items: center; border-radius: 14px; background: var(--bar); box-shadow: 0 16px 40px rgb(0 0 0 / .6), 0 0 0 1px var(--accent); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s }
+    .card.on { opacity: 1; visibility: visible }
+    .card img { display: block; width: 160px; height: 100px; object-fit: cover; border-radius: 8px }
+    .card span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted) }
+    @media (prefers-reduced-motion: reduce) { .card { transition: none } }
+
     [data-gos-space][hidden] { display: none }
     [data-gos-kind="window"] { border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / .45), 0 0 0 1px var(--line) }
     [data-gos-kind="window"][data-gos-grab] { box-shadow: 0 16px 40px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
@@ -55,7 +62,7 @@
   <!-- Run `npm run build`, then serve the repository root (e.g. `npx serve .`) and open /examples/space-send/?side=left and
        /examples/space-send/?side=right in two tabs of the same browser (they find each other through a BroadcastChannel).
        Drag a window by its bar to the right edge of the left tab (or the left edge of the right tab) and release: it opens on the other
-       page with its state (type in Notes, press +1 in Counter first). "Secret" is refused by the right tab, and "Fill this page" makes
+       page with its state (type in Notes, press +1 in Counter first). While it is dragged, a card shows the picture its application draws. "Secret" is refused by the right tab, and "Fill this page" makes
        a page refuse everything: in both cases the window stays where you dropped it. -->
   <script type="module" src="./demo.js"></script>
 </body>

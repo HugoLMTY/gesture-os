@@ -15,6 +15,25 @@ $('open-other').href = `?side=${other}`
 const log = (text) => { $('log').textContent = `${text}\n${$('log').textContent}`.split('\n').slice(0, 4).join('\n') }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
+// A small picture of a window, drawn by its application: what `thumbnail()` gives, shown on the card while a window is sent.
+function picture(title, lines, big = false) {
+  const c = document.createElement('canvas')
+  c.width = 240
+  c.height = 150
+  const g = c.getContext('2d')
+  g.fillStyle = '#1a2030'
+  g.fillRect(0, 0, c.width, c.height)
+  g.fillStyle = '#3d6be5'
+  g.fillRect(0, 0, c.width, 26)
+  g.fillStyle = '#fff'
+  g.font = '600 14px system-ui, sans-serif'
+  g.fillText(title, 10, 18)
+  g.textAlign = 'center'
+  g.font = big ? '600 56px system-ui, sans-serif' : '15px system-ui, sans-serif'
+  lines.slice(0, 5).forEach((line, i) => g.fillText(line, c.width / 2, big ? 108 : 52 + i * 20, c.width - 20))
+  return c.toDataURL('image/png')
+}
+
 // ---- the applications. The left tab knows one more than the right one: "Secret" cannot be opened on the right.
 const apps = createApps({ box: elementBox })
 apps.register({
@@ -27,7 +46,7 @@ apps.register({
     const draw = () => { big.textContent = String(n) }
     el.querySelector('button').addEventListener('click', () => { n += 1; draw() })
     draw()
-    return { snapshot: () => ({ n }), unmount() { el.textContent = '' } }
+    return { snapshot: () => ({ n }), thumbnail: () => picture('Counter', [String(n)], true), unmount() { el.textContent = '' } }
   },
 })
 apps.register({
@@ -37,7 +56,7 @@ apps.register({
     el.innerHTML = '<div class="app"><textarea aria-label="Notes" placeholder="Type here, then send the window" data-gos-no-grab></textarea></div>'
     const area = el.querySelector('textarea')
     area.value = ctx.state?.text ?? ''
-    return { snapshot: () => ({ text: area.value }), unmount() { el.textContent = '' } }
+    return { snapshot: () => ({ text: area.value }), thumbnail: () => picture('Notes', (area.value || 'Empty note').split('\n')), unmount() { el.textContent = '' } }
   },
 })
 if (side === 'left') {
@@ -46,7 +65,7 @@ if (side === 'left') {
     sizes: { min: { width: 180, height: 120 }, initial: { width: 240, height: 140 } },
     mount(el) {
       el.innerHTML = '<div class="app"><div>Only the left screen knows this application.</div></div>'
-      return { unmount() { el.textContent = '' } }
+      return { thumbnail: () => picture('Secret', ['Left screen only']), unmount() { el.textContent = '' } }
     },
   })
 }
@@ -91,6 +110,49 @@ createSpaceStage(host, space, {
     node.innerHTML = `<div class="bar"><span class="title">${esc(app?.name ?? placed.element.app)}</span></div><div class="body"></div>`
     return node.querySelector('.body')
   },
+})
+
+// ---- the cards. The library draws none: the host does. One follows the pointer of the window being sent, one shows on the other
+// screen where it is coming in. Both show the picture of the window when there is one, else the name.
+function card(kind) {
+  const node = document.createElement('div')
+  node.className = `card ${kind}`
+  node.innerHTML = '<img alt=""><span></span>'
+  host.append(node)
+  const img = node.querySelector('img')
+  return {
+    show(image, name, x, y) {
+      if (image) img.src = image
+      img.hidden = !image
+      node.querySelector('span').textContent = name
+      node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+      node.classList.add('on')
+    },
+    hide() { node.classList.remove('on') },
+  }
+}
+const CARD = { width: 176, height: 140 }
+const within = (v, max) => Math.min(Math.max(v, 8), Math.max(8, max - 8))
+
+const out = card('out')
+let aim = null
+const drawOut = () => {
+  const grab = space.grabs().find((g) => g.kind === 'move')
+  const element = grab && space.page.elements.find((e) => e.id === grab.id)
+  if (!aim?.edge || !element) { out.hide(); return }
+  const x = within(aim.at.x - (aim.edge === 'right' ? CARD.width + 16 : -16), host.clientWidth - CARD.width)
+  const y = within(aim.at.y + 16, host.clientHeight - CARD.height)
+  out.show(space.thumbnailOf(element.id), `to ${aim.target.name}`, x, y)
+}
+spatial.on('aim', (a) => { aim = a; drawOut() })
+space.on('thumbnail', drawOut)                            // the picture asked for at the start of the drag arrives after it
+
+const into = card('in')
+spatial.on('incoming', (i) => {
+  if (!i) { into.hide(); return }
+  const x = i.edge === 'left' ? 16 : i.edge === 'right' ? host.clientWidth - CARD.width - 16 : i.pos * host.clientWidth - CARD.width / 2
+  const y = i.edge === 'top' ? 16 : i.edge === 'bottom' ? host.clientHeight - CARD.height - 16 : i.pos * host.clientHeight - CARD.height / 2
+  into.show(i.image, `from ${i.from.name}`, within(x, host.clientWidth - CARD.width), within(y, host.clientHeight - CARD.height))
 })
 
 // ---- the toolbar

@@ -108,7 +108,7 @@ stateDiagram-v2
 - **`maxAlive`** (from the profile) counts the mounted `front` runs. Over it, the oldest paused one is **suspended**:
   `snapshot()`, `unmount()`, state `suspended`. Its state is kept and comes back as `ctx.state` when it is opened again.
   `keepAlive: false` suspends as soon as the application leaves the front.
-- **Thumbnails**: `instance.thumbnail()` is asked when a front run is paused, never waited for; a string of at most 64 KB
+- **Thumbnails**: `instance.thumbnail()` is asked when a front run is paused or an embed is suspended, never waited for (an embed's `capture()` asks for one on demand); a string of at most 64 KB
   is kept in `AppRun.thumbnail`.
 - **Nothing throws.** A failing `pause`, `snapshot`, `thumbnail`… is an `error` event; an unknown id, a refused request
   is a `refused` event (`reason`: `unknown`, `invalid`, `kiosk`, `switcher`, `role`, `state`, `front`, `mount`, `version`).
@@ -131,14 +131,14 @@ Both end in the same `active` run.
 ## Embeds
 
 `apps.embed(id, key, { role?, state? })` puts an application somewhere other than the front: a card in a grid, a window in a
-scene, a backdrop. It returns a handle `{ run, setActive, attach, stop, snapshot, thumbnail, suspend, wake }`.
+scene, a backdrop. It returns a handle `{ run, setActive, attach, stop, snapshot, thumbnail, capture, suspend, wake }`.
 
 - A run `<id>@<key>` with a free **role** name (`page` by default; `backdrop`, `scene-window`, anything but `front`).
 - It never takes the front. It is `starting`, then `paused` once its element is attached, until `setActive(true)`.
 - **Several embeds can be active at once**, each in its own element, with its own `ctx.box()`. Only the front is unique.
 - Embeds do not count in `maxAlive`, and are not in `runs()` (use `embeds()`) nor in `snapshot()`.
 - `state` is what `ctx.state` is when a **new** run first mounts; ignored for a run that exists.
-- `snapshot()` is what the run would keep now (the instance's `snapshot()` while mounted, else the state kept); `thumbnail()` the last thumbnail; `suspend()` unmounts the run and keeps both (a thumbnail is asked of the instance first); `wake()` mounts a suspended run again, paused unless active.
+- `snapshot()` is what the run would keep now (the instance's `snapshot()` while mounted, else the state kept); `thumbnail()` the last thumbnail; `capture()` asks the instance for one now and resolves with it, else with the last (after `CAPTURE_TIMEOUT` = 400 ms at the latest), `null` when stopped, never rejecting; `suspend()` unmounts the run and keeps both (a thumbnail is asked of the instance first); `wake()` mounts a suspended run again, paused unless active.
 - `resize()` reads every box again and tells the instances whose box changed; `resize(run)` one only.
 
 ## Kiosk: a base application

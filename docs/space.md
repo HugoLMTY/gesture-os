@@ -259,7 +259,7 @@ the same value again emits nothing.
 
 **What the renderer reads.** `space.resolved` (the same object until something changes; it follows the grabs), `rectOf(id)`,
 `mountOf(id)` (`animated`, `frozen`, `unmounted`, `null`: from the budget, `frozen` for everything when the page is not active),
-`embedOf(id)` (the `AppEmbed` of a window: the renderer calls `attach(el)`), `thumbnailOf(id)`, `hit(point)` (`{ id, part }`, `part`
+`embedOf(id)` (the `AppEmbed` of a window: the renderer calls `attach(el)`), `thumbnailOf(id)`, `captureThumbnail(id)`, `hit(point)` (`{ id, part }`, `part`
 a bar, a body, an edge `n` `s` `e` `w`, a corner `nw`...). Events: `page`, `commit`, `layout`, `budget`, `embeds` (read `embedOf`
 again), `thumbnail`, `grab`, `hold`, `refused`.
 
@@ -400,7 +400,8 @@ any window whose application it knows.
   page chooses) and `accept(content, ctx)` can refuse. When `open` answers `null` (unknown application, a full page, a profile that
   does not edit) or `accept` is false, **`hydrate` rejects**: the target nacks and the source closes nothing. The handoff core logs
   that rejection with `console.error`; it is the core's logging of any refused hydrate.
-- `preview` is `space.thumbnailOf` of the window that would be sent; `close` closes the window `serialize` chose, and never throws.
+- `preview` is `space.captureThumbnail` of the window that would be sent (`null` without one): a promise of a picture asked of the
+  application at that moment; `close` closes the window `serialize` chose, and never throws.
 - `aim(id | null)` names the window to send until the transfer is over.
 
 **`connectSpaceHandoff(space, spatial, { view, windows?, toSpatial? })`** follows the grabs of the page (`grab` events): a `move`
@@ -409,6 +410,12 @@ grab of a window (the first one only) calls `spatial.start(point, { view })`, ea
 view's point into the one `spatial` expects (default: the same; with a stage whose host is what `spatial`'s `size` measures, nothing
 to convert). It names the grabbed window to the view with `aim` (`windows` when given, else `view` itself when it has an `aim`) and
 clears it when the transfer settles. It returns what undoes it; a drag in progress is cancelled.
+
+**What the card shows.** `spatial.start` asks `preview()` once and never waits for it: the drag starts at once, and the picture
+is sent to the other screen when it arrives, also if the pointer rests. It is the `image` of the `incoming` event there (again if
+the drag leaves the edge and comes back). It is `null` when the application has no `thumbnail()`, or did not answer yet: show the
+application's icon and name then. On this side the same picture is `space.thumbnailOf(id)`, told by the `thumbnail` event. The
+library draws no card: the host does (see `examples/space-send/`). `spatial.throwTo` sends without a drag, so it has no preview.
 
 **The order at the drop.** The page proposes its own `move` first (the window rests where you let go, near the edge), then the
 handoff sends; only when the other screen confirmed does the view close the window (`space.close`, which proposes). A transfer that
@@ -489,7 +496,11 @@ raises only when `can('raise')`; a double click on a bar maximises or restores o
 the same answers: an edge only where a resize is possible, `bar` only where a move is. `bar` and `edge` (36 and 10 px) are the
 widths given to `space.hit`.
 
-**Thumbnail.** `space.thumbnailOf(id)` becomes `--gos-space-thumb` on the node: show it on a window that is not mounted (a card of
+**Thumbnail.** An application's `thumbnail()` is asked when its window is suspended, and on demand by
+`space.captureThumbnail(id)` (`AppEmbed.capture()`): it resolves with the fresh picture, else the one kept (no `thumbnail()`, not
+mounted, a picture over 64 KB, or no answer within `CAPTURE_TIMEOUT`, 400 ms; a later answer is still kept), `null` for an unknown
+window or one without an embed, and never rejects. A change is told by the `thumbnail` event.
+`space.thumbnailOf(id)` becomes `--gos-space-thumb` on the node: show it on a window that is not mounted (a card of
 a stack or of a drawer).
 
 **What the stage does not do.** No title, no buttons, no cursor, no animation, no drawer or list of windows, no keyboard, no

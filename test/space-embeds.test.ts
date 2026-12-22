@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSpace, SPACE_PROFILES } from '../src/space/index.ts'
 import type { SpacePage } from '../src/space/index.ts'
-import { makeApps, probeApp } from './apps-fixtures.ts'
+import { makeApps, probeApp, tick } from './apps-fixtures.ts'
 import { page, win } from './space-fixtures.ts'
 
 const view = { width: 1000, height: 800 }
@@ -139,4 +139,23 @@ test('setApps(null) stops every embed, destroy stops them and nothing throws aft
   space.destroy()
   space.setApps(apps)
   assert.equal(apps.embeds().length, 0)
+})
+
+test('captureThumbnail asks the application now and emits thumbnail', async () => {
+  let n = 0
+  const { space } = setup(wins(1))
+  assert.equal(await space.captureThumbnail('w0'), null)    // not mounted yet
+  assert.equal(await space.captureThumbnail('zz'), null)
+  const { apps } = makeApps()
+  apps.register(probeApp('clock', {}, { thumbnail: () => `data:image/png;base64,${++n}` }).def)
+  const s = createSpace({ page: wins(1), view, apps })
+  s.embedOf('w0')!.attach({ name: 'w0' } as unknown as HTMLElement)
+  await tick()
+  const seen: unknown[] = []
+  s.on('thumbnail', (e) => { seen.push(e) })
+  assert.equal(await s.captureThumbnail('w0'), 'data:image/png;base64,1')
+  assert.equal(s.thumbnailOf('w0'), 'data:image/png;base64,1')
+  assert.deepEqual(seen, [{ id: 'w0', thumbnail: 'data:image/png;base64,1' }])
+  s.destroy()
+  assert.equal(await s.captureThumbnail('w0'), null)
 })

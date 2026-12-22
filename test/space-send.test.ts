@@ -183,9 +183,16 @@ test('close closes the window serialize chose, even if another came in front; it
   assert.doesNotThrow(() => front.close())         // the window is gone already
 })
 
-test('preview is the thumbnail of the resolved window, else null', () => {
-  const { space } = screenOf(two())
-  assert.equal(spaceWindowView(space, { id: 'a' }).preview(), space.thumbnailOf('a'))
+test('preview asks the resolved window for a fresh thumbnail, else null', async () => {
+  const { apps } = makeApps()
+  let n = 0
+  apps.register({ id: 'counter', name: 'counter', mount: () => ({ thumbnail: () => `data:image/png;base64,${++n}`, unmount() {} }) })
+  const space = createSpace({ page: page([win('a', { app: 'counter' })]), view, apps })
+  space.embedOf('a')!.attach({} as HTMLElement)
+  await tick()
+  assert.equal(space.thumbnailOf('a'), null)                 // never paused: nothing kept yet
+  assert.equal(await spaceWindowView(space, { id: 'a' }).preview(), 'data:image/png;base64,1')
+  assert.equal(await spaceWindowView(space).preview(), 'data:image/png;base64,2')
   assert.equal(spaceWindowView(space, { id: 'nope' }).preview(), null)
   assert.equal(spaceWindowView(screenOf(page([])).space).preview(), null)
 })

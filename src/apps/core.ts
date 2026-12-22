@@ -143,6 +143,12 @@ export interface AppEmbed {
   snapshot(): unknown
   /** The last thumbnail kept for this run (`AppRun.thumbnail`), `null` when none or stopped. */
   thumbnail(): string | null
+  /**
+   * Asks the mounted instance for a thumbnail now (same rules as the one kept when a run is paused or suspended) and resolves with it,
+   * else with the one already kept (no `thumbnail()`, not mounted, failed, too long, or no answer within `CAPTURE_TIMEOUT` ms; a
+   * later answer is still kept). `null` for a stopped or dead embed. Never rejects, and a silent instance blocks nothing.
+   */
+  capture(): Promise<string | null>
   /** Unmounts the run and keeps its state and its thumbnail (state `suspended`), as `apps.suspend(run)`; a thumbnail is asked of the instance first. Nothing for a run that is not mounted. */
   suspend(): void
   /** A suspended run mounts again: paused unless it is active. Nothing for a run that is not suspended. */
@@ -237,6 +243,8 @@ export interface Apps<X = unknown> {
 
 /** A thumbnail is kept when it is at most this long (64 KB). */
 export const MAX_THUMBNAIL = 65536
+/** How long `AppEmbed.capture()` waits for the instance before it answers with the thumbnail already kept (ms). */
+export const CAPTURE_TIMEOUT = 400
 const MAX_RESTORED = 64
 const ZERO: AppBox = Object.freeze({ width: 0, height: 0, landscape: false })
 
@@ -248,6 +256,9 @@ interface Rec {
   frontAt: number
   seq: number
   thumbnail: string | null
+  /** Thumbnail requests made, and the number of the latest one whose answer was kept. */
+  asked: number
+  answered: number
   instance: AppInstance | null
   mounting: boolean
   token: number
@@ -493,15 +504,34 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
   }
 
   // ---- mounting
-  function requestThumbnail(r: Rec): void {
+  /** The thumbnail kept for a run that still exists. */
+  const keptThumbnail = (r: Rec): string | null => (recs.get(r.run) === r ? r.thumbnail : null)
+
+  /** Asks the instance for a thumbnail and keeps a valid answer (at once when it is not a promise). Resolves with the kept one, never rejects. */
+  function requestThumbnail(r: Rec): Promise<string | null> {
     const inst = r.instance
-    if (!inst || typeof inst.thumbnail !== 'function') return
-    const keep = (s: unknown) => {
-      if (typeof s === 'string' && s.length > 0 && s.length <= MAX_THUMBNAIL && recs.get(r.run) === r && r.thumbnail !== s) { r.thumbnail = s; changed() }
+    if (!inst || typeof inst.thumbnail !== 'function') return Promise.resolve(keptThumbnail(r))
+    const asked = ++r.asked
+    const keep = (s: unknown): string | null => {
+      // An answer that comes after the one of a later request is older: it does not replace it.
+      if (typeof s === 'string' && s.length > 0 && s.length <= MAX_THUMBNAIL && recs.get(r.run) === r && asked > r.answered) {
+        r.answered = asked
+        if (r.thumbnail !== s) { r.thumbnail = s; changed() }
+      }
+      return keptThumbnail(r)
     }
     const v = safe(r, 'thumbnail', () => inst.thumbnail!())
-    if (v && typeof (v as Promise<unknown>).then === 'function') (v as Promise<unknown>).then(keep, (error) => fail(r, 'thumbnail', error))
-    else keep(v)
+    if (!v || typeof (v as Promise<unknown>).then !== 'function') return Promise.resolve(keep(v))
+    return Promise.resolve(v).then(keep, (error) => { fail(r, 'thumbnail', error); return keptThumbnail(r) })
+  }
+
+  /** `requestThumbnail`, but no longer than `CAPTURE_TIMEOUT`. */
+  function capture(r: Rec): Promise<string | null> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(keptThumbnail(r)), CAPTURE_TIMEOUT)
+      const done = (s: string | null) => { clearTimeout(timer); resolve(s) }
+      requestThumbnail(r).then(done, () => done(keptThumbnail(r)))
+    })
   }
 
   function enforce(): void {
@@ -570,7 +600,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
     if (r.instance && r.state === 'active') {
       safe(r, 'pause', () => r.instance!.pause?.())
       setState(r, 'paused')
-      if (!isOverlay(r)) requestThumbnail(r)
+      if (!isOverlay(r)) void requestThumbnail(r)
     }
     if (isOverlay(r)) { drop(r); changed(); return }
     if (!isBase(r) && defs.get(r.app)?.keepAlive === false) suspendRun(r)
@@ -596,7 +626,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
   /** `quiet`: the caller sets the run up first and tells `runs` itself (a listener may attach an element at once, and mount). */
   function create(id: string, role: AppRole, key?: string, quiet = false): Rec {
     const r: Rec = {
-      run: role === 'front' ? id : `${id}@${key}`, app: id, role, state: 'starting', frontAt: now(), seq: ++seq, thumbnail: null,
+      run: role === 'front' ? id : `${id}@${key}`, app: id, role, state: 'starting', frontAt: now(), seq: ++seq, thumbnail: null, asked: 0, answered: 0,
       instance: null, mounting: false, token: 0, saved: undefined, ctx: null, killCtx: null, box: null, waiters: [], prev: null, want: false, places: new Map(), placer: null,
     }
     recs.set(r.run, r)
@@ -749,7 +779,7 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
 
     embed(id, key, o) {
       const run = `${id}@${key}`
-      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {}, snapshot: () => undefined, thumbnail: () => null, suspend() {}, wake() {}, place() {}, setPlacer() {} }
+      const dead: AppEmbed = { run, setActive() {}, attach() {}, stop() {}, snapshot: () => undefined, thumbnail: () => null, capture: () => Promise.resolve(null), suspend() {}, wake() {}, place() {}, setPlacer() {} }
       if (destroyed) return dead
       const role = o?.role ?? 'page'
       if (!defs.has(id)) { refuse('embed', run, 'unknown'); return dead }
@@ -786,9 +816,10 @@ export function createApps<X = unknown>(options: AppsOptions<X> = {}): Apps<X> {
           return r.saved
         },
         thumbnail() { return recs.get(run) === r ? r.thumbnail : null },
+        capture() { return recs.get(run) === r ? capture(r) : Promise.resolve(null) },
         suspend() {
           if (recs.get(run) !== r || !r.instance) return
-          requestThumbnail(r)
+          void requestThumbnail(r)
           suspendRun(r)
         },
         wake() {

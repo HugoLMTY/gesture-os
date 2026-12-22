@@ -9,6 +9,7 @@ import './css/base.scss'
 import './css/stage.scss'
 import './css/page.scss'
 import './css/themes.scss'
+import './css/dev.scss'
 import Page from './Page.vue'
 import { locale } from './shell/prefs'
 

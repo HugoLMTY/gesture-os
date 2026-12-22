@@ -64,7 +64,7 @@ try {
     .replace(' rx="16"', '')
   await page.setViewportSize({ width: 180, height: 180 })
   await page.setContent(
-    `<body style="margin:0;height:180px;display:grid;place-items:center;background:#8b7cf6">
+    `<body style="margin:0;height:180px;display:grid;place-items:center;background:#127884">
       <img width="180" height="180" src="data:image/svg+xml,${encodeURIComponent(favicon)}" />`,
     { waitUntil: 'load' },
   )

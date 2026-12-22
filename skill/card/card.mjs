@@ -499,17 +499,25 @@ function shotId(dir) {
   return id
 }
 
+/** The folders whose Playwright `shots` tries, in order: `dir`, then `cwd` when it is another one. */
+export function playwrightFolders(dir, cwd) {
+  return [...new Set([resolve(dir), resolve(cwd)])]
+}
+
 // The project's own Playwright, else one that this process can import. This tool ships none.
 async function chromiumOf(dir) {
-  try {
-    return createRequire(join(resolve(dir), 'package.json'))('playwright').chromium
-  } catch {
+  for (const folder of playwrightFolders(dir, process.cwd())) {
     try {
-      const found = await import('playwright')
-      return found.chromium ?? found.default?.chromium
+      return createRequire(join(folder, 'package.json'))('playwright').chromium
     } catch {
-      return undefined
+      // not in this one: the next
     }
+  }
+  try {
+    const found = await import('playwright')
+    return found.chromium ?? found.default?.chromium
+  } catch {
+    return undefined
   }
 }
 

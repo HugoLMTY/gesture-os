@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
-import { imageInfo, imageProblems, modulesIn, nextShotNumbers, parseCard, parseShotArgs, scanProject, SHOT, shotContext, shotFile, usesFrom } from '../skill/card/card.mjs'
+import { imageInfo, imageProblems, modulesIn, nextShotNumbers, parseCard, parseShotArgs, playwrightFolders, scanProject, SHOT, shotContext, shotFile, usesFrom } from '../skill/card/card.mjs'
 
 const full = {
   card: 1,
@@ -348,4 +348,10 @@ test('a project without the library is planned', (t) => {
   const draft = JSON.parse(scan.stdout)
   assert.equal(draft.status, 'planned')
   assert.deepEqual(draft.uses, [])
+})
+
+test('shots looks for Playwright in --dir, then in the working folder', () => {
+  assert.deepEqual(playwrightFolders('/tmp/scratch', '/work/project'), [resolve('/tmp/scratch'), resolve('/work/project')])
+  assert.deepEqual(playwrightFolders('.', process.cwd()), [process.cwd()])
+  assert.deepEqual(playwrightFolders('/work/project/', '/work/project'), [resolve('/work/project')])
 })

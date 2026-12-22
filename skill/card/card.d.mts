@@ -116,4 +116,5 @@ export function scanProject(dir: string): ProjectScan
 export function imageInfo(bytes: Uint8Array): ImageInfo | null
 export function imageProblems(info: ImageInfo | null, byteLength: number, file: string): string[]
 export function parseShotArgs(args: string[]): { ok: true; options: ShotOptions } | { ok: false; error: string }
+export function playwrightFolders(dir: string, cwd: string): string[]
 export function nextShotNumbers(names: string[], id: string, count: number): { ok: true; numbers: number[] } | { ok: false; error: string }

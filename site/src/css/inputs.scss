@@ -3,6 +3,8 @@
   @return calc(var(--u) * #{$n});
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+// GestureOS's cobalt, as it reads on the dark grounds of these scenes.
+$brand: #6fa8ff;
 
 .d-tools5 {
   width: 100%;
@@ -254,7 +256,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     transition: transform 0.25s;
   }
   .d-gamepad__a.on {
-    fill: #f5fb5f;
+    fill: $brand;
   }
 }
 
@@ -439,7 +441,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   transition: stroke 0.4s;
 
   &.on {
-    stroke: #f5fb5f;
+    stroke: $brand;
     stroke-width: 3;
   }
 }
@@ -461,7 +463,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     transform: rotate(-18deg);
   }
   &.on {
-    box-shadow: 0 0 u(34) rgb(245 251 95 / 0.55);
+    box-shadow: 0 0 u(34) rgba($brand, 0.55);
   }
 }
 

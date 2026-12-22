@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.9 (2026-12-22)
+
+Drag and drop with a finger: a fix, and several items at once. Everything else of rc.8 below is unchanged.
 
 - Drag: several items at once, as on iOS. With `multiple` (off by default), while a finger holds a source a tap of another finger adds a source to the drag (or removes an added one); a target accepts only if it accepts every source. New: `sources` and `items` in every callback and in `drag.state`, `onAdd`, `onRemove`, `data-gos-count` on the ghost, `add` / `remove` on `createDragCore`, and the press override `keepOnMultitouch`. Additive.
 - Drag: a finger drag is no longer cancelled when the touched element leaves the DOM (a folder opened in `onOpen` that renders its content in its place): that element blocks the scroll too. Fix.

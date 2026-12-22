@@ -24,8 +24,8 @@ un écran d'accueil avec ses applications, et le lien qui porte une vue jusqu'à
 dépendance, aucun framework.
 
 <p align="center">
-  <a href="docs/media/demo.mp4"><img src="docs/media/demo.gif" alt="De vraies applications pilotées à la souris, au doigt et à la main devant une caméra" width="100%"></a><br>
-  <sub>De vraies applications, de vrais gestes. <a href="docs/media/demo.mp4">Voir la vidéo entière</a>.</sub>
+  <a href="docs/media/demo.mp4"><img src="docs/media/inputs.gif" alt="Le même projet d'électronique en 3D piloté à la souris, puis à deux doigts, puis par deux mains devant une caméra ; une bande en dessous montre quelle entrée pilote" width="100%"></a><br>
+  <sub>Un projet, trois façons de le piloter : la souris, puis les doigts, puis deux mains devant une caméra (l'entrée des mains est simulée dans cette capture). <a href="docs/media/demo.mp4">Voir la vidéo entière</a>.</sub>
 </p>
 
 ## Cinq familles, chacune utilisable seule
@@ -110,8 +110,8 @@ pointer.up()                       // released: a tap, or a hold if it lasted
   moteur de rendu reste le vôtre.
 
 <p align="center">
-  <img src="docs/media/teardown-hands.png" alt="Une maquette électronique en 3D ouverte par deux mains, avec les mains suivies dans une petite fenêtre" width="100%"><br>
-  <sub>Teardown, un atelier d'électronique en 3D : deux mains ouvertes écartent le montage. L'entrée des mains est simulée dans cette capture.</sub>
+  <img src="docs/media/character.png" alt="Un personnage de jeu dans une bulle de menu ronde, un anneau qui se referme autour de lui, et les appels du pointeur listés à côté" width="100%"><br>
+  <sub>Un personnage de jeu sert de curseur : il vole dans une bulle, et sa touche d'action fait le clic. Aucune souris.</sub>
 </p>
 
 → [Pointeur virtuel](docs/virtual-pointer.md) · [Mains](docs/hands.md) · [Vue](docs/view.md)

@@ -23,8 +23,8 @@ bindings, floating windows, tile grids, menus, a home screen with its applicatio
 the next screen. TypeScript, zero dependencies, no framework.
 
 <p align="center">
-  <a href="docs/media/demo.mp4"><img src="docs/media/demo.gif" alt="Real applications driven by a mouse, fingers and hands in front of a camera" width="100%"></a><br>
-  <sub>Real applications, real gestures. <a href="docs/media/demo.mp4">Watch the full video</a>.</sub>
+  <a href="docs/media/demo.mp4"><img src="docs/media/inputs.gif" alt="The same 3D electronics project driven by a mouse, then by two fingers, then by two hands in front of a camera; a strip underneath shows which input is driving" width="100%"></a><br>
+  <sub>One project, three ways to drive it: a mouse, then fingers, then two hands in front of a camera (hand input is simulated in this capture). <a href="docs/media/demo.mp4">Watch the full video</a>.</sub>
 </p>
 
 ## Five families, each usable alone
@@ -103,8 +103,8 @@ pointer.up()                       // released: a tap, or a hold if it lasted
   pinch at once), the wheel and the trackpad zoom about the point under the pointer. Your renderer stays yours.
 
 <p align="center">
-  <img src="docs/media/teardown-hands.png" alt="A 3D electronics model opened by two hands, with the tracked hands shown in a small window" width="100%"><br>
-  <sub>Teardown, a 3D electronics lab: two open hands spread the assembly apart. Hand input is simulated in this capture.</sub>
+  <img src="docs/media/character.png" alt="A game character inside a round menu bubble, with a ring closing around it and the pointer calls listed beside" width="100%"><br>
+  <sub>A game character is the cursor: it flies into a bubble, and its action key is the click. No mouse involved.</sub>
 </p>
 
 → [Virtual pointer](docs/virtual-pointer.md) · [Hands](docs/hands.md) · [View](docs/view.md)

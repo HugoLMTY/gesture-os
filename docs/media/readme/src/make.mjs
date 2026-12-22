@@ -1,4 +1,4 @@
-// Renders the pictures of the README (docs/media/readme/*.webp) from the pages of this folder.
+// Renders the pictures of the README (docs/media/readme/*.webp) from the pages of this folder. The opening clip is hero.mjs.
 //   node docs/media/readme/src/make.mjs            every picture
 //   node docs/media/readme/src/make.mjs banner     only that one
 // A maintainer tool, run by hand, then commit the pictures. It needs the fonts of the site (`npm ci` in site/) and

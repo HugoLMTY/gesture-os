@@ -9,7 +9,7 @@
 **Tap, long press and hold-and-drag from a single pointer, with one clear owner per gesture.**<br/>
 Mouse, touch, pen, a gamepad, a game character or bare hands: the same handlers.
 
-[![npm](https://img.shields.io/npm/v/gesture-os?color=0E7C86&label=npm)](https://www.npmjs.com/package/gesture-os)
+[![npm](https://img.shields.io/npm/v/gesture-os?color=1F5FD1&label=npm)](https://www.npmjs.com/package/gesture-os)
 [![MIT](https://img.shields.io/badge/license-MIT-60A5FA.svg)](LICENSE)
 ![zero dependencies](https://img.shields.io/badge/dependencies-0-2DD4BF.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)

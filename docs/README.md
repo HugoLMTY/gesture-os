@@ -201,6 +201,7 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
 | Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
 | Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
+| Publish an application for others, or install theirs | [Community applications](community.md) |
 | A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
 | Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |

@@ -31,6 +31,23 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 .body--dark .d-device {
   outline-color: #3a4348;
 }
+.d-device.d-device--wall {
+  border-radius: u(6);
+  outline: u(2) solid rgb(159 220 255 / 0.5);
+  box-shadow: 0 0 u(50) rgb(90 180 255 / 0.28);
+  transition: opacity 0.45s ease 0.2s;
+}
+// The two screens of the gamepad are drawn at one size, and shrunk on a phone.
+.d-fit {
+  position: absolute;
+  width: u(466);
+  height: u(350);
+  transform-origin: 0 0;
+
+  @media (max-width: 700px) {
+    transform: scale(calc(340 / 466));
+  }
+}
 .d-foot {
   background: linear-gradient(#2a3034, #16191b);
   clip-path: polygon(34% 0, 66% 0, 72% 82%, 100% 90%, 100% 100%, 0 100%, 0 90%, 28% 82%);
@@ -319,6 +336,134 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   }
 }
 
+// ---- the wall
+.d-wall {
+  position: absolute;
+  inset: 0;
+  background: #2b2a35;
+
+  &__glow {
+    fill: #ffd98a;
+    stroke: none;
+    opacity: 0;
+    transition: opacity 0.6s 0.45s;
+    filter: blur(u(40));
+  }
+  &__floor,
+  &__wood,
+  &__sofa,
+  &__seat,
+  &__sky,
+  &__hill,
+  &__book,
+  &__shade {
+    stroke: none;
+  }
+  &__floor {
+    fill: #221f29;
+  }
+  &__wood {
+    fill: #57423a;
+  }
+  &__sofa {
+    fill: #35506a;
+  }
+  &__seat {
+    fill: #46678a;
+  }
+  &__sky {
+    fill: #55718f;
+  }
+  &__hill {
+    fill: #4c7a62;
+  }
+  &__book {
+    fill: #b5524a;
+
+    & + & {
+      fill: #c99a3e;
+    }
+    & + & + & {
+      fill: #4b7fb5;
+    }
+  }
+  &__shade {
+    fill: #6d5f52;
+    transition: fill 0.4s 0.45s;
+  }
+  &__lines {
+    stroke: #35b2ff;
+    stroke-width: 4;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 u(5) #35b2ff);
+
+    &--lamp {
+      stroke: #f5fb5f;
+      filter: drop-shadow(0 0 u(5) #f5fb5f);
+    }
+  }
+  &.lit &__glow {
+    opacity: 0.42;
+  }
+  &.lit &__shade {
+    fill: #fff0b8;
+  }
+}
+.d-bubble svg {
+  overflow: visible;
+  stroke: #1b2340;
+  stroke-width: 3;
+
+  circle:first-child {
+    fill: #ffcb1f;
+    stroke: #fff;
+    stroke-width: 4;
+  }
+  .d-bubble__track,
+  .d-bubble__ring {
+    stroke: rgb(255 255 255 / 0.35);
+  }
+  .d-bubble__ring {
+    stroke: #fff;
+    stroke-width: 7;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+
+    &.on {
+      stroke-dashoffset: 0;
+      opacity: 1;
+      transition: stroke-dashoffset 1.3s linear;
+    }
+  }
+}
+.d-fellow svg {
+  width: u(52);
+  margin: u(-34) 0 0 u(-26);
+  overflow: visible;
+  stroke: none;
+  filter: drop-shadow(0 0 u(7) rgb(255 255 255 / 0.7));
+  animation: d-float 2.4s ease-in-out infinite;
+
+  ellipse {
+    fill: rgb(255 255 255 / 0.4);
+  }
+  rect {
+    fill: #fff;
+  }
+  path {
+    fill: #0f172a;
+    transition: transform 0.2s;
+  }
+}
+@keyframes d-float {
+  50% {
+    transform: translateY(u(-5));
+  }
+}
+
 // ---- bare hand
 .d-sky {
   background: radial-gradient(circle at 50% 50%, #26305c, #0d1024 70%);
@@ -439,7 +584,13 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 @media (prefers-reduced-motion: reduce) {
   .d-choose button,
-  .d-says p {
+  .d-says p,
+  .d-wall *,
+  .d-bubble *,
+  .d-device--wall {
     transition: none;
+  }
+  .d-fellow svg {
+    animation: none;
   }
 }

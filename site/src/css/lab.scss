@@ -4,8 +4,8 @@
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 $light: #7fe0ff;
-// GestureOS's duck blue, as it reads on the dark grounds of the scenes.
-$brand: #22aebd;
+// GestureOS's cobalt, as it reads on the dark grounds of the scenes.
+$brand: #6fa8ff;
 $app: #0c1013;
 $accent: #edf24a;
 
@@ -117,7 +117,7 @@ $accent: #edf24a;
     --foreground: #e6f4fa;
     --background: #0a0f1c;
     --primary: #{$brand};
-    --primary-foreground: #031a1d;
+    --primary-foreground: #04163a;
     --s-line: #28405a;
     color: #e6f4fa;
   }
@@ -408,7 +408,7 @@ $accent: #edf24a;
   &.on {
     border-color: $brand;
     background: $brand;
-    color: #031a1d;
+    color: #04163a;
   }
   &.d-tag--bad {
     border-color: #ff6f5c;

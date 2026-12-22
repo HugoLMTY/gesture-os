@@ -16,7 +16,7 @@ Mouse, touch, pen, a gamepad, a game character or bare hands: the same handlers.
 ![framework free](https://img.shields.io/badge/framework-none-94A3B8.svg)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B.svg)](https://ko-fi.com/hugolmty)
 
-[**See what it makes possible**](https://hugolmty.github.io/gesture-os/) · [**Documentation**](docs/README.md) · [Getting started](docs/getting-started.md) · [API reference](docs/api.md) · [Examples](#used-in) · [Support](#support)
+[**See what it makes possible**](https://hugolmty.github.io/gesture-os/) · [**Documentation**](docs/README.md) · [Getting started](docs/getting-started.md) · [API reference](docs/api.md) · [Compared to](docs/compare.md) · [Starter on StackBlitz](https://stackblitz.com/github/HugoLMTY/gesture-os/tree/main/examples/starter) · [Examples](#used-in) · [Support](#support)
 
 [![GestureOS demo](docs/media/demo.gif)](docs/media/demo.mp4)
 

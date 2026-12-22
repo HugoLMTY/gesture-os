@@ -1,0 +1,10 @@
+{
+  "card": 1, "id": "teardown", "name": "Teardown", "group": "Strive", "status": "using",
+  "tagline": { "en": "A 3D workbench for small electronic devices", "fr": "Un établi 3D pour les petits appareils électroniques" },
+  "description": {
+    "en": "Draw the circuit, build it on a breadboard, arrange the real boards in space, then wrap them in a case you can print. GestureOS runs its floating menus and layout, the two-finger view, hand tracking from a camera, and the shared canvas: several people on one project, and a canvas passed from one screen to the next.",
+    "fr": "Dessiner le circuit, le monter sur une plaque d'essai, placer les vraies cartes dans l'espace, puis les habiller d'un boîtier à imprimer. GestureOS y tient les menus flottants et la mise en page, la vue à deux doigts, le suivi des mains à la caméra et le canvas partagé : plusieurs personnes sur un projet, et un canvas qui passe d'un écran au voisin."
+  },
+  "uses": ["apps", "gestures", "handoff", "hands", "layout", "panels", "presence", "relay", "transport", "view"],
+  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch", "hands"], "accent": "#E9F149"
+}

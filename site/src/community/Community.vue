@@ -19,6 +19,8 @@
           : 'Applications made with the library by other people, that you add to your own screen with one register.' }}</p>
       </section>
 
+      <Projects />
+
       <section id="examples" class="d-try c-examples">
         <h2>{{ fr ? 'Exemples maison' : 'House examples' }}</h2>
         <p>{{ fr
@@ -60,6 +62,7 @@ import { locale, setLocale, setTheme, theme } from '../shell/prefs'
 import { REPO } from './links'
 import MakeYours from './MakeYours.vue'
 import NpmList from './NpmList.vue'
+import Projects from './Projects.vue'
 
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')

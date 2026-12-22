@@ -1,0 +1,10 @@
+{
+  "card": 1, "id": "homesku", "name": "HomeSku", "status": "using",
+  "tagline": { "en": "A home in 3D that drives its real lights", "fr": "Une maison en 3D qui pilote ses vraies lumières" },
+  "description": {
+    "en": "A 3D plan of a home where each lamp drives the real one. On a large wall screen it becomes pages of widgets and applications, driven from across the room. GestureOS runs that wall: pages, the widget grid and its editor, the home screen and its applications, and hand gestures from a camera.",
+    "fr": "Le plan 3D d'une maison où chaque lampe pilote la vraie. Sur un grand écran mural, il devient des pages de widgets et d'applications, pilotées depuis l'autre bout de la pièce. GestureOS fait tourner ce mur : les pages, la grille de widgets et son éditeur, l'accueil et ses applications, et les gestes de la main à la caméra."
+  },
+  "uses": ["apps", "gestures", "grid", "hands", "home", "pages"],
+  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch", "hands"], "accent": "#3D6BE5"
+}

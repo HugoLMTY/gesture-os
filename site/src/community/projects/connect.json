@@ -1,0 +1,10 @@
+{
+  "card": 1, "id": "connect", "name": "Connect", "group": "Strive", "status": "using",
+  "tagline": { "en": "Runs a live-action game on a map of the field", "fr": "Fait tourner un jeu grandeur nature sur la carte du terrain" },
+  "description": {
+    "en": "Badges, objectives and spawn points of a live-action game, followed over a radio network from a desktop app or a kiosk. GestureOS handles the long press on the map and the floating menus that arrange themselves around it.",
+    "fr": "Badges, objectifs et points de réapparition d'un jeu grandeur nature, suivis par radio depuis une application de bureau ou une borne. GestureOS y gère l'appui long sur la carte et les menus flottants qui se rangent autour."
+  },
+  "uses": ["gestures", "layout", "panels"],
+  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch"], "accent": "#E9F149"
+}

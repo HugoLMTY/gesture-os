@@ -1,0 +1,10 @@
+{
+  "card": 1, "id": "fiverse", "name": "Fiverse", "status": "using",
+  "tagline": { "en": "A platform game projected on a wall", "fr": "Un jeu de plateforme projeté sur un mur" },
+  "description": {
+    "en": "Platforms and obstacles follow the furniture and the decor of the wall, and each phone becomes a controller. Its shell is GestureOS: a home screen, the game and the camera as applications, floating windows and pages.",
+    "fr": "Les plateformes et les obstacles suivent les meubles et la déco du mur, et chaque téléphone devient une manette. Sa coque est GestureOS : un accueil, le jeu et la caméra en applications, des fenêtres flottantes et des pages."
+  },
+  "uses": ["apps", "gestures", "home", "pages", "panels"],
+  "with": ["mastok", "anubis-ui"], "inputs": ["touch", "phone", "gamepad"]
+}

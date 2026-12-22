@@ -127,6 +127,163 @@
   list-style: none;
 }
 
+// ---- projects
+.c-projects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 36px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+@media (min-width: 720px) {
+  .c-projects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  // A card without a group keeps the line, so the names of a row stay level.
+  .c-project__group {
+    min-height: 1lh;
+  }
+}
+@media (min-width: 1080px) {
+  .c-projects {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+// Two classes: `.c-card`, further down, would otherwise win.
+.c-card.c-project {
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+.c-project__image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-bottom: 1px solid var(--s-line);
+}
+.c-project__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px;
+
+  h3,
+  p,
+  ul {
+    margin: 0;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+}
+// The card's own colour is a small mark, never behind or in a text.
+.c-project__body::before {
+  content: '';
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--card-accent, var(--primary));
+  box-shadow: 0 0 0 1px var(--s-line);
+}
+.c-project__group {
+  color: var(--s-dim);
+  font: 500 12px / 1.6 var(--s-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.c-project__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+
+  .c-tag {
+    color: var(--s-dim);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+}
+.c-project__tagline {
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.c-project__text {
+  color: var(--s-dim);
+}
+// Each chip's box is 44 px for a finger, the pill drawn inside it is smaller.
+.c-project__body .c-chips {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.c-chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: none;
+
+  span {
+    padding: 4px 12px;
+    border: 1px solid var(--s-line);
+    border-radius: 16px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+// A module with no page of its own.
+span.c-chip span {
+  color: var(--s-dim);
+}
+a.c-chip:hover span {
+  border-color: var(--foreground);
+}
+a.c-chip:focus-visible {
+  outline: none;
+
+  span {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+}
+.c-project__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--s-line);
+  color: var(--s-dim);
+  font-size: 13px;
+}
+.c-project__body .c-project__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  li {
+    display: flex;
+  }
+}
+.c-project__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
 // ---- npm
 .c-warning {
   display: flex;
@@ -240,12 +397,13 @@
   list-style: none;
   text-align: left;
 
-  h3 {
+  h3,
+  h4 {
     display: flex;
     align-items: center;
     gap: 12px;
     margin: 0;
-    font-size: 21px;
+    font: 650 21px var(--s-title);
   }
   p {
     margin: 8px 0 12px;
@@ -275,6 +433,16 @@
 }
 .d-try > .c-next {
   font-size: 16px;
+}
+// The second block, for a whole project.
+.c-show {
+  margin: 72px 0 0;
+  font-size: clamp(24px, 3vw, 34px);
+}
+.d-try > .c-show + p {
+  max-width: 620px;
+  margin: 12px 0 0;
+  color: var(--s-dim);
 }
 
 // ---- footer

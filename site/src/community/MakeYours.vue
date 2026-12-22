@@ -1,4 +1,4 @@
-<!-- Three steps to publish an application. -->
+<!-- Three steps to publish an application, and three to show a project. -->
 <template>
   <section id="make" class="d-try c-make">
     <h2>{{ fr ? 'Faites la vôtre' : 'Make yours' }}</h2>
@@ -18,6 +18,19 @@
       <a class="d-cta d-cta--quiet" :href="`${REPO}/blob/main/docs/apps.md`" target="_blank" rel="noopener">{{ fr ? 'Le contrat d’une application (en anglais)' : 'The application contract' }}</a>
     </div>
     <p class="c-next">{{ fr ? 'Les widgets viennent ensuite.' : 'Widgets come next.' }}</p>
+
+    <h3 id="show" class="c-show">{{ fr ? 'Montrez votre projet' : 'Show your project' }}</h3>
+    <p>{{ fr ? 'Un projet construit avec GestureOS a sa fiche : un fichier JSON, relu avant d’être publié.' : 'A project built with GestureOS has its card: one JSON file, reviewed before it goes online.' }}</p>
+    <ol class="c-steps c-steps--show">
+      <li v-for="(step, i) in showSteps" :key="i">
+        <h4><span class="c-steps__number" aria-hidden="true">{{ i + 1 }}</span>{{ step.title }}</h4>
+        <p>{{ step.text }}</p>
+        <pre v-if="step.code" class="c-code" tabindex="0" :aria-label="step.label"><code>{{ step.code }}</code></pre>
+      </li>
+    </ol>
+    <div class="d-actions">
+      <a class="d-cta d-cta--quiet" :href="`${REPO}/blob/main/docs/community.md#show-your-project`" target="_blank" rel="noopener">{{ fr ? 'Le guide des fiches (en anglais)' : 'The guide to cards' }}</a>
+    </div>
   </section>
 </template>
 
@@ -37,6 +50,24 @@ const MANIFEST = `{
 }`
 const PUBLISH = `npm run build
 npm publish`
+
+const TOOL = 'node node_modules/gesture-os/skill/card/card.mjs'
+const INSTALL = `cp -r node_modules/gesture-os/skill/card .claude/skills/gesture-os-card
+${TOOL} scan`
+
+const showSteps = computed(() =>
+  fr.value
+    ? [
+        { title: 'Installez le skill', text: 'Votre agent sait alors écrire la fiche. Sans agent, scan en affiche un brouillon.', label: 'Commandes d’installation et de scan', code: INSTALL },
+        { title: 'Écrivez et vérifiez la fiche', text: 'gesture-os.card.json, à la racine du projet.', label: 'Commande de vérification', code: `${TOOL} check` },
+        { title: 'Proposez-la', text: 'Une pull request sur gesture-os ajoute la fiche à cette page. C’est elle qui sert de relecture.', label: '', code: '' },
+      ]
+    : [
+        { title: 'Install the skill', text: 'Your agent then knows how to write the card. Without an agent, scan prints a draft.', label: 'Install and scan commands', code: INSTALL },
+        { title: 'Write and check the card', text: 'gesture-os.card.json, at the root of the project.', label: 'Check command', code: `${TOOL} check` },
+        { title: 'Propose it', text: 'A pull request on gesture-os adds the card to this page. The pull request is the review.', label: '', code: '' },
+      ],
+)
 
 const steps = computed(() =>
   fr.value

@@ -1,0 +1,10 @@
+{
+  "card": 1, "id": "foundry", "name": "Foundry", "group": "Strive", "status": "using",
+  "tagline": { "en": "Printable cases and parts, generated offline", "fr": "Boîtiers et pièces imprimables, générés hors ligne" },
+  "description": {
+    "en": "A parametric generator for cases and parts: pick a model, set its dimensions, get exact solids to print. GestureOS runs the layout and floating menus, the drag and drop of the plate library, hand tracking, and presence between screens.",
+    "fr": "Un générateur paramétrique de boîtiers et de pièces : choisir un modèle, régler ses cotes, obtenir des solides exacts à imprimer. GestureOS y tient la mise en page et les menus flottants, le glisser-déposer de la bibliothèque de planches, le suivi des mains et la présence entre écrans."
+  },
+  "uses": ["drag", "gestures", "handoff", "hands", "layout", "panels", "presence", "transport", "view"],
+  "with": ["mastok", "anubis-ui"], "inputs": ["mouse", "touch", "hands"], "accent": "#E9F149"
+}

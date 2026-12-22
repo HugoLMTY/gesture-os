@@ -1,5 +1,6 @@
 <!-- A ruler of time down the left of the day: a node at the hour of each moment, a tick at each whole hour, and a marker
-     that the scroll carries down the window with the time, and that merges with each moment's hour. Decoration only. -->
+     that the scroll carries down the window with the time, and that merges with each moment's hour,
+     staying on it while it is on screen. Decoration only. -->
 <template>
   <div ref="rail" class="d-rail" :class="{ 'd-rail--phone': phone, 'd-rail--chip': chip }" :style="{ '--rail-x': `${x}px` }" aria-hidden="true">
     <template v-if="nodes.length > 1">
@@ -27,7 +28,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { locale } from './shell/prefs'
 import { still } from './stage/beats'
 import { approach } from './stage/motion-math'
-import { closeness, hourTicks, minutesOf, nearestNode, placeAt, pull, smoothstep, timeAt, type RailNode } from './stage/rail-math'
+import { closeness, hourTicks, jumps, minutesOf, placeOnRail, smoothstep, spring, timeAt, type Place, type RailNode } from './stage/rail-math'
 
 /** The hours of the moments on screen, in their order. */
 const props = defineProps<{ hours: string[] }>()
@@ -43,6 +44,11 @@ const TO = 0.78
 const REACH = 64
 /** The merge follows the scroll with this delay, so that a wheel notch grows it instead of popping it. */
 const TAU = 140
+/** How near the top of the window an hour's chip gets before the marker lets go of it: half a chip and 8 px. */
+const EDGE = 20
+/** The spring that takes the marker to a target that jumped: one overshoot of about 7 %, still within some 700 ms. */
+const STIFFNESS = 200
+const DAMPING = 18
 
 const rail = ref<HTMLElement>()
 const body = ref<HTMLElement>()
@@ -74,6 +80,15 @@ let keys: { el: HTMLElement; left: number; height: number }[] = []
 let active = -1
 let amount = 0
 let drawn = 0
+/**
+ * The last place asked for and where the marker was drawn. After a jump it is drawn `offset` px from its target, closing
+ * at `speed` px/s, while the target goes on following the scroll. `held`: the docked node it has arrived on.
+ */
+let last: Place | undefined
+let shown = 0
+let offset = 0
+let speed = 0
+let held = -1
 /** Nothing to ease from: the first sight of the day, or another day. */
 let fresh = true
 let frame = 0
@@ -149,36 +164,58 @@ function paint(now: number) {
   if (list.length < 2) return
   // The marker may not be drawn yet, right after the first measure.
   if (!body.value) return schedule()
-  const truth = placeAt(-section.getBoundingClientRect().top, list, window.innerHeight, FROM, TO)
-  const { index, offset: away, reach: range } = nearestNode(truth, list, REACH)
-  // Reduced motion: the marker passes the node as it is.
-  const y = still.value ? truth : list[index]!.y + pull(away, range)
-  const target = still.value ? 0 : closeness(away, range)
+  const scrolled = -section.getBoundingClientRect().top
+  const to = placeOnRail(scrolled, list, window.innerHeight, { from: FROM, to: TO, edge: EDGE, reach: still.value ? 0 : REACH })
+  const elapsed = drawn ? Math.min(now - drawn, 50) : 1000 / 60
 
+  if (fresh || still.value) offset = speed = 0
+  else {
+    if (last && jumps(last, to, list)) {
+      // From where it is drawn, at the speed it has. From no further than just outside the window: a long scroll at once
+      // must not send it across the whole day.
+      const margin = window.innerHeight / 4
+      offset = Math.min(scrolled + window.innerHeight + margin, Math.max(scrolled - margin, shown)) - to.y
+      held = -1
+    }
+    if (offset || speed) [offset, speed] = spring(offset, speed, elapsed, STIFFNESS, DAMPING)
+  }
+  const y = to.y + offset
+  // Once arrived, it stays one with its hour through the overshoot.
+  if (to.docked >= 0 && (Math.abs(offset) < REACH / 4 || offset * (shown - to.y) < 0)) held = to.docked
+  else if (to.docked !== held) held = -1
+  last = to
+  shown = y
+
+  // Far from any node, it goes on parting from the one it left.
+  const index = to.near >= 0 ? to.near : Math.max(active, 0)
   if (index !== active) {
     keys[active]?.el.style.removeProperty('--now')
     active = index
     amount = 0
   }
-  const elapsed = drawn ? Math.min(now - drawn, 50) : 1000 / 60
-  // Never much more than the place calls for: a marker that leaves must not drag a long tail behind it.
-  amount = fresh || still.value ? target : Math.min(approach(amount, target, elapsed, TAU, 0.002), 2 * target)
+  const target = held >= 0 && held === to.docked ? 1 : to.merge * closeness(offset, REACH)
+  // Never much more than the place calls for: a marker that leaves must not drag a long tail behind it. One that springs
+  // away is seen to part from the chip first.
+  const eased = approach(amount, target, elapsed, TAU, 0.002)
+  amount = fresh || still.value ? target : offset ? eased : Math.min(eased, 2 * target)
   fresh = false
-  const again = amount !== target
+  const again = amount !== target || offset !== 0 || speed !== 0
   drawn = again ? now : 0
 
   // Most of the way in the last third of the approach.
   const by = smoothstep(0.35, 0.9, amount)
   const key = keys[index]!
   rail.value!.style.setProperty('--rail-y', `${Math.round(y * 10) / 10}px`)
-  shape(by, list[index]!.y - y, key)
+  // The neck reaches back no further than the pull does.
+  shape(by, Math.min(REACH, Math.max(-REACH, list[index]!.y - y)), key)
   label.value!.style.opacity = String(Math.max(0, 1 - 2 * amount))
   if (by) key.el.style.setProperty('--now', by.toFixed(3))
   else key.el.style.removeProperty('--now')
 
   passed.value = list.filter((n) => n.y <= y + 1).length
   night.value = isNight(y)
-  time.value = timeAt(y, list)
+  // The time of the target: the spring's overshoot must not run it backwards.
+  time.value = timeAt(to.y, list)
   if (again) schedule()
 }
 function schedule() {
@@ -223,6 +260,8 @@ watch(
   () => {
     fresh = true
     active = -1
+    held = -1
+    last = undefined
     observe()
   },
   { flush: 'post' },

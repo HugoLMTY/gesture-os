@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { closeness, clock, hourTicks, minutesOf, nearestNode, placeAt, pull, smoothstep, timeAt, type RailNode } from './rail-math.ts'
+import { closeness, clock, hourTicks, jumps, minutesOf, placeAt, placeOnRail, pull, smoothstep, spring, timeAt, type RailNode } from './rail-math.ts'
 
 const nodes = (hours: string[], step = 800) => minutesOf(hours).map((t, i) => ({ y: 100 + i * step, t }))
 
@@ -102,16 +102,96 @@ test('the pull holds the marker on the node and lets it go at the end of its rea
   assert.ok(Math.max(...drawn.slice(1).map((v, i) => v - drawn[i]!)) < 1.35)
 })
 
-test('the nearest node, and a reach that stops half way to the next one', () => {
-  const day = [{ y: 0, t: 0 }, { y: 100, t: 60 }, { y: 500, t: 120 }]
-  assert.deepEqual(nearestNode(40, day, 64), { index: 0, offset: 40, reach: 50 })
-  assert.deepEqual(nearestNode(60, day, 64), { index: 1, offset: -40, reach: 50 })
-  assert.deepEqual(nearestNode(140, day, 64), { index: 1, offset: 40, reach: 64 })
-  // No jump half way between two close nodes.
-  assert.equal(pull(50, 50), 100 + pull(-50, 50))
+test('the closeness to a node, and the merge it starts', () => {
   assert.equal(closeness(0, 64), 1)
   assert.equal(closeness(-32, 64), 0.5)
   assert.equal(closeness(90, 64), 0)
   assert.equal(smoothstep(0.35, 0.9, 0.2), 0)
   assert.equal(smoothstep(0.35, 0.9, 0.95), 1)
+})
+
+const RAIL = { from: 0.18, to: 0.78, edge: 20, reach: 64 }
+/** The rail for every px of scroll, from before the day to after it. */
+const scroll = (day: RailNode[], height: number) =>
+  Array.from({ length: day.at(-1)!.y - day[0]!.y + 2 * height }, (_, i) => {
+    const s = day[0]!.y - height + i
+    return { s, ...placeOnRail(s, day, height, RAIL) }
+  })
+
+test('the marker stays on an hour from the scroll that brings it there until the chip reaches the top', () => {
+  const day = nodes(['07:30', '10:00', '14:00', '18:00', '21:00'], 900)
+  const way = scroll(day, 800)
+  day.forEach((node, k) => {
+    const on = way.filter((p) => p.docked === k)
+    // In one go, to the last scroll that leaves the chip's centre 20 px down the window.
+    assert.equal(on.at(-1)!.s - on[0]!.s, on.length - 1)
+    assert.equal(on.at(-1)!.s, node.y - 20)
+    assert.ok(on.every((p) => p.y === node.y && p.merge === 1))
+    // It docks as its own place reaches the node, not before.
+    if (k) assert.ok(on[0]!.place >= node.y && way[way.indexOf(on[0]!) - 1]!.place < node.y)
+  })
+  // Free after: at its place, short of the next node's pull.
+  const free = placeOnRail(day[1]!.y, day, 800, RAIL)
+  assert.deepEqual([free.docked, free.y, free.near, free.merge], [-1, free.place, -1, 0])
+})
+
+test('the target jumps once for each hour, where it lets go, and nowhere as it docks', () => {
+  const day = nodes(['07:30', '10:00', '14:00', '18:00', '21:00'], 900)
+  const way = scroll(day, 800)
+  const at = way.slice(1).filter((p, i) => jumps(way[i]!, p, day))
+  // Not the last hour: there its place is the node's own.
+  assert.deepEqual(at.map((p) => p.s), day.slice(0, -1).map((n) => n.y - 19))
+  way.slice(1).forEach((p, i) => jumps(way[i]!, p, day) || assert.ok(Math.abs(p.y - way[i]!.y) < 2.5, `${p.s}`))
+  assert.ok(rising(way.map((p) => p.y)))
+  // Up again, it goes back on each hour as soon as the chip does.
+  const up = [...way].reverse()
+  const back = up.slice(1).filter((p, i) => jumps(up[i]!, p, day))
+  assert.deepEqual(back.map((p) => [p.s, p.docked]), day.slice(0, -1).map((n, k) => [n.y - 20, k]).reverse())
+})
+
+test('after letting go upwards of a node, the marker is drawn to it as it is to any node below', () => {
+  const day = nodes(['07:30', '10:00', '14:00'], 900)
+  const near = scroll(day, 800).filter((p) => p.docked < 0 && p.near === 1)
+  assert.ok(near.length > 0 && near.every((p) => p.y >= p.place - 1e-9 || p.place > day[1]!.y - 32))
+  assert.ok(near.every((p) => p.place < day[1]!.y && p.merge > 0))
+})
+
+test('reduced motion docks the same, and nothing else draws the marker', () => {
+  const day = nodes(['07:30', '10:00', '14:00'], 900)
+  for (let s = -700; s < 2600; s += 7) {
+    const p = placeOnRail(s, day, 800, { ...RAIL, reach: 0 })
+    assert.equal(p.docked, placeOnRail(s, day, 800, RAIL).docked)
+    assert.equal(p.y, p.docked < 0 ? p.place : day[p.docked]!.y)
+  }
+})
+
+test('hours closer than the line they are read on, and the lab through midnight', () => {
+  for (const day of [nodes(['07:30', '10:00', '14:00', '18:00', '21:00'], 300), nodes(['07:30', '10:00', '16:30', '21:00', '00:00', '03:47'], 300)]) {
+    const way = scroll(day, 844)
+    assert.ok(rising(way.map((p) => p.y)))
+    const times = minutesOf(way.map((p) => timeAt(p.y, day)))
+    assert.ok(rising(times))
+    assert.equal(way.at(-1)!.y, day.at(-1)!.y)
+    // The next hour is reached before the chip has left: the marker moves on to it, still docked.
+    const at = way.slice(1).filter((p, i) => jumps(way[i]!, p, day))
+    assert.equal(at.length, day.length - 1)
+    assert.ok(at.every((p) => p.y - way[way.indexOf(p) - 1]!.y > 100))
+  }
+})
+
+test('the spring overshoots once by a few percent, then rests', () => {
+  for (const step of [1000 / 60, 1000 / 120]) {
+    let [x, v, t] = [-400, 0, 0]
+    const out = [x]
+    while (x || v) {
+      ;[x, v] = spring(x, v, step, 200, 18)
+      out.push(x)
+      t += step
+      assert.ok(t < 2000)
+    }
+    const over = Math.max(...out) / 400
+    assert.ok(over > 0.06 && over < 0.1, `${over}`)
+    const moving = out.reduce((last, o, i) => (Math.abs(o) > 1 ? i : last), 0)
+    assert.ok(moving * step < 800)
+  }
 })

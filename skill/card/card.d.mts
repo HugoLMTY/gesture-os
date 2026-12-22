@@ -8,6 +8,26 @@ export type CardStatus = 'using' | 'planned'
 export type CardCompanion = 'mastok' | 'anubis-ui'
 export type CardInput = 'mouse' | 'touch' | 'pen' | 'keyboard' | 'hands' | 'phone' | 'gamepad'
 
+/** One screen of a card: `<id>-<n>.(jpg|png|webp)`, and what is on it. */
+export interface CardImage {
+  file: string
+  alt: LocalizedText
+}
+
+export interface ImageInfo {
+  type: 'jpg' | 'png' | 'webp'
+  width: number
+  height: number
+}
+
+export interface ShotOptions {
+  urls: string[]
+  dark: boolean
+  wait: number
+  selector: string
+  dir: string
+}
+
 export interface ProjectCard {
   card: 1
   id: string
@@ -23,8 +43,8 @@ export interface ProjectCard {
   inputs?: CardInput[]
   url?: string
   repository?: string
-  /** A bare file name in the gallery's `site/public/community/projects/`. */
-  image?: string
+  /** 1 to 4, the first is the cover. In a project they sit in `gesture-os.card/`. */
+  images?: CardImage[]
   /** `#rrggbb`, decoration only. */
   accent?: string
 }
@@ -42,6 +62,8 @@ export interface ProjectScan {
 
 export const CARD_VERSION: 1
 export const CARD_FILE: string
+export const IMAGES_DIR: string
+export const SHOT: Readonly<{ width: number; height: number; scale: number; type: 'jpeg'; quality: number }>
 export const STATUSES: readonly CardStatus[]
 export const WITH: readonly CardCompanion[]
 export const INPUTS: readonly CardInput[]
@@ -58,9 +80,18 @@ export const LIMITS: Readonly<{
   module: number
   url: number
   files: number
+  images: number
+  alt: number
+  imageNumber: number
+  imageWidth: number
+  imageBytes: number
 }>
 
 export function parseCard(value: unknown, options?: { id?: string }): CardResult
 export function modulesIn(sourceText: string): string[]
 export function usesFrom(specifiers: Iterable<string>, gestureOsExports?: Iterable<string>): { uses: string[]; with: CardCompanion[] }
 export function scanProject(dir: string): ProjectScan
+export function imageInfo(bytes: Uint8Array): ImageInfo | null
+export function imageProblems(info: ImageInfo | null, byteLength: number, file: string): string[]
+export function parseShotArgs(args: string[]): { ok: true; options: ShotOptions } | { ok: false; error: string }
+export function nextShotNumbers(names: string[], id: string, count: number): { ok: true; numbers: number[] } | { ok: false; error: string }

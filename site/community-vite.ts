@@ -4,12 +4,11 @@
 //   SITE_COMMUNITY_FIXTURE=file.json  reads a saved search answer instead, to preview the cards
 // The same module carries `projects`, the cards of `src/community/projects/`: our own files, so a mistake in one stops
 // the build. They need no network.
-import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { parseCard, type ProjectCard } from '../skill/card/card.mjs'
+import { imageInfo, imageProblems, parseCard, type ProjectCard } from '../skill/card/card.mjs'
 import { SEARCH_URL } from './src/community/config.ts'
 import { entriesFrom, type CommunityEntry } from './src/community/npm.ts'
 import { orderProjects } from './src/community/projects.ts'
@@ -51,6 +50,19 @@ async function json(file: string): Promise<unknown> {
   }
 }
 
+// The screens a card lists, held to the same rules as in the project that sent them.
+async function screens(card: ProjectCard, watch: (file: string) => void): Promise<string[]> {
+  const problems: string[] = []
+  for (const { file } of card.images ?? []) {
+    const path = resolve(IMAGES, file)
+    watch(path)
+    const bytes = await readFile(path).catch(() => null)
+    const found = bytes ? imageProblems(imageInfo(bytes), bytes.length, file) : ['no such file']
+    problems.push(...found.map((problem) => `images: site/public/community/projects/${file}: ${problem}`))
+  }
+  return problems
+}
+
 async function projects(watch: (file: string) => void): Promise<ProjectCard[]> {
   const files = (await readdir(CARDS)).filter((file) => file.endsWith('.json') && file !== ORDER).sort()
   const problems: string[] = []
@@ -58,10 +70,9 @@ async function projects(watch: (file: string) => void): Promise<ProjectCard[]> {
   for (const file of files) {
     watch(resolve(CARDS, file))
     const result = parseCard(await json(file), { id: file.slice(0, -'.json'.length) })
-    if (!result.ok) problems.push(...result.errors.map((error) => `projects/${file}: ${error}`))
-    else if (result.card.image && !existsSync(resolve(IMAGES, result.card.image)))
-      problems.push(`projects/${file}: image: no file site/public/community/projects/${result.card.image}`)
-    else cards.push(result.card)
+    const wrong = result.ok ? await screens(result.card, watch) : result.errors
+    problems.push(...wrong.map((error) => `projects/${file}: ${error}`))
+    if (result.ok) cards.push(result.card)
   }
   if (problems.length) throw new Error(`community: a project card is wrong\n${problems.join('\n')}`)
   watch(resolve(CARDS, ORDER))

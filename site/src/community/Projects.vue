@@ -6,7 +6,6 @@
 
     <ul class="c-projects">
       <li v-for="p in projects" :key="p.id" class="c-card c-project" :style="p.accent ? { '--card-accent': p.accent } : undefined">
-        <img v-if="p.image" class="c-project__image" :src="`projects/${p.image}`" alt="" width="1280" height="800" loading="lazy" />
         <div class="c-project__body">
           <p class="c-project__group">{{ [p.group, p.by && `${fr ? 'par' : 'by'} ${p.by}`].filter(Boolean).join(' · ') }}</p>
           <h3 class="c-project__name">

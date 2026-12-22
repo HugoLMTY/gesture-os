@@ -2,12 +2,19 @@
 // the command line. No dependency, Node 18+.
 //   node node_modules/gesture-os/skill/card/card.mjs scan [dir]     a draft card on stdout, nothing written
 //   node node_modules/gesture-os/skill/card/card.mjs check [file]   validates gesture-os.card.json
+//   node node_modules/gesture-os/skill/card/card.mjs shots <url>…   takes its screens (needs the project's Playwright)
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { mkdir, readFile } from 'node:fs/promises'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const CARD_VERSION = 1
 export const CARD_FILE = 'gesture-os.card.json'
+/** Where a project keeps the screens its card lists, beside the card. */
+export const IMAGES_DIR = 'gesture-os.card'
+/** How a screen is taken: 1280 × 800 at device scale 1.5, so a 1920 × 1200 JPEG. */
+export const SHOT = Object.freeze({ width: 1280, height: 800, scale: 1.5, type: 'jpeg', quality: 80 })
 export const STATUSES = ['using', 'planned']
 export const WITH = ['mastok', 'anubis-ui']
 export const INPUTS = ['mouse', 'touch', 'pen', 'keyboard', 'hands', 'phone', 'gamepad']
@@ -24,12 +31,18 @@ export const LIMITS = Object.freeze({
   module: 24,
   url: 200,
   files: 20000,
+  images: 4,
+  alt: 140,
+  imageNumber: 9,
+  imageWidth: 1280,
+  imageBytes: 500 * 1024,
 })
 
-const KEYS = ['card', 'id', 'name', 'group', 'by', 'status', 'tagline', 'description', 'uses', 'with', 'inputs', 'url', 'repository', 'image', 'accent']
+const KEYS = ['card', 'id', 'name', 'group', 'by', 'status', 'tagline', 'description', 'uses', 'with', 'inputs', 'url', 'repository', 'images', 'accent']
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const MODULE = /^[a-z][a-z0-9-]*$/
-const IMAGE = /^[a-z0-9-]+\.(webp|png|jpg)$/
+// `<id>-<n>.<type>`: the id is compared with the card's own.
+const IMAGE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-[1-9]\.(jpg|png|webp)$/
 const ACCENT = /^#[0-9a-fA-F]{6}$/
 const TOOLING = ['vite', 'virtual']
 // Control characters and the marks that reorder text on screen: they could make a card read as something else.
@@ -116,6 +129,87 @@ function urlOf(value, field, errors, hosts) {
   return url.href
 }
 
+function imagesOf(value, id, errors) {
+  if (!Array.isArray(value)) {
+    errors.push('images: must be a list')
+    return []
+  }
+  if (value.length < 1 || value.length > LIMITS.images) errors.push(`images: 1 to ${LIMITS.images} images`)
+  const out = []
+  value.forEach((item, i) => {
+    const at = `images[${i}]`
+    if (!isRecord(item)) {
+      errors.push(`${at}: must be { "file": "…", "alt": { "en": "…" } }`)
+      return
+    }
+    for (const key of Object.keys(item)) if (key !== 'file' && key !== 'alt') errors.push(`${at}: unknown key ${show(key)}`)
+    const { file } = item
+    const name = typeof file === 'string' ? IMAGE.exec(file) : null
+    if (!name || (typeof id === 'string' && name[1] !== id))
+      errors.push(`${at}.file: ${show(file)} is not "${typeof id === 'string' ? id : '<id>'}-<n>" with n from 1 to ${LIMITS.imageNumber}, then .jpg, .png or .webp`)
+    else if (out.some((other) => other.file === file)) errors.push(`${at}.file: ${show(file)} is listed twice`)
+    out.push({ file, alt: localized(item.alt, `${at}.alt`, LIMITS.alt, errors) })
+  })
+  return out
+}
+
+/** The type and size of a PNG, JPEG or WebP, from its header only. `null` when it is none of them. */
+export function imageInfo(bytes) {
+  const u8 = (at) => bytes[at] ?? 0
+  const u16 = (at) => (u8(at) << 8) | u8(at + 1)
+  const u16le = (at) => u8(at) | (u8(at + 1) << 8)
+  const u24le = (at) => u16le(at) | (u8(at + 2) << 16)
+  const ascii = (at, text) => [...text].every((char, i) => u8(at + i) === char.charCodeAt(0))
+  const info = (type, width, height) => (width > 0 && height > 0 ? { type, width, height } : null)
+
+  if (u8(0) === 0x89 && ascii(1, 'PNG\r\n\x1a\n')) {
+    if (bytes.length < 24 || !ascii(12, 'IHDR')) return null
+    return info('png', u16(16) * 0x10000 + u16(18), u16(20) * 0x10000 + u16(22))
+  }
+  if (u8(0) === 0xff && u8(1) === 0xd8) {
+    let at = 2
+    while (at + 4 <= bytes.length) {
+      if (u8(at) !== 0xff) return null
+      const marker = u8(at + 1)
+      // Fill bytes, then the markers that stand alone.
+      if (marker === 0xff) at += 1
+      else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) at += 2
+      // The picture's data, or its end: no frame header came before.
+      else if (marker === 0xd9 || marker === 0xda) return null
+      else if (marker >= 0xc0 && marker <= 0xc2) return at + 9 <= bytes.length ? info('jpg', u16(at + 7), u16(at + 5)) : null
+      else {
+        const length = u16(at + 2)
+        if (length < 2) return null
+        at += 2 + length
+      }
+    }
+    return null
+  }
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP') && bytes.length >= 30) {
+    if (ascii(12, 'VP8 ')) return ascii(23, '\x9d\x01\x2a') ? info('webp', u16le(26) & 0x3fff, u16le(28) & 0x3fff) : null
+    if (ascii(12, 'VP8L')) {
+      if (u8(20) !== 0x2f) return null
+      const bits = u16le(21) + u16le(23) * 0x10000
+      return info('webp', (bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1)
+    }
+    if (ascii(12, 'VP8X')) return info('webp', u24le(24) + 1, u24le(27) + 1)
+  }
+  return null
+}
+
+/** What is wrong with one screen of a card, as reasons to read. `info` is what `imageInfo` gave. */
+export function imageProblems(info, byteLength, file) {
+  const problems = []
+  if (!info) problems.push('not a readable jpg, png or webp image')
+  else {
+    if (!file.endsWith(`.${info.type}`)) problems.push(`is a ${info.type} image, the extension says otherwise`)
+    if (info.width < LIMITS.imageWidth) problems.push(`${info.width} px wide, at least ${LIMITS.imageWidth}`)
+    if (Math.abs(info.width / info.height - 1.6) > 1.6 * 0.02) problems.push(`${info.width} × ${info.height} is not 16:10`)
+  }
+  if (byteLength > LIMITS.imageBytes) problems.push(`${Math.ceil(byteLength / 1024)} KB, at most ${LIMITS.imageBytes / 1024}`)
+  return problems
+}
+
 /** Reads one card. Strict: every problem is returned, nothing is cut or guessed, and it never throws. */
 export function parseCard(value, options = {}) {
   if (!isRecord(value)) return { ok: false, errors: ['the card must be a JSON object'] }
@@ -123,7 +217,9 @@ export function parseCard(value, options = {}) {
     return { ok: false, errors: [`card: ${value.card} is a newer format than this tool reads (${CARD_VERSION}): update gesture-os`] }
   const errors = []
   const warnings = []
-  for (const key of Object.keys(value)) if (!KEYS.includes(key)) errors.push(`unknown key ${show(key)}`)
+  for (const key of Object.keys(value))
+    if (key === 'image') errors.push('image: replaced by "images"')
+    else if (!KEYS.includes(key)) errors.push(`unknown key ${show(key)}`)
   if (value.card !== CARD_VERSION) errors.push(`card: must be ${CARD_VERSION}`)
 
   const { id } = value
@@ -147,10 +243,7 @@ export function parseCard(value, options = {}) {
   if (value.inputs !== undefined) card.inputs = listOf(value.inputs, 'inputs', errors, subsetOf(INPUTS))
   if (value.url !== undefined) card.url = urlOf(value.url, 'url', errors)
   if (value.repository !== undefined) card.repository = urlOf(value.repository, 'repository', errors, REPOSITORY_HOSTS)
-  if (value.image !== undefined) {
-    if (typeof value.image !== 'string' || !IMAGE.test(value.image)) errors.push('image: a bare file name such as "my-project.webp" (webp, png or jpg)')
-    card.image = value.image
-  }
+  if (value.images !== undefined) card.images = imagesOf(value.images, typeof id === 'string' && ID.test(id) ? id : undefined, errors)
   if (value.accent !== undefined) {
     if (typeof value.accent !== 'string' || !ACCENT.test(value.accent)) errors.push('accent: a colour written #rrggbb')
     card.accent = value.accent
@@ -296,6 +389,35 @@ function compare(card, dir) {
   return { errors, warnings }
 }
 
+// The screens beside the card: each listed one must be there and fit, and nothing else should lie around.
+function screens(card, dir) {
+  const errors = []
+  const warnings = []
+  const listed = (card.images ?? []).map((image) => image.file)
+  for (const name of listed) {
+    let bytes
+    try {
+      bytes = readFileSync(join(dir, IMAGES_DIR, name))
+    } catch (error) {
+      errors.push(`images: ${IMAGES_DIR}/${name}: ${error.code === 'ENOENT' ? 'no such file' : error.code}`)
+      continue
+    }
+    for (const problem of imageProblems(imageInfo(bytes), bytes.length, name)) errors.push(`images: ${IMAGES_DIR}/${name}: ${problem}`)
+  }
+  for (const name of filesIn(join(dir, IMAGES_DIR))) if (!listed.includes(name)) warnings.push(`images: ${IMAGES_DIR}/${name} is not listed in the card`)
+  return { errors, warnings }
+}
+
+function filesIn(dir) {
+  try {
+    return readdirSync(dir)
+      .filter((name) => !name.startsWith('.'))
+      .sort()
+  } catch {
+    return []
+  }
+}
+
 function check(file) {
   let value
   try {
@@ -309,13 +431,130 @@ function check(file) {
   // In a project: the card at its root, or any card beside a package.json.
   const inProject = basename(file) === CARD_FILE || existsSync(join(dir, 'package.json'))
   const scanned = inProject ? compare(result.card, dir) : { errors: [], warnings: [] }
-  return { errors: scanned.errors, warnings: [...result.warnings, ...scanned.warnings] }
+  const images = inProject ? screens(result.card, dir) : { errors: [], warnings: [] }
+  return { errors: [...scanned.errors, ...images.errors], warnings: [...result.warnings, ...scanned.warnings, ...images.warnings] }
+}
+
+/** The arguments of `shots`, read: the addresses and the options. */
+export function parseShotArgs(args) {
+  const options = { urls: [], dark: false, wait: 1200, selector: '', dir: '.' }
+  const fail = (error) => ({ ok: false, error })
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--dark') options.dark = true
+    else if (arg === '--wait' || arg === '--selector' || arg === '--dir') {
+      const value = args[++i]
+      if (value === undefined || value === '' || value.startsWith('--')) return fail(`${arg} needs a value`)
+      if (arg === '--wait') {
+        if (!/^\d+$/.test(value)) return fail(`--wait: ${show(value)} is not a number of milliseconds`)
+        options.wait = Number(value)
+      } else options[arg.slice(2)] = value
+    } else if (arg.startsWith('--')) return fail(`unknown option ${arg}`)
+    else if (!/^(https?|file):\/\//i.test(arg) || !URL.canParse(arg)) return fail(`${show(arg)} is not an address such as http://localhost:5173/`)
+    else options.urls.push(arg)
+  }
+  return options.urls.length ? { ok: true, options } : fail('give at least one address')
+}
+
+/** The numbers of the next `count` screens of a card, after the highest one among `names`. */
+export function nextShotNumbers(names, id, count) {
+  let last = 0
+  for (const name of names) {
+    const match = IMAGE.exec(name)
+    if (match && match[1] === id) last = Math.max(last, Number(name.charAt(id.length + 1)))
+  }
+  if (last + count > LIMITS.imageNumber)
+    return { ok: false, error: `${IMAGES_DIR}/ goes up to ${id}-${last}: no number left for ${count} more (at most ${LIMITS.imageNumber}), delete some first` }
+  return { ok: true, numbers: Array.from({ length: count }, (_, i) => last + 1 + i) }
+}
+
+// The id the files are named after: the card's when there is one, else the draft's.
+function shotId(dir) {
+  const file = join(dir, CARD_FILE)
+  if (!existsSync(file)) return draft(dir).card.id
+  const id = readJson(file)?.id
+  if (typeof id !== 'string' || id.length < LIMITS.idMin || id.length > LIMITS.id || !ID.test(id))
+    throw new Error(`${file} has no valid id: run check`)
+  return id
+}
+
+// The project's own Playwright, else one that this process can import. This tool ships none.
+async function chromiumOf(dir) {
+  try {
+    return createRequire(join(resolve(dir), 'package.json'))('playwright').chromium
+  } catch {
+    try {
+      const found = await import('playwright')
+      return found.chromium ?? found.default?.chromium
+    } catch {
+      return undefined
+    }
+  }
+}
+
+async function shots(args) {
+  const read = parseShotArgs(args)
+  if (!read.ok) {
+    console.error(`error: ${read.error}`)
+    console.error(USAGE)
+    return 1
+  }
+  const { urls, dark, wait, selector, dir } = read.options
+  let browser
+  try {
+    if (!statSync(dir).isDirectory()) throw new Error(`${dir} is not a folder`)
+    const id = shotId(dir)
+    const folder = join(dir, IMAGES_DIR)
+    const next = nextShotNumbers(filesIn(folder), id, urls.length)
+    if (!next.ok) throw new Error(next.error)
+    const chromium = await chromiumOf(dir)
+    if (!chromium) {
+      console.error('error: Playwright is not in this project: npm i -D playwright, then npx playwright install chromium')
+      console.error(`or take the screens by hand: ${SHOT.width} × ${SHOT.height} at device scale ${SHOT.scale}, JPEG ${SHOT.quality}, in ${IMAGES_DIR}/${id}-<n>.jpg`)
+      return 1
+    }
+    browser = await chromium.launch()
+    const context = await browser.newContext({
+      viewport: { width: SHOT.width, height: SHOT.height },
+      deviceScaleFactor: SHOT.scale,
+      colorScheme: dark ? 'dark' : 'light',
+      reducedMotion: 'reduce',
+    })
+    await mkdir(folder, { recursive: true })
+    let status = 0
+    for (const [i, url] of urls.entries()) {
+      const name = `${id}-${next.numbers[i]}.jpg`
+      const path = join(folder, name)
+      const page = await context.newPage()
+      await page.goto(url, { waitUntil: 'load' })
+      if (selector) await page.waitForSelector(selector)
+      await page.waitForTimeout(wait)
+      await page.screenshot({ path, type: SHOT.type, quality: SHOT.quality })
+      await page.close()
+      const bytes = await readFile(path)
+      const problems = imageProblems(imageInfo(bytes), bytes.length, name)
+      if (problems.length) status = 1
+      console.log([`${relative('.', path)}  ${Math.ceil(bytes.length / 1024)} KB`, ...problems].join('  '))
+    }
+    return status
+  } catch (error) {
+    // Playwright's messages run over many lines: the first one says what happened.
+    console.error(`error: ${error.message.split('\n')[0]}`)
+    if (/Executable doesn't exist/.test(error.message)) console.error('get the browser with: npx playwright install chromium')
+    return 1
+  } finally {
+    await browser?.close()
+  }
 }
 
 const USAGE = `usage: card.mjs scan [dir]     print a draft card
-       card.mjs check [file]   validate ${CARD_FILE}`
+       card.mjs check [file]   validate ${CARD_FILE}
+       card.mjs shots <url>…   take its screens into ${IMAGES_DIR}/
+                               [--dark] [--wait <ms>] [--selector <css>] [--dir <project>]`
 
-function main([command, target, ...rest]) {
+async function main([command, ...args]) {
+  if (command === 'shots') return shots(args)
+  const [target, ...rest] = args
   if (rest.length || (command !== 'scan' && command !== 'check')) {
     console.error(USAGE)
     return 1
@@ -348,4 +587,4 @@ const run = () => {
     return false
   }
 }
-if (run()) process.exitCode = main(process.argv.slice(2))
+if (run()) process.exitCode = await main(process.argv.slice(2))

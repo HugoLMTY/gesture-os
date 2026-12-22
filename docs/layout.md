@@ -546,7 +546,8 @@ import { createLayout } from 'gesture-os/layout'
 import { provideLayout, watchLayoutState } from 'gesture-os/layout/vue'
 
 const layout = provideLayout(createLayout(hostEl, spec, { state: () => appState }))
-watchLayoutState(() => appState)     // calls layout.refresh() when what it reads changes
+// calls layout.refresh() when what it reads changes; `layout` is passed here because a component does not inject what it provides itself
+watchLayoutState(() => appState, layout)
 ```
 
 ```vue

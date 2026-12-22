@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "api": "node scripts/api.mjs",
+    "dev": "npm run api && vite",
+    "build": "npm run api && vite build",
+    "test": "npm run api && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "typecheck": "vue-tsc --noEmit",
     "preview": "vite preview",
     "og": "node og/make.mjs"

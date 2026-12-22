@@ -36,6 +36,12 @@ npm run dev
   build by `skill/card/card.mjs`; the screens of their `images` go in `public/community/projects/`. A wrong card stops the build
   (`docs/community.md`, "Show your project").
 - `src/dev/`: the block for developers, with its install command and code sample.
+- `docs/index.html` and `src/docs/`: the third page, `docs/`, the API reference. A page per entry point of the package and a
+  page per export. What is read from the library's own sources (`../src`: signatures, parameters, members, events, the
+  comments) is written to `src/generated/api.json` by `scripts/api.mjs` (`npm run api`, run by `dev`, `build` and
+  `test`; not committed); what is written by hand (titles, summaries in both languages, groups, examples) is one file
+  per entry in `src/docs/modules/`, of the shape `src/docs/contract.ts` gives. `npm test` checks that every name those
+  files use exists, and that every import of an example is a real export.
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 - `src/demos/hands/`: "Use my hand". Nothing of it, nor the model (`public/mediapipe/`, 7.8 MB, committed) nor the
   engine (`mediapipe-vite.ts` copies it from `@mediapipe/tasks-vision`), is loaded before the button is pressed. In

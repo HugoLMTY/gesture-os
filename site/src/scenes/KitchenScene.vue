@@ -1,5 +1,5 @@
 <template>
-  <div class="s-o d-tv d-z1" :style="at(230, 26, 540, 330)">
+  <div class="s-o d-tv d-z1 d-scenery" :style="at(230, 26, 540, 330)">
     <div v-for="(r, i) in recipe" :key="i" class="s-o d-recipe" :style="at((i - page) * 560 + 0, 0, 540, 330)">
       <div class="d-recipe__art" :class="`d-recipe__art--${i}`"><svg viewBox="0 0 120 120"><path :d="r.art" /></svg></div>
       <div class="d-recipe__text"><em>{{ i + 1 }} / 3</em><b>{{ r.title }}</b><i v-for="w in [92, 78, 86, 54]" :key="w" class="s-ln" :style="{ width: `${w}%` }" /></div>
@@ -8,9 +8,9 @@
       <svg viewBox="-50 -50 100 100"><circle r="42" /><circle class="d-timer__fill" :class="{ on: is('run') }" r="42" pathLength="100" /></svg><b>12:00</b>
     </div>
   </div>
-  <div class="s-o d-counter d-z3" :style="at(-200, 420, 1400, 110)" />
-  <svg class="s-o d-still d-z3" viewBox="0 0 200 110" :style="at(60, 330, 200, 110)"><path class="a" d="M20 44h160c0 34-30 58-80 58S20 78 20 44z" /><path class="b" d="M34 44c4-22 34-34 64-30 34 4 62 10 68 30z" /></svg>
-  <svg class="s-o d-still d-z3" viewBox="0 0 200 60" :style="at(720, 380, 200, 60)"><path class="b" d="M40 18h120v24H40z" /><path class="a" d="M10 24h30v12H10zM160 24h30v12h-30z" /></svg>
+  <div class="s-o d-counter d-z3 d-scenery" :style="at(-200, 420, 1400, 110)" />
+  <svg class="s-o d-still d-z3 d-scenery" viewBox="0 0 200 110" :style="at(60, 330, 200, 110)"><path class="a" d="M20 44h160c0 34-30 58-80 58S20 78 20 44z" /><path class="b" d="M34 44c4-22 34-34 64-30 34 4 62 10 68 30z" /></svg>
+  <svg class="s-o d-still d-z3 d-scenery" viewBox="0 0 200 60" :style="at(720, 380, 200, 60)"><path class="b" d="M40 18h120v24H40z" /><path class="a" d="M10 24h30v12H10zM160 24h30v12h-30z" /></svg>
   <Hand class="d-z4" :x="hand[0]" :y="hand[1]" :pinch="is('timer', 'run')" :size="230" :turn="is('flick', 'flick2') ? -14 : 6" />
 </template>
 

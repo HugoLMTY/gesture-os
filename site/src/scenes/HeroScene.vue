@@ -1,15 +1,15 @@
 <template>
-  <div class="s-o d-tv d-z1" :style="at(180, 20, 560, 340)">
+  <div class="s-o d-tv d-z1 d-scenery" :style="at(180, 20, 560, 340)">
     <MapArt />
     <Win title="Log" :style="at(390, 200, 146, 118)"><p v-for="(w, i) in [84, 60, 72]" :key="i" class="s-row"><i class="s-ln" :style="{ width: `${w}%` }" /></p></Win>
     <Win :title="fr ? 'Calques' : 'Layers'" :style="at(396, 22, 140, 118)"><p v-for="l in fr ? ['Routes', 'Parcs', 'Tracé'] : ['Roads', 'Parks', 'Route']" :key="l" class="s-row"><span>{{ l }}</span><i class="s-toggle" /></p></Win>
   </div>
-  <div class="s-o d-phone d-z3" :style="at(800, 176, 132, 250)">
+  <div class="s-o d-phone d-z3 d-scenery" :style="at(800, 176, 132, 250)">
     <div class="s-o s-wall" :style="at(0, 0, 132, 250)" />
     <i v-for="(c, k) in TONES" :key="k" class="s-o s-appicon" :style="[at(16 + (k % 3) * 36, 150 + Math.floor(k / 3) * 38, 28, 28), { background: c }]" />
   </div>
-  <div class="s-o d-tablet d-z2" :style="at(36, 250, 200, 150)"><div class="s-shots"><i v-for="k in 6" :key="k" :class="{ on: k === 5 }" /></div></div>
-  <i class="s-o s-wave d-z3" :class="{ on: is('land') }" :style="at(800, 270, 0, 0)" />
+  <div class="s-o d-tablet d-z2 d-scenery" :style="at(36, 250, 200, 150)"><div class="s-shots"><i v-for="k in 6" :key="k" :class="{ on: k === 5 }" /></div></div>
+  <i class="s-o s-wave d-z3 d-scenery" :class="{ on: is('land') }" :style="at(800, 270, 0, 0)" />
   <Win hot :title="fr ? 'Relais du port' : 'Harbour relay'" class="d-front d-lands" :class="{ 's-lift': is('lift', 'throw', 'back'), 'd-lands--on': is('land', 'rest') }" :style="win">
     <div class="s-score"><b>12</b><span>18:42</span><b>9</b></div><i class="s-gauge"><i /></i>
   </Win>

@@ -26,3 +26,21 @@ export function approach(value: number, target: number, elapsed: number, tau: nu
 
 /** At most 3 decimals, and never "-0". */
 export const round3 = (v: number) => Math.round(v * 1000) / 1000 || 0
+
+/** A block starts at most this many pixels of scroll before its place when the page's end cuts its way short. */
+const SHORTEST = 100
+
+/**
+ * How much of its rise a block still has to do, 1 to 0, at this scroll position. `top` is its place in the layout, from
+ * the top of the page. It starts `lead` pixels after that place enters the window and takes `span` pixels of scroll, and
+ * is over by the last scroll position (`max`) at the latest. What the window shows with the page at the top never rises.
+ */
+export function riseLeft(scroll: number, top: number, viewport: number, max: number, lead: number, span: number) {
+  if (top < viewport) return 0
+  const enters = top - viewport + lead
+  const end = Math.min(enters + span, max)
+  const begin = Math.max(0, Math.min(enters, end - Math.min(span, SHORTEST)))
+  if (end <= begin) return 0
+  // Fast at first, then it settles.
+  return (1 - Math.min(1, Math.max(0, (scroll - begin) / (end - begin)))) ** 1.5
+}

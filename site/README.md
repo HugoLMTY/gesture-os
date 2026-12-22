@@ -15,10 +15,15 @@ npm run dev
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
 - `src/css/ground.scss`: the grounds, a dot or line grid over a light grain (noise in an inline SVG, gone when more
   contrast is asked for).
-- `src/stage/motion.ts`: parallax with the scroll and reactions to the mouse. It writes `--mx`, `--my`, `--mon` (the
+- `src/stage/motion.ts`: blocks that rise into the window, parallax with the scroll and reactions to the mouse. With
+  `v-rise` on the page, the children of every section and of the footer (and, in place of one marked `data-rise-group`,
+  its own children) come up from below their place while they enter the window, tied to the scroll position: a title
+  first, its text, then the big block from furthest (less on a phone). What is in the window at the top of the page does
+  not rise, and everything is in place at its end. It writes `--rise`, and `--mx`, `--my`, `--mon` (the
   mouse is over the stage: the lamp of 21:00 goes to it) and `--sy` on what is on screen (`--hx`, `--hy`, `--lit` on the
   hero, for its dots), and the end of `src/css/page.scss` decides what moves and how far (classes `d-z1` to `d-z4`, from
-  the back to the front). One frame loop, stopped when nothing moves. Off with reduced motion (nothing listens) and with
+  the back to the front; `d-scenery` for what stays anchored: a third of the mouse's travel sideways, a quarter up and
+  down). One frame loop, stopped when nothing moves. Off with reduced motion (nothing listens) and with
   the pause button (everything eases back); no mouse effect on touch.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
   works out the other colours, readable in light and in dark.

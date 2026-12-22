@@ -18,9 +18,9 @@ import { useScene } from '../stage/scene'
 
 const { is, span, fr } = useScene()
 const SCREENS: { kind: string; box: [number, number, number, number]; zoom: number; depth: string }[] = [
-  { kind: 'd-tv', box: [250, 24, 500, 320], zoom: 1, depth: 'd-z1' },
-  { kind: 'd-tablet', box: [40, 250, 280, 190], zoom: 0.62, depth: 'd-z2' },
-  { kind: 'd-phone', box: [770, 210, 170, 260], zoom: 0.6, depth: 'd-z3' },
+  { kind: 'd-tv', box: [250, 24, 500, 320], zoom: 1, depth: 'd-z1 d-scenery' },
+  { kind: 'd-tablet', box: [40, 250, 280, 190], zoom: 0.62, depth: 'd-z2 d-scenery' },
+  { kind: 'd-phone', box: [770, 210, 170, 260], zoom: 0.6, depth: 'd-z3 d-scenery' },
 ]
 // What Ada says is on every screen, under Ada's name, moved to the left where the screen is too narrow.
 function say({ box: [, , w, h], zoom }: (typeof SCREENS)[number]) {

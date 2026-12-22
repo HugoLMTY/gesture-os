@@ -1,5 +1,5 @@
 <template>
-  <div class="s-home d-page">
+  <div v-rise class="s-home d-page">
     <header class="d-top">
       <span class="d-brand"><b>GestureOS</b><i>×</i><b>mastok</b></span>
       <div class="s-header__tools">
@@ -86,7 +86,7 @@ import DemoBoundary from './shell/DemoBoundary.vue'
 import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'
 import { paused, still } from './stage/beats'
-import { vParallax } from './stage/motion'
+import { vParallax, vRise } from './stage/motion'
 import Stage from './stage/Stage.vue'
 import Day from './Day.vue'
 import Themes from './themes/Themes.vue'

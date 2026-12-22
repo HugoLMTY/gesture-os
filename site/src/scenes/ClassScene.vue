@@ -1,5 +1,5 @@
 <template>
-  <i class="s-o d-halo d-follow" style="--fx: 10; --fy: 7" :style="at(250, 0, 500, 500)" />
+  <i class="s-o d-halo d-follow d-scenery" style="--fx: 10; --fy: 7" :style="at(250, 0, 500, 500)" />
   <svg class="s-o d-model d-z2" viewBox="0 0 400 440" :style="at(300, 20, 400, 440)">
     <ellipse class="d-model__shade" cx="200" cy="404" :rx="apart ? 150 : 128" ry="20" />
     <g v-for="(p, i) in PARTS" :key="i" :class="{ picked: i === 1 && is('pick', 'turn') }" :style="{ transform: `translate(${i === 1 && is('pick', 'turn') ? 34 : 0}px, ${apart ? p.far : p.near}px)` }">

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { approach, inside, pointerAxis, round3, scrollProgress } from './motion-math.ts'
+import { approach, inside, pointerAxis, riseLeft, round3, scrollProgress } from './motion-math.ts'
 
 test('the pointer is 0 at the centre of a box, 1 on its edge and beyond', () => {
   assert.equal(pointerAxis(300, 100, 400), 0)
@@ -51,4 +51,31 @@ test('smoothing lands on the target, within a second for a full swing', () => {
 test('numbers are written with at most 3 decimals', () => {
   assert.equal(round3(0.123456), 0.123)
   assert.ok(Object.is(round3(-0.0001), 0))
+})
+
+// A page of 800 px windows that scrolls 4000 px; a block 2000 px down, 50 px of lead, 400 px of way.
+const rise = (scroll: number, top = 2000, max = 4000) => riseLeft(scroll, top, 800, max, 50, 400)
+
+test('a block rises steadily from where it enters the window to its place', () => {
+  assert.equal(rise(0), 1)
+  assert.equal(rise(1250), 1)
+  assert.equal(rise(1650), 0)
+  assert.equal(rise(3000), 0)
+  for (let s = 1260; s <= 1650; s += 10) assert.ok(rise(s) < rise(s - 10), `${s}`)
+})
+
+test('a block in the window with the page at the top does not rise', () => {
+  assert.equal(rise(0, 799), 0)
+  assert.equal(rise(0, 100), 0)
+  assert.ok(rise(0, 801) > 0)
+})
+
+test('every block is in its place at the end of the page', () => {
+  for (const top of [810, 2000, 4400, 4750, 4799]) assert.equal(rise(4000, top), 0, `${top}`)
+  // The last one still has a way to do before the end.
+  assert.ok(rise(3920, 4750) > 0)
+})
+
+test('a page that does not scroll moves nothing', () => {
+  assert.equal(riseLeft(0, 900, 800, 0, 50, 400), 0)
 })

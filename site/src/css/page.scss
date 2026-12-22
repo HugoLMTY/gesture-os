@@ -3,6 +3,9 @@
   @return calc(var(--u) * #{$n});
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+// The part of the mouse's travel the scenery takes.
+$scenery-x: 0.33;
+$scenery-y: 0.25;
 
 // Over `.s-home`'s width (stage.scss). Two classes: with two entries, the built CSS does not keep the import order.
 .s-home.d-page {
@@ -10,7 +13,8 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 
 .d-page {
-  overflow-x: clip;
+  // Clipped below too: a block still rising at the foot of the page must not make the page longer.
+  overflow: clip;
 
   h1,
   h2 {
@@ -632,15 +636,15 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   --dy: 7;
   --ds: 24;
 }
-// The hero's window: in front, then as deep as the phone once it sits on it. `--dock` eases from one to the other.
+// The hero's window: in front, then as deep as the phone, which is scenery, once it sits on it. `--dock` eases from one to the other.
 @property --dock {
   syntax: '<number>';
   inherits: false;
   initial-value: 0;
 }
 .s-stage .d-lands {
-  --dx: calc(10 - 3 * var(--dock));
-  --dy: calc(7 - 2 * var(--dock));
+  --dx: calc(10 - #{10 - 7 * $scenery-x} * var(--dock));
+  --dy: calc(7 - #{7 - 5 * $scenery-y} * var(--dock));
   --ds: calc(24 - 6 * var(--dock));
   // The list of `.s-o` (stage.scss), and `--dock`.
   transition: transform 0.85s $ease, width 0.7s $ease, height 0.7s $ease, opacity 0.35s ease, background-color 0.3s, border-color 0.3s, box-shadow 0.3s, --dock 0.85s ease;
@@ -649,12 +653,18 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     --dock: 1;
   }
 }
+// Scenery (walls' screens, furniture, what sits on it) stays anchored: it takes a part of the mouse's travel, less up and
+// down. What is held or alive (hands, pointers, what is carried) takes all of it. The scroll depth is the same.
+.s-stage .d-scenery {
+  --kx: #{$scenery-x};
+  --ky: #{$scenery-y};
+}
 .s-stage :is(.d-z1, .d-z2, .d-zm, .d-z3, .d-z4, .d-lands) {
-  translate: calc(var(--mx) * var(--dx) * var(--u)) calc((var(--my) * var(--dy) - var(--sy) * var(--ds)) * var(--u));
+  translate: calc(var(--mx) * var(--dx) * var(--kx, 1) * var(--u)) calc((var(--my) * var(--dy) * var(--ky, 1) - var(--sy) * var(--ds)) * var(--u));
 }
 // A light that goes to the mouse: `--fx` and `--fy` units at most.
 .s-stage .d-follow {
-  translate: calc(var(--mx) * var(--fx) * var(--u)) calc(var(--my) * var(--fy) * var(--u));
+  translate: calc(var(--mx) * var(--fx) * var(--kx, 1) * var(--u)) calc(var(--my) * var(--fy) * var(--ky, 1) * var(--u));
 }
 // The lamp's light goes under the pointer while it is over the stage (`--mon`). Its box, 620 units at (-140, -110), has
 // its centre at home on (170, 200); `--mx` / `--my` put the pointer on (500 + mx * 500, 260 + my * 260) of the 1000 × 520
@@ -676,13 +686,14 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   rotate: calc(var(--mx) * var(--turn) * 1deg);
 }
 
-// The text of a moment goes the other way from its drawing. Not on a phone, where one is right above the other.
-.d-moment__text {
-  translate: 0 calc(var(--sy, 0) * 8px);
-
-  @media (max-width: 700px) {
-    translate: none;
-  }
+// A block still below its place (`v-rise`). Typed, and not inherited: a new value restyles the block, not all it holds.
+@property --rise {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.d-page [data-rising] {
+  translate: 0 var(--rise);
 }
 
 // The hero's dots lag behind the page. A second grid, the same one in the brand colour, shows around the mouse.

@@ -19,7 +19,7 @@ export const LIMITS = Object.freeze({
   group: 40,
   by: 40,
   tagline: 90,
-  description: 320,
+  description: 360,
   uses: 16,
   module: 24,
   url: 200,

@@ -69,7 +69,7 @@ test('each rule is refused with a reason', () => {
     [{ tagline: { fr: 'Une chose' } }, /tagline\.en: required/],
     [{ tagline: 'x'.repeat(91) }, /tagline\.en: 91 characters, at most 90/],
     [{ tagline: { en: 'ok', de: 'x' } }, /tagline: unknown key "de"/],
-    [{ description: { en: 'ok', fr: 'x'.repeat(321) } }, /description\.fr: 321 characters/],
+    [{ description: { en: 'ok', fr: 'x'.repeat(361) } }, /description\.fr: 361 characters/],
     [{ description: undefined }, /description: required/],
     [{ uses: [] }, /uses: 1 to 16/],
     [{ uses: Array.from({ length: 17 }, (_, i) => `m${i}`) }, /uses: 1 to 16/],

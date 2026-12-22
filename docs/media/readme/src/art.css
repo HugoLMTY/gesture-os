@@ -1,0 +1,65 @@
+/* Shared by the README pictures: the tokens of the public site (light and dark), its fonts, and the common ground
+   (a plain colour and a grid of dots, 28 px apart, no gradient). */
+@font-face { font-family: 'Sora'; font-weight: 100 800; src: url('/site/node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plex Sans'; font-weight: 100 700; src: url('/site/node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plex Mono'; font-weight: 500; src: url('/site/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
+
+:root {
+  --bg: #ffffff;
+  --surface: #f4f5f5;
+  --card: #ffffff;
+  --border: #e4e6e8;
+  --strong: #c9cdd0;
+  --fg: #080a0b;
+  --muted: #6f777d;
+  --primary: #1f5fd1;
+  --on-primary: #ffffff;
+  --soft: rgb(31 95 209 / 0.12);
+  --dot: rgb(8 10 11 / 0.14);
+}
+:root[data-theme='dark'] {
+  --bg: #090b0c;
+  --surface: #15181a;
+  --card: #15181a;
+  --border: #333b3f;
+  --strong: #55636a;
+  --fg: #eceef0;
+  --muted: #abb5bb;
+  --primary: #6fa8ff;
+  --on-primary: #04163a;
+  --soft: rgb(111 168 255 / 0.16);
+  --dot: rgb(236 238 240 / 0.12);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent; }
+body { width: 1000px; color: var(--fg); font: 400 16px / 1.4 'Plex Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+
+/* A picture: the ground, with its dots. One dot of 2 px in the middle of every 28 px square. */
+.art {
+  position: relative;
+  width: 1000px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at center, var(--dot) 1px, transparent 1.35px);
+  background-size: 28px 28px;
+}
+
+.mono { font: 500 15px / 1 'Plex Mono', monospace; }
+.title { font-family: 'Sora', sans-serif; font-weight: 700; letter-spacing: -0.03em; }
+.dim { color: var(--muted); }
+
+.chip { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font: 500 14px / 1 'Plex Mono', monospace; white-space: nowrap; }
+.chip--on { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.chip--line { border-color: var(--primary); background: var(--bg); color: var(--primary); }
+
+/* The caption under a picture: a number and what it shows. */
+.caption { display: flex; align-items: center; gap: 12px; color: var(--muted); font: 500 16px / 1 'Plex Mono', monospace; }
+.caption b { display: inline-flex; align-items: center; height: 30px; padding: 0 9px; border-radius: 8px; background: var(--primary); color: var(--on-primary); font-weight: 500; }
+
+svg.icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* One language at a time: `data-lang` on the root picks it. */
+:root[data-lang='en'] [lang='fr'], :root[data-lang='fr'] [lang='en'] { display: none; }

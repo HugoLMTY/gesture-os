@@ -96,13 +96,14 @@ function write(item: Item, name: Name, value: number) {
 
 /**
  * The blocks of the page: the children of each section and of the footer, and in place of a child marked
- * `data-rise-group`, its own children. So a block added to a section rises too.
+ * `data-rise-group`, its own children. So a block added to a section rises too. One marked `data-rise-off` stays in its
+ * place.
  */
 function findBlocks() {
   const found: HTMLElement[] = []
   const open = (parent: Element) => {
     for (const el of parent.children) {
-      if (!(el instanceof HTMLElement)) continue
+      if (!(el instanceof HTMLElement) || el.hasAttribute('data-rise-off')) continue
       if (el.hasAttribute('data-rise-group')) open(el)
       else found.push(el)
     }

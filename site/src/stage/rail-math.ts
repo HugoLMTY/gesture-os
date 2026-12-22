@@ -47,3 +47,48 @@ export function hourTicks(nodes: RailNode[], gap = 14) {
     return crowded ? [] : ticks
   })
 }
+
+/**
+ * The height of the marker for a scroll (`scrolled`: how far the top of the day is above the window's). The marker reads
+ * on a line that goes down the window with the time, from `from` of its `height` at the first hour to `to` at the last.
+ * Time and height are linear between two nodes, so the answer is too, between the scrolls that put each node on the line.
+ */
+export function placeAt(scrolled: number, nodes: RailNode[], height: number, from: number, to: number) {
+  const first = nodes[0]!
+  const last = nodes.at(-1)!
+  const span = last.t - first.t || 1
+  let before = -Infinity
+  // Never going down, so that the marker cannot go back even where two nodes are very close.
+  const on = nodes.map((n) => (before = Math.max(before + 1, n.y - height * (from + ((to - from) * (n.t - first.t)) / span))))
+  const next = on.findIndex((s) => s >= scrolled)
+  if (next === 0) return first.y
+  if (next < 0) return last.y
+  const a = nodes[next - 1]!
+  const b = nodes[next]!
+  return a.y + ((b.y - a.y) * (scrolled - on[next - 1]!)) / (on[next]! - on[next - 1]!)
+}
+
+/** The node nearest to a height, the way from it, and how far it reaches: `range`, or half the way to the next one. */
+export function nearestNode(y: number, nodes: RailNode[], range: number) {
+  let index = 0
+  for (let i = 1; i < nodes.length; i++) if (Math.abs(y - nodes[i]!.y) < Math.abs(y - nodes[index]!.y)) index = i
+  const offset = y - nodes[index]!.y
+  const other = nodes[index + Math.sign(offset)]
+  const reach = offset && other ? Math.min(range, Math.abs(other.y - nodes[index]!.y) / 2) : range
+  return { index, offset, reach }
+}
+
+/** Where the marker is drawn from a node that is `offset` away: it lingers on the hour, then lets go. */
+export function pull(offset: number, reach: number) {
+  const u = Math.abs(offset) / reach
+  return u >= 1 ? offset : Math.sign(offset) * reach * u * u * (2 - u)
+}
+
+/** 1 on the node, 0 from `reach` away. */
+export const closeness = (offset: number, reach: number) => 1 - Math.min(1, Math.abs(offset) / reach)
+
+/** 0 up to `from`, 1 from `to`, and no corner at either end. */
+export function smoothstep(from: number, to: number, value: number) {
+  const x = Math.min(1, Math.max(0, (value - from) / (to - from)))
+  return x * x * (3 - 2 * x)
+}

@@ -4,7 +4,8 @@
     <DayRail :hours="(lab ? LAB : DAY).map((m) => m.hour)" />
     <article v-for="(m, i) in lab ? LAB : DAY" :key="`${lab}-${i}`" class="d-moment" data-rise-group>
       <div class="d-moment__text" data-rise-group>
-        <p class="d-hour">
+        <!-- Always on its node of the rail: only what is under it rises. -->
+        <p class="d-hour" data-rise-off>
           <button type="button" class="d-key" :class="{ held: held === i, hint: !lab && i === DAY.length - 1 && !stopped }" :aria-label="m.hour"
             @pointerdown="press(i, $event)" @pointerup="release" @pointerleave="release" @pointercancel="release" @contextmenu.prevent
             @keydown.enter.prevent="!$event.repeat && press(i)" @keydown.space.prevent="!$event.repeat && press(i)" @keyup="release" @blur="release" @click="tap(i, $event)">

@@ -89,43 +89,52 @@
     background: color-mix(in srgb, var(--i) 28%, transparent);
   }
 }
-.d-rail__track {
-  position: absolute;
-  left: var(--rail-x);
-  width: 0;
-}
+// A point at the marker's height: the scroll writes `--rail-y`, and the shape and the time are placed around it.
 .d-rail__now {
-  position: sticky;
-  top: 45vh;
-  height: 0;
+  position: absolute;
+  top: 0;
+  left: var(--rail-x);
+  translate: 0 var(--rail-y, 0px);
 
+  i,
   span {
     position: absolute;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
+  }
+  // The body and its neck: their sizes, and the neck's turn towards the hour it merges with, come from DayRail.vue.
+  i {
+    border-radius: 999px;
     background: var(--f);
-    translate: -50% -50%;
   }
 }
 .d-rail--chip .d-rail__now span {
   width: 38px;
-  height: 20px;
-  border-radius: 10px;
   color: var(--on);
   font: 500 11px / 20px var(--s-mono);
   text-align: center;
+  translate: -50% -50%;
 }
 .d-rail--phone {
   // No gutter there, and the drawings are as wide as the window: they pass over the line, not the marker.
   z-index: auto;
 
-  .d-rail__track {
+  .d-rail__now {
     z-index: 1;
   }
   .d-rail__node {
     width: 7px;
     height: 7px;
+  }
+}
+// The hour chip lies over the marker that runs into it, and swells a little as the two become one (`--now`, 0 to 1).
+.d-day .d-key {
+  z-index: 2;
+
+  // On the chip itself and on a layer of its own: scaled with the button, it is painted up to 1 px below the marker.
+  time,
+  i {
+    scale: calc(1 + var(--now, 0) * 0.05);
+    transform-origin: 0 50%;
+    will-change: transform;
   }
 }
 @media (prefers-reduced-motion: reduce) {

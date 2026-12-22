@@ -1,5 +1,5 @@
 <!-- A ruler of time down the left of the day: a node at the hour of each moment, a tick at each whole hour, and a marker
-     that the scroll carries down with the time it is there. Decoration only. -->
+     that the scroll carries down the window with the time, and that merges with each moment's hour. Decoration only. -->
 <template>
   <div ref="rail" class="d-rail" :class="{ 'd-rail--phone': phone, 'd-rail--chip': chip }" :style="{ '--rail-x': `${x}px` }" aria-hidden="true">
     <template v-if="nodes.length > 1">
@@ -13,11 +13,10 @@
       <i v-for="(n, i) in nodes" :key="n.t" class="d-rail__node" :class="{ night: isNight(n.y), passed: i < passed }" :style="{ top: `${n.y}px` }">
         <b v-if="reach > 0" :style="{ width: `${reach}px` }" />
       </i>
-      <!-- `position: sticky` keeps the marker on the reading line, and its box stops it on the first and last nodes. -->
-      <div class="d-rail__track" :style="{ top: `${nodes[0]!.y}px`, height: `${nodes.at(-1)!.y - nodes[0]!.y}px` }">
-        <div ref="now" class="d-rail__now" :class="{ night }">
-          <span>{{ chip ? time : '' }}</span>
-        </div>
+      <div class="d-rail__now" :class="{ night }">
+        <i ref="body" />
+        <i ref="neck" />
+        <span ref="label">{{ chip ? time : '' }}</span>
       </div>
     </template>
   </div>
@@ -26,7 +25,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { locale } from './shell/prefs'
-import { hourTicks, minutesOf, timeAt, type RailNode } from './stage/rail-math'
+import { still } from './stage/beats'
+import { approach } from './stage/motion-math'
+import { closeness, hourTicks, minutesOf, nearestNode, placeAt, pull, smoothstep, timeAt, type RailNode } from './stage/rail-math'
 
 /** The hours of the moments on screen, in their order. */
 const props = defineProps<{ hours: string[] }>()
@@ -35,9 +36,18 @@ const props = defineProps<{ hours: string[] }>()
 const NIGHT = 0.755
 /** Half a node, and the air around it where the line stops. */
 const RADIUS = 6.5
+/** The marker reads on a line of the window that goes down with the time: at this part of it at the first hour, and at the last. */
+const FROM = 0.18
+const TO = 0.78
+/** From how far, in px, a node draws the marker to it. */
+const REACH = 64
+/** The merge follows the scroll with this delay, so that a wheel notch grows it instead of popping it. */
+const TAU = 140
 
 const rail = ref<HTMLElement>()
-const now = ref<HTMLElement>()
+const body = ref<HTMLElement>()
+const neck = ref<HTMLElement>()
+const label = ref<HTMLElement>()
 const nodes = shallowRef<RailNode[]>([])
 const ticks = computed(() => hourTicks(nodes.value))
 const height = ref(0)
@@ -58,29 +68,33 @@ const mask = computed(() => {
 
 const narrow = matchMedia('(max-width: 700px)')
 let section: HTMLElement
+/** The hour key of each node: where its chip is, from the rail's line, and how tall. */
+let keys: { el: HTMLElement; left: number; height: number }[] = []
+/** The node the marker is merging with, how much, and when that was last drawn (0 at rest). */
+let active = -1
+let amount = 0
+let drawn = 0
+/** Nothing to ease from: the first sight of the day, or another day. */
+let fresh = true
 let frame = 0
 let stale = true
 let resized: ResizeObserver | undefined
 let onScreen: IntersectionObserver | undefined
 let listening: AbortController | undefined
 
-/** The place in the layout: the hour lines are translated while they rise into the window (`v-rise`). */
-function offset(el: HTMLElement) {
-  let top = 0
+/** The place in the layout, which the translate of a rising block (`v-rise`) does not move. */
+function columnOf(el: HTMLElement) {
   let left = 0
-  for (let at: Element | null = el; at instanceof HTMLElement && at !== section; at = at.offsetParent) {
-    top += at.offsetTop
-    left += at.offsetLeft
-  }
-  return { top, left }
+  for (let at: Element | null = el; at instanceof HTMLElement && at !== section; at = at.offsetParent) left += at.offsetLeft
+  return left
 }
 
 function measure() {
-  const keys = [...section.querySelectorAll<HTMLElement>(':scope > .d-moment .d-hour .d-key')]
+  const times = [...section.querySelectorAll<HTMLElement>(':scope > .d-moment .d-hour .d-key time')]
   const text = section.querySelector<HTMLElement>('.d-moment__text')
-  if (!text || keys.length !== props.hours.length) return
+  if (!text || times.length !== props.hours.length) return
   const minutes = minutesOf(props.hours)
-  const column = offset(text).left
+  const column = columnOf(text)
   phone.value = narrow.matches
   // 24 px left of the text's column, or the middle of a gutter too small for that.
   x.value = phone.value ? 7 : Math.max(column - 24, column / 2)
@@ -88,10 +102,44 @@ function measure() {
   // The tick from a node to its hour.
   reach.value = phone.value ? 0 : column - 3 - x.value - RADIUS
   height.value = section.offsetHeight
-  nodes.value = keys.map((key, i) => ({ y: offset(key).top + key.offsetHeight / 2, t: minutes[i]! }))
+  // The hour lines never rise, so their place on screen is their place, to the fraction of a pixel that `offsetTop` rounds
+  // away. A chip swells from the middle of its left edge: that point does not move.
+  const origin = section.getBoundingClientRect()
+  const places = times.map((el) => ({ el, box: el.getBoundingClientRect() }))
+  keys = places.map(({ el, box }) => ({ el: el.parentElement!, left: box.left - origin.left - x.value, height: el.offsetHeight }))
+  nodes.value = places.map(({ box }, i) => ({ y: box.top + box.height / 2 - origin.top, t: minutes[i]! }))
 }
 
-function paint() {
+const mix = (a: number, b: number, by: number) => a + (b - a) * by
+
+/**
+ * The marker's shape, in two parts of one colour. Its body stays level and grows as tall as the hour chip. A neck leaves
+ * the body's round right end and reaches, `dy` px up or down, into the round left end of the chip: there the two draw one
+ * pill. The chip lies over it, so the end of the neck is never seen.
+ */
+function shape(by: number, dy: number, key: (typeof keys)[number]) {
+  const [w, h] = chip.value ? [38, 20] : [9, 9]
+  // A dot only grows into a short bar.
+  const tall = mix(h, chip.value ? key.height * (1 + 0.05 * by) : 11, by)
+  // A dot taller than it is wide would let the neck stick out of its left side.
+  const wide = Math.max(w, tall)
+  const from = wide - w / 2 - tall / 2
+  const toX = mix(from, key.left + tall / 2, by)
+  const toY = dy * by
+  // Thinner while it reaches out, as a drop is.
+  const thick = tall * mix(0.7, 1, by)
+  Object.assign(body.value!.style, { width: `${wide}px`, height: `${tall}px`, left: `${-w / 2}px`, top: `${-tall / 2}px` })
+  Object.assign(neck.value!.style, {
+    width: `${Math.hypot(toX - from, toY) + thick}px`,
+    height: `${thick}px`,
+    left: `${from - thick / 2}px`,
+    top: `${-thick / 2}px`,
+    transformOrigin: `${thick / 2}px 50%`,
+    rotate: `${Math.atan2(toY, toX - from)}rad`,
+  })
+}
+
+function paint(now: number) {
   frame = 0
   if (stale) {
     stale = false
@@ -100,12 +148,38 @@ function paint() {
   const list = nodes.value
   if (list.length < 2) return
   // The marker may not be drawn yet, right after the first measure.
-  if (!now.value) return schedule()
-  const y = now.value.getBoundingClientRect().top - section.getBoundingClientRect().top
+  if (!body.value) return schedule()
+  const truth = placeAt(-section.getBoundingClientRect().top, list, window.innerHeight, FROM, TO)
+  const { index, offset: away, reach: range } = nearestNode(truth, list, REACH)
+  // Reduced motion: the marker passes the node as it is.
+  const y = still.value ? truth : list[index]!.y + pull(away, range)
+  const target = still.value ? 0 : closeness(away, range)
+
+  if (index !== active) {
+    keys[active]?.el.style.removeProperty('--now')
+    active = index
+    amount = 0
+  }
+  const elapsed = drawn ? Math.min(now - drawn, 50) : 1000 / 60
+  // Never much more than the place calls for: a marker that leaves must not drag a long tail behind it.
+  amount = fresh || still.value ? target : Math.min(approach(amount, target, elapsed, TAU, 0.002), 2 * target)
+  fresh = false
+  const again = amount !== target
+  drawn = again ? now : 0
+
+  // Most of the way in the last third of the approach.
+  const by = smoothstep(0.35, 0.9, amount)
+  const key = keys[index]!
   rail.value!.style.setProperty('--rail-y', `${Math.round(y * 10) / 10}px`)
+  shape(by, list[index]!.y - y, key)
+  label.value!.style.opacity = String(Math.max(0, 1 - 2 * amount))
+  if (by) key.el.style.setProperty('--now', by.toFixed(3))
+  else key.el.style.removeProperty('--now')
+
   passed.value = list.filter((n) => n.y <= y + 1).length
   night.value = isNight(y)
   time.value = timeAt(y, list)
+  if (again) schedule()
 }
 function schedule() {
   frame ||= requestAnimationFrame(paint)
@@ -144,7 +218,16 @@ onMounted(() => {
   observe()
   void document.fonts.ready.then(remeasure)
 })
-watch(() => props.hours.join(), observe, { flush: 'post' })
+watch(
+  () => props.hours.join(),
+  () => {
+    fresh = true
+    active = -1
+    observe()
+  },
+  { flush: 'post' },
+)
+watch(still, schedule)
 watch(locale, remeasure, { flush: 'post' })
 onBeforeUnmount(() => {
   resized?.disconnect()

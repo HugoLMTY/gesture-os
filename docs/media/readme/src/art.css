@@ -12,9 +12,9 @@
   --strong: #c9cdd0;
   --fg: #080a0b;
   --muted: #6f777d;
-  --primary: #0e7c86;
+  --primary: #1f5fd1;
   --on-primary: #ffffff;
-  --soft: rgb(14 124 134 / 0.12);
+  --soft: rgb(31 95 209 / 0.12);
   --dot: rgb(8 10 11 / 0.14);
 }
 :root[data-theme='dark'] {
@@ -25,9 +25,9 @@
   --strong: #55636a;
   --fg: #eceef0;
   --muted: #abb5bb;
-  --primary: #22aebd;
-  --on-primary: #031a1d;
-  --soft: rgb(34 174 189 / 0.16);
+  --primary: #6fa8ff;
+  --on-primary: #04163a;
+  --soft: rgb(111 168 255 / 0.16);
   --dot: rgb(236 238 240 / 0.12);
 }
 

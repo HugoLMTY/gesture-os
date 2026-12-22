@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/gesture-os"><img src="https://img.shields.io/npm/v/gesture-os?color=0E7C86&label=npm" alt="version npm"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-0E7C86.svg" alt="licence MIT"></a>
-  <img src="https://img.shields.io/badge/dependencies-0-0E7C86.svg" alt="aucune dépendance">
+  <a href="https://www.npmjs.com/package/gesture-os"><img src="https://img.shields.io/npm/v/gesture-os?color=1F5FD1&label=npm" alt="version npm"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1F5FD1.svg" alt="licence MIT"></a>
+  <img src="https://img.shields.io/badge/dependencies-0-1F5FD1.svg" alt="aucune dépendance">
   <img src="https://img.shields.io/badge/TypeScript-ESM-6F777D.svg" alt="TypeScript, modules ES">
   <img src="https://img.shields.io/badge/framework-none-6F777D.svg" alt="aucun framework">
 </p>

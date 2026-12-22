@@ -46,7 +46,7 @@ try {
   const favicon = readFileSync(join(site, 'public/favicon.svg'), 'utf8').replace(' rx="16"', '')
   await page.setViewportSize({ width: 180, height: 180 })
   await page.setContent(
-    `<body style="margin:0;height:180px;display:grid;place-items:center;background:#0E7C86">
+    `<body style="margin:0;height:180px;display:grid;place-items:center;background:#1F5FD1">
       <img width="180" height="180" src="data:image/svg+xml,${encodeURIComponent(favicon)}" />`,
     { waitUntil: 'load' },
   )

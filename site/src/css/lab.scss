@@ -108,7 +108,7 @@ $accent: #edf24a;
   // The line grid of ground.scss, restated over the day's sky. The lab is dark in both themes.
   --g-ink: #e6f4fa;
   --g-line-alpha: 5%;
-  background: var(--g-layers) #0a0f1c;
+  background: var(--g-layers), var(--g-grain) #0a0f1c;
   color: #e6f4fa;
 
   .d-moment {

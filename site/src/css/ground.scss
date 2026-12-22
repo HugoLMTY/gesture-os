@@ -3,15 +3,44 @@
 // Flat colour only: the gradients below just draw the dots and lines.
 // `g-dots` and `g-lines` draw on an element's background. With `g-fade` the pattern is drawn behind the content and fades
 // out towards the bottom edge (`--g-fade-to` picks another). `--g-ink` replaces the text colour on a ground with its own.
+//
+// `--g-grain` is one `background` layer of noise that breaks the evenness of a flat ground, never of a card, a window or a
+// drawing. The body wears it, so a section without a background of its own has it already. A rule that paints a ground
+// puts it just above the colour or gradient, under the pattern: `var(--g-layers), var(--g-grain) <colour>`.
+@use 'sass:math';
+
+// Black specks and white ones, so it works on any colour and keeps its average: the noise's high values darken, its low
+// ones lighten, the middle stays clear (`$cut` from 0.5). `$peak` is the most a speck reaches, at 0.8 or 0.2: only the
+// rarest 1% of the noise gets there.
+// Drawn in the SVG because one background layer has no opacity of its own, and a blend mode would cost at every scroll.
+// `stitchTiles` makes the tile repeat without a seam.
+@function grain($peak, $cut) {
+  // Up to 1, where the filter clamps, then scaled to `$peak` once both are merged.
+  $slope: math.div(1, 0.3 - $cut);
+  $low: -$slope * (0.5 + $cut);
+  $high: $slope * (0.5 - $cut);
+  @return url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch' result='t'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 #{$slope} 0 0 0 #{$low}' result='d'/%3E%3CfeColorMatrix in='t' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 #{-$slope} 0 0 0 #{$high}' result='l'/%3E%3CfeMerge%3E%3CfeMergeNode in='d'/%3E%3CfeMergeNode in='l'/%3E%3C/feMerge%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='#{$peak}'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")
+    0 0 / 200px 200px;
+}
+
 :root {
+  --g-grain: #{grain(0.06, 0.12)};
   --g-pitch: 28px;
   --g-dot: 2px;
   --g-dot-alpha: 14%;
   --g-line-alpha: 6%;
 }
+// Fainter in the dark, where a light speck stands out more.
 body.body--dark {
+  --g-grain: #{grain(0.045, 0.12)};
   --g-dot-alpha: 12%;
   --g-line-alpha: 5%;
+}
+@media (prefers-contrast: more) {
+  :root,
+  body.body--dark {
+    --g-grain: none;
+  }
 }
 
 // `--g-layers` is a list of `background` layers: a rule that must restate a ground writes `var(--g-layers) <colour>`.

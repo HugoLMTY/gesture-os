@@ -207,11 +207,11 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 // ---- the day: one sky from the morning to the night
 .d-day {
   --night: #10131f;
-  background: linear-gradient(var(--background), #ffe1c7 5%, #ffeade 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
+  background: var(--g-grain), linear-gradient(var(--background), #ffe1c7 5%, #ffeade 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
   color: #14181a;
 }
 .body--dark .d-day {
-  background: linear-gradient(var(--background), #4a2f27 5%, #44343a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
+  background: var(--g-grain), linear-gradient(var(--background), #4a2f27 5%, #44343a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
   color: #eceef0;
 }
 .d-moment {
@@ -573,7 +573,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 .d-end {
   padding-block: clamp(90px, 16vh, 180px);
-  background: var(--primary);
+  background: var(--g-grain), var(--primary);
   --foreground: var(--primary-foreground);
   --background: var(--primary);
   color: var(--primary-foreground);

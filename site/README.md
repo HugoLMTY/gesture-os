@@ -13,6 +13,8 @@ npm run dev
 - `src/Page.vue` and `src/content.ts`: the texts.
 - `src/scenes/`: one drawing per scene. A scene is a list of beats played in a loop (`src/stage/beats.ts`), and CSS does
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
+- `src/css/ground.scss`: the grounds, a dot or line grid over a light grain (noise in an inline SVG, gone when more
+  contrast is asked for).
 - `src/stage/motion.ts`: parallax with the scroll and reactions to the mouse. It writes `--mx`, `--my`, `--mon` (the
   mouse is over the stage: the lamp of 21:00 goes to it) and `--sy` on what is on screen (`--hx`, `--hy`, `--lit` on the
   hero, for its dots), and the end of `src/css/page.scss` decides what moves and how far (classes `d-z1` to `d-z4`, from

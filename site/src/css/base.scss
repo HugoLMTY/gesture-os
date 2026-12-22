@@ -37,7 +37,8 @@ body.body--dark {
 }
 body {
   margin: 0;
-  background: var(--background);
+  // The grain of ground.scss.
+  background: var(--g-grain, none), var(--background);
   color: var(--foreground);
   font-family: var(--s-sans);
   font-size: 15px;

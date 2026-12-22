@@ -45,7 +45,7 @@ flowchart LR
   C --> PR[Presence<br/>cursors · roles · shared doc]:::mod
   HO --> T
   PR --> T
-  classDef in fill:#1e2440,stroke:#a78bfa,color:#fff
+  classDef in fill:#1e2440,stroke:#f472b6,color:#fff
   classDef mod fill:#14233b,stroke:#60a5fa,color:#fff
   classDef app fill:#0f2d2a,stroke:#2dd4bf,color:#fff
   classDef net fill:#2d1b0f,stroke:#fb923c,color:#fff

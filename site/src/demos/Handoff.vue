@@ -66,7 +66,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="scene" :style="{ '--card-w': `${cardSize}px` }" @pointerdown.capture="stop?.()">
+  <div ref="root" class="scene g-dots" :style="{ '--card-w': `${cardSize}px` }" @pointerdown.capture="stop?.()">
     <figure v-for="(device, i) in devices" :key="device.id" class="device" :class="`device--${device.id}`">
       <div class="device__screen">
         <MHandoff ref="bands" :handoff="device.handoff" :band="width > 560">
@@ -119,10 +119,7 @@ onBeforeUnmount(() => {
   height: var(--demo-h, 560px);
   padding: clamp(8px, 3vw, 44px);
   container-type: size;
-  background:
-    radial-gradient(60% 80% at 12% 0%, color-mix(in srgb, var(--chart-2) 22%, transparent), transparent),
-    radial-gradient(60% 80% at 100% 100%, color-mix(in srgb, var(--primary) 26%, transparent), transparent),
-    var(--background);
+  background-color: var(--background);
   color: var(--foreground);
 }
 .device {
@@ -164,7 +161,8 @@ figcaption {
   gap: 4cqw;
   box-sizing: border-box;
   height: 100%;
-  padding: max(64px, 9cqw) 5cqw max(64px, 8cqw);
+  overflow: hidden;
+  padding: max(64px, 9cqw) 5cqw 0;
   font-size: clamp(9px, 2.2cqw, 16px);
 }
 .board header {
@@ -212,9 +210,18 @@ figcaption {
   color: var(--muted-foreground);
   font-size: 0.85em;
 }
+/* The round button stays at the bottom of the screen, whatever the font of the theme takes: a long list fades under it. */
+.board__days {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 110px), transparent calc(100% - 56px));
+}
 .board :deep(.mh-handle) {
-  flex: none;
-  margin-top: auto;
+  position: absolute;
+  bottom: 14px;
+  left: calc(50% - var(--mh-handle-size, 48px) / 2);
+  z-index: 2;
 }
 .scene :deep(.mh-edges) {
   --mh-in-w: var(--card-w);

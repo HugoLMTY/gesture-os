@@ -10,7 +10,7 @@
     </header>
 
     <main>
-      <section class="d-hero">
+      <section class="d-hero g-dots g-fade">
         <h1>{{ fr ? 'Vos écrans, à portée de main.' : 'Your screens, within reach.' }}</h1>
         <p>{{ fr
           ? 'Attraper une fenêtre, la lancer vers l’écran d’à côté, tourner une page sans rien toucher. GestureOS comprend le geste, mastok lui donne une forme.'
@@ -25,22 +25,10 @@
       <section class="d-inputs">
         <h2>{{ fr ? 'Le même geste, avec ce que vous avez sous la main.' : 'The same gesture, with whatever is at hand.' }}</h2>
         <p>{{ fr ? 'Une souris, un doigt, un stylet, une manette, ou rien du tout.' : 'A mouse, a finger, a pen, a gamepad, or nothing at all.' }}</p>
-        <Stage :scene="InputsScene" :beats="['mouse', 'finger', 'pen', 'pad', 'hand']" rest="hand" />
+        <Inputs />
       </section>
 
-      <section id="day" class="d-day" tabindex="-1" :aria-label="fr ? 'Une journée' : 'A day'">
-        <article v-for="m in DAY" :key="m.hour" class="d-moment">
-          <div class="d-moment__text">
-            <p class="d-hour"><time>{{ m.hour }}</time>{{ tr(m.place) }}</p>
-            <h2>{{ tr(m.title) }}</h2>
-            <p>{{ tr(m.text) }}</p>
-          </div>
-          <Stage :scene="m.scene" :beats="m.beats" :rest="m.rest" :close="m.close" />
-        </article>
-        <p class="d-honest">{{ fr
-          ? 'Des scènes imaginées pour donner des idées. Les gestes existent déjà dans GestureOS et mastok ; ces applications, elles, restent à inventer.'
-          : 'Scenes imagined to give you ideas. The gestures already exist in GestureOS and mastok; these applications are yours to invent.' }}</p>
-      </section>
+      <Day />
 
       <Themes />
 
@@ -86,15 +74,15 @@
 import { computed, type Component } from 'vue'
 import { Moon, Pause, Play, Sun } from '@lucide/vue'
 import DemoBoundary from './shell/DemoBoundary.vue'
-import { t, tr } from './shell/i18n'
+import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'
 import { paused, still } from './stage/beats'
 import Stage from './stage/Stage.vue'
-import { DAY } from './content'
+import Day from './Day.vue'
 import Themes from './themes/Themes.vue'
 import { chosen, liveStyle } from './themes/state'
 import HeroScene from './scenes/HeroScene.vue'
-import InputsScene from './scenes/InputsScene.vue'
+import Inputs from './scenes/Inputs.vue'
 
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')

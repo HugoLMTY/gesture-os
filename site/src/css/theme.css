@@ -13,14 +13,14 @@ body.body--light {
   --muted-foreground: #6F777D;
   --popover: #FFFFFF;
   --popover-foreground: #080A0B;
-  --primary: #F5FB5F;
-  --primary-foreground: #3C330E;
+  --primary: #1F5FD1;
+  --primary-foreground: #FFFFFF;
   --ring: #9FA7AD;
-  --chart-1: #F5FB5F;
-  --chart-2: #E3E74D;
-  --chart-3: #C4BD3D;
-  --chart-4: #9A8F30;
-  --chart-5: #7C6E25;
+  --chart-1: #1F5FD1;
+  --chart-2: #1B51B3;
+  --chart-3: #164496;
+  --chart-4: #123778;
+  --chart-5: #0D295B;
 }
 body.body--dark {
   --accent: #242A2D;
@@ -36,10 +36,10 @@ body.body--dark {
   --muted-foreground: #ABB5BB;
   --popover: #1E2325;
   --popover-foreground: #ECEEF0;
-  --primary: #E9F149;
-  --primary-foreground: #17180E;
+  --primary: #6FA8FF;
+  --primary-foreground: #04163A;
   --ring: #55636A;
-  --chart-1: #E9F149;
+  --chart-1: #6FA8FF;
   --chart-2: #5AD151;
   --chart-3: #00F4C4;
   --chart-4: #F0965E;

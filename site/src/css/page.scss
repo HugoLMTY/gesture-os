@@ -662,6 +662,13 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 .s-stage .d-torch {
   translate: calc(var(--mon) * (330 + var(--mx) * 500) * var(--u)) calc(var(--mon) * (60 + var(--my) * 260) * var(--u));
 }
+// The same light on what stands in front of the wall (the TV, the sofa), or it would vanish behind them. Only while it
+// follows the pointer: at home nothing is added to the drawing.
+.s-stage .d-glowlamp--near {
+  z-index: 11;
+  background: radial-gradient(closest-side, rgb(255 196 107 / calc(0.26 * var(--mon))), transparent 72%);
+  mix-blend-mode: screen;
+}
 // A device held in a hand turns a little around its centre (`--cx`, `--cy` on the stage). Only for one that `at()`
 // places without a turn or a scale, which this origin would change.
 .s-stage .d-held {

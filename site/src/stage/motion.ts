@@ -82,8 +82,8 @@ function step(now: number) {
   for (const item of shown) {
     const rect = item.rect!
     const { values, kind, fresh } = item
-    const ease = (name: Name, target: number, near = NEAR, tau = TAU) => {
-      values[name] = fresh ? target : approach(values[name], target, elapsed, tau, near)
+    const ease = (name: Name, target: number, near = NEAR) => {
+      values[name] = fresh ? target : approach(values[name], target, elapsed, TAU, near)
       if (values[name] !== target) again = true
       write(item, name, values[name])
     }
@@ -92,10 +92,11 @@ function step(now: number) {
     if (kind === 'stage') {
       ease('mx', off || !mouse ? 0 : pointerAxis(mouse.x, rect.left, rect.width))
       ease('my', off || !mouse ? 0 : pointerAxis(mouse.y, rect.top, rect.height))
-      // A stage that arrives under the mouse still starts from home: the light would pop otherwise.
-      if (fresh) values.mon = 0
-      item.fresh = false
-      ease('mon', !off && mouse && inside(mouse.x, mouse.y, rect) ? 1 : 0, NEAR, TAU_ON)
+      // Never at once, even for a stage that arrives under the mouse: the light leaves from home, or it would pop.
+      const on = !off && mouse && inside(mouse.x, mouse.y, rect) ? 1 : 0
+      values.mon = approach(fresh ? 0 : values.mon, on, elapsed, TAU_ON, NEAR)
+      if (values.mon !== on) again = true
+      write(item, 'mon', values.mon)
     }
     if (kind === 'hero') {
       const x = mouse ? mouse.x - rect.left : 0

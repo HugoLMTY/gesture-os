@@ -14,6 +14,7 @@
   </div>
   <svg class="s-o d-sofa d-z3" viewBox="0 0 700 170" :style="at(150, 392, 700, 170)"><path d="M60 40a30 30 0 0 1 30-30h520a30 30 0 0 1 30 30v40h30a26 26 0 0 1 26 26v64H4v-64a26 26 0 0 1 26-26h30z" /><path class="line" d="M350 14v90M60 84v24h580V84" /></svg>
   <svg class="s-o d-pad d-z4" viewBox="0 0 120 80" :style="at(440, 372, 120, 80)"><path d="M34 14h52a26 26 0 0 1 26 23l4 24a13 13 0 0 1-23 9L80 56H40L27 70a13 13 0 0 1-23-9l4-24a26 26 0 0 1 26-23z" /><path class="line" d="M34 26v18M25 35h18" /><circle cx="78" cy="38" r="4" /><circle cx="90" cy="29" r="4" :class="{ on: is('lamp', 'film') }" /></svg>
+  <i class="s-o d-glowlamp d-glowlamp--near d-torch" :style="at(-140, -110, 620, 620, { show: !dim })" />
 </template>
 
 <script setup lang="ts">

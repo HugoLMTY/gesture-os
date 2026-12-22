@@ -3,6 +3,7 @@
     <header class="d-top">
       <span class="d-brand"><b>GestureOS</b><i>×</i><b>mastok</b></span>
       <div class="s-header__tools">
+        <a class="d-gh" href="https://github.com/HugoLMTY/gesture-os" target="_blank" rel="noopener">GitHub<ArrowUpRight :size="16" aria-hidden="true" /></a>
         <div class="s-langs" role="group" :aria-label="t.language">
           <button v-for="l in LOCALES" :key="l" type="button" :aria-pressed="locale === l" :lang="l" @click="setLocale(l)">{{ l.toUpperCase() }}</button>
         </div>
@@ -43,6 +44,8 @@
         <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
       </section>
 
+      <Developers />
+
       <section class="d-facts">
         <article v-for="f in facts" :key="f.title"><h3>{{ f.title }}</h3><p>{{ f.text }}</p></article>
       </section>
@@ -59,6 +62,10 @@
       </section>
     </main>
 
+    <footer class="d-foot">
+      <a href="https://improba.fr/" target="_blank" rel="noopener">{{ fr ? 'Propulsé par Improba' : 'Powered by Improba' }}</a>
+    </footer>
+
     <div class="d-tools">
       <button type="button" class="s-btn s-btn--icon" :aria-label="theme === 'dark' ? t.toLight : t.toDark" @click="setTheme(theme === 'dark' ? 'light' : 'dark')">
         <Sun v-if="theme === 'dark'" :size="16" aria-hidden="true" /><Moon v-else :size="16" aria-hidden="true" />
@@ -73,7 +80,8 @@
 
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { Moon, Pause, Play, Sun } from '@lucide/vue'
+import { ArrowUpRight, Moon, Pause, Play, Sun } from '@lucide/vue'
+import Developers from './dev/Developers.vue'
 import DemoBoundary from './shell/DemoBoundary.vue'
 import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'

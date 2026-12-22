@@ -1,8 +1,8 @@
 # The public page
 
-A page for everyone, without code: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told
-as a day in five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two
-real demos. In French and in English.
+A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told as a day in
+five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
+ends with a block for developers. In French and in English.
 
 ```sh
 cd site
@@ -22,7 +22,14 @@ npm run dev
 - `src/community/projects/`: the cards of "Built with GestureOS", one JSON file per project and `order.json`, read at
   build by `skill/card/card.mjs`; the screens of their `images` go in `public/community/projects/`. A wrong card stops the build
   (`docs/community.md`, "Show your project").
+- `src/dev/`: the block for developers, with its install command and code sample.
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
+- `src/demos/hands/`: "Use my hand". Nothing of it, nor the model (`public/mediapipe/`, 7.8 MB, committed) nor the
+  engine (`mediapipe-vite.ts` copies it from `@mediapipe/tasks-vision`), is loaded before the button is pressed. In
+  development, `__siteHand({ x: 0.5, y: 0.5, pose: 'pinch' })` in the console draws a hand (`open`, `fist`, `pinch`;
+  `null`: none), one call every 70 ms or so, once the camera is on.
+- **Nothing leaves the page**: `tasks-vision` sends usage metrics to Google on its own; the build empties that address
+  and the `Content-Security-Policy` of `index.html` lets scripts reach this site only. Check both when it is updated.
 
 `.github/workflows/site.yml` puts it online from `main`: https://hugolmty.github.io/gesture-os/
 

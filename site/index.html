@@ -2,6 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Scripts of this page talk to this site only: the camera demo promises that nothing leaves it. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' data: blob:" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Move, throw, share, open: screens you can pick up, with a mouse, a finger or a bare hand." />
     <!-- Link previews. Crawlers need absolute addresses: VITE_SITE_URL, in .env. -->

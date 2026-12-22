@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { Flag, Layers, ScrollText } from '@lucide/vue'
 import { MFloat, useMastokLocale, vFloatObstacle, vFloatOpener } from 'mastok'
+import { createGestures } from 'gesture-os'
 import { providePanels } from 'gesture-os/panels/vue'
 import HarbourMap from './data/HarbourMap.vue'
+import HandControl from './hands/HandControl.vue'
 import { log } from './data/log'
 
 const root = ref<HTMLElement>()
 // The app owns the controller. Escape only counts while the focus is in this view.
-const panels = providePanels({ autosave: false, escape: (ev) => root.value!.contains(ev.target as Node) })
+// It also owns the gestures the windows listen to: the mouse, the finger and, on demand, the hand feed the same ones.
+const gestures = createGestures()
+const panels = providePanels({ gestures, autosave: false, escape: (ev) => root.value!.contains(ev.target as Node) })
+onBeforeUnmount(() => gestures.destroy())
+
+const windows = [useTemplateRef('match'), useTemplateRef('logbook'), useTemplateRef('layers')]
+function raise(target: Element) {
+  windows.find((w) => w.value?.el?.contains(target))?.value?.panel.bringToFront()
+}
 
 const locale = useMastokLocale()
 const t = (en: string, fr: string) => (locale.value === 'fr' ? fr : en)
@@ -37,11 +47,12 @@ onMounted(() => {
 </script>
 
 <template>
+  <HandControl :gestures="gestures" :area="root" :raise="raise" />
   <div ref="root" class="scene">
     <HarbourMap :show="show" />
 
     <template v-if="ready">
-      <MFloat v-if="open.match" id="scene-match" :title="t('Harbour Relay', 'Relais du port')" :subtitle="t('Round 3', 'Manche 3')"
+      <MFloat v-if="open.match" id="scene-match" ref="match" :title="t('Harbour Relay', 'Relais du port')" :subtitle="t('Round 3', 'Manche 3')"
         :icon="Flag" size="md" color="success" :width="356" :default-position="{ anchor: 'top-left', x: 16, y: 16 }" @close="open.match = false">
         <div class="score">
           <div><span class="score__team" style="--tone: var(--chart-4)">{{ t('Kestrels', 'Faucons') }}</span><b>12</b></div>
@@ -52,14 +63,14 @@ onMounted(() => {
         <p class="next">{{ t('Next checkpoint: C, Observatory Hill', 'Prochaine balise : C, butte de l’Observatoire') }}</p>
       </MFloat>
 
-      <MFloat v-if="open.log" id="scene-log" :title="t('Log', 'Journal')" :subtitle="t('Live', 'Direct')" :icon="ScrollText" scrollable
+      <MFloat v-if="open.log" id="scene-log" ref="logbook" :title="t('Log', 'Journal')" :subtitle="t('Live', 'Direct')" :icon="ScrollText" scrollable
         :width="300" :default-position="{ anchor: 'bottom-left', x: 16, y: 16 }" @close="open.log = false">
         <ol class="log">
           <li v-for="e in log" :key="e.at"><time>{{ e.at }}</time>{{ locale === 'fr' ? e.fr : e.en }}</li>
         </ol>
       </MFloat>
 
-      <MFloat v-if="open.layers" id="scene-layers" :title="t('Layers', 'Calques')" :icon="Layers" :width="232"
+      <MFloat v-if="open.layers" id="scene-layers" ref="layers" :title="t('Layers', 'Calques')" :icon="Layers" :width="232"
         :default-position="{ anchor: 'top-right', x: 16, y: 16 }" @close="open.layers = false">
         <label v-for="(name, key) in layerNames()" :key="key" class="layer">
           {{ name }}

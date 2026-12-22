@@ -1,0 +1,18 @@
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #12161f; color: #e8ecf4; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+.wrap { position: relative; }
+/* touch-action and user-select: without them the browser scrolls or selects text before the gesture is read. */
+#stage { position: relative; height: 320px; border-radius: 12px; background: #1b2130; overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.box { position: absolute; width: 96px; height: 72px; display: grid; place-items: center; border-radius: 10px;
+  background: #3d6be5; color: #fff; cursor: grab; }
+.box.selected { outline: 3px solid #fff; }
+.box.dragging { cursor: grabbing; box-shadow: 0 10px 24px #0008; }
+#ring { position: fixed; width: 56px; height: 56px; margin: -28px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#fff calc(var(--p) * 1turn), #fff3 0);
+  mask: radial-gradient(farthest-side, #0000 calc(100% - 5px), #000 0); }
+#menu { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 10px;
+  background: #2a3245; box-shadow: 0 10px 30px #0008; }
+#menu[hidden], #ring[hidden] { display: none; }
+#menu button { padding: 8px 14px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+#menu button:hover { background: #fff1; }

@@ -298,6 +298,8 @@ GestureOS itself depends on neither: every module draws nothing and works with a
 The package ships a skill, [`skill/SKILL.md`](skill/SKILL.md), with the rules an agent should follow before adding a
 gesture: go through `on()`, read `describe()` first to avoid overlaps, keep thresholds in config, return `true` only
 when taking the gesture. Copy it into your agent's skills folder (for Claude Code, `.claude/skills/gesture-os/`).
+A second one, [`skill/card/`](skill/card/SKILL.md), writes your project's card for the
+["Built with GestureOS" section](docs/community.md#show-your-project) of the Community page.
 
 ## Roadmap
 

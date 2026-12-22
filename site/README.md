@@ -19,6 +19,9 @@ npm run dev
   carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
   pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The
   three house applications are in `src/community/apps/`. `npm test` covers the reading of npm's answer.
+- `src/community/projects/`: the cards of "Built with GestureOS", one JSON file per project and `order.json`, read at
+  build by `skill/card/card.mjs`; images go in `public/community/projects/`. A wrong card stops the build
+  (`docs/community.md`, "Show your project").
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 
 `.github/workflows/site.yml` puts it online from `main`: https://hugolmty.github.io/gesture-os/

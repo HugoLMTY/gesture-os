@@ -8,7 +8,7 @@
 
 <code>"keywords": ["gesture-os-app"]</code>
 
-[What it is](#what-it-is) · [The package](#the-package) · [Good manners](#good-manners) · [Installing one](#installing-one) · [The Community page](#the-community-page) · [Not there yet](#not-there-yet)
+[What it is](#what-it-is) · [The package](#the-package) · [Good manners](#good-manners) · [Installing one](#installing-one) · [The Community page](#the-community-page) · [Show your project](#show-your-project) · [Not there yet](#not-there-yet)
 
 </div>
 
@@ -96,6 +96,64 @@ The `icon` of a definition is a [Lucide](https://lucide.dev) name: your host dec
 - A maintainer **hides** a package or **features** one (shown first) with a one-line pull request on
   [`site/src/community/hidden.json`](../site/src/community/hidden.json) or
   [`featured.json`](../site/src/community/featured.json).
+
+## Show your project
+
+A whole project built with GestureOS, not a package, gets a **card** in the "Built with GestureOS" section of the
+page. A project may be private and carries no keyword, so cards are files of this repository, added by pull request:
+the pull request is the review.
+
+A card is one JSON file: `gesture-os.card.json` at the project's root, copied to
+`site/src/community/projects/<id>.json` here.
+
+```json
+{
+  "card": 1,
+  "id": "my-project",
+  "name": "My project",
+  "status": "using",
+  "tagline": { "en": "What it is, in one line", "fr": "Ce que c’est, en une ligne" },
+  "description": { "en": "What it is, then what GestureOS does in it.", "fr": "Ce que c’est, puis ce que GestureOS y fait." },
+  "uses": ["gestures", "panels"],
+  "inputs": ["mouse", "touch"]
+}
+```
+
+| Key | | Rule |
+|---|---|---|
+| `card` | required | `1`, the version of the format |
+| `id` | required | lower case letters, digits and single hyphens, 2 to 40; the file name in the gallery |
+| `name` | required | plain text, at most 40 |
+| `group`, `by` | | the suite it belongs to, who made it; at most 40 each |
+| `status` | required | `using` (it imports gesture-os today) or `planned` |
+| `tagline` | required | `en`, optional `fr` (else `en` is shown), at most 90 each; a bare string is `en` |
+| `description` | required | the same, at most 360 each |
+| `uses` | required | 1 to 16 module names: the sub-path of the import (`gesture-os/panels/vue` is `panels`), `gestures` for `gesture-os` itself; never `vite` or `virtual` |
+| `with` | | `mastok`, `anubis-ui` |
+| `inputs` | | `mouse`, `touch`, `pen`, `keyboard`, `hands`, `phone`, `gamepad` |
+| `url` | | an `https` address, no credentials, no port, at most 200 |
+| `repository` | | the same, on github.com, gitlab.com or codeberg.org |
+| `image` | | a file name (`webp`, `png`, `jpg`) in `site/public/community/projects/`: one screenshot, 16:10, at least 1280 px wide |
+| `accent` | | `#rrggbb`, decoration only |
+
+Any other key is refused, and so is a text over its limit.
+
+Two commands, from the project (no dependency, no network):
+
+```sh
+node node_modules/gesture-os/skill/card/card.mjs scan    # a draft card on stdout, read from the imports
+node node_modules/gesture-os/skill/card/card.mjs check   # validates gesture-os.card.json against the format and the code
+```
+
+An agent can do it all with the skill [`skill/card/`](../skill/card/SKILL.md): copy the folder to
+`.claude/skills/gesture-os-card/`. The tool and the skill are in the package from the version that first ships them.
+
+**Never put in a card:** an address, a host name or IP, a token, a person's name without their say, an internal URL,
+anything from a private note. A private repository gets no `repository`. A screenshot shows nothing private.
+
+To be listed, open a pull request that adds `site/src/community/projects/<id>.json`, and the image if there is one.
+The order of the first cards is [`order.json`](../site/src/community/projects/order.json); the others follow by name.
+A card that does not pass stops the build of the site.
 
 ## Not there yet
 

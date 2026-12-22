@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Space: `spaceWindowView(space, { id?, at?, accept? })` (a handoff view of kind `space:window`, structural types, nothing from `gesture-os/handoff` imported at run time) and `connectSpaceHandoff(space, spatial, { view, windows?, toSpatial? })`: drag a window of a free page to the edge of the screen and it opens on the neighbour with its application, state, size and options; a refusal leaves it where it was dropped. Guide *Sending a window to another screen* in `docs/space.md`; example `examples/space-send/`. Additive.
+- Space: `space.open(app, { state })` gives the application its `ctx.state` when the window mounts, and `SpaceGrabState.point` is the last point given to a grab. Additive.
+- Space: `SpaceGrabEnd.cancelled` is false for any `drop()`, even one that proposes nothing, and true for a grab that ended without a drop; `connectSpaceHandoff` sends on `cancelled: false`, so a window already against the edge and pushed further is sent instead of being treated as a cancel. Additive.
+
 ## 0.9.0-rc.6 (2026-12-20)
 
 Drag and drop: the new entry `gesture-os/drag`. Everything else of rc.5 below is unchanged.

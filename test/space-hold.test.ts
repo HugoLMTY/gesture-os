@@ -115,7 +115,7 @@ test('ended: a drop that proposes, a drop that changes nothing, a cancel, cancel
   assert.deepEqual(w.of('grab').at(-1).ended, [])
   w.clear()
   assert.equal(g.drop(), true)
-  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'a', pointer: 'mouse', kind: 'move', dropped: true }])
+  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'a', pointer: 'mouse', kind: 'move', dropped: true, cancelled: false }])
   assert.deepEqual(w.of('grab').at(-1).grabs, [])
   // order: grab (with `ended`), then commit (`layout` first only when a rectangle changed: the kept one is the grab's)
   const order: string[] = []
@@ -131,12 +131,12 @@ test('ended: a drop that proposes, a drop that changes nothing, a cancel, cancel
   const f = front.space.grab('a', { at: { x: 510, y: 60 } })!
   f.move({ x: 510, y: 60 })
   assert.equal(f.drop(), false)
-  assert.deepEqual(front.w.of('grab').at(-1).ended, [{ id: 'a', pointer: 'mouse', kind: 'move', dropped: false }])
+  assert.deepEqual(front.w.of('grab').at(-1).ended, [{ id: 'a', pointer: 'mouse', kind: 'move', dropped: false, cancelled: false }])
   // cancel
   const c = space.grab('b', { at: { x: 510, y: 60 }, pointer: 'p2' })!
   w.clear()
   c.cancel()
-  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'b', pointer: 'p2', kind: 'move', dropped: false }])
+  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'b', pointer: 'p2', kind: 'move', dropped: false, cancelled: true }])
   // cancel() of everything, and a new grab of the same pointer
   space.grab('a', { at: { x: 20, y: 20 }, pointer: 'x' })
   space.grab('b', { at: { x: 510, y: 60 }, pointer: 'y', kind: 'resize', edge: 'se' })
@@ -146,11 +146,11 @@ test('ended: a drop that proposes, a drop that changes nothing, a cancel, cancel
   space.grab('a', { at: { x: 20, y: 20 }, pointer: 'x' })
   w.clear()
   space.grab('b', { at: { x: 510, y: 60 }, pointer: 'x' })
-  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'a', pointer: 'x', kind: 'move', dropped: false }])
+  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'a', pointer: 'x', kind: 'move', dropped: false, cancelled: true }])
   // setPage that removes the element ends its grab
   w.clear()
   space.setPage(page([win('a')]))
-  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'b', pointer: 'x', kind: 'move', dropped: false }])
+  assert.deepEqual(w.of('grab').at(-1).ended, [{ id: 'b', pointer: 'x', kind: 'move', dropped: false, cancelled: true }])
 })
 
 // ---- hold

@@ -54,6 +54,8 @@ export interface SpaceGrabState {
   anchor: SpaceAnchor | null
   /** Its size if it were dropped now, for an element that has one (a window, a sized zone or control); else `null`. The same as `anchor`: what the proposed page would hold. */
   size: Box | null
+  /** The last point given to the grab (`grab()`, then each `move()`), in the view's frame. For the three kinds. */
+  point: Point
   /** `profile.resize` for a resize, `live` for a move. `ghost`: the element itself does not move until the drop (the rectangle is only here). `frozen`: the rectangle follows the pointer as in `live`, and the renderer does not redraw the application until the end. */
   mode: 'live' | 'frozen' | 'ghost'
   /** What the magnet holds: element ids, `view` for an edge of the view. */
@@ -88,7 +90,7 @@ export interface SpaceGrab {
   cancel(): void
 }
 
-export interface SpaceGrabEnd { id: string; pointer: string; kind: 'move' | 'resize' | 'detach'; dropped: boolean }
+export interface SpaceGrabEnd { id: string; pointer: string; kind: 'move' | 'resize' | 'detach'; dropped: boolean; cancelled: boolean }
 
 export interface SpaceEvents {
   /** `setPage` replaced the page (not sent when the cleaned page is the same). */
@@ -105,8 +107,10 @@ export interface SpaceEvents {
   thumbnail: { id: string; thumbnail: string | null }
   /**
    * A grab started, moved or ended. `grabs` are the ones that go on. `ended` are the ones that ended with this event: `dropped` is
-   * true when `drop()` proposed a change (a `commit` follows this event, after `layout` and this one); false for a cancel (`cancel()`,
-   * a new grab of the same pointer), a drop that changed nothing, a grab that the page or the profile ended. Always there, empty when nothing ended.
+   * true when `drop()` proposed a change (a `commit` follows this event, after `layout` and this one). `cancelled` is false when the grab
+   * ended by `drop()`, whether it proposed something or not (a window already against the edge, dragged further: `dropped: false,
+   * cancelled: false`), and true when it ended without a drop (`cancel()` of the grab or the scene, a new grab of the same pointer, an
+   * element removed or hidden by `setPage`, a new profile, `destroy()`). Always there, empty when nothing ended.
    */
   grab: { grabs: readonly SpaceGrabState[]; ended: readonly SpaceGrabEnd[] }
   /** The elements held from elsewhere (`hold`) changed: one is held, or released, or its rectangle changed. */
@@ -191,7 +195,12 @@ export interface Space {
   pin(id: string, to: SpaceLayer): boolean
   moveTo(id: string, point: Point): boolean
   resizeTo(id: string, size: Box): boolean
-  open(app: string, o?: { id?: string; at?: Point; size?: Box; options?: Record<string, unknown> }): string | null
+  /**
+   * Opens a window. `state` is given to the application when the window mounts (its `ctx.state`, like a state of `createSpace({ states })`):
+   * it is kept under the new id before `commit`, so, the page being controlled, it lives until the host's `setPage`: a page that holds the
+   * window mounts it with the state, one that does not (the proposal was refused) lets it go at the next clean-up. `undefined`: nothing.
+   */
+  open(app: string, o?: { id?: string; at?: Point; size?: Box; options?: Record<string, unknown>; state?: unknown }): string | null
   close(id: string): boolean
   /** A zone of a window becomes an element of the page, at this rectangle. */
   detach(owner: string, zone: string, rect: Rect): string | null
@@ -314,6 +323,8 @@ interface Grab {
   edge: SpaceEdge | null
   layer: SpaceLayer
   at: Point
+  /** The last point given (starts as `at`). */
+  point: Point
   rect0: Rect
   rect: Rect
   mode: 'live' | 'frozen' | 'ghost'
@@ -574,14 +585,14 @@ export function createSpace(o: SpaceOptions = {}): Space {
   const grabStates = (): SpaceGrabState[] =>
     [...grabsBy.values()].map((g) => {
       const { anchor, size } = proposed(g)
-      const s: SpaceGrabState = { pointer: g.pointer, id: g.id, kind: g.kind, rect: { ...g.rect }, anchor, size, mode: g.mode, to: [...g.to] }
+      const s: SpaceGrabState = { pointer: g.pointer, id: g.id, kind: g.kind, rect: { ...g.rect }, anchor, size, point: { ...g.point }, mode: g.mode, to: [...g.to] }
       if (g.index !== undefined) s.index = g.index
       if (g.owner !== undefined) { s.owner = g.owner; s.zone = g.zone }
       if (g.kind === 'detach') s.detached = g.detached
       if (g.attach) s.attach = true
       return s
     })
-  const endOf = (g: Grab, dropped: boolean): SpaceGrabEnd => ({ id: g.id, pointer: g.pointer, kind: g.kind, dropped })
+  const endOf = (g: Grab, dropped: boolean, cancelled = true): SpaceGrabEnd => ({ id: g.id, pointer: g.pointer, kind: g.kind, dropped, cancelled })
   const tellGrabs = (ended: readonly SpaceGrabEnd[] = []) => emit('grab', { grabs: grabStates(), ended })
 
   const ownList = (): { layout: string } => ({ layout: profile.id })
@@ -675,6 +686,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
   }
 
   function moveGrab(g: Grab, point: Point, free_: boolean): void {
+    g.point = { x: point.x, y: point.y }
     if (g.kind === 'detach') { moveDetach(g, point, free_); return }
     if (g.kind === 'move') {
       let rect = carried(g, point)
@@ -818,7 +830,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
         // A reorder in a tiled layout keeps nothing: the window goes back to its slot until the host answers with the new order.
         if (result && !g.tiled) kept[g.id] = result.rect
         refresh()
-        tellGrabs([endOf(g, result !== null)])
+        tellGrabs([endOf(g, result !== null, false)])
         if (!result) return false
         commit(result.page, result.reason, g.id)
         return true
@@ -1119,7 +1131,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (prior) { endGrab(prior); refresh() }
       const rect0 = { ...(placed(id) ?? p).rect }
       const grab: Grab = {
-        pointer, id, kind, edge, layer: p.layer, at: { x: g.at.x, y: g.at.y }, rect0, rect: { ...rect0 },
+        pointer, id, kind, edge, layer: p.layer, at: { x: g.at.x, y: g.at.y }, point: { x: g.at.x, y: g.at.y }, rect0, rect: { ...rect0 },
         mode: kind === 'resize' ? profile.resize : 'live', to: [], anchor: null, tiled, detached: false, attach: false, api: undefined as never,
       }
       if (p.element.kind === 'zone') { grab.owner = p.element.owner; grab.zone = p.element.zone }
@@ -1149,7 +1161,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       const rect0: Rect = { x: round(o2.rect.x), y: round(o2.rect.y), width: Math.max(1, round(o2.rect.width)), height: Math.max(1, round(o2.rect.height)) }
       const id = freeZoneId([...grabsBy.values()].filter((g) => g.kind === 'detach').map((g) => g.id))
       const grab: Grab = {
-        pointer, id, kind: 'detach', edge: null, layer, at: { x: o2.at.x, y: o2.at.y }, rect0, rect: { ...rect0 }, mode: 'live', to: [], anchor: null,
+        pointer, id, kind: 'detach', edge: null, layer, at: { x: o2.at.x, y: o2.at.y }, point: { x: o2.at.x, y: o2.at.y }, rect0, rect: { ...rect0 }, mode: 'live', to: [], anchor: null,
         tiled: false, owner, zone, detached: false, attach: false, api: undefined as never,
       }
       grab.api = makeGrab(grab)
@@ -1310,6 +1322,9 @@ export function createSpace(o: SpaceOptions = {}): Space {
       }
       next = raised(next, win.id, edit)
       if (!layoutOf(sanitizeSpace(next, eff), profile.id).some((e) => e.id === win.id)) { refuse(what, win.id, 'invalid'); return null }
+      // A state left under this id by a proposal that was never applied is not this window's.
+      if (o3.state !== undefined) states.set(win.id, o3.state)
+      else states.delete(win.id)
       commit(next, 'open', win.id)
       return win.id
     },

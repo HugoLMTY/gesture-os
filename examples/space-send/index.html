@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS space-send demo</title>
+  <style>
+    :root { --bg: #12161f; --panel: #1a2030; --bar: #232b3f; --line: rgb(255 255 255 / .12); --text: #e8ecf4; --muted: #8d99b8; --accent: #3d6be5 }
+    * { box-sizing: border-box }
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: var(--text); background: var(--bg); overflow: hidden }
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+    button, a.btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer; text-decoration: none }
+    button:hover, a.btn:hover { background: rgb(255 255 255 / .14) }
+    button:focus-visible, a.btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+
+    #toolbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; background: rgb(255 255 255 / .04); border-bottom: 1px solid rgb(255 255 255 / .08) }
+    #chips { flex: 1; min-width: 0; color: var(--muted) }
+    #count { color: var(--muted); font-variant-numeric: tabular-nums }
+
+    #space { position: relative; overflow: hidden; margin: 12px; border-radius: 16px; background: #0b0e14; box-shadow: 0 0 0 2px var(--line); touch-action: none; user-select: none; -webkit-user-select: none }
+    #space[data-gos-hover="bar"] { cursor: grab }
+
+    /* The edge aimed at (this page is being dragged to it) or the edge a window comes through: the page lights it. */
+    #space[data-gos-handoff="aiming"] { box-shadow: 0 0 0 2px var(--line), inset 0 0 0 0 transparent }
+    #space[data-gos-handoff="aiming"][data-gos-handoff-edge="right"] { box-shadow: 0 0 0 2px var(--line), inset calc(-24px * var(--gos-handoff-progress, 0)) 0 0 0 var(--accent) }
+    #space[data-gos-handoff="aiming"][data-gos-handoff-edge="left"] { box-shadow: 0 0 0 2px var(--line), inset calc(24px * var(--gos-handoff-progress, 0)) 0 0 0 var(--accent) }
+    #space[data-gos-handoff="incoming"][data-gos-handoff-edge="left"] { box-shadow: 0 0 0 2px var(--line), inset 24px 0 0 0 rgb(61 107 229 / .5) }
+    #space[data-gos-handoff="incoming"][data-gos-handoff-edge="right"] { box-shadow: 0 0 0 2px var(--line), inset -24px 0 0 0 rgb(61 107 229 / .5) }
+
+    [data-gos-space][hidden] { display: none }
+    [data-gos-kind="window"] { border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / .45), 0 0 0 1px var(--line) }
+    [data-gos-kind="window"][data-gos-grab] { box-shadow: 0 16px 40px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .45) }
+    .bar { position: absolute; left: 0; right: 0; top: 0; height: 36px; display: flex; align-items: center; padding: 0 12px; background: var(--bar); border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; cursor: grab; white-space: nowrap }
+    .bar .title { flex: 1; font-weight: 600 }
+    .body { position: absolute; left: 0; right: 0; top: 36px; bottom: 0; overflow: hidden; border-radius: 0 0 12px 12px }
+    .app { height: 100%; display: grid; place-items: center; align-content: center; gap: 8px; padding: 8px; font-variant-numeric: tabular-nums; text-align: center }
+    .app .big { font-size: 34px }
+    .app textarea { width: calc(100% - 16px); height: calc(100% - 16px); margin: 8px; resize: none; border: 0; border-radius: 8px; background: rgb(255 255 255 / .06); color: inherit; font: inherit; padding: 8px }
+
+    #log { padding: 8px 12px 12px; color: var(--muted); white-space: pre-line; height: 5.6em; overflow: hidden }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <strong id="me"></strong>
+    <span id="chips"></span>
+    <span id="count"></span>
+    <button type="button" data-open="counter">New counter</button>
+    <button type="button" data-open="notes">New notes</button>
+    <button id="fill" type="button">Fill this page</button>
+    <a class="btn" id="open-other" href="?side=right" target="_blank" rel="noopener">Open the other screen</a>
+  </div>
+  <div id="space"></div>
+  <div id="log"></div>
+  <!-- Run `npm run build`, then serve the repository root (e.g. `npx serve .`) and open /examples/space-send/?side=left and
+       /examples/space-send/?side=right in two tabs of the same browser (they find each other through a BroadcastChannel).
+       Drag a window by its bar to the right edge of the left tab (or the left edge of the right tab) and release: it opens on the other
+       page with its state (type in Notes, press +1 in Counter first). "Secret" is refused by the right tab, and "Fill this page" makes
+       a page refuse everything: in both cases the window stays where you dropped it. -->
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

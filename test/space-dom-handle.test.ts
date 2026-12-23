@@ -5,6 +5,7 @@ import { elementBox } from '../src/apps/dom.ts'
 import { createSpace, createSpaceStage } from '../src/space/index.ts'
 import type { SpaceEvents, SpacePage } from '../src/space/index.ts'
 import type { AppPlacer } from '../src/apps/index.ts'
+import { createAirPointer } from '../src/air.ts'
 import { page, win, zone } from './space-fixtures.ts'
 import { probeApp } from './apps-fixtures.ts'
 
@@ -23,6 +24,15 @@ class FakeEl {
   captured = new Set<number>()
   style = { setProperty: (n: string, v: string) => { this.props.set(n, v) }, removeProperty: (n: string) => { this.props.delete(n) } }
   tag: string
+  attached = false             // is the root of the page
+  get isConnected(): boolean { return this.attached || (this.parentNode?.isConnected ?? false) }
+  dispatchEvent(e: any) {
+    e.target ??= this
+    for (let n: FakeEl | null = this; n; n = e.bubbles ? n.parentNode : null) {
+      for (const fn of [...(n.listeners.get(e.type) ?? [])]) fn(e)
+    }
+    return !e.defaultPrevented
+  }
   constructor(tag = 'div', doc?: unknown) { this.tag = tag; this.ownerDocument = doc }
   get tagName() { return this.tag.toUpperCase() }
   setAttribute(n: string, v: string) { this.attrs.set(n, v) }
@@ -250,4 +260,40 @@ test('a detached zone is moved by a tall handle, pressed at its bottom', () => {
   r.host.fire('pointerup', { clientX: 555, clientY: 440 })
   assert.equal(r.events.filter((x) => x.type === 'commit').at(-1)!.e.reason, 'move')
   off()
+})
+
+// An air pointer sends its events to an element, and `setPointerCapture` refuses its id: the stage takes it with `capturePointer`.
+test('an air pointer goes on moving the window when the handle it pressed leaves the page', () => {
+  const r = rig(page([win('a')]))
+  r.host.attached = true
+  const { off, handles } = start(r, { y: 100, h: 50 })
+  const handle = handles.get('a')!
+  const stray: string[] = []
+  r.doc.createElement = ((tag: string) => new FakeEl(tag, r.doc))
+  ;(r.doc as any).dispatchEvent = (e: any) => { stray.push(e.type); return true }
+  let under: FakeEl | null = handle
+  const air = createAirPointer({
+    document: { elementFromPoint: () => under as never },
+    event: (type, init) => {
+      const e = { ...init, type, defaultPrevented: false, target: null, preventDefault() { e.defaultPrevented = true } }
+      return e as never
+    },
+  })
+  air.move(100, 120)
+  air.down()
+  assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), 'move')
+  assert.equal(air.capture, r.host as never)
+  handle.parentNode!.removeChild(handle)
+  under = null
+  air.move(220, 220)
+  assert.equal(r.nodeOf('a').props.get('transform'), 'translate3d(130px, 110px, 0)')
+  air.up()
+  assert.equal(r.events.filter((x) => x.type === 'commit').at(-1)!.e.reason, 'move')
+  assert.equal(r.nodeOf('a').getAttribute('data-gos-grab'), null)
+  const at = r.nodeOf('a').props.get('transform')
+  air.move(400, 400)
+  assert.equal(r.nodeOf('a').props.get('transform'), at, 'the grab is over')
+  assert.deepEqual(stray, [], 'nothing was left to the document')
+  off()
+  air.destroy()
 })

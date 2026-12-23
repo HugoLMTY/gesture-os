@@ -8,7 +8,7 @@
 
 <code>import { createVirtualPointer } from 'gesture-os'</code>
 
-[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [Gaze](#gaze-concept) · [Holding without a button](#holding-without-a-button) · [Several pointers](#several-pointers-at-once) · [API](#api-reference)
+[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [On the page](#on-the-page-the-air-pointer) · [Gaze](#gaze-concept) · [Holding without a button](#holding-without-a-button) · [Several pointers](#several-pointers-at-once) · [API](#api-reference)
 
 </div>
 
@@ -127,6 +127,91 @@ const pointer = createVirtualPointer(gestures, { targetAt: pick })
 const hands = createHands({ pointer })
 hands.use('finder')      // then feed it frames from a camera: see the hands guide
 ```
+
+## On the page: the air pointer
+
+A virtual pointer feeds **one `Gestures` instance of yours**. What is already drawn in the page (the items of a
+[layout](layout.md), [panels](panels.md), a [grid](grid.md), [drag and drop](drag.md), a plain button) reads the DOM's
+`PointerEvent`s, so it never hears it. `createAirPointer` is a cursor that acts on the page the way a mouse does: it
+hit tests with `elementFromPoint`, sends real (synthetic) `PointerEvent`s with a `pointerId` of its own, keeps the
+pressed element for the whole press, and sends the `click`. Nothing else needs a second input path. It has the shape of
+a `VirtualPointer`, so what takes one takes it.
+
+```ts
+import { airLabel, createAirPointer } from 'gesture-os'
+
+const air = createAirPointer({ slop: 8 })            // a hand trembles: a still press stays a tap
+
+air.on('over', ({ control }) => {                    // what can be pressed under the cursor
+  ring.classList.toggle('ready', control !== null)
+  ring.textContent = airLabel(control)
+})
+
+air.move(x, y)    // every frame, client px
+air.down()        // pinch
+air.up()          // release: pointerup, then click
+air.leave()       // the hand is gone: the press is cancelled, nothing stays hovered
+```
+
+The page draws the cursor: the air pointer draws nothing. A runnable page is in `examples/air/` (build first: it
+imports `dist/`).
+
+A gesture of your own may go on after the pressed element left the page (a handle that takes its block away). Take the
+press with `capturePointer(el, e.pointerId)` on an element that stays, not with `el.setPointerCapture`, which refuses
+the air pointer's ids.
+
+### The viewfinder of the hands
+
+Give it to `createHands` as the pointer. A surface of your own (a 3D canvas) is often driven by a `Gestures` instance
+and a plain virtual pointer already: `through` says which elements are that surface, `fallback` is who takes the press
+there.
+
+```ts
+import { createAirPointer, createGestures, createVirtualPointer } from 'gesture-os'
+import { createHands } from 'gesture-os/hands'
+
+const gestures = createGestures()                    // the 3D scene's
+const air = createAirPointer({
+  through: (el) => el === canvas,
+  fallback: createVirtualPointer(gestures, { targetAt: pick }),
+  slop: 8,
+})
+const hands = createHands({ pointer: air })
+hands.use('finder')
+```
+
+The fallback gets every `move`, and the `down`, `up` and `cancel` of a press that began over a `through` element. When
+the viewfinder stops (the hand leaves, the source is lost, `hands.cancel()`), `leave()` is called.
+
+### Hover and pressed styles
+
+`:hover` and `:active` do not follow synthetic events. The pointer writes `data-gos-air` on the hovered element and its
+ancestors (not `body` nor `html`): `over`, or `down` on the pressed element and its ancestors while it is pressed. Add
+it next to your pseudo-classes:
+
+```css
+.button:hover, .button[data-gos-air] { background: var(--hover) }
+.button:active, .button[data-gos-air="down"] { background: var(--pressed) }
+```
+
+`marks: false` turns it off.
+
+### Trembling, and what to leave alone
+
+- **`slop`** (px): while pressed, moves this close to where the press began are not sent. The press then ends where it
+  began, so it stays a tap and a click. Past it, every move is sent.
+- **`data-gos-no-air`** (or your own `skip` selector): under such an element there is nothing. Put it on the cursor you
+  draw if it does not have `pointer-events: none`, and on what a hand must never touch.
+
+### What it cannot do
+
+The events are synthetic (`isTrusted` is false), so the browser gives them less than a real mouse:
+
+- no scrolling (no wheel, no scroll by dragging the page), no native `select` opened, nothing inside an `iframe`;
+- no real `:hover` or `:active` (see above), no text selection, no HTML drag and drop (`draggable`);
+- nothing that asks for a user's gesture: fullscreen, the clipboard, `window.open`, sound that must start from a click;
+- of the native controls, only `input type="range"` is set by hand (`native: false` to leave it). A text field takes the
+  focus, but no key is typed.
 
 ## Gaze (concept)
 
@@ -323,6 +408,82 @@ may want `'touch'`).
 | `cancel()` | Cancel the press (reason `'api'`). Ignored while up. |
 | `x`, `y` | Current position (read-only). |
 | `isDown` | Whether the button is down **and** its press is still the active one (read-only): false after GestureOS ended the press itself (`leave`, `escape`, `cancel()` on the instance…). |
+
+### `createAirPointer(options?)`
+
+```ts
+function createAirPointer(o?: AirPointerOptions): AirPointer
+
+interface AirPointerOptions {
+  document?: { elementFromPoint(x: number, y: number): Element | null }   // default: the global document
+  window?: Window                     // the `view` of the events and their constructors. Default: the global window
+  pointerId?: number                  // default 9500, then 9501… (of two with one id, the last created is captured)
+  kind?: PointerKind                  // pointerType of the events. Default 'mouse'
+  skip?: string                       // under these, nothing. Default '[data-gos-no-air]'
+  controls?: string                   // what counts as something to press. Default AIR_CONTROLS
+  through?: (el: Element) => boolean  // the app's own surface
+  fallback?: VirtualPointer           // takes the presses over `through`, and every position
+  slop?: number                       // px a press may move before moves are sent. Default 0
+  marks?: boolean                     // data-gos-air. Default true
+  focus?: boolean                     // focus at the press. Default true
+  mouse?: boolean                     // the compatibility mouse events. Default: kind === 'mouse'
+  native?: boolean                    // set `input type="range"`. Default true
+  now?: () => number                  // clock of the double click
+  event?: (type: string, init: AirEventInit, kind: 'pointer' | 'mouse' | 'plain') => Event
+}
+```
+
+`AirPointer` is a `VirtualPointer` (`move`, `down`, `up`, `cancel`, `x`, `y`, `isDown`) with:
+
+| Member | Description |
+| --- | --- |
+| `leave()` | The cursor is gone: a press is cancelled, nothing is hovered, the marks go. `fallback.leave?.()` too. |
+| `over` | The element under the cursor. `null`: nothing, a skipped or `through` element, or gone. |
+| `control` | The nearest thing to press at or above `over` (`controls`). `null`: none, or disabled. |
+| `target` | The element that holds the press. `null` while up, and while the press is the fallback's. |
+| `capture` | The element that took the capture with `capturePointer`. `null`: none, or it left the page. |
+| `isDown` | The button is down **and** a press exists: false after a press over nothing. |
+| `pointerId` | The id of its events. |
+| `on('over', (now, was) => …)` | `{ el, control }` when either changed. Returns the unsubscribe. |
+| `on('down' \| 'up' \| 'click' \| 'cancel', (e) => …)` | `{ x, y, target, button, mods, fallback }`. |
+| `destroy()` | `leave()`, then nothing answers. |
+
+`airLabel(el)` is a short name for what is under the cursor: the nearest `aria-label`, else `title`, else the control's
+own text (one line, 40 characters), else `''`. It does not look above the control.
+
+Three functions stand for the DOM's capture methods, and work with the real pointers too. None of them throws.
+
+| Function | Description |
+| --- | --- |
+| `capturePointer(el, pointerId)` | `el.setPointerCapture`. `true` when `el` holds the pointer. |
+| `releasePointer(el, pointerId)` | `el.releasePointerCapture`. |
+| `holdsPointer(el, pointerId)` | `el.hasPointerCapture`. |
+
+The events, in order. All are `bubbles`, `cancelable` and `composed` (the `enter` and `leave` ones neither bubble nor
+cancel). Each mouse event (with `mouse`) comes right after its pointer twin. Open shadow roots are looked into.
+
+| When | Events |
+| --- | --- |
+| `move`, up | If the element changed: `pointerout`, `pointerleave` on each element left, `pointerover`, `pointerenter` on each gained. Then `pointermove`. |
+| `down` | The boundary events if the page changed, `pointerdown`, `mousedown`, focus, `input` on a range. |
+| `move`, pressed | `pointermove` on the captor or the pressed element (past `slop`), `input` on a range whose value changed. No boundary events. |
+| `up` | `pointerup`, `mouseup`, `lostpointercapture` (with a capture), `click` (and `dblclick`), `change` on a range, then the boundary events. |
+| `cancel` | `pointercancel`, `lostpointercapture` (with a capture), then the boundary events. No `mouseup`, no click. |
+
+- **The capture.** Moves, up and cancel go to the element that took the capture, else to the pressed element, else
+  (once it left the page) to its document. `setPointerCapture` refuses synthetic ids, so take it with
+  `capturePointer`. It works for an air pointer only during a press of the page (not the `fallback`'s). As in a browser,
+  `gotpointercapture` and `lostpointercapture` are sent before the next event of the pointer, and
+  `lostpointercapture` after `pointerup` or `pointercancel`. A captor that left the page loses the capture and is told
+  nothing. The DOM modules of GestureOS all capture this way.
+- **The click** goes to the common ancestor of the pressed element and the one under the release; none over nothing, a
+  skipped or `through` element, or a disabled native control. With a capture, the captor stands for the element under
+  the release, as in Chrome: a captor around the pressed element gets the click, and there is none once the pressed
+  element left the page. A `touch` or `pen` pointer only clicks if it travelled 15 px (`AIR_TAP_PX`) at most.
+- **Double click**: less than 500 ms and 6 px after the previous one, on the same element: `detail` 2, then `dblclick`.
+  Then back to 1.
+- **Other buttons**: right sends `contextmenu` then `auxclick`, middle `auxclick`. No `click`.
+- **A prevented `pointerdown`** sends no mouse events, gives no focus and leaves a range alone, as with a mouse.
 
 ### `createPointerField(options?)`
 

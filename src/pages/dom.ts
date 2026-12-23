@@ -1,6 +1,7 @@
 // The DOM side of the pages: a pointer drag on an element that moves the track (attachPager). No styles are written
 // but `touch-action`; the app draws the track from `pages.drag` and `pages.current`.
 import type { Pages } from './core.ts'
+import { capturePointer, releasePointer } from '../air.ts'
 
 export interface PagerOptions {
   /** Direction of the track. Default `x`. */
@@ -110,7 +111,7 @@ export function attachPager(el: HTMLElement, pages: Pages, o: PagerOptions = {})
         s.x = m.clientX
         s.y = m.clientY
         s.size = lengthOf()
-        try { el.setPointerCapture?.(m.pointerId) } catch { /* not capturable: the window still follows it */ }
+        capturePointer(el, m.pointerId)   // if it cannot, the window still follows it
         pages.beginDrag()
       }
       const p = pos(m)
@@ -139,7 +140,7 @@ export function attachPager(el: HTMLElement, pages: Pages, o: PagerOptions = {})
     if (!s) return
     session = null
     s.stop()
-    try { el.releasePointerCapture?.(s.id) } catch { /* already released */ }
+    releasePointer(el, s.id)
     if (!s.active) return
     let velocity = 0
     if (!cancel && up && s.samples.length > 1) {

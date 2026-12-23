@@ -5,6 +5,7 @@
 import type { AppEmbed, AppPlaceGrab, AppPlaceGrabOptions, AppPlacer } from '../apps/core.ts'
 import type { SpacePlaced } from './geometry.ts'
 import type { Space, SpaceEdge, SpaceGrab, SpaceHit } from './core.ts'
+import { capturePointer, holdsPointer, releasePointer } from '../air.ts'
 
 export interface SpaceStageOptions {
   /** The window whose `ResizeObserver` and document are used. Default: the host's own. */
@@ -63,6 +64,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
   const doc = host?.ownerDocument ?? win?.document
   if (!host || !doc || typeof doc.createElement !== 'function') return () => {}
   const hostEl = host
+  const captureEl = hostEl as unknown as Element   // for the capture functions, which take any element
   const bar = typeof opt.bar === 'number' && opt.bar >= 0 ? opt.bar : 36
   const edge = typeof opt.edge === 'number' && opt.edge >= 0 ? opt.edge : 10
   const hitOptions = { bar, edge }
@@ -196,9 +198,9 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       const driven = typeof id === 'number' && opt.pointers !== false
       if (driven) {
         held.set(id, { grab })
-        try { hostEl.setPointerCapture(id) } catch { /* not capturable */ }
+        capturePointer(captureEl, id)
       }
-      const done = () => { if (driven && held.get(id)?.grab === grab) { held.delete(id); try { if (hostEl.hasPointerCapture?.(id)) hostEl.releasePointerCapture(id) } catch { /* gone */ } } }
+      const done = () => { if (driven && held.get(id)?.grab === grab) { held.delete(id); if (holdsPointer(captureEl, id)) releasePointer(captureEl, id) } }
       return {
         move: (point) => { try { const q = pageOf(point.x, point.y); grab.move(q) } catch { /* ignored */ } },
         drop: () => { try { done(); return grab.drop() } catch { return false } },
@@ -353,7 +355,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     }
     const hitOf = (point: { x: number; y: number }): SpaceHit | null => { try { return space.hit(point, hitOptions) } catch { return null } }
     const end = (e: PointerEvent) => {
-      try { if (hostEl.hasPointerCapture?.(e.pointerId)) hostEl.releasePointerCapture(e.pointerId) } catch { /* gone */ }
+      if (holdsPointer(captureEl, e.pointerId)) releasePointer(captureEl, e.pointerId)
     }
     const on = (type: string, fn: (e: any) => void) => { hostEl.addEventListener(type, fn); listeners.push([type, fn]) }
 
@@ -386,7 +388,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
       if (!grab) return
       held.set(e.pointerId, { grab })
       hoverNow(part)
-      try { hostEl.setPointerCapture(e.pointerId) } catch { /* not capturable */ }
+      capturePointer(captureEl, e.pointerId)
       e.preventDefault()
     })
     on('pointermove', (e: PointerEvent) => {
@@ -417,7 +419,7 @@ export function createSpaceStage(host: HTMLElement, space: Space, o: SpaceStageO
     }
     on('pointercancel', cancel)
     // `lostpointercapture` bubbles: an element of the application that held the pointer before the stage took it is not the end of the grab.
-    on('lostpointercapture', (e: PointerEvent) => { if (e.target !== hostEl && hostEl.hasPointerCapture?.(e.pointerId)) return; cancel(e) })
+    on('lostpointercapture', (e: PointerEvent) => { if (e.target !== hostEl && holdsPointer(captureEl, e.pointerId)) return; cancel(e) })
     on('pointerleave', () => { if (held.size === 0) hoverNow(null) })
     on('dblclick', (e: MouseEvent) => {
       if (dead) return

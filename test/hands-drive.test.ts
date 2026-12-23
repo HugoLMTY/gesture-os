@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createGestures } from '../src/gestures.ts'
 import { createVirtualPointer } from '../src/virtual.ts'
+import type { VirtualPointer } from '../src/virtual.ts'
 import { createHands, resolveHandsConfig } from '../src/hands/index.ts'
 import type { HandEvent, HandFrame } from '../src/hands/index.ts'
 import { DT, FIST, L_POSE, OPEN, PINCH, VICTORY, aiming, frame, hold, teardownHand } from './hands-fixtures.ts'
@@ -304,6 +305,47 @@ test('viewfinder : with no pointer given, nothing breaks and the state still tel
   hands.use('finder')
   for (let i = 0; i < 10; i++) hands.push(raw(i * 50, { points: aiming(teardownHand(0.5, 0.5, 'L')), handedness: 'right' }))
   assert.equal(hands.finder.active, true)
+})
+
+test('viewfinder : whatever stops it makes the pointer leave', () => {
+  const calls: string[] = []
+  const pointer: VirtualPointer = {
+    move: () => {}, down: () => {}, up: () => {}, cancel: () => calls.push('cancel'), leave: () => calls.push('leave'),
+    x: 0, y: 0, isDown: false,
+  }
+  const L = { points: aiming(teardownHand(0.5, 0.5, 'L')), handedness: 'right' as const }
+  let t = 0
+  const rig = () => {
+    const hands = createHands({ pointer, screen: () => ({ width: 1000, height: 800 }) })
+    const off = hands.use('finder')
+    const aim = () => { for (let i = 0; i < 10; i++) hands.push(raw((t += 50), L)) }
+    aim()
+    calls.length = 0
+    return { hands, off, aim }
+  }
+  const lost = rig()
+  for (let i = 0; i < 40; i++) lost.hands.push(raw((t += 50)))
+  assert.deepEqual(calls, ['leave'])
+  rig().hands.cancel()
+  assert.deepEqual(calls, ['leave'])
+  rig().hands.destroy()
+  assert.deepEqual(calls, ['leave'])
+  rig().off()
+  assert.deepEqual(calls, ['leave'])
+  const replaced = rig()
+  replaced.hands.use('finder')
+  assert.deepEqual(calls, ['leave'])
+  const source = rig()
+  let status: (s: string) => void = () => {}
+  source.hands.attach({ onFrame: () => () => {}, onStatus: (fn: (s: string) => void) => { status = fn; return () => {} } } as never)
+  status('error')
+  assert.deepEqual(calls, ['leave'])
+  const view = createHands({ pointer })
+  view.use('view', { modes: ['aim'] })
+  for (let i = 0; i < 10; i++) view.push(raw((t += 50), L))
+  calls.length = 0
+  view.use('view', { modes: ['aim'] })
+  assert.deepEqual(calls, ['leave'])
 })
 
 test('destroy : a destroyed hands object ignores frames', () => {

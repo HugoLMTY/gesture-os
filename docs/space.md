@@ -486,7 +486,7 @@ px of the rectangle). A press (primary button) whose target is inside such an el
 is asked first (else the element is raised if that changes something, nothing is emitted), then the grab starts. The handle wins over a
 resize edge. Of `data-gos-handle` and `data-gos-no-grab` the one nearest to the target decides (a no-grab button in a handle does not
 move; a handle in a no-grab body does). A native control met first on the way up (`button`, `a`, `input`, `select`, `textarea`) or a `[data-gos-no-drag]` is no press on the handle either (the list of the panels' bar). The hover (`data-gos-hover="bar"`, when the element can move) and the double click (maximise) follow.
-Only the stage's own pointers: `connectSpaceField` (the hands) stays geometric. An element with no handle behaves as before.
+Only the stage's own pointers: `connectSpaceField` (the hands) stays geometric. An element with no handle behaves as before. An [air pointer](virtual-pointer.md#on-the-page-the-air-pointer) is one of the stage's pointers: it sends DOM events, and the stage captures it (`capturePointer`), so a zone dragged by its handle follows it even once the handle left the page.
 
 **What the layout does not allow is not tried.** The stage asks `space.can` before every call, so none of these presses emits
 `refused`: a press on a bar that cannot move (maximised, stack) raises the window if that changes something, else does nothing

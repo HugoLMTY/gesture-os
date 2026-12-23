@@ -56,6 +56,20 @@ Types: `Gestures`, `GesturesOptions`, `PointerInput`, `MoveInput`, `CancelReason
 
 Types: `VirtualPointer`, `VirtualPointerOptions`.
 
+### Air pointer · [guide](virtual-pointer.md#on-the-page-the-air-pointer)
+
+| Export | Kind | |
+|---|---|---|
+| `createAirPointer(options?)` | function → `AirPointer` | A cursor that is not the mouse, acting on the page with synthetic `PointerEvent`s: hover, press, capture, click, range inputs. A `VirtualPointer` with `leave()`. |
+| `airLabel(el)` | function → `string` | A short name of what is under the cursor. |
+| `capturePointer(el, pointerId)` | function → `boolean` | `el.setPointerCapture` that air pointers understand too. |
+| `releasePointer(el, pointerId)` | function | `el.releasePointerCapture`, air pointers included. |
+| `holdsPointer(el, pointerId)` | function → `boolean` | Whether `el` holds the pointer. |
+| `AIR_CONTROLS` | const | The default selector of what can be pressed. |
+| `AIR_TAP_PX` | const | 15: the travel a `touch` or `pen` press may have and still click. |
+
+Types: `AirPointer`, `AirPointerOptions`, `AirEventInit`, `AirHit`, `AirPress`.
+
 ### Pointer field · [guide](virtual-pointer.md#several-pointers-at-once)
 
 | Export | Kind | |

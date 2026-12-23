@@ -5,6 +5,7 @@ import { elementBox } from '../src/apps/dom.ts'
 import { createSpace, createSpaceStage } from '../src/space/index.ts'
 import type { SpaceEvents, SpacePage } from '../src/space/index.ts'
 import type { AppPlacer } from '../src/apps/index.ts'
+import { createAirPointer } from '../src/air.ts'
 import { page, win, zone } from './space-fixtures.ts'
 import { probeApp } from './apps-fixtures.ts'
 
@@ -280,4 +281,35 @@ test('during a detach grab the zone node exists with data-gos-grab detach and ta
   assert.equal(r.nodeOf('z-1'), undefined)
   assert.deepEqual(r.log.filter((l) => l.startsWith('place ')).at(-1), 'place clock@space.a dock null')
   off()
+})
+
+test('with the pointerId of an air pointer the stage takes it: the zone follows after the pressed element left the page', () => {
+  const r = rig(page([win('a')]))
+  const off = start(r)
+  const send = (to: any, e: any) => { for (const fn of [...(to.listeners?.get(e.type) ?? [])]) fn(e) }
+  // the handle of the application, in the host: it asks for the zone at its pointerdown, and the zone takes it away
+  const handle: any = {
+    isConnected: true, listeners: new Map(),
+    dispatchEvent(e: any) { e.target ??= handle; send(handle, e); return true },
+  }
+  const air = createAirPointer({
+    document: { elementFromPoint: () => (handle.isConnected ? handle : null) },
+    event: (type, init) => ({ ...init, type, defaultPrevented: false, target: null, preventDefault() {} }) as never,
+  })
+  ;(r.host as any).isConnected = true
+  ;(r.host as any).dispatchEvent = (e: any) => { e.target ??= r.host; send(r.host, e); return true }
+  handle.listeners.set('pointerdown', [(e: any) => {
+    r.placers.get('clock@space.a')!.grab('dock', { at: { x: e.clientX, y: e.clientY }, rect: { x: 20, y: 100, width: 100, height: 40 }, pointerId: e.pointerId })
+    handle.isConnected = false
+  }])
+  air.move(30, 110)
+  air.down()
+  assert.equal(air.capture, r.host as never)
+  air.move(320, 110)
+  assert.equal(r.space.grabs()[0]!.detached, true)
+  air.up()
+  assert.equal(r.commits()[0].reason, 'detach')
+  assert.equal(r.space.grabs().length, 0)
+  off()
+  air.destroy()
 })

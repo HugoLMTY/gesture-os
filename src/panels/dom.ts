@@ -1,6 +1,7 @@
 // DOM controller of the panels layer: createPanels wraps the state core and wires real elements to it.
 // Nothing here touches the DOM at import time; every access happens in mount() / setHost().
 import { attach } from '../dom.ts'
+import { capturePointer } from '../air.ts'
 import { DEFAULT_PRESS } from '../config.ts'
 import { createGestures, type Gestures } from '../gestures.ts'
 import { isEditable } from '../keys.ts'
@@ -1170,7 +1171,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
             el.appendChild(root)
             ctx.into = el
             // A browser lets go of the pointer an element held when it is moved: the bar takes it again.
-            if (ctx.pointerId !== null) { try { ctx.bar?.setPointerCapture(ctx.pointerId) } catch { /* not capturable */ } }
+            if (ctx.pointerId !== null && ctx.bar) capturePointer(ctx.bar, ctx.pointerId)
           }
         } else if (!out) putBack()
       }

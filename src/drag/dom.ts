@@ -3,6 +3,7 @@
 // and draws the ghost, the state attributes and the scrolling at the edge. The logic is in core.ts.
 // Nothing here touches the DOM at import time.
 import { attach } from '../dom.ts'
+import { releasePointer } from '../air.ts'
 import { DEFAULT_PRESS } from '../config.ts'
 import { createGestures, type Gestures } from '../gestures.ts'
 import type { GestureEvent, PointerKind } from '../types.ts'
@@ -515,7 +516,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     c.reduced = !!win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
     // The pointer is captured by the element it went down on; free it so the events stay reliable if that element goes away.
     for (const el of new Set([e.target as Element | null, c.src])) {
-      try { el?.releasePointerCapture?.(c.pointerId) } catch { /* not captured */ }
+      if (el) releasePointer(el, c.pointerId)
     }
     makeGhost(c)
     c.src.setAttribute('data-gos-dragging', '')

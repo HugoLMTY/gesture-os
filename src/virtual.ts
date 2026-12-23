@@ -18,6 +18,8 @@ export interface VirtualPointer {
   up(): void
   /** Cancel the press (reason 'api'). */
   cancel(): void
+  /** The cursor is gone (a hand that left). `createAirPointer` has it, `createVirtualPointer` does not. */
+  leave?(): void
   readonly x: number
   readonly y: number
   readonly isDown: boolean

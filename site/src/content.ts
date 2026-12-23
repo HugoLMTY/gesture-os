@@ -1,5 +1,6 @@
 import { defineAsyncComponent, type Component } from 'vue'
 import type { Text } from './shell/i18n'
+import { TEAM } from './people/team'
 import ClassScene from './scenes/ClassScene.vue'
 import KitchenScene from './scenes/KitchenScene.vue'
 import LivingScene from './scenes/LivingScene.vue'
@@ -42,48 +43,6 @@ export interface Moment {
   /** When given, their beats are played instead of the moment's: the first is chosen on load. */
   people?: Person[]
 }
-
-const TEAM: [Person, ...Person[]] = [
-  {
-    id: 'ada',
-    name: { en: 'Ada', fr: 'Ada' },
-    place: { en: 'at the desk', fr: 'au bureau' },
-    how: { en: 'with a mouse', fr: 'à la souris' },
-    input: 'mouse',
-    beats: ['meet', 'point', 'ping', 'talk'],
-    rest: 'ping',
-    actions: [
-      { on: ['point', 'meet'], text: { en: 'Points at a spot: all three screens see it.', fr: 'Montre un endroit : les trois écrans le voient.' } },
-      { on: ['ping', 'talk'], text: { en: 'Leaves a word next to the pointer.', fr: 'Laisse un mot à côté du curseur.' } },
-    ],
-  },
-  {
-    id: 'lin',
-    name: { en: 'Lin', fr: 'Lin' },
-    place: { en: 'at the wall', fr: 'devant le mur' },
-    how: { en: 'with a pen', fr: 'au stylet' },
-    input: 'pen',
-    beats: ['free', 'take', 'carry', 'echo'],
-    rest: 'echo',
-    actions: [
-      { on: ['take', 'carry', 'free'], text: { en: 'Picks up a note and moves it.', fr: 'Attrape une note et la déplace.' } },
-      { on: ['echo'], text: { en: 'The note moves on the two other screens.', fr: 'La note bouge chez les deux autres.' } },
-    ],
-  },
-  {
-    id: 'sam',
-    name: { en: 'Sam', fr: 'Sam' },
-    place: { en: 'on the train', fr: 'dans le train' },
-    how: { en: 'with a finger', fr: 'au doigt' },
-    input: 'touch',
-    beats: ['free', 'press', 'added', 'shared'],
-    rest: 'shared',
-    actions: [
-      { on: ['press', 'added', 'free'], text: { en: 'A long press: one more note.', fr: 'Un appui long : une note de plus.' } },
-      { on: ['shared'], text: { en: 'It shows up on the wall and the tablet.', fr: 'Elle apparaît sur le mur et la tablette.' } },
-    ],
-  },
-]
 
 /** The day, from breakfast to the evening. Every gesture here exists in gesture-os; the applications are imagined. */
 export const DAY: Moment[] = [

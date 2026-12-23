@@ -8,7 +8,7 @@
 
 <code>import { createHandoff, createHandoffSpatial, broadcastTransport } from 'gesture-os/handoff'</code>
 
-[Quick start](#handoff) · [Placing devices](#placing-devices-and-dragging-to-an-edge) · [Pairing](#pairing-by-dragging-across) · [Throwing](#the-hand-throws) · [Transports](relay.md#transports) · [API](api.md#gesture-oshandoff)
+[Quick start](#handoff) · [Notes](#notes) · [Placing devices](#placing-devices-and-dragging-to-an-edge) · [Pairing](#pairing-by-dragging-across) · [Throwing](#the-hand-throws) · [Transports](relay.md#transports) · [API](api.md#gesture-oshandoff)
 
 </div>
 
@@ -41,6 +41,90 @@ What travels, and who owns it: the **content** is the app's (`serialize` / `hydr
 **windows** are `panels`. A part is any object with `snapshot()` and `restore()` ([Commands](commands.md#toggles-and-choices), [Layout](layout.md#saving-the-users-arrangement) and [Panels](panels.md#snapshot) have them). On the target the content is hydrated
 first, then the settings, the layout and the panels: what the content creates must exist before it is set. `handoff.capture()`
 and `handoff.apply(state)` do the same without a transport (save a view, restore it).
+
+## Light views
+
+Some things to send are not a whole view: a small block that must not touch the menus and windows of the screen that
+receives it. Two options of the registered view say so.
+
+```ts
+handoff.register(clip, {
+  kind: 'clip',
+  parts: false,               // only the content: no settings, menus or windows, neither taken nor restored
+  implicit: false,            // never the view taken when `view` is omitted
+  serialize: () => clip.value,
+  hydrate: (content) => clip.receive(content),
+})
+
+await handoff.send(peer)                        // still the board: the only view taken by default
+await handoff.send(peer, { view: clip })        // the clip, and only its content
+```
+
+- `parts` is `true` (the default: all of them), `false` (none) or a list among `'settings'`, `'layout'` and `'panels'`. On
+  the source a part left out is `null` in the state and its `snapshot()` is not called. On the target the view registered
+  there decides: a part it does not take is never restored, even if the state received holds one.
+- `implicit: false` keeps a view out of the choice made when `view` is omitted (`send`, `copy`, `view()`, `capture`, the
+  commands `handoff.send` and `handoff.copy`, the spatial controller). The default then stays the only other view; with none
+  left, or several, the result is `no-view`. Declaring such a view next to an application's changes nothing for its calls.
+- `handoff.targets()` lists the screens that accept a kind of a view taken by default (every shared kind when no view
+  is), so a screen that only takes the light kind never shows among an application's own targets. `handoff.targets(view)`
+  lists the screens that accept that view's kind. The `targets` event fires when either list changed, with the default one.
+
+## Notes
+
+A note is a small block, text and freehand strokes, that a screen holds and sends to another with the same gesture as a
+view. `createNotes` keeps the notes of a screen and makes them travel through the app's own handoff (two handoffs on one
+transport do not work together). It registers a light view (kind `NOTE_KIND`, `'note'`), so receiving a note never touches
+the settings, menus or windows, and declaring it changes nothing for the calls that send the app's view. It draws nothing.
+
+```ts
+import { createNotes } from 'gesture-os/handoff'
+
+const notes = createNotes({
+  handoff,
+  name: 'Studio tab',                                    // the author shown on the other screens
+  store: { load: () => JSON.parse(localStorage.notes ?? 'null'), save: (d) => { localStorage.notes = JSON.stringify(d) } },
+})
+notes.on('change', draw)                                 // notes.list(): the same array until it changes
+const note = notes.create({ text: 'Call back' })
+notes.stroke(note.id, [0.1, 0.8, 0.4, 0.9])              // x0, y0, x1, y1... in 0..1 of the note's box
+await notes.send(note.id, notes.targets()[0].id)         // [{ ok: true, to, note, id, mode: 'move' }]
+```
+
+- **A note** is `{ id, text, strokes, at, pinned, page, author, from, t }`. `text` is plain text (never HTML; control
+  characters other than line breaks and tabs are removed). `at` is its top-left corner as shares of the host; the renderer
+  keeps it whole in view. `pin(id, page?)` sticks it (`page`: the app's own page id): a pinned note does not move, and
+  sending it sends a copy. `create({ page })` makes one pinned on that page.
+- **Sending.** `send(id, to)` takes one screen or several (`targets()`: those that accept notes) and resolves with one result
+  per screen. It moves the note: it leaves once the screens answered, if at least one confirmed it (several screens each get
+  a copy first). With `mode: 'copy'`, or when pinned, it stays. A note edited or drawn on while it was on its way stays too.
+  A handoff sends a view once at a time: further sends wait their turn.
+- **Receiving.** A new note is added near the middle, `from` the sender (`{ id, name }`), `author` whoever made it. A note
+  **sent back keeps its id**: if it is still here, its text and strokes are replaced and it keeps its place, pin, page and
+  author. `on('received')` gives `{ note, from, via?, updated }` (`via`: the edge it came through), `on('refused')` gives
+  `{ from, reason }` (`invalid`, `refused`, `sender-limit`, `limit`); the sender then keeps its note. `canReceive(note, ctx)`
+  refuses what the app does not want; `accept` of the handoff still decides who may send at all.
+- **Reply.** `reply(id)` sends it back to `from`: that peer while it is online, else the only screen with the same name (a
+  peer id does not survive a reload). `no-target` otherwise, and for a note made here.
+- **Dragging a note to an edge.** `notes.view` is the view to give the [spatial controller](#placing-devices-and-dragging-to-an-edge).
+  `aim(id)` names the note the next transfer carries and says its mode:
+
+  ```ts
+  const mode = notes.aim(note.id)                        // 'move', or 'copy' when pinned
+  spatial.start(at, { view: notes.view, mode })
+  // ... move, then end(at); afterwards: notes.aim(null)
+  ```
+
+  The option `preview(note)` gives the picture shown on the target while the note is dragged to it (a `data:image/...` of
+  at most 64 KB); without it the target shows its plain card.
+
+- **Keeping them.** `store.load()` is read once at creation and `store.save(data)` called after each change; errors are
+  caught and logged, damaged entries left out. `restore(data)` replaces the notes with what a store holds now (another tab
+  wrote it) without saving back; `snapshot()` is what `save` gets.
+- **Limits** (`NOTE_LIMITS`): 1000 characters, 200 strokes and 4000 points a note, 30 notes a screen, 3 notes received from
+  one sender and still here (an update does not count). Past them a note received is refused, not cut.
+
+A runnable page is in [`examples/notes/`](../examples/notes/) (open it in two tabs).
 
 - **Move or copy.** `send(id)` moves, `send(id, { mode: 'copy' })` and `copy(id)` copy. On a move the source's `close()` is
   called only after the target applied the view and answered; on a refusal, a timeout (`timeoutMs`, 8 s), a `cancel()` or a

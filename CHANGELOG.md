@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-rc.12 (2026-12-23)
+
+Notes between screens, over a light kind of handoff view. Everything else of rc.11 below is unchanged.
+
+- Handoff: a light view. `HandoffView.parts` (`false`, or a list among `'settings'`, `'layout'`, `'panels'`; type `HandoffPart`) says which parts travel with it: one left out is neither captured on the source nor restored on the target, where the registered view decides. `HandoffView.implicit: false`: the view is never the one taken when `view` is omitted, it must be named, so it can be declared next to an application's view without changing anything for its calls. `handoff.targets(view)` lists the screens that accept that view's kind, and `handoff.targets()` only those of the views taken by default, so a screen that only takes a light kind is not among an application's own targets (unchanged when no view sets `implicit`). Guide *Light views* in `docs/handoff.md`. Additive.
+- Handoff: notes. `createNotes({ handoff, name?, store?, canReceive?, preview? })` (`gesture-os/handoff`, with `NOTE_KIND` and `NOTE_LIMITS`) holds small blocks of text and freehand strokes and sends them to other screens through the app's handoff, without touching their settings, menus or windows: move, copy or pinned, several screens, reply, a note sent back updates in place, drag to an edge with `aim(id)` and `notes.view`. Nothing is drawn. `HydrateContext` has an optional `via`. Guide *Notes* in `docs/handoff.md`, example `examples/notes/`. Additive.
+
 ## 0.9.0-rc.11 (2026-12-23)
 
 A tile of the home can be opened. Everything else of rc.10 below is unchanged.

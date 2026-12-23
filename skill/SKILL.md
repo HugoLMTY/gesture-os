@@ -107,6 +107,7 @@ A free page (windows of applications placed in pixels, zones of layout, controls
 4. Targets come from `handoff.targets()` / `on('targets')`; draw them as chips with Move and Copy. Keys and gestures start a transfer with the commands `handoff.send`, `handoff.copy`, `handoff.cancel`.
 
 5. To drag the view towards a screen edge, place the devices once (`createHandoffSpatial({ handoff, transport, device, size, store })`, `spatial.place(rect, device)`; `approxSizeMm` for the size) and feed `spatial.start/move/end/cancel` from the `<item>:drag` stream of a layout item with `drag: true` (host coordinates). Draw from `spatial.aim`, `on('incoming')` or `trackHandoffSpatial(el, spatial)` (`data-gos-handoff*`, `--gos-handoff-*`); the library draws nothing. Never write a second preview protocol. The plan can fill itself: `watchEdgeEntries(host, spatial)` plus `on('pairing')` (ask with `acceptPairing(id)` / `declinePairing(id)`, never place silently unless `autoAccept`), and a hand or key reaches a neighbour through the commands `handoff.throw` / `handoff.throwRight`... bound in the bindings JSON (no new mechanism).
+6. Short notes sent between screens (text, a sketch) are `createNotes({ handoff })` on the app's own handoff, not a second handoff nor a kind of your own: `create`, `edit`, `stroke`, `send(id, peer)`, `reply(id)`, `aim(id)` with `notes.view` for a drag to an edge. It draws nothing; render `list()` and never put a note's text in as HTML.
 
 ## Presence (`gesture-os/presence`)
 

@@ -605,7 +605,7 @@ malformed `body` is ignored, never answered with an error: a newer version must 
   A target is a peer that said hello with at least one kind this screen can send.
 - `offer` `{ id, mode: 'move' | 'copy', state, via? }` to one peer. `id` is unique per transfer. `state` is
   `{ v: 1, kind, content, settings, layout, panels, size }`: `settings`, `layout` and `panels` are the `snapshot()` of the
-  parts the source has (null when it has none), `size` is `{ width, height }` or null. `kind` must be registered on the
+  parts the source has (null when it has none, or when the view does not take that part: `parts`), `size` is `{ width, height }` or null. `kind` must be registered on the
   target, `accept` must agree (default: peers of kind `own`), and the state version must be 1.
   `via` is optional: `{ edge: 'left' | 'right' | 'top' | 'bottom', pos }`, the target's own edge the view came through and the
   0..1 position along it (spatial handoff). The target validates it (anything else is dropped, `pos` is clamped) and hands
@@ -624,9 +624,18 @@ malformed `body` is ignored, never answered with an error: a newer version must 
 - The target remembers the ids of the recent offers it applied (64): an offer with a known id is acked again and not applied
   twice, so a source may retry. An id the source cancelled before it arrived is dropped.
 - Restores are lenient by nature: `os`, `layout` and `panels` ignore what they do not know, and the protocol adds no
-  strictness. A part that the target does not have is skipped.
+  strictness. A part that the target does not have is skipped, and so is a part the view registered on the target does not
+  take (`parts`), whatever the state received holds: the sender is not believed.
 - A `bridge` peer (`PeerKind` `'bridge'`, see Relay) is accepted by the default `accept` hook. A screen that does not know
   a message type ignores it.
+
+## Notes (`createNotes`)
+No message of its own: a note is an offer of kind `note`, a view that takes no part (`settings`, `layout` and `panels` are
+null and never restored). `content` is `{ v: 1, id, text, strokes, author }`: `id` 1 to 128 characters, `text` at most 1000
+code points, `strokes` at most 200 arrays of `x0, y0, x1, y1...` in 0..1 (at least two points each, 4000 points in all),
+`author` a name or null. Anything else is answered with a `nack` `failed` (too long or too many is refused, never cut; control
+characters other than `\n` and `\t` are removed). A note with an `id` the target holds replaces its text and strokes. A target
+also refuses a new note past 30 notes held, or 3 held from that sender.
 
 ## Spatial messages (`createHandoffSpatial`)
 Same channel, same rules (unknown or malformed: ignored). They carry the plan of the person's screens and a live preview

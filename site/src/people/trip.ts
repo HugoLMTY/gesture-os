@@ -17,8 +17,8 @@ export const TRIP: [Person, ...Person[]] = [
   {
     id: 'nour',
     name: { en: 'Nour', fr: 'Nour' },
-    place: { en: 'editing a film', fr: 'au montage' },
-    how: { en: 'a clip from phone to computer, with a finger', fr: 'un clip du téléphone à l’ordinateur, au doigt' },
+    place: { en: 'at the studio', fr: 'au studio' },
+    how: { en: 'from phone to computer, with a finger', fr: 'du téléphone à l’ordinateur, au doigt' },
     input: 'touch',
     scene: defineAsyncComponent(() => import('../scenes/trip/StudioScene.vue')),
     beats: ['pick', 'grab', 'cross', 'land', 'placed'],

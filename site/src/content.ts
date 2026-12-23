@@ -1,5 +1,6 @@
 import { defineAsyncComponent, type Component } from 'vue'
 import { KITCHEN } from './people/kitchen'
+import { LIVING } from './people/living'
 import type { Text } from './shell/i18n'
 import { TEAM } from './people/team'
 import { CLASS } from './people/class'
@@ -111,9 +112,10 @@ export const DAY: Moment[] = [
       fr: 'L’heure, la lampe, le film du soir : de grandes tuiles qu’on atteint du canapé, manette en main. La lumière baisse, le film s’agrandit.',
     },
     scene: LivingScene,
-    beats: ['home', 'right', 'aim', 'lamp', 'choose', 'film', 'watch'],
-    rest: 'aim',
+    beats: LIVING[0].beats,
+    rest: LIVING[0].rest,
     close: true,
+    people: LIVING,
   },
 ]
 

@@ -1,5 +1,6 @@
 <!-- Paco: a meeting room seen from the back. A chart goes out the top of the laptop and comes in the bottom of the wall
-     screen, so the movement is upward, and the others look up with it. -->
+     screen, so the movement is upward, and the others look up with it. The two facing edges light up and ring as in the
+     handoff of TripScene; each bar is inside its screen and before the chart, which passes over it. -->
 <template>
   <svg class="s-o d-ev-clock d-z1 d-scenery" viewBox="0 0 100 100" :style="at(66, 46, 96, 96)">
     <circle cx="50" cy="50" r="46" class="d-ev-clock__face" />
@@ -11,20 +12,24 @@
   </svg>
 
   <div class="s-o d-tv d-ev-wall d-z2 d-scenery" :style="at(220, 28, 560, 220)">
+    <i class="s-o s-glow" :style="at(20, 206, 520, 14, { show: is('push', 'cross') })" />
     <!-- Waiting: the slide of the meeting. -->
     <div class="s-o d-ev-agenda" :style="at(40, 36, 480, 150, { show: !on })">
       <b>{{ fr ? 'Réunion de 18 h' : '6 pm meeting' }}</b><i class="s-ln" style="width: 62%" /><i class="s-ln" style="width: 46%" />
     </div>
     <b class="s-o d-ev-title" :style="at(40, 16, undefined, undefined, { show: span('show') })">{{ fr ? 'Visites' : 'Visitors' }}</b>
     <div class="s-o d-ev-up" :class="{ 'd-ev-up--coming': !looking }" :style="big"><Chart /></div>
+    <i class="s-o s-wave" :class="{ on: ringing }" :style="at(348, 220, 0, 0)" />
   </div>
 
   <i class="s-o d-ev-table d-z3 d-scenery" :style="at(82, 454, 836, 42)" />
   <div class="s-o d-tablet d-ev-laptop d-z3 d-scenery" :style="at(354, 298, 292, 144)">
+    <i class="s-o s-glow" :style="at(20, 0, 252, 14, { show: is('push', 'cross') })" />
     <b class="s-o" :style="at(16, 14)">Notes</b>
     <i v-for="(w, k) in [104, 90, 110, 74]" :key="k" class="s-o s-ln" :style="at(16, 48 + k * 22, w, 8)" />
     <i class="s-o d-ev-slot" :style="at(150, 24, 126, 100, { show: !is('notes') })" />
     <div class="s-o d-ev-mine" :style="at(154, 24, 118, 100, { show: is('notes') })"><Chart /></div>
+    <i class="s-o s-wave" :class="{ on: ringing }" :style="at(214, 0, 0, 0)" />
   </div>
   <i class="s-o d-ev-base d-z3 d-scenery" :style="at(330, 441, 340, 15)" />
 
@@ -43,16 +48,13 @@
   <!-- What the others make of it. -->
   <div class="s-o d-ev-say d-z4" :style="at(800, 304, undefined, undefined, { show: is('talk'), scale: is('talk') ? 1 : 0.7 })">{{ fr ? 'Bravo !' : 'Nice one!' }}</div>
   <div class="s-o d-ev-fly d-z3 d-scenery" :class="{ 'd-ev-fly--half': is('cross') }" :style="card"><div><Chart /></div></div>
-  <svg class="s-o d-ev-way d-zm" :class="{ on: is('push', 'cross') }" viewBox="0 0 40 60" :style="at(650, 244, 36, 54)">
-    <path d="M20 56V8M6 22L20 8l14 14" />
-  </svg>
   <Pointer class="d-z3 d-scenery" name="Paco" color="#6d3fc4" :x="pointer[0]" :y="pointer[1]" :down="is('grab', 'push', 'cross')" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import Pointer from '../../stage/Pointer.vue'
-import { at } from '../../stage/beats'
+import { at, stopped } from '../../stage/beats'
 import { useScene } from '../../stage/scene'
 import Chart from './Chart.vue'
 
@@ -64,6 +66,8 @@ const { is, span, fr } = useScene()
 /** The wall shows the chart, or is about to. */
 const on = computed(() => span('cross'))
 const looking = computed(() => span('show'))
+// The rest beat is the crossing, and the stage's still rule does not reach the rings' pseudo-elements.
+const ringing = computed(() => is('cross') && !stopped.value)
 // The wall's copy. Before the crossing it is hidden under the bottom edge; at the loop's end it fades where it is.
 const big = computed(() => {
   if (is('push')) return at(292, 236, 112, 96, { show: false })

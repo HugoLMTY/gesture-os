@@ -66,6 +66,9 @@ await handoff.send(peer, { view: clip })        // the clip, and only its conten
 - `implicit: false` keeps a view out of the choice made when `view` is omitted (`send`, `copy`, `view()`, `capture`, the
   commands `handoff.send` and `handoff.copy`, the spatial controller). The default then stays the only other view; with none
   left, or several, the result is `no-view`. Declaring such a view next to an application's changes nothing for its calls.
+- `handoff.targets()` lists the screens that accept a kind of a view taken by default (every shared kind when no view
+  is), so a screen that only takes the light kind never shows among an application's own targets. `handoff.targets(view)`
+  lists the screens that accept that view's kind. The `targets` event fires when either list changed, with the default one.
 
 ## Notes
 
@@ -111,6 +114,9 @@ await notes.send(note.id, notes.targets()[0].id)         // [{ ok: true, to, not
   spatial.start(at, { view: notes.view, mode })
   // ... move, then end(at); afterwards: notes.aim(null)
   ```
+
+  The option `preview(note)` gives the picture shown on the target while the note is dragged to it (a `data:image/...` of
+  at most 64 KB); without it the target shows its plain card.
 
 - **Keeping them.** `store.load()` is read once at creation and `store.save(data)` called after each change; errors are
   caught and logged, damaged entries left out. `restore(data)` replaces the notes with what a store holds now (another tab

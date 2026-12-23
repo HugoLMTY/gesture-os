@@ -102,7 +102,11 @@ export interface HandoffOptions {
 
 export interface Handoff {
   register(key: object, view: HandoffView): () => void
-  targets(): Target[]
+  /**
+   * The screens a view can go to. Without `view`: those that accept a kind of a view taken by default (all the kinds
+   * registered when no view is). With `view`: those that accept the kind of that registered view.
+   */
+  targets(view?: object): Target[]
   /** `via` and `id` are for the spatial controller: the edge the view comes through, and the transfer id announced by its live preview. */
   send(target: string, opts?: { mode?: HandoffMode; view?: object; via?: Via; id?: string }): Promise<TransferResult>
   /** The registered view (when `key` is omitted: the only one whose `implicit` is not false), or null. */
@@ -152,7 +156,8 @@ export function createHandoff(o: HandoffOptions): Handoff {
   const cancelled = new Set<string>()                     // offers the source cancelled
   const listeners = new Map<keyof HandoffEvents, Set<(e: never) => void>>()
   const unsubs: (() => void)[] = []
-  let targetList: Target[] = []
+  let targetList: Target[] = []                           // the default list: `targets()`
+  let allTargets: Target[] = []                           // every screen that shares a kind with this one
   let sentKinds = ''
   let counter = 0
   let destroyed = false
@@ -164,6 +169,11 @@ export function createHandoff(o: HandoffOptions): Handoff {
   const peerOf = (id: string): Peer | undefined => tr.peers().find((p) => p.id === id)
 
   // ---- targets and hellos ----
+  /** The kinds the default list is made of: those of the views taken by default, or all of them when there is none. */
+  const usualKinds = (): string[] => {
+    const usual = [...views.values()].filter((r) => r.view.implicit !== false)
+    return usual.length === 0 ? myKinds() : [...new Set(usual.map((r) => r.view.kind))]
+  }
   const refreshTargets = () => {
     const mine = myKinds()
     const next: Target[] = []
@@ -174,8 +184,13 @@ export function createHandoff(o: HandoffOptions): Handoff {
       if (kinds.length === 0) continue
       next.push(p.meta === undefined ? { id: p.id, name: p.name, kind: p.kind, kinds } : { id: p.id, name: p.name, kind: p.kind, kinds, meta: p.meta })
     }
-    if (JSON.stringify(next) === JSON.stringify(targetList)) return
-    targetList = next
+    const usual = usualKinds()
+    const list = next.filter((t) => t.kinds.some((k) => usual.includes(k)))
+    // The event goes out when any screen changed, also one that only takes a kind named by `view`: `targets(view)` is read again then.
+    const same = JSON.stringify(list) === JSON.stringify(targetList)
+    if (same && JSON.stringify(next) === JSON.stringify(allTargets)) return
+    allTargets = next
+    if (!same) targetList = list
     emit('targets', targetList)
   }
   const hello = (to?: string) => {
@@ -378,7 +393,11 @@ export function createHandoff(o: HandoffOptions): Handoff {
       kindsChanged()
       return () => { if (views.get(key) === reg) { views.delete(key); kindsChanged() } }
     },
-    targets: () => targetList,
+    targets: (view) => {
+      if (view === undefined) return targetList
+      const reg = views.get(view)
+      return reg ? allTargets.filter((t) => t.kinds.includes(reg.view.kind)) : []
+    },
     view: (key) => { const r = resolveView(key); return 'view' in r ? r.view : null },
     send: (target, opts) => { const r = begin(target, opts); return 'fail' in r ? Promise.resolve(r.fail) : r.promise },
     copy: (target, opts) => api.send(target, { ...opts, mode: 'copy' }),
@@ -414,6 +433,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
       unsubs.length = 0
       listeners.clear(); views.clear(); known.clear(); announced.clear()
       targetList = []
+      allTargets = []
     },
   }
   function kindsChanged() {

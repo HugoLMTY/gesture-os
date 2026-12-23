@@ -392,3 +392,22 @@ test('destroy takes the view off the handoff and ends what waits', async () => {
   assert.equal(A.n.create(), null)
   assert.deepEqual(B.n.targets(), [])
 })
+
+test('preview draws the note named by aim, and notes.targets() lists the screens that take notes only too', async () => {
+  const hub = createMemoryHub()
+  const drawn: string[] = []
+  const A = screen(hub, 'a', { preview: (n) => { drawn.push(n.text); return `data:image/svg+xml,${n.id}` } })
+  const B = screen(hub, 'b')
+  const doc = fakeView('doc', 'content')
+  A.h.register({}, doc.view)                                  // `a` has a usual view, `b` only takes notes
+  await settle(hub)
+  assert.deepEqual(A.h.targets(), [])
+  assert.deepEqual(A.n.targets().map((t) => t.id), ['b'])
+  const view = A.h.view(A.n.view)!
+  assert.equal(await view.preview!(), null)                   // nothing aimed
+  const note = A.n.create({ text: 'seen' })!
+  A.n.aim(note.id)
+  assert.equal(await view.preview!(), `data:image/svg+xml,${note.id}`)
+  assert.deepEqual(drawn, ['seen'])
+  assert.equal(B.h.view(B.n.view)!.preview, undefined)        // no option, no picture
+})

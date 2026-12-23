@@ -124,3 +124,43 @@ test('the spatial controller drags the implicit view, or the one named', async (
   assert.deepEqual(kinds, ['clip', 'doc'])
   A.sp.destroy(); B.sp.destroy()
 })
+
+test('targets() lists the screens of the views taken by default; targets(view) those of that view', async () => {
+  const hub = createMemoryHub()
+  const commands = createCommands()
+  const A = side(hub, 'a', { commands }); const B = side(hub, 'b'); const C = side(hub, 'c')
+  const doc = reg(A, 'doc'); const clip = reg(A, 'clip', { implicit: false })
+  reg(B, 'doc'); reg(B, 'clip', { implicit: false })
+  const seen: string[][] = []
+  A.h.on('targets', (list) => seen.push(list.map((t) => t.id)))
+  reg(C, 'clip', { implicit: false })                         // a screen that only takes the light kind
+  await tick()
+  assert.deepEqual(A.h.targets().map((t) => t.id), ['b'])
+  assert.deepEqual(A.h.targets(doc.key).map((t) => t.id), ['b'])
+  assert.deepEqual(A.h.targets(clip.key).map((t) => t.id).sort(), ['b', 'c'])
+  assert.deepEqual(A.h.targets({}), [])                       // not a registered view
+  assert.deepEqual(A.h.targets().find((t) => t.id === 'b')?.kinds.sort(), ['clip', 'doc'])
+  // The event tells about `c` too, with the default list: `targets(view)` is read again then.
+  assert.deepEqual(seen.at(-1), ['b'])
+  assert.ok(seen.length >= 1)
+  // The command without `to` still finds its one target.
+  const docB = B.log.length
+  assert.equal(commands.run('handoff.copy', { source: 'app' }), true)
+  await tick()
+  assert.ok(B.log.length > docB)
+  // With no view taken by default, the default list is every screen that shares a kind.
+  assert.deepEqual(C.h.targets().map((t) => t.id).sort(), ['a', 'b'])
+})
+
+test('notes-like kinds never change the default list of a screen that has a usual view', async () => {
+  const hub = createMemoryHub()
+  const A = side(hub, 'a'); const C = side(hub, 'c')
+  reg(A, 'doc')
+  reg(C, 'clip', { implicit: false })
+  await tick()
+  assert.deepEqual(A.h.targets(), [])
+  const clip = reg(A, 'clip', { implicit: false })
+  await tick()
+  assert.deepEqual(A.h.targets(), [])
+  assert.deepEqual(A.h.targets(clip.key).map((t) => t.id), ['c'])
+})

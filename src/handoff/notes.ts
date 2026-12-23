@@ -64,6 +64,11 @@ export interface NotesOptions {
   store?: NotesStore
   /** Asked for each note received, as it would be held here; false refuses it (the sender keeps it). Default: accept all. */
   canReceive?: (note: Note, ctx: HydrateContext) => boolean
+  /**
+   * A small picture of the note named by `aim` (a `data:image/...` of at most 64 KB), shown on the target while the note is
+   * dragged to it through the spatial controller. Default: no picture.
+   */
+  preview?: (note: Note) => string | null | Promise<string | null>
   now?: () => number
   newId?: () => string
 }
@@ -308,6 +313,10 @@ export function createNotes(o: NotesOptions): Notes {
     },
     close() { if (flight) leave(flight) },
   }
+  if (o.preview) {
+    const draw = o.preview
+    view.preview = () => { const n = aimed === null ? null : get(aimed); return n ? draw(copyOf(n)) : null }
+  }
 
   unsubs.push(handoff.register(view, view))
   unsubs.push(handoff.on('sent', (e) => {
@@ -422,7 +431,7 @@ export function createNotes(o: NotesOptions): Notes {
       return n.pinned ? change(id, { pinned: false, page: null }) : true
     },
     close: remove,
-    targets: () => handoff.targets().filter((t) => t.kinds.includes(NOTE_KIND)),
+    targets: () => handoff.targets(view),
     send(id, to, opts = {}) {
       const targets = [...new Set(typeof to === 'string' ? [to] : to)]
       const job = queue.then(() => sendNow(id, targets, opts.mode))

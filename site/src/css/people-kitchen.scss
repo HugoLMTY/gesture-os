@@ -1,0 +1,419 @@
+// The scenes of 07:30 (scenes/kitchen/). Units of the 1000 × 520 stage, as in page.scss.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+
+.s-stage .d-am-cam {
+  stroke: none;
+
+  rect {
+    fill: #16191b;
+  }
+  circle {
+    fill: #5b656b;
+    transition: fill 0.35s;
+
+    &.on {
+      fill: var(--primary);
+      stroke: #fff;
+      stroke-width: 2;
+    }
+  }
+}
+.s-stage .d-am-trail {
+  stroke: color-mix(in srgb, var(--foreground) 55%, transparent);
+  stroke-width: 5;
+}
+.s-stage .d-am-floor {
+  stroke: color-mix(in srgb, var(--foreground) 45%, transparent);
+  stroke-width: 3;
+}
+
+// ---- the workshop
+.s-stage .d-am-tools {
+  stroke: color-mix(in srgb, var(--foreground) 72%, transparent);
+  stroke-width: 5;
+
+  .d-am-rail {
+    stroke-width: 8;
+  }
+}
+.s-stage .d-am-bike {
+  stroke: var(--foreground);
+  stroke-width: 3;
+  overflow: visible;
+
+  .d-am-tyre {
+    stroke: color-mix(in srgb, var(--foreground) 76%, #6d777d);
+    stroke-width: 13;
+  }
+  .d-am-spokes {
+    stroke-width: 1.4;
+    opacity: 0.45;
+  }
+  .d-am-frame {
+    stroke: color-mix(in srgb, var(--s-coral) 84%, #000);
+    stroke-width: 13;
+  }
+  .d-am-saddle {
+    fill: var(--foreground);
+  }
+  .d-am-ring {
+    stroke-width: 7;
+    stroke-dasharray: 5 5;
+  }
+  .d-am-crank {
+    stroke-width: 7;
+  }
+  .d-am-chain {
+    stroke-width: 4;
+    stroke-dasharray: 7 4;
+  }
+  .d-am-part {
+    fill: var(--card);
+  }
+  .d-am-cage {
+    stroke-width: 9;
+  }
+  .d-am-pulley-real,
+  .d-am-bolt-real {
+    transition: fill 0.4s;
+  }
+  .d-am-bolt-real {
+    fill: var(--foreground);
+    stroke: none;
+  }
+  .d-am-pulley-real.on,
+  .d-am-bolt-real.on {
+    fill: var(--primary);
+  }
+  .d-am-here {
+    stroke: var(--primary);
+    stroke-width: 4;
+    stroke-dasharray: 9 8;
+  }
+  .d-am-stand {
+    stroke: #6d777d;
+    stroke-width: 12;
+  }
+  .d-am-clamp {
+    fill: #6d777d;
+  }
+}
+.d-page .d-am-screen,
+.d-page .d-am-panel {
+  background: var(--card);
+}
+.s-stage .d-am-screen svg,
+.s-stage .d-am-panel svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 2.5;
+
+  text {
+    fill: currentColor;
+    stroke: none;
+    font-family: var(--s-title);
+    font-weight: 650;
+  }
+}
+.s-stage .d-am-screen {
+  .d-am-title {
+    font-size: 25px;
+  }
+  .d-am-count {
+    font-size: 31px;
+  }
+  .d-am-seg {
+    fill: color-mix(in srgb, var(--foreground) 16%, transparent);
+    stroke: none;
+    transition: fill 0.4s;
+
+    &.on {
+      fill: var(--primary);
+    }
+  }
+  .d-am-axis {
+    stroke: color-mix(in srgb, var(--foreground) 45%, transparent);
+    stroke-dasharray: 9 7;
+    transition: opacity 0.4s;
+
+    &.away {
+      opacity: 0;
+    }
+  }
+  .d-am-bit {
+    transition: transform 0.8s $ease, opacity 0.4s;
+
+    &.faint {
+      opacity: 0.1;
+    }
+    &.gone {
+      opacity: 0.45;
+    }
+  }
+  .d-am-metal {
+    fill: color-mix(in srgb, var(--foreground) 16%, var(--card));
+  }
+  .d-am-bolt,
+  .d-am-pulley {
+    fill: color-mix(in srgb, var(--foreground) 16%, var(--card));
+    transition: transform 0.8s $ease, fill 0.4s;
+
+    &.on {
+      fill: var(--primary);
+    }
+  }
+  .d-am-thread {
+    fill: none;
+  }
+  .d-am-hole {
+    fill: var(--card);
+  }
+  .d-am-strip {
+    fill: var(--muted);
+    stroke: none;
+  }
+  .d-am-do {
+    font-size: 27px;
+    opacity: 0;
+    transition: opacity 0.3s;
+
+    &.on {
+      opacity: 1;
+    }
+  }
+  .d-am-torque {
+    opacity: 0;
+    translate: 24px 0;
+    transition: opacity 0.35s, translate 0.6s $ease;
+
+    &.on {
+      opacity: 1;
+      translate: 0 0;
+      transition-delay: 0.25s;
+    }
+    rect {
+      fill: var(--card);
+      stroke: var(--primary);
+      stroke-width: 4;
+    }
+  }
+  .d-am-torque__label {
+    font-size: 17px;
+    font-weight: 500;
+  }
+  .d-am-torque__value {
+    font-size: 31px;
+  }
+}
+.d-am-hold {
+  z-index: 61;
+}
+
+// ---- the museum
+.s-stage .d-am-case {
+  stroke: var(--foreground);
+  stroke-width: 2.5;
+
+  .d-am-glass {
+    fill: color-mix(in srgb, var(--card) 62%, transparent);
+  }
+  .d-am-light {
+    fill: color-mix(in srgb, #ffd36b 28%, transparent);
+    stroke: none;
+  }
+  .d-am-shine {
+    stroke: color-mix(in srgb, var(--foreground) 22%, transparent);
+    stroke-width: 4;
+  }
+  .d-am-cap,
+  .d-am-base {
+    fill: #3c464c;
+  }
+  .d-am-plinth {
+    fill: color-mix(in srgb, var(--foreground) 14%, var(--card));
+  }
+  .d-am-plate {
+    fill: var(--card);
+  }
+  .d-am-plate__ink {
+    stroke: color-mix(in srgb, var(--foreground) 60%, transparent);
+  }
+  .d-am-clay {
+    fill: #cf6a3d;
+    stroke: #2a130a;
+    stroke-width: 3;
+    transition: stroke 0.35s, stroke-width 0.35s;
+  }
+  .d-am-handle {
+    stroke: #b65830;
+    stroke-width: 10;
+  }
+  .d-am-band {
+    fill: #2a130a;
+    stroke: none;
+  }
+  .d-am-key {
+    stroke: #e8955f;
+    stroke-width: 2.5;
+  }
+  .d-am-rays {
+    stroke: #2a130a;
+    stroke-width: 3;
+  }
+  .d-am-amphora.on .d-am-clay {
+    stroke: var(--primary);
+    stroke-width: 7;
+  }
+}
+.s-stage .d-am-rope {
+  .d-am-cord {
+    stroke: #a8283a;
+    stroke-width: 11;
+  }
+  .d-am-post {
+    stroke: #8a6a22;
+    stroke-width: 8;
+  }
+  .d-am-knob {
+    fill: #c99a35;
+    stroke: #8a6a22;
+    stroke-width: 3;
+  }
+}
+.s-stage .d-am-foot {
+  fill: #16191b;
+  stroke: none;
+}
+.s-stage .d-am-panel {
+  svg > * {
+    transition: opacity 0.4s;
+  }
+  &.dim svg > * {
+    opacity: 0.28;
+  }
+  .d-am-line {
+    stroke: color-mix(in srgb, var(--foreground) 30%, transparent);
+    stroke-width: 4;
+  }
+  .d-am-dot {
+    fill: color-mix(in srgb, var(--foreground) 30%, var(--card));
+    stroke: none;
+    transition: fill 0.4s;
+
+    &.on {
+      fill: var(--primary);
+    }
+  }
+  .d-am-marker {
+    stroke: var(--primary);
+    stroke-width: 4;
+    transition: transform 0.8s $ease, opacity 0.4s;
+  }
+  .d-am-slide {
+    transition: transform 0.8s $ease, opacity 0.4s;
+  }
+  // The loop's way back is two cards long: slower, and with no overshoot.
+  &.rewind :is(.d-am-slide, .d-am-marker) {
+    transition: transform 1.4s cubic-bezier(0.45, 0, 0.25, 1), opacity 0.4s;
+  }
+  .d-am-sheet {
+    fill: var(--muted);
+    stroke: none;
+  }
+  .d-am-art {
+    color: #14181a;
+    stroke-width: 3.5;
+
+    rect {
+      stroke: none;
+    }
+    &--0 rect {
+      fill: #ffd9b8;
+    }
+    &--1 rect {
+      fill: #bfe0f4;
+    }
+    &--2 rect {
+      fill: #7fb0c9;
+    }
+  }
+  .d-am-year {
+    font-size: 32px;
+  }
+  .d-am-what {
+    font-size: 21px;
+    font-weight: 500;
+  }
+  .d-am-ink {
+    stroke: color-mix(in srgb, var(--foreground) 20%, transparent);
+    stroke-width: 8;
+  }
+}
+.s-stage .d-am-leader {
+  stroke: var(--primary);
+  stroke-width: 4;
+
+  circle {
+    fill: var(--primary);
+    stroke: #fff;
+    stroke-width: 3;
+  }
+}
+.d-am-pinched {
+  z-index: 61;
+  box-sizing: border-box;
+  border: u(5) solid var(--primary);
+  border-radius: 50%;
+}
+.d-am-card {
+  z-index: 35;
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  gap: u(7);
+  padding: u(16) u(22);
+  border: u(5) solid var(--primary);
+  border-radius: u(18);
+  background: var(--card);
+  box-shadow: 0 u(20) u(36) rgb(0 0 0 / 0.24);
+  white-space: nowrap;
+
+  b {
+    font: 650 u(38) / 1.1 var(--s-title);
+  }
+  em {
+    font: 500 u(18) var(--s-mono);
+    font-style: normal;
+    opacity: 0.75;
+  }
+  p {
+    font-size: u(23);
+  }
+}
+
+// The night's ground is dark and red-brown: the greys, the gold and the red rope are lifted to stay apart from it.
+.body--dark .s-stage {
+  .d-am-bike {
+    .d-am-frame {
+      stroke: var(--s-coral);
+    }
+    .d-am-stand {
+      stroke: #929da4;
+    }
+    .d-am-clamp {
+      fill: #929da4;
+    }
+  }
+  .d-am-rope {
+    .d-am-cord {
+      stroke: #e0566a;
+    }
+    .d-am-post,
+    .d-am-knob {
+      stroke: #c99a35;
+    }
+  }
+}

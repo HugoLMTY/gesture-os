@@ -1,4 +1,5 @@
 import { defineAsyncComponent, type Component } from 'vue'
+import { KITCHEN } from './people/kitchen'
 import type { Text } from './shell/i18n'
 import ClassScene from './scenes/ClassScene.vue'
 import KitchenScene from './scenes/KitchenScene.vue'
@@ -96,9 +97,10 @@ export const DAY: Moment[] = [
       fr: 'Un balayage de la main dans l’air, et la recette avance. Un pincement tenu, et le minuteur part. Personne n’a touché l’écran.',
     },
     scene: KitchenScene,
-    beats: ['open', 'flick', 'ready', 'flick2', 'timer', 'run'],
-    rest: 'run',
+    beats: KITCHEN[0].beats,
+    rest: KITCHEN[0].rest,
     close: true,
+    people: KITCHEN,
   },
   {
     hour: '10:00',

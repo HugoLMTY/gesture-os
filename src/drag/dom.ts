@@ -359,11 +359,13 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
   /**
    * Scrolls the scroller that has room to go the way the pointer asks, else the window; true when something moved. The
    * scrollers looked at are those around the element under the pointer, then those around the dragged source (a pointer
-   * that goes a little beyond the edge of a list, over its toolbar, still scrolls the list).
+   * that goes a little beyond the edge of a list, over its toolbar, still scrolls the list). Over `[data-gos-no-scroll]`
+   * (a target at the edge of the screen) nothing scrolls.
    */
   const scrollStep = (c: Cur): boolean => {
     if (!scrollOpt || !doc || !win) return false
     const start = doc.elementFromPoint(c.x, c.y)
+    if (isEl(start) && start.closest('[data-gos-no-scroll]')) return false
     const chain = [...scrollersOf(isEl(start) ? start : null), ...scrollersOf(c.src)]
     for (const p of new Set(chain)) {
       const r = p.getBoundingClientRect()

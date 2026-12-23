@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Handoff: a screen that starts again under the same peer id (a page reloaded within the relay's resume window) sees the other screens again. Its first hello now asks (`ask: true`) and a screen that already knew it answers; an answer never asks back.
+
 ## 0.9.0-rc.14 (2026-12-23)
 
 A refused note says why. Everything else of rc.13 below is unchanged.

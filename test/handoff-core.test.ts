@@ -486,3 +486,21 @@ test('a state is plain JSON: what the target gets is a copy', async () => {
   const s: HandoffState = await A.h.capture()
   assert.equal(s.kind, 'doc')
 })
+
+test('a screen that starts again under the same peer id asks, and is told the kinds of those that already knew it', async () => {
+  const counts = { hello: 0 }
+  const hub = createMemoryHub({ drop: (env) => { if (env.type === 'hello') counts.hello++; return false } })
+  const transport = hub.join({ id: 'a', name: 'a' })
+  const first = createHandoff({ transport })
+  first.register({}, fakeView('doc', 1).view)
+  const B = screen(hub, 'b', 'doc', 2)
+  assert.equal(first.targets().length, 1)
+  // The page reloads inside the link's resume window: same transport peer, a new handoff that knows nobody. B saw no peer change.
+  first.destroy()
+  const before = counts.hello
+  const again = createHandoff({ transport })
+  again.register({}, fakeView('doc', 3).view)
+  assert.deepEqual(again.targets().map((t) => t.id), ['b'])
+  assert.deepEqual(B.h.targets().map((t) => t.id), ['a'])
+  assert.ok(counts.hello - before <= 4, `too many hellos: ${counts.hello - before}`)   // the ask, B's answer, the answer to a first hello, the kinds change
+})

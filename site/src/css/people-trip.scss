@@ -4,10 +4,10 @@
 }
 
 // Flat drawings keep their own fills: `.s-stage svg` would outline them.
-.s-stage :is(.d-ev-photo, .d-ev-chips, .d-ev-camera, .d-ev-mate) {
+.s-stage :is(.d-ev-shot, .d-ev-clap, .d-ev-phones, .d-ev-mate) {
   stroke: none;
 }
-.s-stage .d-ev-photo {
+.s-stage .d-ev-shot {
   width: 100%;
   height: 100%;
 }
@@ -45,51 +45,133 @@
   border: 1.5px solid #6d767e;
   border-radius: u(5);
 }
-.d-ev-page {
+.d-ev-editor {
   position: absolute;
   inset: 0;
   background: var(--card);
+}
+.d-ev-panel,
+.d-ev-line {
+  border-radius: u(8);
+  background: var(--muted);
+}
+.d-ev-monitor {
+  border-radius: u(6);
+  background: #15181a;
+}
+.d-ev-time {
+  font: 600 u(17) / 1 var(--s-mono);
+  white-space: nowrap;
+}
+.s-stage :is(.d-ev-go, .d-ev-play svg) {
+  fill: currentColor;
+}
+.d-ev-tick {
+  background: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+// A clip on the timeline: its frames side by side, its sound under it.
+.d-ev-cut {
+  display: flex;
+  gap: u(2);
+  overflow: clip;
+  border: u(3) solid #8b5fe0;
+  border-radius: u(7);
+  background: #8b5fe0;
 
-  b {
-    font: 650 u(27) / 1.2 var(--s-title);
-    white-space: nowrap;
+  .d-ev-shot {
+    flex: 1;
+    min-width: 0;
+  }
+  &--new {
+    border-color: var(--primary);
+    background: var(--primary);
   }
 }
-.d-ev-rule {
-  background: var(--foreground);
-  opacity: 0.8;
+.d-ev-sound {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  overflow: clip;
+  border-radius: u(5);
+  background: color-mix(in srgb, #2fa883 28%, var(--card));
+
+  i {
+    width: u(3);
+    border-radius: u(2);
+    background: #1f8466;
+  }
 }
-.d-ev-frame {
+// The clips after the insert wait for the new one to be gone before closing the gap, when the loop starts again.
+.s-stage .d-ev-back {
+  transition-delay: 0.3s;
+}
+.d-ev-slot-in {
+  border: u(3) dashed var(--primary);
+  border-radius: u(7);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.d-ev-head {
+  z-index: 5;
+  background: var(--foreground);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: u(-6);
+    top: 0;
+    border: u(7.5) solid transparent;
+    border-top: u(10) solid var(--foreground);
+    border-bottom: 0;
+  }
+}
+// Once the clip is in, the playhead runs through it for as long as the beat lasts.
+.s-stage .d-ev-run {
+  transition: transform 1.9s linear;
+}
+.d-ev-phone b.d-ev-head-title {
+  font: 650 u(24) / 1.2 var(--s-title);
+}
+.d-ev-clip {
+  overflow: clip;
+  border-radius: u(10);
+
+  .d-ev-shot {
+    position: absolute;
+    inset: 0;
+  }
+}
+// What says video on a thumbnail: the play mark and the length.
+.d-ev-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   display: grid;
   place-items: center;
-  border: u(3) dashed color-mix(in srgb, var(--foreground) 45%, transparent);
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  width: 44%;
+  max-width: u(46);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: rgb(21 24 26 / 0.72);
+  color: #fff;
 
   svg {
-    width: u(52);
-    height: u(52);
-  }
-  &--wait {
-    border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 14%, transparent);
-    color: var(--primary);
+    width: 48%;
+    height: 48%;
+    margin-left: 6%;
   }
 }
-.d-ev-final {
-  overflow: clip;
+.d-ev-length {
+  position: absolute;
+  right: u(5);
+  bottom: u(5);
+  padding: u(2) u(6);
+  border-radius: u(5);
+  background: rgb(21 24 26 / 0.8);
+  color: #fff;
+  font: 700 u(20) / 1.1 var(--s-sans);
 }
-.d-ev-caption {
-  border-radius: u(4);
-  background: #ef6a4c;
-}
-.d-ev-phone b {
-  font: 650 u(21) / 1.2 var(--s-title);
-}
-.d-ev-thumb {
-  overflow: clip;
-  border-radius: u(9);
-}
-.d-ev-thumb--gone {
+.d-ev-gone {
   opacity: 0.22 !important;
 }
 .d-ev-carry {
@@ -99,11 +181,31 @@
   border-radius: u(10);
   box-shadow: 0 u(18) u(30) rgb(0 0 0 / 0.35);
 
-  // Set down: flat on the page.
+  > * {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    border-radius: 0;
+    transition: opacity 0.4s;
+  }
+  > .d-ev-cut {
+    opacity: 0;
+  }
+
+  // Set down: a thumbnail has become a length of the timeline.
   &--down {
     border-width: 0;
-    border-radius: 0;
+    border-radius: u(7);
     box-shadow: 0 0 0 rgb(0 0 0 / 0);
+
+    > .d-ev-clip {
+      opacity: 0;
+    }
+    > .d-ev-cut {
+      opacity: 1;
+      border: u(3) solid var(--primary);
+      border-radius: u(7);
+    }
   }
 }
 .s-stage .d-ev-trail {
@@ -310,8 +412,15 @@
   .d-ev-deck {
     background: #56616a;
   }
-  .s-stage .d-ev-camera path:first-child {
-    fill: #7d8793;
+  .s-stage .d-ev-phones path:first-child {
+    stroke: #8f99a3;
+  }
+  .d-ev-sound i {
+    background: #3cc39c;
+  }
+  .s-stage :is(.d-ev-clap, .d-ev-phones) .d-ev-rim {
+    stroke: #8f99a3;
+    stroke-width: 3;
   }
   .s-stage .d-ev-mate .d-ev-mate__hair {
     stroke: #837ba6;

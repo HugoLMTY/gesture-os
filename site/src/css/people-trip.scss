@@ -263,17 +263,6 @@
     border-radius: 0 0 u(8) u(8);
   }
 }
-.s-stage .d-ev-way {
-  z-index: 38;
-  // Darker than the brand blue on the evening's light ground, which is mid-toned there.
-  stroke: color-mix(in srgb, var(--primary) 75%, #000);
-  stroke-width: 7;
-  opacity: 0 !important;
-
-  &.on {
-    opacity: 1 !important;
-  }
-}
 .d-ev-say {
   z-index: 45;
   padding: u(8) u(14);
@@ -320,9 +309,6 @@
   }
   .d-ev-deck {
     background: #56616a;
-  }
-  .s-stage .d-ev-way {
-    stroke: var(--primary);
   }
   .s-stage .d-ev-camera path:first-child {
     fill: #7d8793;

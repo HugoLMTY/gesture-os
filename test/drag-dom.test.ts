@@ -533,6 +533,28 @@ test('near the bottom edge the window scrolls each frame and the target under th
   r.up(250, 150)
 })
 
+test('over [data-gos-no-scroll] nothing scrolls, neither a scroller nor the window; beside it the edge scrolls again', () => {
+  const r = build()
+  r.doc.documentElement.scrollHeight = 2000
+  const list = r.root.append(new FakeEl('div'))
+  list.rect = { left: 0, top: 400, width: 800, height: 200 }
+  list.overflowY = 'auto'; list.clientHeight = 200; list.scrollHeight = 800
+  const corner = list.append(new FakeEl('div'))
+  corner.rect = { left: 700, top: 500, width: 100, height: 100 }
+  corner.setAttribute('data-gos-drop', ''); corner.setAttribute('data-gos-no-scroll', '')
+  const icon = corner.append(new FakeEl('span'))
+  icon.rect = { left: 750, top: 550, width: 50, height: 50 }
+  r.down(r.A, 20, 20); r.move(40, 20)
+  r.move(720, 595); r.runFrame()
+  r.move(790, 595); r.runFrame()
+  assert.equal(list.scrollTop, 0)
+  assert.deepEqual(r.win.scrolled, [])
+  assert.equal(corner.hasAttribute('data-gos-over'), true, 'it is still a target')
+  r.move(300, 595); r.runFrame()
+  assert.ok(list.scrollTop > 0)
+  r.up(300, 595)
+})
+
 test('the scroller under the pointer scrolls first; at its end the window takes over; scroll: false and zone/speed', () => {
   const r = build()
   const list = r.root.append(new FakeEl('div'))

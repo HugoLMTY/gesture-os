@@ -201,6 +201,10 @@ room to go that way, then those around the dragged source (the pointer can leave
 then the window. The target under the pointer is read again every frame, so what scrolled, opened or appeared is taken
 into account without a pointer move.
 
+A target that stands at the edge of the screen (a corner that sends to another screen, a bin) would make the page scroll
+while the pointer waits on it: mark it `data-gos-no-scroll`, and nothing scrolls while the pointer is over it or its
+content.
+
 ## With a virtual pointer
 
 ```ts

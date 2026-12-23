@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-rc.13 (2026-12-23)
+
+Drop targets at the edge of the screen. Everything else of rc.12 below is unchanged.
+
+- Drag: `data-gos-no-scroll` on an element: while the pointer of a drag is over it (or its content) nothing scrolls, neither a scroller nor the window. For a target in a corner or along an edge, where the edge scrolling would move the page under a pointer that waits. Guide *Scrolling at the edge* in `docs/drag.md`. Additive.
+
 ## 0.9.0-rc.12 (2026-12-23)
 
 Notes between screens, over a light kind of handoff view. Everything else of rc.11 below is unchanged.

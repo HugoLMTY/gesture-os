@@ -43,6 +43,7 @@
 
   <div class="s-layout">
     <main ref="main" class="s-main" tabindex="-1">
+      <Trail v-if="route.view === 'module' || route.view === 'symbol'" />
       <ModuleView v-if="route.view === 'module'" :key="route.module.id" :module="route.module" />
       <SymbolView
         v-else-if="route.view === 'symbol'"
@@ -86,6 +87,7 @@ import { locale, setLocale, setTheme, theme } from '../shell/prefs'
 import { t } from './i18n'
 import SearchField from './parts/SearchField.vue'
 import SideList from './parts/SideList.vue'
+import Trail from './parts/Trail.vue'
 import { api, REPOSITORY } from './registry'
 import { route } from './route'
 import HomeView from './views/HomeView.vue'

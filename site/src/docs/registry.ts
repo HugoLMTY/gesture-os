@@ -29,6 +29,8 @@ export interface Module {
   ordered: ApiSymbol[]
   /** Entries this one passes symbols on from. */
   passes: string[]
+  /** Name → the entry that owns it, for each symbol this one only passes on. */
+  passed: Map<string, string>
 }
 
 export interface Ref {
@@ -92,6 +94,7 @@ function build(entry: Api['entries'][number]): Module {
     featured,
     ordered: [...new Set([...featured, ...byName.values()])],
     passes: [...new Set(entry.symbols.flatMap((s) => s.from ?? []))],
+    passed: new Map(entry.symbols.flatMap((s) => (s.from ? [[s.name, s.from] as const] : []))),
   }
 }
 

@@ -1,5 +1,5 @@
 <template>
-  <nav v-if="previous || next" class="s-pager" :aria-label="`${t.previous} / ${t.next}`">
+  <nav v-if="previous || next" class="s-pager" data-trail-jump :aria-label="`${t.previous} / ${t.next}`">
     <a v-if="previous" class="s-pager__prev" :href="previous.href" rel="prev">
       <span>← {{ t.previous }}</span>
       <strong>{{ previous.name }}</strong>

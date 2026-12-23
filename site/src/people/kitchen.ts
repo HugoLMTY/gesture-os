@@ -12,25 +12,16 @@ export const KITCHEN: [Person, ...Person[]] = [
     // The moment's own scene.
     beats: ['open', 'flick', 'ready', 'flick2', 'timer', 'run'],
     rest: 'run',
-    actions: [
-      { on: ['flick', 'ready', 'flick2', 'open'], text: { en: 'Sweeps the air: the recipe moves on.', fr: 'Balaie l’air : la recette avance.' } },
-      { on: ['timer', 'run'], text: { en: 'Pinches and holds: the timer starts.', fr: 'Pince et tient : le minuteur part.' } },
-    ],
   },
   {
     id: 'malo',
     name: { en: 'Malo', fr: 'Malo' },
-    place: { en: 'at the bike workshop', fr: 'à l’atelier vélo' },
-    how: { en: 'hands covered in grease', fr: 'les mains pleines de cambouis' },
+    place: { en: 'at the workbench', fr: 'à l’établi' },
+    how: { en: 'the soldering iron still hot', fr: 'le fer à souder encore chaud' },
     input: 'hand',
-    scene: defineAsyncComponent(() => import('../scenes/kitchen/BikeScene.vue')),
-    beats: ['ready', 'sweep', 'pinch', 'grow', 'done'],
-    rest: 'grow',
-    actions: [
-      { on: ['sweep', 'ready'], text: { en: 'Sweeps the air: the next step comes up.', fr: 'Balaie l’air : l’étape suivante s’affiche.' } },
-      // The button goes to `grow`, which reads as a still; `pinch` is the way there.
-      { on: ['grow', 'pinch', 'done'], text: { en: 'Pinches and holds: the part grows.', fr: 'Pince et tient : la pièce s’agrandit.' } },
-    ],
+    scene: defineAsyncComponent(() => import('../scenes/kitchen/BenchScene.vue')),
+    beats: ['reach', 'pinch', 'drag', 'snap', 'run', 'lit'],
+    rest: 'lit',
   },
   {
     id: 'iris',
@@ -41,9 +32,5 @@ export const KITCHEN: [Person, ...Person[]] = [
     scene: defineAsyncComponent(() => import('../scenes/kitchen/MuseumScene.vue')),
     beats: ['look', 'sweep', 'back', 'sweep2', 'card', 'read'],
     rest: 'card',
-    actions: [
-      { on: ['sweep', 'back', 'sweep2', 'look'], text: { en: 'Sweeps the air: the timeline moves a century on.', fr: 'Balaie l’air : la frise passe au siècle suivant.' } },
-      { on: ['card', 'read'], text: { en: 'Pinches: the object’s card opens.', fr: 'Pince : la fiche de l’objet s’ouvre.' } },
-    ],
   },
 ]

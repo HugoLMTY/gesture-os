@@ -15,7 +15,7 @@
         </p>
         <h2>{{ tr(m.title) }}</h2>
         <p>{{ tr(m.text) }}</p>
-        <!-- A group for `v-rise`: the row and the lists each rise like the paragraph, however tall together. -->
+        <!-- A group for `v-rise`: the row and the line each rise like the paragraph, however tall together. -->
         <div v-if="m.people" class="d-people" data-rise-group>
           <div class="d-people__who" role="group" :aria-label="fr ? 'Qui' : 'Who'">
             <button v-for="(p, k) in m.people" :key="p.id" type="button" :aria-pressed="k === (chosen[i] ?? 0)" @click="chosen[i] = k">
@@ -23,22 +23,17 @@
               <span>{{ tr(p.name) }} <small>{{ tr(p.place) }}</small></span>
             </button>
           </div>
-          <!-- Everyone's list in one cell: the block is as tall as the tallest, so a choice moves nothing. -->
+          <!-- Everyone's line in one cell: the block is as tall as the tallest, so a choice moves nothing. -->
           <div class="d-people__does">
             <div v-for="(p, k) in m.people" :key="p.id" :class="{ on: k === (chosen[i] ?? 0) }" :inert="k !== (chosen[i] ?? 0)">
               <p>{{ tr(p.how) }}</p>
-              <ul>
-                <li v-for="(a, n) in p.actions" :key="n">
-                  <button type="button" :class="{ now: k === (chosen[i] ?? 0) && a.on.includes(playing[i]!) }" @click="stages[i]?.go(a.on[0]!)">{{ tr(a.text) }}</button>
-                </li>
-              </ul>
             </div>
           </div>
         </div>
       </div>
-      <Stage :ref="(el) => (stages[i] = el as InstanceType<typeof Stage> | null)" :scene="m.people?.[chosen[i] ?? 0]?.scene ?? m.scene"
+      <Stage :scene="m.people?.[chosen[i] ?? 0]?.scene ?? m.scene"
         :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id"
-        :close="m.people?.[chosen[i] ?? 0]?.close ?? m.close" v-bind="stageOf(m)" @beat="playing[i] = $event" />
+        :close="m.people?.[chosen[i] ?? 0]?.close ?? m.close" v-bind="stageOf(m)" />
     </article>
     <p v-if="!lab" class="d-honest">{{ fr
       ? 'Des scènes imaginées pour donner des idées. Les gestes existent déjà dans GestureOS et mastok ; ces applications, elles, restent à inventer.'
@@ -72,10 +67,8 @@ function stageOf({ people, scene, close }: Moment) {
   }
 }
 
-// By moment: who is chosen, the beat its scene is on, and the scene's stage.
+// By moment: who is chosen.
 const chosen = reactive<number[]>([])
-const playing = reactive<string[]>([])
-const stages: (InstanceType<typeof Stage> | null)[] = []
 
 /** Long enough not to be found by accident. The key fills in the same time: `.d-key` in lab.scss. */
 const HOLD = 800

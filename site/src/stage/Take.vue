@@ -27,10 +27,8 @@ const props = defineProps<{
   enter: boolean
   /** Above 0, giving way: frozen on its beat until it has faded. A new number starts the fade again. */
   leaving: number
-  /** A beat asked for before the scene was there. */
-  start?: string
 }>()
-const emit = defineEmits<{ beat: [name: string]; gone: [] }>()
+const emit = defineEmits<{ gone: [] }>()
 const box = ref<HTMLElement>()
 const { clock, go } = useBeats(
   { get beats() { return props.beats }, get rest() { return props.rest }, get frozen() { return props.leaving > 0 } },
@@ -38,13 +36,11 @@ const { clock, go } = useBeats(
 )
 provide(CLOCK, clock)
 provide(WHO, computed(() => props.who))
-watch(clock.beat, (name) => emit('beat', name), { immediate: true })
-if (props.start) go(props.start)
 // With people, the pause button shows the chosen one's picture: a gesture stopped half way says nothing.
 watch(paused, (value) => value && props.who && !props.leaving && go(props.rest), { immediate: true })
 /** How much of it shows, from 0 to 1. */
 const seen = () => (box.value ? Number(getComputedStyle(box.value).opacity) : 1)
-defineExpose({ go, seen })
+defineExpose({ seen })
 
 onMounted(() => {
   if (props.enter) box.value?.animate([{ opacity: 0 }, { opacity: 1 }], FADE)

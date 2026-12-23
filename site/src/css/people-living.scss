@@ -4,7 +4,7 @@
   @return calc(var(--u) * #{$n});
 }
 
-// ---- the gamepad of both
+// ---- the gamepad of the quiz and the stand-up
 .d-nt-pad {
   z-index: 10;
 
@@ -187,6 +187,122 @@
   color: var(--primary);
   font: 700 u(28) / 1 var(--s-title);
   text-align: center;
+}
+
+// The phone of the other player: coral as the gamepad it replaces was.
+.d-page .d-nt-phone {
+  z-index: 10;
+  outline-color: var(--s-coral);
+  background: #15181a;
+}
+.d-nt-speaker {
+  position: absolute;
+  top: u(12);
+  left: u(48);
+  width: u(44);
+  height: u(8);
+  border-radius: u(4);
+  background: #646d73;
+}
+.d-nt-key,
+.d-nt-ok {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: u(5) solid transparent;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+
+  &.taken {
+    background: var(--s-coral);
+    color: #101214;
+  }
+  // Pushed in, and a ring leaves it, once the finger is there.
+  &.press {
+    animation: d-nt-push 0.4s 0.75s ease-out;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: u(-5);
+      border: u(4) solid var(--s-coral);
+      border-radius: inherit;
+      opacity: 0;
+      animation: d-nt-ring-out 0.8s 0.8s ease-out;
+    }
+  }
+}
+.d-nt-key {
+  border-radius: u(14);
+  background: #2b3236;
+  color: var(--foreground);
+  font: 700 u(30) / 1 var(--s-title);
+
+  &.sel {
+    border-color: var(--s-coral);
+  }
+}
+.d-nt-ok {
+  border-color: var(--s-coral);
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--foreground);
+  font: 700 u(24) / 1 var(--s-title);
+}
+.d-nt-finger {
+  .s-pointer__touch {
+    width: u(46);
+    height: u(46);
+    margin: u(-23);
+    border: u(4) solid var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  }
+  &.d-nt-tap-a .s-pointer__touch {
+    animation: d-nt-tap-a 0.45s 0.7s ease-out;
+  }
+  &.d-nt-tap-b .s-pointer__touch {
+    animation: d-nt-tap-b 0.45s 0.7s ease-out;
+  }
+}
+// What the phone changes on the TV waits for the finger to land.
+.d-nt-ring.d-nt-late,
+.d-nt-key.d-nt-late,
+.d-nt-ok.d-nt-late,
+.d-nt-late .d-nt-chosen {
+  transition-delay: 0.75s;
+}
+// The text darkens with the fill, not before it.
+.s-stage .d-nt-answer.d-nt-late {
+  transition: transform 0.85s, opacity 0.35s, background-color 0.3s 0.75s, color 0.3s 0.75s;
+}
+@keyframes d-nt-push {
+  40% {
+    scale: 0.88;
+  }
+}
+@keyframes d-nt-ring-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.35;
+  }
+}
+@keyframes d-nt-tap-a {
+  40% {
+    scale: 0.7;
+    background: color-mix(in srgb, var(--foreground) 55%, transparent);
+  }
+}
+@keyframes d-nt-tap-b {
+  40% {
+    scale: 0.7;
+    background: color-mix(in srgb, var(--foreground) 55%, transparent);
+  }
 }
 
 // ---- the furniture of both
@@ -453,7 +569,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .d-nt-pad .dip,
-  .s-stage .d-nt-pad__ripple {
+  .s-stage .d-nt-pad__ripple,
+  .d-nt-key.press,
+  .d-nt-key.press::after,
+  .d-nt-ok.press,
+  .d-nt-ok.press::after,
+  .s-stage .d-nt-finger .s-pointer__touch {
     animation: none;
+  }
+  .d-nt-ring.d-nt-late,
+  .d-nt-key.d-nt-late,
+  .d-nt-ok.d-nt-late,
+  .d-nt-late .d-nt-chosen,
+  .s-stage .d-nt-answer.d-nt-late {
+    transition: none;
   }
 }

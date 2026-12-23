@@ -116,6 +116,7 @@ export function createHands(options: HandsOptions = {}): Hands {
   const wallState: Record<HandRole, GestureState | null> = { hand: null, offhand: null }
   let wallUse: WallUse = {}
   const wallDrag: Record<HandRole, { trigger: string } | null> = { hand: null, offhand: null }
+  let wallFistsT = -Infinity   // the frame of the last `hands:fistsHold`, so two readers do not say it twice
 
   const viewState: ViewState = { mode: 'idle', hold: 0, pick: 0 }
   const finder: FinderState = { active: false, x: 0.5, y: 0.5, two: false }
@@ -218,7 +219,7 @@ export function createHands(options: HandsOptions = {}): Hands {
   }
 
   // ---- wall recognizer: gestures -> events
-  function emitWall(role: HandRole, gestures: WallGesture[], state: GestureState, t: number, hand: Handedness | null) {
+  function emitWall(role: HandRole, gestures: WallGesture[], state: GestureState, t: number, hand: Handedness | null, other: Handedness | null) {
     const actors = [{ hand }]
     const ev = (gesture: string, extra: Partial<HandEvent> = {}) => make(`${role}:${gesture}`, role, gesture, actors, t, extra)
     // the drag stream of the fist (or of a pinch on a page with no widgets)
@@ -242,6 +243,14 @@ export function createHands(options: HandsOptions = {}): Hands {
       else if (g.kind === 'victory') emit(ev('victoryHold', { x: state.x, y: state.y }))
       else if (g.kind === 'pinch') emit(ev('pinch', { x: g.x, y: g.y }))
       else if (g.kind === 'pinchHold') emit(ev('pinchHold', { x: g.x, y: g.y }))
+      else if (g.kind === 'grabTap') emit(ev('grabTap', { x: g.x, y: g.y }))
+      else if (g.kind === 'grabHold') emit(ev('grabHold', { x: g.x, y: g.y }))
+      else if (g.kind === 'fists' && wallFistsT !== t) {
+        // both hands: said once a frame, whichever reader saw it, at the middle of the two
+        wallFistsT = t
+        const o = state.other
+        emit(make('hands:fistsHold', 'hands', 'fistsHold', [{ hand }, { hand: other }], t, { x: o ? (state.x + o.x) / 2 : state.x, y: o ? (state.y + o.y) / 2 : state.y }))
+      }
       else if (g.kind === 'page') emit(ev('flick', { x: state.x, y: state.y, detail: { direction: g.direction === 'next' ? 'left' : 'right', page: g.direction } }))
     }
   }
@@ -315,7 +324,7 @@ export function createHands(options: HandsOptions = {}): Hands {
       const ctx = typeof wallUse.context === 'function' ? wallUse.context() : (wallUse.context ?? {})
       const { state, gestures } = reader.push(sample, ctx)
       wallState[role] = state
-      emitWall(role, gestures, state, t, sideOf(i))
+      emitWall(role, gestures, state, t, sideOf(i), sideOf(byRole[role === 'hand' ? 'offhand' : 'hand']))
     }
   }
 

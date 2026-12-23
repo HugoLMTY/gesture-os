@@ -97,6 +97,11 @@ export interface WallConfig {
   headingMin: number      // 0.25: lost while going sideways at least this far in `flickMs`: the page changes at once
   grabMs: number          // 300: a fist held still this long grabs
   grabStep: number        // 0.25: one volume step per this much vertical travel
+  grabOpenMs: number      // 600: a fist is a click (grabTap, grabHold) only when an open hand was seen at most this long before it closed; 0: any fist
+  grabTapMs: number       // 120: a fist shorter than this is not a grabTap
+  grabHoldMs: number      // 700: a fist held still this much longer after it grabbed is a grabHold
+  grabReleaseMs: number   // 400: after the fist, the open hand must be seen in place within this for a grabTap
+  fistsMs: number         // 1000: two fists held still together
   thumbsMs: number        // 1000: thumbs-up held still
   victoryMs: number       // 1000: V held still
   holdDrainMs: number     // 1000: a full ring empties in this time when the pose is missing or the hand moves
@@ -148,6 +153,7 @@ export const DEFAULT_WALL: WallConfig = Object.freeze({
   minScore: 0.5, engageMs: 300, lostMs: 500, pinchOn: 0.3, pinchOff: 0.55, pinchMs: 150, pinchHoldMs: 600,
   pageTravel: 4, pageCommit: 1 / 3, axisLock: 0.35, axisRatio: 1.3, flickSpeed: 3, flickMin: 0.6, flickMs: 200,
   regainMs: 700, regainMin: 0.8, headingMin: 0.25, grabMs: 300, grabStep: 0.25, thumbsMs: 1000, victoryMs: 1000,
+  grabOpenMs: 600, grabTapMs: 120, grabHoldMs: 700, grabReleaseMs: 400, fistsMs: 1000,
   holdDrainMs: 1000, holdScore: 0.7, holdCooldownMs: 3000, holdSlop: 0.5, poseGapMs: 150, aspect: 16 / 9,
 })
 export const DEFAULT_MEDIAPIPE: MediaPipeConfig = Object.freeze({
@@ -186,7 +192,7 @@ const SPECIAL: Record<string, Rule> = {
   'wall.minScore': 'unit', 'wall.holdScore': 'unit', 'wall.pageCommit': 'unit',
   'wall.aspect': 'positive', 'poses.marginFull': 'positive', 'wall.pageTravel': 'positive',
   'wall.grabStep': 'positive', 'wall.holdDrainMs': 'positive', 'wall.thumbsMs': 'positive', 'wall.victoryMs': 'positive',
-  'wall.pinchHoldMs': 'positive', 'holds.holdMs': 'positive', 'view.holdMs': 'positive', 'view.aimTurnX': 'positive',
+  'wall.pinchHoldMs': 'positive', 'wall.grabHoldMs': 'positive', 'wall.fistsMs': 'positive', 'holds.holdMs': 'positive', 'view.holdMs': 'positive', 'view.aimTurnX': 'positive',
   'view.aimTurnY': 'positive', 'view.pickMs': 'positive',
 }
 function ruleOf(path: string, def: unknown): Rule {

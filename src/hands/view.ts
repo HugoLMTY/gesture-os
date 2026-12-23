@@ -574,6 +574,8 @@ export function createViewReader(o: ViewReaderOptions = {}) {
           twoSpread = spread
         } else if (Math.abs(spread - twoSpread) > c.still) want = 'explode'
         else if (!resetDone) want = 'reset'
+        // each of the two is its own mode: a reader asked for one alone never starts the other
+        if (want && !on(want)) want = null
       } else if (on('project') && n === 2 && tracks.some((tr) => tr.open && !tr.pinch && !tr.fist) && tracks.some((tr) => tr.count > 0 && !tr.open)) {
 
         const shows = tracks.find((tr) => tr.count > 0 && !tr.open)!

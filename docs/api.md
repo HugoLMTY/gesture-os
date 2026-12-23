@@ -478,7 +478,7 @@ Move or copy a view to another screen; place devices and drag it across an edge.
 
 Types: `Handoff`, `HandoffOptions`, `HandoffView`, `HandoffState`, `HandoffMode`, `HandoffEvents`, `Part`, `Via`,
 `SerializeContext`, `HydrateContext`, `IncomingOffer`, `Target`, `TransferResult`, `TransferEvent`, `TransferPhase`,
-`FailReason`, `Arrangement`, `PlacedScreen`, `Neighbour`, `NeighbourOptions`, `Edge`, `HandoffSpatial`, `SpatialOptions`,
+`FailReason`, `HandoffPart`, `Arrangement`, `PlacedScreen`, `Neighbour`, `NeighbourOptions`, `Edge`, `HandoffSpatial`, `SpatialOptions`,
 `SpatialEvents`, `SpatialNeighbour`, `ArrangementStore`, `Aim`, `Incoming`, `DropEvent`, `ScreenInfo`, `PairingProposal`,
 `PairingEvent`, `PairParty`, `PairSide`, `PairPlacement`, `TrackedElement`, `EdgeWatchTarget`, `EdgeWatchOptions`,
 `WindowLike`, `WindowPlacementOptions`, `TrackWindowOptions`.

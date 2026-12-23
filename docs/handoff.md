@@ -42,6 +42,31 @@ What travels, and who owns it: the **content** is the app's (`serialize` / `hydr
 first, then the settings, the layout and the panels: what the content creates must exist before it is set. `handoff.capture()`
 and `handoff.apply(state)` do the same without a transport (save a view, restore it).
 
+## Light views
+
+Some things to send are not a whole view: a small block that must not touch the menus and windows of the screen that
+receives it. Two options of the registered view say so.
+
+```ts
+handoff.register(clip, {
+  kind: 'clip',
+  parts: false,               // only the content: no settings, menus or windows, neither taken nor restored
+  implicit: false,            // never the view taken when `view` is omitted
+  serialize: () => clip.value,
+  hydrate: (content) => clip.receive(content),
+})
+
+await handoff.send(peer)                        // still the board: the only view taken by default
+await handoff.send(peer, { view: clip })        // the clip, and only its content
+```
+
+- `parts` is `true` (the default: all of them), `false` (none) or a list among `'settings'`, `'layout'` and `'panels'`. On
+  the source a part left out is `null` in the state and its `snapshot()` is not called. On the target the view registered
+  there decides: a part it does not take is never restored, even if the state received holds one.
+- `implicit: false` keeps a view out of the choice made when `view` is omitted (`send`, `copy`, `view()`, `capture`, the
+  commands `handoff.send` and `handoff.copy`, the spatial controller). The default then stays the only other view; with none
+  left, or several, the result is `no-view`. Declaring such a view next to an application's changes nothing for its calls.
+
 - **Move or copy.** `send(id)` moves, `send(id, { mode: 'copy' })` and `copy(id)` copy. On a move the source's `close()` is
   called only after the target applied the view and answered; on a refusal, a timeout (`timeoutMs`, 8 s), a `cancel()` or a
   failed send nothing is closed and the result says why (`refused`, `timeout`, `cancelled`, `unsupported-kind`, `failed`,

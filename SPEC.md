@@ -605,7 +605,7 @@ malformed `body` is ignored, never answered with an error: a newer version must 
   A target is a peer that said hello with at least one kind this screen can send.
 - `offer` `{ id, mode: 'move' | 'copy', state, via? }` to one peer. `id` is unique per transfer. `state` is
   `{ v: 1, kind, content, settings, layout, panels, size }`: `settings`, `layout` and `panels` are the `snapshot()` of the
-  parts the source has (null when it has none), `size` is `{ width, height }` or null. `kind` must be registered on the
+  parts the source has (null when it has none, or when the view does not take that part: `parts`), `size` is `{ width, height }` or null. `kind` must be registered on the
   target, `accept` must agree (default: peers of kind `own`), and the state version must be 1.
   `via` is optional: `{ edge: 'left' | 'right' | 'top' | 'bottom', pos }`, the target's own edge the view came through and the
   0..1 position along it (spatial handoff). The target validates it (anything else is dropped, `pos` is clamped) and hands
@@ -624,7 +624,8 @@ malformed `body` is ignored, never answered with an error: a newer version must 
 - The target remembers the ids of the recent offers it applied (64): an offer with a known id is acked again and not applied
   twice, so a source may retry. An id the source cancelled before it arrived is dropped.
 - Restores are lenient by nature: `os`, `layout` and `panels` ignore what they do not know, and the protocol adds no
-  strictness. A part that the target does not have is skipped.
+  strictness. A part that the target does not have is skipped, and so is a part the view registered on the target does not
+  take (`parts`), whatever the state received holds: the sender is not believed.
 - A `bridge` peer (`PeerKind` `'bridge'`, see Relay) is accepted by the default `accept` hook. A screen that does not know
   a message type ignores it.
 

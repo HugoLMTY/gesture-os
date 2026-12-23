@@ -27,9 +27,20 @@ export interface HandoffState {
 export interface SerializeContext { mode: HandoffMode; target: Peer }
 export interface HydrateContext { mode: HandoffMode; source: Peer; state: HandoffState }
 
+/** What travels with a view besides its content: the settings (`os`), the menus (`layout`) and the windows (`panels`). */
+export type HandoffPart = 'settings' | 'layout' | 'panels'
+
 export interface HandoffView {
   /** What the content is ('doc', 'board'...): a target only receives the kinds it registered. */
   kind: string
+  /**
+   * The parts that travel with this view. Absent or `true`: all of them. `false`: none, only the content. A list: those.
+   * On the source a part not wanted is not captured (`null` in the state, no `snapshot()`); on the target the view
+   * registered there decides, and a part it does not want is never restored, whatever the state received holds.
+   */
+  parts?: boolean | readonly HandoffPart[]
+  /** `false`: never the view taken when `view` is omitted (`send`, `copy`, `view()`, `capture`, the commands): name it. */
+  implicit?: boolean
   serialize(ctx: SerializeContext): unknown | Promise<unknown>
   hydrate(content: unknown, ctx: HydrateContext): void | Promise<void>
   /** A small image URL (a `data:image/...` of at most 64 KB) shown on the target while the view is dragged to it; read by the spatial controller, not by the core. */
@@ -92,7 +103,7 @@ export interface Handoff {
   targets(): Target[]
   /** `via` and `id` are for the spatial controller: the edge the view comes through, and the transfer id announced by its live preview. */
   send(target: string, opts?: { mode?: HandoffMode; view?: object; via?: Via; id?: string }): Promise<TransferResult>
-  /** The registered view (the only one when `key` is omitted), or null. */
+  /** The registered view (when `key` is omitted: the only one whose `implicit` is not false), or null. */
   view(key?: object): HandoffView | null
   copy(target: string, opts?: { view?: object }): Promise<TransferResult>
   cancel(id?: string): void
@@ -111,6 +122,9 @@ const readVia = (v: unknown): Via | undefined => {
   return { edge: v.edge, pos: Math.min(1, Math.max(0, v.pos)) }
 }
 const errMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+const wants = (view: HandoffView, part: HandoffPart): boolean =>
+  view.parts === undefined || view.parts === true || (Array.isArray(view.parts) && view.parts.includes(part))
 
 interface Reg { key: object; view: HandoffView }
 interface Outgoing {
@@ -174,8 +188,10 @@ export function createHandoff(o: HandoffOptions): Handoff {
 
   const resolveView = (key?: object): Reg | TransferResult => {
     if (key !== undefined) return views.get(key) ?? resultFail(null, 'no-view', 'that view is not registered')
-    if (views.size === 1) return [...views.values()][0]
-    return resultFail(null, 'no-view', views.size === 0 ? 'no view is registered' : 'several views are registered: pass `view`')
+    const usual = [...views.values()].filter((r) => r.view.implicit !== false)
+    if (usual.length === 1) return usual[0]
+    return resultFail(null, 'no-view', views.size === 0 ? 'no view is registered'
+      : usual.length === 0 ? 'no registered view is taken by default: pass `view`' : 'several views are registered: pass `view`')
   }
 
   /** Everything that can be refused at once is refused here, so a command knows if a transfer started. */
@@ -249,16 +265,18 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (o.size) { try { size = o.size() ?? null } catch (err) { console.error(err) } }
     return {
       v: 1, kind: reg.view.kind, content: content === undefined ? null : content,
-      settings: o.os ? o.os.snapshot() : null, layout: o.layout ? o.layout.snapshot() : null, panels: o.panels ? o.panels.snapshot() : null,
+      settings: o.os && wants(reg.view, 'settings') ? o.os.snapshot() : null,
+      layout: o.layout && wants(reg.view, 'layout') ? o.layout.snapshot() : null,
+      panels: o.panels && wants(reg.view, 'panels') ? o.panels.snapshot() : null,
       size,
     }
   }
   const applyReg = async (reg: Reg, state: HandoffState, mode: HandoffMode, source: Peer) => {
     // The content first: what it creates (elements, panels) must exist before the parts are set.
     await reg.view.hydrate(state.content, { mode, source, state })
-    if (o.os && state.settings != null) o.os.restore(state.settings)
-    if (o.layout && state.layout != null) o.layout.restore(state.layout)
-    if (o.panels && state.panels != null) o.panels.restore(state.panels)
+    if (o.os && state.settings != null && wants(reg.view, 'settings')) o.os.restore(state.settings)
+    if (o.layout && state.layout != null && wants(reg.view, 'layout')) o.layout.restore(state.layout)
+    if (o.panels && state.panels != null && wants(reg.view, 'panels')) o.panels.restore(state.panels)
   }
   const regForKind = (kind: string): Reg | undefined => [...views.values()].find((r) => r.view.kind === kind)
 

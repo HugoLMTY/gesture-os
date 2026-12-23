@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Handoff: a light view. `HandoffView.parts` (`false`, or a list among `'settings'`, `'layout'`, `'panels'`; type `HandoffPart`) says which parts travel with it: one left out is neither captured on the source nor restored on the target, where the registered view decides. `HandoffView.implicit: false`: the view is never the one taken when `view` is omitted, it must be named, so it can be declared next to an application's view without changing anything for its calls. Guide *Light views* in `docs/handoff.md`. Additive.
+
 ## 0.9.0-rc.11 (2026-12-23)
 
 A tile of the home can be opened. Everything else of rc.10 below is unchanged.

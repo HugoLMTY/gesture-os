@@ -21,15 +21,15 @@ export const TRIP: [Person, ...Person[]] = [
   {
     id: 'nour',
     name: { en: 'Nour', fr: 'Nour' },
-    place: { en: 'at the studio', fr: 'au studio' },
-    how: { en: 'from phone to computer, with a finger', fr: 'du téléphone à l’ordinateur, au doigt' },
+    place: { en: 'editing a film', fr: 'au montage' },
+    how: { en: 'a clip from phone to computer, with a finger', fr: 'un clip du téléphone à l’ordinateur, au doigt' },
     input: 'touch',
     scene: defineAsyncComponent(() => import('../scenes/trip/StudioScene.vue')),
     beats: ['pick', 'grab', 'cross', 'land', 'placed'],
     rest: 'cross',
     actions: [
-      { on: ['grab', 'pick'], text: { en: 'Picks up a photo on the phone.', fr: 'Attrape une photo sur le téléphone.' } },
-      { on: ['cross', 'land', 'placed'], text: { en: 'Takes it past the edge: it lands in the page.', fr: 'Lui fait passer le bord : elle se pose dans la page.' } },
+      { on: ['grab', 'pick'], text: { en: 'Picks up a clip on the phone.', fr: 'Attrape un clip sur le téléphone.' } },
+      { on: ['cross', 'land', 'placed'], text: { en: 'Slides the clip past the edge, into the timeline.', fr: 'Glisse le clip par-dessus le bord, sur la timeline.' } },
     ],
   },
   {

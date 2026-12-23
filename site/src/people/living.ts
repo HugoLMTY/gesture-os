@@ -22,14 +22,14 @@ export const LIVING: [Person, ...Person[]] = [
     id: 'zoe',
     name: { en: 'Zoé', fr: 'Zoé' },
     place: { en: 'quiz night', fr: 'soirée quiz' },
-    how: { en: 'two gamepads, a colour each', fr: 'deux manettes, chacune sa couleur' },
+    how: { en: 'a gamepad and a phone, one screen', fr: 'une manette et un téléphone, un seul écran' },
     input: 'gamepad',
     scene: defineAsyncComponent(() => import('../scenes/living/QuizScene.vue')),
     beats: ['ask', 'move', 'first', 'second', 'reveal'],
     rest: 'reveal',
     actions: [
-      { on: ['move', 'ask'], text: { en: 'Two gamepads: a selection each.', fr: 'Deux manettes : chacune a sa sélection.' } },
-      { on: ['first', 'second', 'reveal'], text: { en: 'Presses: the answer is taken, the score goes up.', fr: 'Appuie : la réponse est prise, le score monte.' } },
+      { on: ['move', 'ask'], text: { en: 'Pushes the cross, taps the phone: a selection each.', fr: 'Pousse la croix, touche le téléphone : chacun sa sélection.' } },
+      { on: ['first', 'second', 'reveal'], text: { en: 'Presses the button or OK: the answer is taken, the score goes up.', fr: 'Appuie sur le bouton ou sur OK : la réponse est prise, le score monte.' } },
     ],
   },
   {

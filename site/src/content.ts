@@ -2,6 +2,7 @@ import { defineAsyncComponent, type Component } from 'vue'
 import { KITCHEN } from './people/kitchen'
 import type { Text } from './shell/i18n'
 import { TEAM } from './people/team'
+import { CLASS } from './people/class'
 import ClassScene from './scenes/ClassScene.vue'
 import KitchenScene from './scenes/KitchenScene.vue'
 import LivingScene from './scenes/LivingScene.vue'
@@ -83,8 +84,9 @@ export const DAY: Moment[] = [
       fr: 'Deux mains s’écartent et la maquette se déplie, étage par étage. Un pincement en attrape un pour le regarder de près.',
     },
     scene: ClassScene,
-    beats: ['whole', 'spread', 'show', 'pick', 'turn'],
-    rest: 'show',
+    beats: CLASS[0].beats,
+    rest: CLASS[0].rest,
+    people: CLASS,
   },
   {
     hour: '18:00',

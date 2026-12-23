@@ -5,6 +5,7 @@ import KitchenScene from './scenes/KitchenScene.vue'
 import LivingScene from './scenes/LivingScene.vue'
 import TeamScene from './scenes/TeamScene.vue'
 import TripScene from './scenes/TripScene.vue'
+import { TRIP } from './people/trip'
 
 /** What a person holds: it picks the icon of their button. */
 export type Input = 'mouse' | 'touch' | 'pen' | 'gamepad' | 'hand'
@@ -134,8 +135,9 @@ export const DAY: Moment[] = [
       fr: 'Ce qu’on préparait sur la tablette glisse par-dessus le bord et continue sur l’écran d’à côté, là où on l’avait laissé.',
     },
     scene: TripScene,
-    beats: ['plan', 'grab', 'carry', 'cross', 'arrive', 'go'],
-    rest: 'carry',
+    beats: TRIP[0].beats,
+    rest: TRIP[0].rest,
+    people: TRIP,
   },
   {
     hour: '21:00',

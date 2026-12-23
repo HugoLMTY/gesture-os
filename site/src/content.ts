@@ -30,8 +30,6 @@ export interface Person {
   close?: boolean
   beats: string[]
   rest: string
-  /** One to three. `on`: the beats during which the action is the one being done; pressing it goes to the first. */
-  actions: { on: string[]; text: Text }[]
 }
 
 export interface Moment {

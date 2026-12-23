@@ -3,7 +3,7 @@
   <div ref="root" v-parallax="'stage'" class="d-stage" :class="{ 'd-stage--close': room || close }" aria-hidden="true">
     <div class="s-stage" :class="{ 's-stage--still': still }">
       <Take v-for="t in takes" :key="t.key" :ref="(el) => keep(t.key, el)" v-bind="t.shown" :layered="!!layered" :stage="element"
-        @beat="heard(t.key, $event)" @gone="drop(t.key)" />
+        @gone="drop(t.key)" />
     </div>
   </div>
 </template>
@@ -28,12 +28,11 @@ const props = defineProps<{
   /** Scenes to fetch before they are asked for. */
   ahead?: Component[]
 }>()
-const emit = defineEmits<{ beat: [name: string] }>()
 const root = ref<HTMLElement>()
 const element = () => root.value
 
 const shot = () => ({ scene: props.scene, beats: props.beats, rest: props.rest, who: props.who, close: !!props.close })
-type Shown = ReturnType<typeof shot> & { enter: boolean; leaving: number; start?: string }
+type Shown = ReturnType<typeof shot> & { enter: boolean; leaving: number }
 // The last one is current; before it, at most the one that is fading.
 const takes = shallowRef<{ key: number; shown: Shown }[]>([{ key: 0, shown: { ...shot(), enter: false, leaving: 0 } }])
 const current = () => takes.value[takes.value.length - 1]!
@@ -44,37 +43,20 @@ function keep(key: number, el: unknown) {
   else players.delete(key)
 }
 
-// The chosen scene is not there yet: the one shown plays on, and its beats say nothing of the chosen one.
-const pending = ref(false)
-const beat = ref('')
-watch(() => (pending.value ? '' : beat.value), (name) => emit('beat', name))
-function heard(key: number, name: string) {
-  if (key === current().key) beat.value = name
-}
-let asked: string | undefined
-function go(name: string) {
-  if (pending.value) asked = name
-  else players.get(current().key)?.go(name)
-}
-defineExpose({ go })
-
 let change = 0
 watch(
   () => [props.scene, props.beats, props.rest, props.who, props.close],
   async () => {
     const mine = ++change
     const next = shot()
-    asked = undefined
     // Same scene, another score: it stays mounted.
     if (next.scene === current().shown.scene) {
-      pending.value = false
       takes.value = [...takes.value.slice(0, -1), { key: current().key, shown: { ...current().shown, ...next } }]
       return
     }
     const load = loading(next.scene)
     if (load) {
-      pending.value = true
-      // A chunk that does not come leaves the scene shown.
+      // The one shown plays on. A chunk that does not come leaves it there.
       try {
         await load()
       } catch {
@@ -82,9 +64,8 @@ watch(
       }
       if (mine !== change) return
     }
-    pending.value = false
     const fade = !stopped.value
-    const coming = { key: current().key + 1, shown: { ...next, enter: fade, leaving: 0, start: asked } }
+    const coming = { key: current().key + 1, shown: { ...next, enter: fade, leaving: 0 } }
     if (!fade) return void (takes.value = [coming])
     const { key, shown } = mostSeen()
     takes.value = [{ key, shown: { ...shown, leaving: mine } }, coming]

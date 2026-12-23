@@ -74,49 +74,9 @@
     opacity: 1;
   }
   p {
-    margin: 0 0 2px;
+    margin: 0;
     color: color-mix(in srgb, currentColor 88%, transparent);
     font: 400 14px / 1.5 var(--s-mono);
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  button {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 6px 4px;
-    border: 0;
-    border-radius: 10px;
-    background: none;
-    color: color-mix(in srgb, currentColor 82%, transparent);
-    text-align: left;
-
-    // The mark of the action the scene is doing: the ring fills.
-    &::before {
-      content: '';
-      flex: none;
-      box-sizing: border-box;
-      width: 9px;
-      height: 9px;
-      border: 1.5px solid currentColor;
-      border-radius: 50%;
-      transition: background-color 0.2s;
-    }
-    &.now {
-      color: inherit;
-    }
-    &.now::before {
-      background: currentColor;
-    }
-  }
-  @media (hover: hover) {
-    button:hover {
-      background: color-mix(in srgb, currentColor 7%, transparent);
-    }
   }
 }
 
@@ -161,8 +121,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .d-people__who button,
-  .d-people__does > div,
-  .d-people__does button::before {
+  .d-people__does > div {
     transition: none;
   }
 }

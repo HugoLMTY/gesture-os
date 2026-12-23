@@ -11,10 +11,6 @@ export const TEAM: [Person, ...Person[]] = [
     input: 'mouse',
     beats: ['meet', 'point', 'ping', 'talk'],
     rest: 'ping',
-    actions: [
-      { on: ['point', 'meet'], text: { en: 'Points at a spot: all three screens see it.', fr: 'Montre un endroit : les trois écrans le voient.' } },
-      { on: ['ping', 'talk'], text: { en: 'Leaves a word next to the pointer.', fr: 'Laisse un mot à côté du curseur.' } },
-    ],
   },
   {
     id: 'jade',
@@ -26,10 +22,6 @@ export const TEAM: [Person, ...Person[]] = [
     close: true,
     beats: ['stuck', 'find', 'word', 'tap', 'done'],
     rest: 'word',
-    actions: [
-      { on: ['find', 'stuck'], text: { en: 'Points at the right field on the customer’s screen.', fr: 'Montre le bon champ sur l’écran du client.' } },
-      { on: ['word', 'tap', 'done'], text: { en: 'Leaves a word: the customer only has to tap.', fr: 'Laisse un mot : le client n’a plus qu’à toucher.' } },
-    ],
   },
   {
     id: 'theo',
@@ -41,9 +33,5 @@ export const TEAM: [Person, ...Person[]] = [
     close: true,
     beats: ['plan', 'press', 'there', 'join', 'mark'],
     rest: 'mark',
-    actions: [
-      { on: ['press', 'plan'], text: { en: 'Puts a finger on a wall of the plan.', fr: 'Pose le doigt sur un mur du plan.' } },
-      { on: ['there', 'join', 'mark'], text: { en: 'At the office, the pointer lands on the same spot, with a word.', fr: 'Au bureau, le curseur arrive au même endroit, avec un mot.' } },
-    ],
   },
 ]

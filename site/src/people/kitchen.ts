@@ -20,16 +20,16 @@ export const KITCHEN: [Person, ...Person[]] = [
   {
     id: 'malo',
     name: { en: 'Malo', fr: 'Malo' },
-    place: { en: 'at the bike workshop', fr: 'à l’atelier vélo' },
-    how: { en: 'hands covered in grease', fr: 'les mains pleines de cambouis' },
+    place: { en: 'at the workbench', fr: 'à l’établi' },
+    how: { en: 'the soldering iron still hot', fr: 'le fer à souder encore chaud' },
     input: 'hand',
-    scene: defineAsyncComponent(() => import('../scenes/kitchen/BikeScene.vue')),
-    beats: ['ready', 'sweep', 'pinch', 'grow', 'done'],
-    rest: 'grow',
+    scene: defineAsyncComponent(() => import('../scenes/kitchen/BenchScene.vue')),
+    beats: ['reach', 'pinch', 'drag', 'snap', 'run', 'lit'],
+    rest: 'lit',
     actions: [
-      { on: ['sweep', 'ready'], text: { en: 'Sweeps the air: the next step comes up.', fr: 'Balaie l’air : l’étape suivante s’affiche.' } },
-      // The button goes to `grow`, which reads as a still; `pinch` is the way there.
-      { on: ['grow', 'pinch', 'done'], text: { en: 'Pinches and holds: the part grows.', fr: 'Pince et tient : la pièce s’agrandit.' } },
+      // The button goes to `drag`, the part on its way: it reads as a still.
+      { on: ['drag', 'pinch', 'snap', 'reach'], text: { en: 'Pinches and drags: the LED lands everywhere.', fr: 'Pince et glisse : la LED arrive partout.' } },
+      { on: ['lit', 'run'], text: { en: 'Taps Run on the phone: every LED lights.', fr: 'Touche Lancer : toutes les LED s’allument.' } },
     ],
   },
   {

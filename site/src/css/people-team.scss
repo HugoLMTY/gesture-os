@@ -1,0 +1,472 @@
+// The two scenes of 10:00 that are not the team's (scenes/team/): the help desk and the building site.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+$ink: #16191b;
+
+// ---- shared
+.s-stage .d-pr-desk {
+  overflow: visible;
+
+  .d-pr-wood {
+    fill: #b98a62;
+    stroke: #6b4a30;
+    stroke-width: 2;
+  }
+  path.d-pr-wood {
+    stroke-width: 9;
+  }
+  .d-pr-metal {
+    fill: #3c4246;
+    stroke: none;
+  }
+}
+.d-pr-tag {
+  padding: u(4) u(14);
+  border: 1px solid var(--s-line);
+  border-radius: u(16);
+  background: var(--card);
+  font: 600 u(19) var(--s-title);
+  white-space: nowrap;
+}
+.d-pr-face {
+  display: grid;
+  place-items: center;
+  width: u(46);
+  height: u(46);
+  border-radius: 50%;
+  background: #b9d0fb;
+  color: #0d295b;
+  font: 650 u(21) var(--s-title);
+  font-style: normal;
+}
+// Pointers and their names, large enough to be read on a phone.
+.d-page .d-pr-ptr {
+  svg {
+    width: u(30);
+    stroke: #fff;
+  }
+  .s-pointer__name {
+    top: u(25);
+    left: u(18);
+    padding: u(2) u(10);
+    font: 600 u(19) / 1.3 var(--s-sans);
+    white-space: nowrap;
+  }
+}
+.d-pr-word {
+  z-index: 55;
+  padding: u(3) u(14) u(5);
+  border-radius: u(16) u(16) u(16) u(3);
+  background: #b8442a;
+  color: #fff;
+  font: 650 u(25) / 1.3 var(--s-sans);
+  white-space: nowrap;
+  transform-origin: center;
+
+  &--theo {
+    background: #1c7355;
+  }
+}
+// A fingertip that reads from across the stage.
+.d-page .d-pr-finger {
+  z-index: 60;
+
+  .s-pointer__touch {
+    width: u(54);
+    height: u(54);
+    margin: u(-27);
+    border: u(3) solid var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  }
+  &.s-pointer--down .s-pointer__touch {
+    background: color-mix(in srgb, var(--foreground) 42%, transparent);
+  }
+}
+
+// ---- the help desk
+.d-page .d-pr-monitor {
+  background: var(--s-frame);
+}
+// The customer's screen, small. Scaled from its own corner, so it is placed here and not by at().
+.s-stage .d-pr-mirror {
+  overflow: clip;
+  border-radius: u(30);
+  outline: u(8) solid var(--s-line);
+  translate: u(18) u(14);
+  scale: 0.43;
+  transform-origin: 0 0;
+}
+.d-pr-call {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: u(12);
+
+  b {
+    font: 650 u(22) / 1 var(--s-title);
+  }
+  span {
+    display: flex;
+    align-items: center;
+    gap: u(6);
+    font-size: u(15);
+    white-space: nowrap;
+
+    i {
+      width: u(10);
+      height: u(10);
+      border-radius: 50%;
+      background: #2fa883;
+    }
+  }
+}
+.s-stage .d-pr-headset {
+  z-index: 5;
+
+  .band,
+  .mic {
+    stroke: var(--foreground);
+    stroke-width: 6;
+  }
+  rect,
+  circle {
+    fill: var(--foreground);
+    stroke: none;
+  }
+}
+.d-pr-mouse {
+  border: 1px solid var(--foreground);
+  border-radius: u(13) u(13) u(10) u(10);
+  background: linear-gradient(var(--foreground), var(--foreground)) 50% 0 / 1px 40% no-repeat var(--card);
+}
+.s-stage .d-pr-link {
+  overflow: visible;
+
+  path {
+    stroke: color-mix(in srgb, var(--foreground) 70%, transparent);
+    stroke-width: 3;
+    stroke-dasharray: 2 11;
+    opacity: 0.35;
+    transition: opacity 0.4s;
+  }
+  &.on path {
+    opacity: 1;
+  }
+  // Not while the page is paused.
+  &.march path {
+    animation: d-pr-march 1.05s linear infinite;
+  }
+}
+@keyframes d-pr-march {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+.d-pr-form {
+  position: relative;
+  width: u(286);
+  height: u(496);
+  overflow: clip;
+  background: var(--card);
+
+  header {
+    display: grid;
+    gap: u(8);
+    padding: u(22) u(20) 0;
+
+    b {
+      font: 650 u(25) / 1 var(--s-title);
+    }
+    .s-ln {
+      width: 60%;
+    }
+  }
+}
+.d-pr-field {
+  label {
+    display: block;
+    font-size: u(17);
+    line-height: u(24);
+  }
+  p {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: u(52);
+    padding: 0 u(14);
+    border: u(2) solid color-mix(in srgb, var(--foreground) 45%, transparent);
+    border-radius: u(10);
+    font: 500 u(21) var(--s-mono);
+  }
+  &--empty p {
+    border-style: dashed;
+    border-color: #d35238;
+  }
+}
+.d-pr-typed {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.3s linear;
+
+  &.on {
+    clip-path: inset(0);
+    transition: clip-path 0.9s steps(7) 0.25s;
+  }
+}
+.s-stage .d-pr-tick {
+  width: u(28);
+  height: u(28);
+  stroke: #1d8a68;
+  stroke-width: 3.5;
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  opacity: 0;
+  transition: stroke-dashoffset 0.5s ease, opacity 0.2s;
+
+  &.on {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+.d-pr-field:nth-of-type(2) .d-pr-tick.on {
+  transition-delay: 1s;
+}
+.d-pr-send {
+  display: grid;
+  place-items: center;
+  border-radius: u(29);
+  background: var(--muted);
+  color: var(--foreground);
+  font: 600 u(21) var(--s-sans);
+
+  &.on {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    transition-delay: 0.9s;
+  }
+}
+.d-pr-ring {
+  border: u(5) solid #d35238;
+  border-radius: u(16);
+  transition-duration: 0.8s, 0.7s, 0.7s, 0.35s;
+}
+.d-pr-tap::before {
+  content: '';
+  position: absolute;
+  width: u(120);
+  height: u(120);
+  margin: u(-60);
+  border: u(4) solid var(--foreground);
+  border-radius: 50%;
+  opacity: 0;
+}
+// After the finger has landed.
+.d-pr-tap.on::before {
+  animation: s-ring 0.9s ease-out 0.5s;
+}
+// Lost: the finger goes from one thing to another.
+.d-pr-lost .s-pointer__touch {
+  animation: d-pr-lost 2.1s ease-in-out;
+}
+@keyframes d-pr-lost {
+  30% {
+    translate: u(-86) u(96);
+  }
+  65% {
+    translate: u(30) u(140);
+  }
+}
+.d-pr-lostmark {
+  z-index: 62;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #b8442a;
+  color: #fff;
+  font: 700 u(30) var(--s-title);
+}
+
+// ---- the building site
+.s-stage .d-pr-bricks {
+  rect {
+    fill: #cc7b5b;
+    stroke: #8f4a31;
+    stroke-width: 1.5;
+  }
+}
+.s-stage .d-pr-hat {
+  overflow: visible;
+
+  path,
+  rect {
+    fill: #f4b62c;
+    stroke: #7a5200;
+    stroke-width: 2.5;
+  }
+  .rib {
+    fill: #ffd469;
+  }
+}
+.s-stage .d-pr-desk {
+  .d-pr-arm {
+    stroke: var(--foreground);
+    stroke-width: 5;
+  }
+  .d-pr-shade {
+    fill: var(--foreground);
+    stroke: none;
+  }
+  .d-pr-mug {
+    fill: var(--card);
+    stroke: var(--foreground);
+    stroke-width: 2;
+  }
+}
+.s-stage .d-pr-glove {
+  overflow: visible;
+
+  .glove {
+    fill: #f0c25a;
+    stroke: #7a5200;
+    stroke-width: 2.5;
+  }
+  .sleeve {
+    fill: #e8622f;
+    stroke: #8a3113;
+    stroke-width: 2.5;
+  }
+  .stripe {
+    stroke: #f4f1e4;
+    stroke-width: 11;
+    stroke-linecap: butt;
+  }
+}
+// The fingers stay over the phone, under the fingertip that is inside it.
+.s-stage .d-phone ~ .d-pr-glove {
+  z-index: 2;
+}
+.d-page .d-pr-held,
+.d-page .d-pr-office {
+  background: var(--card);
+}
+.d-pr-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--s-line);
+  font: 650 u(21) var(--s-title);
+}
+.d-pr-notes {
+  display: grid;
+  align-content: start;
+  gap: u(15);
+}
+.d-pr-side {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: u(14);
+
+  .d-pr-face--mina {
+    background: #6b41c4;
+    color: #fff;
+  }
+  .d-pr-face--theo {
+    background: #1c7355;
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.4s;
+
+    &.on {
+      opacity: 1;
+    }
+  }
+}
+.d-pr-plan {
+  position: relative;
+  width: u(250);
+  height: u(250);
+
+  &--held {
+    width: u(240);
+    height: u(240);
+  }
+  > svg {
+    width: 100%;
+    height: 100%;
+  }
+  .floor {
+    fill: color-mix(in srgb, var(--primary) 8%, var(--card));
+    stroke: none;
+  }
+  .thing {
+    stroke: color-mix(in srgb, var(--foreground) 38%, transparent);
+    stroke-width: 1.5;
+  }
+  .wall {
+    stroke: var(--foreground);
+    stroke-width: 6;
+    stroke-linecap: square;
+  }
+  .door {
+    stroke: color-mix(in srgb, var(--foreground) 55%, transparent);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 3;
+  }
+  .window {
+    stroke: var(--card);
+    stroke-width: 2.5;
+    stroke-linecap: butt;
+  }
+  .picked,
+  .mark {
+    stroke-linecap: butt;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transition: stroke-dashoffset 0.6s ease, opacity 0.35s;
+
+    &.on {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+  .picked {
+    stroke: var(--primary);
+    stroke-width: 11;
+  }
+  .mark {
+    stroke: #e0492b;
+    stroke-width: 11;
+  }
+  // In time with the pointer that draws it.
+  .mark.on {
+    transition: stroke-dashoffset 0.85s $ease, opacity 0.1s;
+  }
+  .s-ping i {
+    border-color: var(--primary);
+  }
+}
+// Mina's name on the other side of the arrow, so that two names at one spot do not cover each other.
+.d-page .d-pr-ptr--mina .s-pointer__name {
+  right: u(-4);
+  left: auto;
+}
+.d-pr-flag {
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  border: u(2.5) solid #fff;
+  border-radius: 50%;
+  background: #c33d21;
+  color: #fff;
+  font: 700 u(21) var(--s-title);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d-pr-lost .s-pointer__touch,
+  .s-stage .d-pr-link.march path {
+    animation: none;
+  }
+}

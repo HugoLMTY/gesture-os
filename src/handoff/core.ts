@@ -3,6 +3,7 @@
 // given (`os`, `layout`, `panels`): each is captured with `snapshot()` and set back with `restore()`.
 import { CHANNEL_HANDOFF } from '../transport/types.ts'
 import type { Envelope, Peer, PeerKind, Transport } from '../transport/types.ts'
+import { isRefusal } from './refusal.ts'
 
 /** Where a view came through on the target (spatial handoff): the target's own edge and the 0..1 position along it. */
 export interface Via { edge: 'left' | 'right' | 'top' | 'bottom'; pos: number }
@@ -47,6 +48,11 @@ export interface HandoffView {
   hydrate(content: unknown, ctx: HydrateContext): void | Promise<void>
   /** A small image URL (a `data:image/...` of at most 64 KB) shown on the target while the view is dragged to it; read by the spatial controller, not by the core. */
   preview?(): string | null | Promise<string | null>
+  /**
+   * Source side: the stable code of a refusal, read from the `message` the other screen sent back; it becomes `code` on the
+   * failed result and on the source's `transfer` event. Absent, or an unknown message: no `code`.
+   */
+  refusalCode?(message: string): string | undefined
   /** 'move' only, after the target confirmed. */
   close?(ctx: { target: Peer; id: string }): void
 }
@@ -65,7 +71,9 @@ export interface Target {
 export type FailReason = 'no-view' | 'no-target' | 'refused' | 'timeout' | 'cancelled' | 'unsupported-kind' | 'failed' | 'too-big' | 'busy'
 export type TransferResult =
   | { ok: true; id: string; mode: HandoffMode }
-  | { ok: false; id: string | null; reason: FailReason; message?: string }
+  | { ok: false; id: string | null; reason: FailReason; message?: string
+    /** Why the other screen refused, as a stable code, when the view reads one (`HandoffView.refusalCode`). */
+    code?: string }
 
 export type TransferPhase = 'offering' | 'receiving' | 'done' | 'failed' | 'cancelled'
 export interface TransferEvent { id: string; role: 'source' | 'target'; mode: HandoffMode; peer: Peer; kind: string; phase: TransferPhase; reason?: FailReason
@@ -75,6 +83,8 @@ export interface TransferEvent { id: string; role: 'source' | 'target'; mode: Ha
    * of an error the app threw (`serialize`, `hydrate`); a UI decides whether to show it. No key when there is none.
    */
   message?: string
+  /** Source side, on a failed transfer: the stable code of the other screen's refusal, when the view reads one. No key otherwise. */
+  code?: string
   via?: Via }
 export interface HandoffEvents {
   targets: Target[]
@@ -235,7 +245,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
         if (t.timer !== undefined) clearTimer(t.timer)
         out.delete(id)
         emit('transfer', r.ok ? { id, role: 'source', mode, peer, kind: reg.view.kind, phase }
-          : { id, role: 'source', mode, peer, kind: reg.view.kind, phase, reason: r.reason, ...(r.message === undefined ? {} : { message: r.message }) })
+          : { id, role: 'source', mode, peer, kind: reg.view.kind, phase, reason: r.reason, ...(r.message === undefined ? {} : { message: r.message }), ...(r.code === undefined ? {} : { code: r.code }) })
         resolve(r)
       },
     }
@@ -272,7 +282,11 @@ export function createHandoff(o: HandoffOptions): Handoff {
     const t = typeof body.id === 'string' ? out.get(body.id) : undefined
     if (!t || t.peer.id !== from) return
     const reason = NACK_REASONS.find((r) => r === body.reason) ?? 'failed'
-    t.finish(resultFail(t.id, reason, typeof body.message === 'string' ? body.message : undefined), 'failed')
+    const message = typeof body.message === 'string' ? body.message : undefined
+    let code: unknown
+    if (message !== undefined) { try { code = t.reg.view.refusalCode?.(message) } catch (err) { console.error(err) } }
+    const fail = resultFail(t.id, reason, message)
+    t.finish(typeof code === 'string' && !fail.ok ? { ...fail, code } : fail, 'failed')
   }
 
   // ---- capture and apply ----
@@ -323,7 +337,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
       if (!allowed) { nack('refused'); event('failed', 'refused'); return }
       event('receiving')
       try { await applyReg(reg, state, mode, peer, via) }
-      catch (err) { console.error(err); const message = errMessage(err); nack('failed', message); event('failed', 'failed', message); return }
+      catch (err) { if (!isRefusal(err)) console.error(err); const message = errMessage(err); nack('failed', message); event('failed', 'failed', message); return }
       applied.set(id, true)
       if (applied.size > REMEMBER) applied.delete(applied.keys().next().value as string)
       reply(from, 'ack', { id })

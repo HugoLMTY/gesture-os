@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHandoff, createHandoffSpatial, createNotes, NOTE_KIND, NOTE_LIMITS } from '../src/handoff/index.ts'
-import type { Handoff, HandoffOptions, Note, Notes, NotesEvents, NotesOptions } from '../src/handoff/index.ts'
+import type { Handoff, HandoffOptions, Note, Notes, NotesEvents, NotesOptions, TransferEvent } from '../src/handoff/index.ts'
 import { createMemoryHub } from '../src/transport/memory.ts'
 import type { MemoryHub } from '../src/transport/memory.ts'
 import type { Transport } from '../src/transport/types.ts'
@@ -410,4 +410,71 @@ test('preview draws the note named by aim, and notes.targets() lists the screens
   assert.equal(await view.preview!(), `data:image/svg+xml,${note.id}`)
   assert.deepEqual(drawn, ['seen'])
   assert.equal(B.h.view(B.n.view)!.preview, undefined)        // no option, no picture
+})
+
+test('a refusal is not an error of the screen that refuses, and the sender gets its code', async () => {
+  const hub = createMemoryHub()
+  const A = screen(hub, 'a'); const B = screen(hub, 'b', { canReceive: (n) => n.text !== 'no' })
+  const events: TransferEvent[] = []
+  A.h.on('transfer', (e) => events.push(e))
+  const logged: unknown[] = []
+  const error = console.error
+  console.error = (...args: unknown[]) => { logged.push(args) }
+  const send = async (text: string, to = 'b') => (await A.n.send(A.n.create({ text })!.id, to, { mode: 'copy' }))[0]
+  const codeOf = (r: Awaited<ReturnType<typeof send>>) => (r.ok ? 'ok' : r.code)
+  try {
+    assert.equal(codeOf(await send('no')), 'refused')
+    for (let i = 0; i < NOTE_LIMITS.perSender; i++) assert.equal(codeOf(await send(`${i}`)), 'ok')
+    const r = await send('one more')
+    assert.equal(!r.ok && r.reason, 'failed')
+    assert.equal(codeOf(r), 'sender-limit')
+    const C = screen(hub, 'c')
+    while (C.n.create()) { /* full */ }
+    assert.equal(codeOf(await send('x', 'c')), 'limit')
+  } finally { console.error = error }
+  assert.deepEqual(logged, [])
+  assert.deepEqual(B.refused.map((e) => e.reason), ['refused', 'sender-limit'])
+  const failed = events.filter((e) => e.phase === 'failed')
+  assert.deepEqual(failed.map((e) => [e.role, e.code]), [['source', 'refused'], ['source', 'sender-limit'], ['source', 'limit']])
+})
+
+test('a note too long for the other screen: code invalid; a failure the screen did not choose has no code', async () => {
+  const hub = createMemoryHub()
+  const A = screen(hub, 'a')
+  // a screen that holds notes to stricter limits, or does not behave: it answers the words the protocol fixes
+  const tr = hub.join({ id: 'b', name: 'B' })
+  const other = createHandoff({ transport: tr })
+  let words = 'not a note'
+  other.register({}, { kind: NOTE_KIND, serialize: () => 0, hydrate: () => { throw new Error(words) } })
+  const error = console.error
+  console.error = () => {}
+  try {
+    const one = A.n.create({ text: 'one' })!
+    const [bad] = await A.n.send(one.id, 'b')
+    assert.equal(!bad.ok && bad.code, 'invalid')
+    words = 'disk on fire'
+    const [unknown] = await A.n.send(one.id, 'b')
+    assert.equal(!unknown.ok && unknown.message, 'disk on fire')
+    assert.equal('code' in unknown, false)
+  } finally { console.error = error }
+})
+
+test('the other views still log what their hydrate throws; a drag of a note gives the code too', async () => {
+  const hub = createMemoryHub()
+  const A = screen(hub, 'a'); const B = screen(hub, 'b', { canReceive: () => false })
+  B.h.register({}, { kind: 'doc', serialize: () => 0, hydrate: () => { throw new Error('broken') } })
+  A.h.register({}, fakeView('doc', 'content').view)
+  const logged: unknown[] = []
+  const error = console.error
+  console.error = (e: unknown) => { logged.push(e) }
+  try {
+    const r = await A.h.send('b')
+    assert.equal(!r.ok && r.code, undefined)
+    assert.equal(logged.length, 1)
+    const note = A.n.create()!
+    A.n.aim(note.id)
+    const dragged = await A.h.send('b', { view: A.n.view })     // what the spatial controller does
+    assert.equal(!dragged.ok && dragged.code, 'refused')
+    assert.equal(logged.length, 1)
+  } finally { console.error = error }
 })

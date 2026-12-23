@@ -1,15 +1,15 @@
 import { defineAsyncComponent, type Component } from 'vue'
+import { CLASS } from './people/class'
 import { KITCHEN } from './people/kitchen'
 import { LIVING } from './people/living'
-import type { Text } from './shell/i18n'
 import { TEAM } from './people/team'
-import { CLASS } from './people/class'
+import { TRIP } from './people/trip'
 import ClassScene from './scenes/ClassScene.vue'
 import KitchenScene from './scenes/KitchenScene.vue'
 import LivingScene from './scenes/LivingScene.vue'
 import TeamScene from './scenes/TeamScene.vue'
 import TripScene from './scenes/TripScene.vue'
-import { TRIP } from './people/trip'
+import type { Text } from './shell/i18n'
 
 /** What a person holds: it picks the icon of their button. */
 export type Input = 'mouse' | 'touch' | 'pen' | 'gamepad' | 'hand'

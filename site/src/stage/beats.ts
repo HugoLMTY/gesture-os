@@ -10,6 +10,8 @@ export interface Score {
   beats: string[]
   /** The beat shown when nothing moves (reduced motion). */
   rest: string
+  /** True while the scene gives way to another: it stays on its beat. */
+  frozen?: boolean
 }
 
 export interface Clock {
@@ -56,7 +58,7 @@ export function useBeats(score: Score, root: Ref<HTMLElement | undefined>) {
   }
   function schedule() {
     clearTimeout(timer)
-    if (!visible.value || stopped.value) return
+    if (!visible.value || stopped.value || score.frozen) return
     timer = window.setTimeout(next, count(nameOf(score.beats[step.value]!)) > 1 ? BEAT : ALONE)
   }
   // Before the timer's watch, so that it never reads a step of the old list.
@@ -69,8 +71,8 @@ export function useBeats(score: Score, root: Ref<HTMLElement | undefined>) {
     },
   )
   // `step` is not enough to restart the timer: a held component with one beat stays on the same step.
-  watch([step, visible, stopped, held], schedule, { immediate: true })
-  watch(still, (value) => value && (step.value = score.beats.indexOf(score.rest)))
+  watch([step, visible, stopped, held, () => score.frozen], schedule, { immediate: true })
+  watch(still, (value) => value && !score.frozen && (step.value = score.beats.indexOf(score.rest)))
 
   /** Goes to a beat, which lasts its whole time even if it was already playing. */
   function go(beat: string) {

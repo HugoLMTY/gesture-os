@@ -19,7 +19,8 @@
         <div v-if="m.people" class="d-people" data-rise-group>
           <div class="d-people__who" role="group" :aria-label="fr ? 'Qui' : 'Who'">
             <button v-for="(p, k) in m.people" :key="p.id" type="button" :aria-pressed="k === (chosen[i] ?? 0)" @click="chosen[i] = k">
-              <component :is="ICONS[p.input]" :size="18" aria-hidden="true" />{{ tr(p.name) }}
+              <component :is="ICONS[p.input]" :size="18" aria-hidden="true" />
+              <span>{{ tr(p.name) }} <small>{{ tr(p.place) }}</small></span>
             </button>
           </div>
           <!-- Everyone's list in one cell: the block is as tall as the tallest, so a choice moves nothing. -->
@@ -35,8 +36,9 @@
           </div>
         </div>
       </div>
-      <Stage :ref="(el) => (stages[i] = el as InstanceType<typeof Stage> | null)" :scene="m.scene" :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats"
-        :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id" :close="m.close" @beat="playing[i] = $event" />
+      <Stage :ref="(el) => (stages[i] = el as InstanceType<typeof Stage> | null)" :scene="m.people?.[chosen[i] ?? 0]?.scene ?? m.scene"
+        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id"
+        :close="m.people?.[chosen[i] ?? 0]?.close ?? m.close" v-bind="stageOf(m)" @beat="playing[i] = $event" />
     </article>
     <p v-if="!lab" class="d-honest">{{ fr
       ? 'Des scènes imaginées pour donner des idées. Les gestes existent déjà dans GestureOS et mastok ; ces applications, elles, restent à inventer.'
@@ -49,7 +51,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import { Gamepad2, Hand, MousePointer2, PenTool, Pointer } from '@lucide/vue'
-import { DAY, fetchLab, LAB, type Input } from './content'
+import { DAY, fetchLab, LAB, type Input, type Moment } from './content'
 import DayRail from './DayRail.vue'
 import { tr } from './shell/i18n'
 import { locale } from './shell/prefs'
@@ -61,6 +63,15 @@ const lab = ref(false)
 const turning = ref(false)
 
 const ICONS: Record<Input, typeof Hand> = { mouse: MousePointer2, touch: Pointer, pen: PenTool, gamepad: Gamepad2, hand: Hand }
+/** What a stage must know of all the people of its moment, whoever is chosen. */
+function stageOf({ people, scene, close }: Moment) {
+  return {
+    layered: people?.some((p) => (p.scene ?? scene) !== scene || !!(p.close ?? close) !== !!close),
+    room: people?.some((p) => p.close ?? close),
+    ahead: people?.map((p) => p.scene ?? scene),
+  }
+}
+
 // By moment: who is chosen, the beat its scene is on, and the scene's stage.
 const chosen = reactive<number[]>([])
 const playing = reactive<string[]>([])

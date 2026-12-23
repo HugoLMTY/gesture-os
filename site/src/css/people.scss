@@ -31,6 +31,23 @@
     color: inherit;
     transition: background-color 0.2s, border-color 0.2s, color 0.2s;
   }
+  svg {
+    flex: none;
+  }
+  // The place goes under the name only where the button cannot hold both on one line.
+  span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 6px;
+    padding-block: 4px;
+    text-align: left;
+  }
+  small {
+    color: color-mix(in srgb, currentColor 80%, transparent);
+    font-size: 13px;
+    font-weight: 400;
+  }
   button[aria-pressed='true'] {
     border-color: var(--primary);
     background: var(--primary);

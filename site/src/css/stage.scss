@@ -34,6 +34,24 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   }
 }
 
+// A moment whose people have scenes of their own (stage/Take.vue): one box for each, laid on the stage, so that two can
+// fade one into the other.
+.d-take {
+  position: absolute;
+  inset: 0;
+}
+// A phone draws a `close` scene larger, in a taller stage (page.scss). A moment that mixes both keeps the taller one, and
+// a scene that is not close keeps its size of 1000 units across the screen, in the middle of it.
+@media (max-width: 700px) {
+  .d-stage--close .d-take--wide {
+    --u: calc(100cqw / 1000);
+    inset: calc((100cqw * 1000 / 720 - 100cqw) * 0.26) auto auto calc(100cqw * 140 / 720);
+    width: u(1000);
+    height: u(520);
+    font-size: u(12);
+  }
+}
+
 // ---- what the scenes are drawn with
 .s-o {
   position: absolute;

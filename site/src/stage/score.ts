@@ -9,3 +9,10 @@ export function within(beats: string[], step: number, from: string, to?: string)
   // A scene with several scores asks for beats that the one playing does not have: -1 would read as "since the start".
   return first >= 0 && step >= first && step <= (to ? beats.indexOf(to) : beats.length - 1)
 }
+
+/** What fetches a scene declared with `defineAsyncComponent` and not yet there; nothing for any other. */
+export function loading(scene: object): (() => Promise<unknown>) | undefined {
+  // Vue's own marks on an async component.
+  const async = scene as { __asyncLoader?: () => Promise<unknown>; __asyncResolved?: unknown }
+  return async.__asyncResolved ? undefined : async.__asyncLoader
+}

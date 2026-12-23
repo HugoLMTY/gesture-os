@@ -9,14 +9,20 @@ import TripScene from './scenes/TripScene.vue'
 /** What a person holds: it picks the icon of their button. */
 export type Input = 'mouse' | 'touch' | 'pen' | 'gamepad' | 'hand'
 
-/** Someone of a moment. Choosing them plays their loop of beats in the moment's scene. */
+/** Someone of a moment. Choosing them plays their loop of beats in their scene, or in the moment's. */
 export interface Person {
   /** What the scene reads with `useScene().who`. */
   id: string
   name: Text
-  /** Where they are and with what, three or four words. */
+  /** Where they are, one to three words: on their button, after the name. */
+  place: Text
+  /** With what, or what they are doing: the line under the buttons. It does not repeat the place. */
   how: Text
   input: Input
+  /** A scene of their own, which may be async (`defineAsyncComponent`). */
+  scene?: Component
+  /** `close` for their scene, when it differs from the moment's. */
+  close?: boolean
   beats: string[]
   rest: string
   /** One to three. `on`: the beats during which the action is the one being done; pressing it goes to the first. */
@@ -41,7 +47,8 @@ const TEAM: [Person, ...Person[]] = [
   {
     id: 'ada',
     name: { en: 'Ada', fr: 'Ada' },
-    how: { en: 'at the desk, with a mouse', fr: 'au bureau, à la souris' },
+    place: { en: 'at the desk', fr: 'au bureau' },
+    how: { en: 'with a mouse', fr: 'à la souris' },
     input: 'mouse',
     beats: ['meet', 'point', 'ping', 'talk'],
     rest: 'ping',
@@ -53,7 +60,8 @@ const TEAM: [Person, ...Person[]] = [
   {
     id: 'lin',
     name: { en: 'Lin', fr: 'Lin' },
-    how: { en: 'at the wall, with a pen', fr: 'devant le mur, au stylet' },
+    place: { en: 'at the wall', fr: 'devant le mur' },
+    how: { en: 'with a pen', fr: 'au stylet' },
     input: 'pen',
     beats: ['free', 'take', 'carry', 'echo'],
     rest: 'echo',
@@ -65,7 +73,8 @@ const TEAM: [Person, ...Person[]] = [
   {
     id: 'sam',
     name: { en: 'Sam', fr: 'Sam' },
-    how: { en: 'on the train, with a finger', fr: 'dans le train, au doigt' },
+    place: { en: 'on the train', fr: 'dans le train' },
+    how: { en: 'with a finger', fr: 'au doigt' },
     input: 'touch',
     beats: ['free', 'press', 'added', 'shared'],
     rest: 'shared',

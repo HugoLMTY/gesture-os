@@ -467,6 +467,8 @@ Move or copy a view to another screen; place devices and drag it across an edge.
 | Export | Kind | |
 |---|---|---|
 | `createHandoff(options)` | function → `Handoff` | `register`, `targets`, `send`, `copy`, `cancel`, `capture`, `apply`, `view`, `on`. Also the commands `handoff.send`, `handoff.copy`, `handoff.cancel`. |
+| `createNotes({ handoff, name?, store?, canReceive? })` | function → `Notes` | The notes of a screen (text and strokes), sent as a light view: `create`, `edit`, `stroke`, `pin`, `move`, `send`, `reply`, `aim`, `targets`, events `change`, `received`, `sent`, `refused`. [Notes](handoff.md#notes) |
+| `NOTE_KIND` · `NOTE_LIMITS` | const | The kind of the notes' view, and what is held and accepted. |
 | `createHandoffSpatial(options)` | function → `HandoffSpatial` | The shared plan, aiming, live preview, release or throw, pairing. [Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
 | `trackHandoffSpatial(el, spatial)` | function → cleanup | Writes `data-gos-handoff*` and `--gos-handoff-*` for a renderer. |
 | `watchEdgeEntries(el, spatial, options?)` | function → cleanup | Reports a pointer coming in through an edge: the other half of a pairing. |
@@ -481,7 +483,8 @@ Types: `Handoff`, `HandoffOptions`, `HandoffView`, `HandoffState`, `HandoffMode`
 `FailReason`, `HandoffPart`, `Arrangement`, `PlacedScreen`, `Neighbour`, `NeighbourOptions`, `Edge`, `HandoffSpatial`, `SpatialOptions`,
 `SpatialEvents`, `SpatialNeighbour`, `ArrangementStore`, `Aim`, `Incoming`, `DropEvent`, `ScreenInfo`, `PairingProposal`,
 `PairingEvent`, `PairParty`, `PairSide`, `PairPlacement`, `TrackedElement`, `EdgeWatchTarget`, `EdgeWatchOptions`,
-`WindowLike`, `WindowPlacementOptions`, `TrackWindowOptions`.
+`WindowLike`, `WindowPlacementOptions`, `TrackWindowOptions`, `Notes`, `NotesOptions`, `NotesStore`, `NotesEvents`, `Note`,
+`NoteStroke`, `NoteSendResult`, `NoteRefusal`.
 
 ## `gesture-os/presence`
 

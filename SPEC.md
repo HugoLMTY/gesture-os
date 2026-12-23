@@ -629,6 +629,14 @@ malformed `body` is ignored, never answered with an error: a newer version must 
 - A `bridge` peer (`PeerKind` `'bridge'`, see Relay) is accepted by the default `accept` hook. A screen that does not know
   a message type ignores it.
 
+## Notes (`createNotes`)
+No message of its own: a note is an offer of kind `note`, a view that takes no part (`settings`, `layout` and `panels` are
+null and never restored). `content` is `{ v: 1, id, text, strokes, author }`: `id` 1 to 128 characters, `text` at most 1000
+code points, `strokes` at most 200 arrays of `x0, y0, x1, y1...` in 0..1 (at least two points each, 4000 points in all),
+`author` a name or null. Anything else is answered with a `nack` `failed` (too long or too many is refused, never cut; control
+characters other than `\n` and `\t` are removed). A note with an `id` the target holds replaces its text and strokes. A target
+also refuses a new note past 30 notes held, or 3 held from that sender.
+
 ## Spatial messages (`createHandoffSpatial`)
 Same channel, same rules (unknown or malformed: ignored). They carry the plan of the person's screens and a live preview
 of a view being dragged to one of them.

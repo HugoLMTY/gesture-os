@@ -25,7 +25,9 @@ export interface HandoffState {
 }
 
 export interface SerializeContext { mode: HandoffMode; target: Peer }
-export interface HydrateContext { mode: HandoffMode; source: Peer; state: HandoffState }
+export interface HydrateContext { mode: HandoffMode; source: Peer; state: HandoffState
+  /** The edge the view comes through, when the transfer has one (spatial handoff). No key otherwise. */
+  via?: Via }
 
 /** What travels with a view besides its content: the settings (`os`), the menus (`layout`) and the windows (`panels`). */
 export type HandoffPart = 'settings' | 'layout' | 'panels'
@@ -271,9 +273,9 @@ export function createHandoff(o: HandoffOptions): Handoff {
       size,
     }
   }
-  const applyReg = async (reg: Reg, state: HandoffState, mode: HandoffMode, source: Peer) => {
+  const applyReg = async (reg: Reg, state: HandoffState, mode: HandoffMode, source: Peer, via?: Via) => {
     // The content first: what it creates (elements, panels) must exist before the parts are set.
-    await reg.view.hydrate(state.content, { mode, source, state })
+    await reg.view.hydrate(state.content, via ? { mode, source, state, via } : { mode, source, state })
     if (o.os && state.settings != null && wants(reg.view, 'settings')) o.os.restore(state.settings)
     if (o.layout && state.layout != null && wants(reg.view, 'layout')) o.layout.restore(state.layout)
     if (o.panels && state.panels != null && wants(reg.view, 'panels')) o.panels.restore(state.panels)
@@ -305,7 +307,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
       if (cancelled.has(id) || destroyed) { return }       // the source gave up before anything was applied
       if (!allowed) { nack('refused'); event('failed', 'refused'); return }
       event('receiving')
-      try { await applyReg(reg, state, mode, peer) }
+      try { await applyReg(reg, state, mode, peer, via) }
       catch (err) { console.error(err); const message = errMessage(err); nack('failed', message); event('failed', 'failed', message); return }
       applied.set(id, true)
       if (applied.size > REMEMBER) applied.delete(applied.keys().next().value as string)

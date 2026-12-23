@@ -16,7 +16,24 @@ export interface HomeOptions {
   landscape?: boolean
   /** Options of the pages controller made here, or a `Pages` of yours: it is used as is, follows the document, and is not destroyed by `destroy()`. */
   pages?: PagesOptions | Pages
+  /** Which tiles may be opened (`openTile`). Default: the tiles of type `widget`. */
+  opens?(tile: HomeTile, page: HomePage): boolean
+  /** An opened tile closes by itself after this long without `touchTile()`, in ms. `null`: never. Default `HOME_TILE_IDLE_MS` (45 s). */
+  tileIdleMs?: number | null
+  /** The timer of the opened tile (tests). Default `setTimeout` / `clearTimeout`. */
+  setTimer?: (fn: () => void, ms: number) => unknown
+  clearTimer?: (handle: unknown) => void
 }
+
+/** An opened tile closes by itself after this long with nothing done to it. */
+export const HOME_TILE_IDLE_MS = 45_000
+
+/** The tile that is opened: lifted off its page to show more (its back, its details). The renderer decides what that looks like. */
+export interface HomeOpened { page: string; tile: HomeTile }
+
+/** Why the opened tile changed: asked (`open`, `close`), nothing done to it for `tileIdleMs` (`idle`), the current page changed
+ *  (`page`), the tile left the page or the view (`tile`), an application came in front (`app`), the home was destroyed (`destroy`). */
+export type HomeOpenedWhy = 'open' | 'close' | 'idle' | 'page' | 'tile' | 'app' | 'destroy'
 
 export interface HomeEvents {
   /** The document was replaced by `setDoc` (not sent when the cleaned document is the same). */
@@ -29,6 +46,8 @@ export interface HomeEvents {
   view: { current: string | null; landscape: boolean }
   /** An embed was made or stopped, or the registry was replaced (`setApps`): read `embedOf()` and `apps` again. Sent once per change, after it is whole. */
   embeds: { apps: Apps<any> | null }
+  /** A tile was opened or closed (`opened` is `home.opened`). */
+  opened: { opened: HomeOpened | null; previous: HomeOpened | null; why: HomeOpenedWhy }
 }
 export type HomeEventType = keyof HomeEvents
 
@@ -52,6 +71,17 @@ export interface Home {
   setApps(apps: Apps<any> | null): void
   /** An `app` tile opens its application (`false`: no registry or an application it does not know); a `widget` tile emits `tile`. `false` for an unknown page or tile. */
   activate(page: string, tile: string): boolean
+  /** The tile opened on the current page, `null` when none is. One at a time; never kept in a snapshot. */
+  readonly opened: HomeOpened | null
+  /** Opens a tile of the current page, as the view shows it. `false`: another tile is opened, the page is not the current one,
+   *  the tile is not in the view, `opens` refuses it (by default any tile but a widget), or an application is in front.
+   *  It closes by itself: when the current page changes, when the tile leaves the page or the view, when an application comes
+   *  in front, and after `tileIdleMs` without `touchTile()`. */
+  openTile(page: string, tile: string): boolean
+  /** Closes the opened tile. `false` when none is. */
+  closeTile(): boolean
+  /** Something was done to the opened tile: its idle close waits again from now. */
+  touchTile(): void
   /** Cleans the document and emits `commit`; nothing else changes. */
   propose(doc: HomeDoc): void
   snapshot(): { v: 1; doc: HomeDoc; current: string | null }
@@ -75,7 +105,7 @@ export function createHome(o: HomeOptions): Home {
   let landscape = o.landscape === true
   let apps: Apps<any> | null = null
   let destroyed = false
-  const listeners: { [T in HomeEventType]: Set<(e: never) => void> } = { doc: new Set(), commit: new Set(), tile: new Set(), view: new Set(), embeds: new Set() }
+  const listeners: { [T in HomeEventType]: Set<(e: never) => void> } = { doc: new Set(), commit: new Set(), tile: new Set(), view: new Set(), embeds: new Set(), opened: new Set() }
   const emit = <T extends HomeEventType>(type: T, e: HomeEvents[T]) => {
     for (const fn of [...listeners[type]]) { try { (fn as (e: HomeEvents[T]) => void)(e) } catch { /* a listener never breaks the home */ } }
   }
@@ -83,6 +113,41 @@ export function createHome(o: HomeOptions): Home {
   const reused = isPages(o.pages)
   const pages: Pages = isPages(o.pages) ? o.pages : createPages({ ...(o.pages ?? {}), pages: doc.pages.map(defOf) })
   if (reused) pages.setPages(doc.pages.map(defOf))
+
+  // ---- the opened tile
+  const opens = typeof o.opens === 'function' ? o.opens : (t: HomeTile) => t.type === 'widget'
+  const idleMs = o.tileIdleMs === null ? null : typeof o.tileIdleMs === 'number' && Number.isFinite(o.tileIdleMs) && o.tileIdleMs > 0 ? o.tileIdleMs : HOME_TILE_IDLE_MS
+  const setT = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
+  const clearT = o.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>))
+  let opened: HomeOpened | null = null
+  let idle: unknown = null
+  const stopIdle = () => { if (idle !== null) { clearT(idle); idle = null } }
+  const startIdle = () => {
+    stopIdle()
+    if (opened && idleMs !== null) idle = setT(() => { idle = null; shut('idle') }, idleMs)
+  }
+  const shut = (why: HomeOpenedWhy): boolean => {
+    if (!opened) return false
+    const previous = opened
+    opened = null
+    stopIdle()
+    emit('opened', { opened: null, previous, why })
+    return true
+  }
+  /** The opened tile as the view shows it now, `undefined` when it is no longer there. */
+  const openedNow = (): HomeTile | undefined => {
+    if (!opened) return undefined
+    const want = opened
+    const p = doc.pages.find((x) => x.id === want.page)
+    return p ? tilesInView(p, landscape, rules).find((x) => x.id === want.tile.id) : undefined
+  }
+  /** After the document or the orientation changed: the tile is followed, or closed when it is gone. */
+  const follow = () => {
+    if (!opened) return
+    const t = openedNow()
+    if (!t) shut('tile')
+    else opened = { page: opened.page, tile: t }
+  }
 
   // ---- embeds
   const held = new Map<string, Held>()   // by embed key
@@ -147,7 +212,7 @@ export function createHome(o: HomeOptions): Home {
     if (apps !== reg) dirty = true
     apps = reg
     if (!reused) pages.setApps(reg)   // the idle return of the pages we made waits while an application is in front; a `Pages` you give is yours to wire
-    if (reg) appOffs = [reg.on('front', sync), reg.on('list', sync), reg.on('runs', sync)]
+    if (reg) appOffs = [reg.on('front', sync), reg.on('list', sync), reg.on('runs', sync), reg.on('front', () => { if (reg.front() !== null) shut('app') })]
     sync()
   }
 
@@ -156,6 +221,7 @@ export function createHome(o: HomeOptions): Home {
   const offs = [
     pages.on('change', () => {
       sync()
+      if (opened && pages.current !== opened.page) shut('page')
       if (pages.current !== lastCurrent) { lastCurrent = pages.current; emit('view', { current: pages.current, landscape }) }
     }),
   ]
@@ -178,6 +244,7 @@ export function createHome(o: HomeOptions): Home {
       doc = next
       pages.setPages(next.pages.map(defOf))
       sync()
+      follow()
       emit('doc', { doc, previous })
     },
     get pages() { return pages },
@@ -185,6 +252,7 @@ export function createHome(o: HomeOptions): Home {
     setLandscape(v) {
       if (destroyed || typeof v !== 'boolean' || v === landscape) return
       landscape = v
+      follow()
       emit('view', { current: pages.current, landscape })
     },
     tiles(page) {
@@ -213,6 +281,23 @@ export function createHome(o: HomeOptions): Home {
       emit('tile', { page, tile: t })
       return true
     },
+    get opened() { return opened },
+    openTile(page, tile) {
+      if (destroyed || opened || page !== pages.current) return false
+      if (apps && apps.front() !== null) return false
+      const p = doc.pages.find((x) => x.id === page)
+      const t = p ? tilesInView(p, landscape, rules).find((x) => x.id === tile) : undefined
+      if (!p || !t) return false
+      let ok = false
+      try { ok = opens(t, p) === true } catch { ok = false }
+      if (!ok) return false
+      opened = { page, tile: t }
+      startIdle()
+      emit('opened', { opened, previous: null, why: 'open' })
+      return true
+    },
+    closeTile() { return destroyed ? false : shut('close') },
+    touchTile() { if (!destroyed && opened) startIdle() },
     propose(next) {
       if (destroyed) return
       emit('commit', { doc: sanitizeHome(next, rules) })
@@ -231,6 +316,7 @@ export function createHome(o: HomeOptions): Home {
     },
     destroy() {
       if (destroyed) return
+      shut('destroy')
       destroyed = true
       for (const off of appOffs) off()
       appOffs = []

@@ -287,22 +287,22 @@ A home screen as data and a controller: pages of tiles (an application icon or a
 
 | Export | Kind | |
 |---|---|---|
-| `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds. |
+| `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds, the [opened tile](home.md#opening-a-tile) (`opened`, `openTile`, `closeTile`, `touchTile`). |
 | `sanitizeHome(raw, rules)` | function → `HomeDoc` | A lenient reader; never throws. |
 | `landscapeLimits(limits)` · `landscapeOf(rules)` · `tilesInView(page, landscape, rules?)` | functions | The grid seen sideways; the landscape grid of the rules (`rules.landscape`, else the first); the tiles a screen shows. |
 | `withTile` · `withoutTile` · `withPage` · `withoutPage` · `movedPage` · `movedTile` · `withOwnLandscape` · `withAutoLandscape` | functions → `HomeDoc` | Pure operations; a new document, or the same one when nothing can be done. |
 | `sameHome(a, b)` | function → boolean | Same content. |
-| `homeCommands(home, commands, options?)` | function → unregister | `home.next`, `home.prev`, `home.go`, `home.show` (and the choice `home.page`). |
-| `MAX_HOME_PAGES` · `MAX_TILE_OPTIONS_BYTES` · `MAX_PAGE_DATA_BYTES` | consts | 24, 4096, 16384. |
+| `homeCommands(home, commands, options?)` | function → unregister | `home.next`, `home.prev`, `home.go`, `home.show`, `home.tile.close` (and the choice `home.page`). |
+| `MAX_HOME_PAGES` · `MAX_TILE_OPTIONS_BYTES` · `MAX_PAGE_DATA_BYTES` · `HOME_TILE_IDLE_MS` | consts | 24, 4096, 16384, 45 000. |
 
-Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePage`, `HomeTile`, `HomeRules`, `HomeKind`, `HomeCommandsOptions`.
+Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePage`, `HomeTile`, `HomeRules`, `HomeKind`, `HomeCommandsOptions`, `HomeOpened`, `HomeOpenedWhy`.
 
 ### `gesture-os/home/vue`
 
 | Export | |
 |---|---|
 | `provideHome(optionsOrHome)` | Creates the controller for the subtree (destroyed with the scope), or provides yours. |
-| `useHome()` | `{ home, doc, list, current, landscape, limits, apps, tiles, embedOf }`: the first is the controller, `tiles(page?)` and `embedOf(page, role)` functions, the rest refs. |
+| `useHome()` | `{ home, doc, list, current, landscape, limits, apps, opened, tiles, embedOf }`: the first is the controller, `tiles(page?)` and `embedOf(page, role)` functions, the rest refs. |
 | `homeKey` | The injection key. |
 
 [Guide](home.md#vue)

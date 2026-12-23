@@ -6,7 +6,7 @@ import { createApps } from '../src/apps/index.ts'
 import { createHome, homeCommands, type HomeEvents } from '../src/home/index.ts'
 import type { GridLimits } from '../src/grid/geometry.ts'
 import { ids, rules, tile } from './home-fixtures.ts'
-import { tick } from './apps-fixtures.ts'
+import { openWith, probeApp, tick } from './apps-fixtures.ts'
 
 const raw = () => ({
   v: 1,
@@ -259,4 +259,147 @@ test('homeCommands: next, prev, go, the choice, and show', async () => {
   assert.ok(os.run('screen.next'))
   assert.ok(!os.run('screen.show'))
   off2()
+})
+
+// ---- the opened tile
+
+const timers = () => {
+  const list: { fn: () => void; ms: number; on: boolean }[] = []
+  return {
+    setTimer: (fn: () => void, ms: number) => { const t = { fn, ms, on: true }; list.push(t); return t },
+    clearTimer: (h: unknown) => { (h as { on: boolean }).on = false },
+    live: () => list.filter((t) => t.on),
+    fire: () => { for (const t of list.filter((x) => x.on)) { t.on = false; t.fn() } },
+  }
+}
+const opening = (home: ReturnType<typeof createHome>) => {
+  const log: HomeEvents['opened'][] = []
+  home.on('opened', (e) => { log.push(e) })
+  return log
+}
+
+test('openTile: one widget tile of the current page at a time, closed on demand', () => {
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null })
+  const log = opening(home)
+  assert.equal(home.opened, null)
+  assert.equal(home.closeTile(), false)
+  assert.equal(home.openTile('b', 'k'), false)          // not the current page
+  assert.equal(home.openTile('a', 'nope'), false)       // not a tile
+  assert.equal(home.openTile('a', 'open'), false)       // an application icon
+  assert.equal(home.openTile('a', 'w'), true)
+  assert.deepEqual(home.opened, { page: 'a', tile: home.tiles('a')[0] })
+  assert.equal(home.openTile('a', 'w'), false)          // already one
+  assert.equal(home.closeTile(), true)
+  assert.equal(home.opened, null)
+  assert.deepEqual(log.map((e) => [e.opened?.tile.id ?? null, e.previous?.tile.id ?? null, e.why]), [['w', null, 'open'], [null, 'w', 'close']])
+  home.destroy()
+})
+
+test('openTile: `opens` decides which tiles open', () => {
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null, opens: (t, p) => t.type === 'app' && p.id === 'a' })
+  assert.equal(home.openTile('a', 'w'), false)
+  assert.equal(home.openTile('a', 'open'), true)
+  home.destroy()
+  const bad = createHome({ doc: raw(), rules: rules(), opens: () => { throw new Error('no') } })
+  assert.equal(bad.openTile('a', 'w'), false)
+  bad.destroy()
+})
+
+test('the opened tile closes by itself after tileIdleMs, and touchTile waits again', () => {
+  const t = timers()
+  const home = createHome({ doc: raw(), rules: rules(), setTimer: t.setTimer, clearTimer: t.clearTimer })
+  const log = opening(home)
+  home.touchTile()
+  assert.equal(t.live().length, 0)
+  home.openTile('a', 'w')
+  assert.deepEqual(t.live().map((x) => x.ms), [45_000])
+  const first = t.live()[0]
+  home.touchTile()
+  assert.equal(first!.on, false)
+  assert.equal(t.live().length, 1)
+  t.fire()
+  assert.equal(home.opened, null)
+  assert.equal(log.at(-1)!.why, 'idle')
+  assert.equal(t.live().length, 0)
+  home.destroy()
+
+  const own = timers()
+  const quick = createHome({ doc: raw(), rules: rules(), tileIdleMs: 500, setTimer: own.setTimer, clearTimer: own.clearTimer })
+  quick.openTile('a', 'w')
+  assert.deepEqual(own.live().map((x) => x.ms), [500])
+  quick.closeTile()
+  assert.equal(own.live().length, 0)
+  quick.destroy()
+
+  const never = timers()
+  const kept = createHome({ doc: raw(), rules: rules(), tileIdleMs: null, setTimer: never.setTimer, clearTimer: never.clearTimer })
+  kept.openTile('a', 'w')
+  assert.equal(never.live().length, 0)
+  kept.destroy()
+})
+
+test('the opened tile closes when the page changes, when the tile leaves the view, and at destroy', () => {
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null })
+  const log = opening(home)
+  home.openTile('a', 'w')
+  home.pages.go('b')
+  assert.equal(home.opened, null)
+  assert.equal(log.at(-1)!.why, 'page')
+
+  home.pages.go('a')
+  home.openTile('a', 'w')
+  const moved = raw()
+  moved.pages[0]!.tiles![0] = tile('w', 1, 2, 2, 1)
+  home.setDoc(moved)                                    // still there: followed, no event
+  assert.equal(home.opened!.tile.col, 1)
+  assert.equal(log.at(-1)!.why, 'open')
+  const gone = raw()
+  gone.pages[0]!.tiles = [tile('other', 0, 0)]
+  home.setDoc(gone)
+  assert.equal(home.opened, null)
+  assert.equal(log.at(-1)!.why, 'tile')
+
+  home.setDoc(raw())
+  home.openTile('a', 'w')
+  home.setLandscape(true)                               // the landscape layout of `a` still has `w`
+  assert.equal(home.opened!.tile.width, 1)
+  home.setDoc({ v: 1, pages: [{ id: 'a', tiles: [tile('w', 0, 0)], landscape: [tile('z', 0, 0)] }] })
+  assert.equal(home.opened, null)
+
+  home.setLandscape(false)
+  home.openTile('a', 'w')
+  home.destroy()
+  assert.equal(home.opened, null)
+  assert.equal(log.at(-1)!.why, 'destroy')
+  assert.equal(home.openTile('a', 'w'), false)
+})
+
+test('the opened tile and the applications: closed when one comes in front, refused while one is', async () => {
+  const apps = createApps()
+  apps.register(probeApp('clock').def)
+  const home = createHome({ doc: raw(), rules: rules(), apps, tileIdleMs: null })
+  const log = opening(home)
+  home.openTile('a', 'w')
+  await openWith(apps, 'clock')
+  await tick()
+  assert.equal(home.opened, null)
+  assert.equal(log.at(-1)!.why, 'app')
+  assert.equal(home.openTile('a', 'w'), false)
+  apps.home()
+  await tick()
+  assert.equal(home.openTile('a', 'w'), true)
+  home.destroy()
+  apps.destroy()
+})
+
+test('homeCommands: home.tile.close closes the opened tile, and is not taken without one', async () => {
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null })
+  const commands = createCommands()
+  const off = homeCommands(home, commands)
+  assert.equal(await commands.run('home.tile.close'), false)
+  home.openTile('a', 'w')
+  assert.equal(await commands.run('home.tile.close'), true)
+  assert.equal(home.opened, null)
+  off()
+  home.destroy()
 })

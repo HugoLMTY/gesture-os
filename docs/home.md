@@ -225,6 +225,23 @@ import { sanitizeHome } from 'gesture-os/home'
 const clean = sanitizeHome(JSON.parse(body), rules)       // never throws
 ```
 
+## Opening a tile
+
+A tile can be **opened**: lifted off its page to show more than fits in it (its back, its details, its settings). The home
+keeps which one and when it closes; what "opened" looks like is the renderer's (a card that flips, a sheet, a zoom).
+
+```ts
+home.openTile('main', 'weather')   // true: it is home.opened ({ page, tile }); the `opened` event says so
+home.touchTile()                   // something was done to it: the idle close waits again
+home.closeTile()                   // true when one was opened
+```
+
+One tile at a time, on the current page, as the view shows it. By default only `widget` tiles open (`opens(tile, page)` in the
+options decides), and none while an application is in front. It closes by itself when the current page changes, when the tile
+leaves the page or the view (the document or the orientation changed; a tile that only moved is followed), when an application
+comes in front, and after `tileIdleMs` (45 s, `HOME_TILE_IDLE_MS`; `null`: never) without `touchTile()`. The event gives the
+reason: `open`, `close`, `idle`, `page`, `tile`, `app`, `destroy`. The opened tile is never in a snapshot.
+
 ## Commands
 
 ```ts
@@ -233,14 +250,16 @@ const off = homeCommands(home, os, { prefix: 'home', choice: true })   // off() 
 ```
 
 `home.next`, `home.prev` and `home.go` (argument `id`) come from [`pageCommands`](pages.md#commands) over `home.pages`
-(`choice` adds `home.page`), and `home.show` calls `apps.home()`: it brings the home back over an application. A command
+(`choice` adds `home.page`), `home.show` calls `apps.home()`: it brings the home back over an application, and `home.tile.close` closes the
+[opened tile](#opening-a-tile). A command
 that cannot do anything is not taken. **No binding is added**: put them in the [bindings config](commands.md#bindings-in-json).
 
 ## Events
 
 `home.on(type, fn)` returns its own undo. `doc` (`{ doc, previous }`), `commit` (`{ doc }`), `tile` (`{ page, tile }`),
 `view` (`{ current, landscape }`: the current page or the orientation changed), `embeds` (`{ apps }`: an embed was made or
-stopped, or the registry was replaced; not sent when an embed is only paused or resumed, nor by `destroy()`). The pages' own
+stopped, or the registry was replaced; not sent when an embed is only paused or resumed, nor by `destroy()`), `opened`
+(`{ opened, previous, why }`: a tile was [opened or closed](#opening-a-tile)). The pages' own
 events (`change`, `drag`, `idle`) are on `home.pages`. A throwing listener never breaks the home.
 
 ## Snapshot and restore
@@ -271,7 +290,11 @@ const { home, doc, list, current, landscape, limits, apps, tiles, embedOf } = us
 
 ```ts
 function createHome(o: HomeOptions): Home
-interface HomeOptions { doc?: unknown; rules: HomeRules; apps?: Apps<any>; landscape?: boolean; pages?: PagesOptions | Pages }
+interface HomeOptions {
+  doc?: unknown; rules: HomeRules; apps?: Apps<any>; landscape?: boolean; pages?: PagesOptions | Pages
+  opens?(tile: HomeTile, page: HomePage): boolean; tileIdleMs?: number | null   // the opened tile
+  setTimer?(fn: () => void, ms: number): unknown; clearTimer?(handle: unknown): void
+}
 ```
 
 A `Pages` given in `pages` is used as is, follows the document, and is **not** destroyed by `home.destroy()`.
@@ -284,8 +307,9 @@ A `Pages` given in `pages` is used as is, follows the document, and is **not** d
 | `setLandscape(v)` · `tiles(page?)` | The orientation; the tiles of a page (default the current one) in it. |
 | `embedOf(page, role)` · `setApps(apps \| null)` | The embed of a page; plug the registry in or out. |
 | `activate(page, tile)` | Open an application tile, or emit `tile` for a widget. |
+| `opened` · `openTile(page, tile)` · `closeTile()` · `touchTile()` | The [opened tile](#opening-a-tile). |
 | `snapshot()` · `restore(s)` | `{ v: 1, doc, current }`, and back. |
-| `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`, `embeds`; tear down (embeds, listeners, a `Pages` it made). |
+| `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`, `embeds`, `opened`; tear down (embeds, listeners, a `Pages` it made). |
 
 Also: `sanitizeHome`, `landscapeLimits`, `landscapeOf`, `tilesInView`, the operations above, `sameHome`, `homeCommands`, and the limits
-`MAX_HOME_PAGES` (24), `MAX_TILE_OPTIONS_BYTES` (4096), `MAX_PAGE_DATA_BYTES` (16384). Vue: `provideHome`, `useHome`, `homeKey`.
+`MAX_HOME_PAGES` (24), `MAX_TILE_OPTIONS_BYTES` (4096), `MAX_PAGE_DATA_BYTES` (16384), `HOME_TILE_IDLE_MS` (45 000). Vue: `provideHome`, `useHome`, `homeKey`.

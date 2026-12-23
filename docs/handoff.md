@@ -103,7 +103,13 @@ await notes.send(note.id, notes.targets()[0].id)         // [{ ok: true, to, not
   **sent back keeps its id**: if it is still here, its text and strokes are replaced and it keeps its place, pin, page and
   author. `on('received')` gives `{ note, from, via?, updated }` (`via`: the edge it came through), `on('refused')` gives
   `{ from, reason }` (`invalid`, `refused`, `sender-limit`, `limit`); the sender then keeps its note. `canReceive(note, ctx)`
-  refuses what the app does not want; `accept` of the handoff still decides who may send at all.
+  refuses what the app does not want; `accept` of the handoff still decides who may send at all. A refusal is foreseen, so
+  the screen that refuses logs nothing (an exception thrown by `canReceive` is still logged).
+- **Why it was refused.** On the sender, a failed result of `send` / `reply` has `code`, the other screen's `reason` above
+  (`invalid`: not a note for it, which includes one over its limits of text, strokes or points; `limit`: it already holds
+  30 notes). The source's `transfer` event and the result of a dragged note (`spatial.end`) have it too. No `code`: unknown
+  (a timeout, a screen that left, another failure); `reason` and `message` are what they always were. The code is read from
+  the `message` the other screen sends back, so screens of 0.9.0-rc.12 give it as well.
 - **Reply.** `reply(id)` sends it back to `from`: that peer while it is online, else the only screen with the same name (a
   peer id does not survive a reload). `no-target` otherwise, and for a note made here.
 - **Dragging a note to an edge.** `notes.view` is the view to give the [spatial controller](#placing-devices-and-dragging-to-an-edge).
@@ -146,7 +152,8 @@ A runnable page is in [`examples/notes/`](../examples/notes/) (open it in two ta
 - **Events.** `handoff.on('targets' | 'transfer' | 'received' | 'sent', fn)`: `transfer` reports every state change on both
   sides (`offering`, `receiving`, `done`, `failed`, `cancelled`; a failure has `reason` and, when known, `message`, the same free
   text as the result's, for the app to show or not), `received` fires on the target after the view is applied,
-  `sent` on the source after the ack.
+  `sent` on the source after the ack. A view may name the refusals of the other screen: `refusalCode(message)` turns the
+  message it sent back into a `code` on the failed result and on the source's `transfer` event (the notes do).
 
 Transports that exist today are described in [Relay › Transports](relay.md#transports): `createMemoryHub()` (in-process, for
 tests and demos), `broadcastTransport()` (the tabs and windows of one browser, over BroadcastChannel; a tab that closes or

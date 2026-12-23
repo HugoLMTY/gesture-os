@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-rc.14 (2026-12-23)
+
+A refused note says why. Everything else of rc.13 below is unchanged.
+
+- Handoff: notes. A note refused by the screen that receives it (`canReceive`, the limits) is no longer logged with `console.error` there. The sender learns why: a failed `NoteSendResult` has a stable `code` (`NoteRefusal`: `invalid`, `refused`, `sender-limit`, `limit`; absent: unknown), as do the source's `transfer` event and the result of a dragged note. It is read from the message the receiving screen already sent, so it works with screens of 0.9.0-rc.12. Additive: `HandoffView.refusalCode(message)`, `code` on a failed `TransferResult` and `TransferEvent`.
+
 ## 0.9.0-rc.13 (2026-12-23)
 
 Drop targets at the edge of the screen. Everything else of rc.12 below is unchanged.

@@ -3,6 +3,7 @@
 // touches the settings, menus or windows. Nothing is drawn here; no DOM, no timer, and no clock but `now`. Only types are
 // imported from the core. What comes from the network or a store is read again and bounded.
 import type { Handoff, HandoffMode, HandoffView, HydrateContext, Target, TransferResult, Via } from './core.ts'
+import { refusal } from './refusal.ts'
 
 /** The kind of the view: a screen that registers it receives notes. */
 export const NOTE_KIND = 'note'
@@ -78,9 +79,24 @@ export type NoteSendResult = TransferResult & {
   to: string
   /** The note's id. */
   note: string
+  /** A failure the other screen chose: why. Absent: unknown (another failure, or a screen that says it otherwise). */
+  code?: NoteRefusal
 }
 
 export type NoteRefusal = 'invalid' | 'refused' | 'sender-limit' | 'limit'
+
+/**
+ * What a screen answers for each refusal. These words travel as the nack's `message` and are how the sender knows the
+ * code, so they are part of the protocol: never reword them (screens of 0.9.0-rc.12 already send them).
+ */
+const REFUSALS: Record<NoteRefusal, string> = {
+  invalid: 'not a note',
+  refused: 'note refused',
+  'sender-limit': 'too many notes from this screen',
+  limit: 'too many notes here',
+}
+const refusalCodeOf = (message: string): NoteRefusal | undefined =>
+  (Object.keys(REFUSALS) as NoteRefusal[]).find((r) => REFUSALS[r] === message)
 
 export interface NotesEvents {
   /** The list changed. */
@@ -279,6 +295,7 @@ export function createNotes(o: NotesOptions): Notes {
     kind: NOTE_KIND,
     parts: false,
     implicit: false,
+    refusalCode: refusalCodeOf,
     serialize() {
       const id = sending ?? aimed
       const n = id === null ? null : get(id)
@@ -289,12 +306,12 @@ export function createNotes(o: NotesOptions): Notes {
     },
     hydrate(raw, ctx) {
       const from = { id: ctx.source.id, name: nameOf(ctx.source.name) ?? '' }
-      const refuse = (reason: NoteRefusal, message: string): never => {
+      const refuse = (reason: NoteRefusal): never => {
         emit('refused', { from, reason })
-        throw new Error(message)
+        throw refusal(REFUSALS[reason])
       }
-      if (destroyed) throw new Error('notes are closed')
-      const c = readContent(raw) ?? refuse('invalid', 'not a note')
+      if (destroyed) throw refusal('notes are closed')
+      const c = readContent(raw) ?? refuse('invalid')
       const old = get(c.id)
       const note: Note = old
         ? { ...old, text: c.text, strokes: c.strokes, from, t: now() }
@@ -302,11 +319,11 @@ export function createNotes(o: NotesOptions): Notes {
       if (o.canReceive) {
         let ok = false
         try { ok = o.canReceive(copyOf(note), ctx) === true } catch (err) { console.error(err) }
-        if (!ok) refuse('refused', 'note refused')
+        if (!ok) refuse('refused')
       }
       if (!old) {
-        if (list.filter((n) => n.from?.id === from.id).length >= NOTE_LIMITS.perSender) refuse('sender-limit', 'too many notes from this screen')
-        if (list.length >= NOTE_LIMITS.notes) refuse('limit', 'too many notes here')
+        if (list.filter((n) => n.from?.id === from.id).length >= NOTE_LIMITS.perSender) refuse('sender-limit')
+        if (list.length >= NOTE_LIMITS.notes) refuse('limit')
       }
       commit(old ? list.map((n) => (n.id === note.id ? note : n)) : [...list, note])
       emit('received', ctx.via ? { note, from, via: ctx.via, updated: !!old } : { note, from, updated: !!old })
@@ -355,7 +372,8 @@ export function createNotes(o: NotesOptions): Notes {
       let r: TransferResult
       try { r = await handoff.send(to, { view, mode }) }
       finally { sending = null }
-      if (r.ok || r.reason !== 'busy' || r.id === null) return { ...r, to, note: id }
+      // a `code` can only come from this view (`refusalCode`), so it is a NoteRefusal
+      if (r.ok || r.reason !== 'busy' || r.id === null) return { ...r, to, note: id } as NoteSendResult
       const other = r.id
       if (!ended.has(other)) await new Promise<void>((done) => waiting.set(other, done))
       waiting.delete(other)

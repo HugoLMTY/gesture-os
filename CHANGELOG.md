@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-rc.11 (2026-12-23)
+
+A tile of the home can be opened. Everything else of rc.10 below is unchanged.
+
+- Home: `home.openTile(page, tile)`, `home.closeTile()`, `home.touchTile()` and `home.opened` (`{ page, tile }`): one tile of the current page lifted off its page to show more (its back, its details), drawn by the renderer. It closes by itself when the current page changes, when the tile leaves the page or the view, when an application comes in front, and after `tileIdleMs` (45 s, `HOME_TILE_IDLE_MS`; `null`: never) without `touchTile()`. New: the `opened` event (`{ opened, previous, why }`), the options `opens(tile, page)` (default: widget tiles), `tileIdleMs`, `setTimer` / `clearTimer`, the command `home.tile.close` of `homeCommands`, `opened` in `useHome()`. Guide *Opening a tile* in `docs/home.md`. Additive (a type implementing `Home` by hand needs the four members).
+
 ## 0.9.0-rc.10 (2026-12-23)
 
 A cursor that is not the mouse can act on the page.

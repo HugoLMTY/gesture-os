@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 import type { ApiSymbol } from './contract'
-import { moduleById, type Module } from './registry'
+import { hrefOf, moduleById, moduleByPath, moduleHref, resolve, type Module } from './registry'
 
 export type Route =
   | { view: 'home' }
@@ -8,15 +8,34 @@ export type Route =
   | { view: 'symbol'; module: Module; symbol: ApiSymbol }
   | { view: 'missing' }
 
-function parse(hash: string): Route {
+export function parse(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
   if (!path) return { view: 'home' }
   const [id, name, rest] = path.split('/')
   const module = moduleById.get(id!)
   if (!module || rest !== undefined) return { view: 'missing' }
   if (!name) return { view: 'module', module }
-  const symbol = module.byName.get(decodeSafe(name))
-  return symbol ? { view: 'symbol', module, symbol } : { view: 'missing' }
+  const wanted = decodeSafe(name)
+  const symbol = module.byName.get(wanted)
+  if (symbol) return { view: 'symbol', module, symbol }
+  // A name the entry only passes on leads to the page of the one that owns it.
+  const from = module.passed.get(wanted)
+  const owner = from === undefined ? undefined : resolve(wanted, moduleByPath.get(from))
+  return owner ? { view: 'symbol', ...owner } : { view: 'missing' }
+}
+
+/** A page's canonical address without `#/`: `null` for the home page, `undefined` for a missing one. */
+export function pathOf(at: Route): string | null | undefined {
+  if (at.view === 'symbol') return hrefOf(at.module, at.symbol).slice(2)
+  if (at.view === 'module') return moduleHref(at.module).slice(2)
+  return at.view === 'home' ? null : undefined
+}
+
+function read(): Route {
+  const at = parse(location.hash)
+  // Led to another entry's page: the address becomes that page's.
+  if (at.view === 'symbol' && location.hash.split('/')[1] !== at.module.id) location.replace(hrefOf(at.module, at.symbol))
+  return at
 }
 
 function decodeSafe(value: string) {
@@ -27,7 +46,7 @@ function decodeSafe(value: string) {
   }
 }
 
-export const route = shallowRef<Route>(parse(location.hash))
+export const route = shallowRef<Route>(read())
 
 history.scrollRestoration = 'manual'
-addEventListener('hashchange', () => (route.value = parse(location.hash)))
+addEventListener('hashchange', () => (route.value = read()))

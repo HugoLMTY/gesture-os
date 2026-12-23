@@ -97,6 +97,7 @@ stateDiagram-v2
 - `press`, `held` and `holdProgress` are *informational*: every handler hears them, nobody "takes" them.
 - Touch and pen get a larger movement tolerance than the mouse (`touchFactor`, 2.4× by default).
 - A brief tap with two or more fingers is a `multiTap` (`e.fingers`): a natural "right click" on a tablet.
+- Two or more fingers travelling together are a `multiDrag` (`e.fingers`, `e.dx`, `e.dy`): a two-finger swipe.
 
 Read the full story in **[Gestures](gestures.md)**.
 

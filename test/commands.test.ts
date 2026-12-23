@@ -395,6 +395,22 @@ test('gestures: touch2:tap comes from multiTap with that finger count', () => {
   assert.deepEqual(log, ['menu touch2:tap 150', 'undo 3'])
 })
 
+test('gestures: touch2:drag comes from multiDrag with that finger count, start to end', () => {
+  const r = rig({ switcher: ['touch2:drag'], other: ['touch3:drag'] })
+  const log: string[] = []
+  r.os.command('switcher', {
+    start(e) { log.push(`start ${e.trigger} ${e.at?.y}`); return true },
+    move(e) { log.push(`move ${e.gesture?.dy}`) },
+    end(e) { log.push(`end ${e.cancelled}`) },
+  })
+  r.os.command('other', { start() { log.push('three'); return true } })
+  const f = (id: number, x: number, y: number) => ({ pointerId: id, kind: 'touch', button: 'left', x, y, mods: NO } as never)
+  r.g.pointerDown(f(1, 100, 300)); r.g.pointerDown(f(2, 200, 300))
+  for (const y of [280, 200]) { r.g.pointerMove({ pointerId: 1, x: 100, y, mods: NO }); r.g.pointerMove({ pointerId: 2, x: 200, y, mods: NO }) }
+  r.g.pointerUp({ pointerId: 1, x: 100, y: 200, mods: NO }); r.g.pointerUp({ pointerId: 2, x: 200, y: 200, mods: NO })
+  assert.deepEqual(log, ['start touch2:drag 280', 'move -60', 'move -100', 'end false'])
+})
+
 test('gestures: drag ownership, move and end reach the command; cancelled is passed', () => {
   const r = rig({ orbit: ['mouse:drag'], pan: ['mouse:Shift+drag', 'mouse:middleDrag'] })
   const log: string[] = []
@@ -440,7 +456,7 @@ test('gestures: raw handlers of higher priority still win; ours is priority 0 by
   down(r.g); up(r.g)
   assert.equal(n, 1)
   assert.deepEqual(r.g.describe().filter((d) => d.id === 'commands').map((d) => `${d.type}:${d.priority}`).sort(),
-    ['doubleTap:0', 'drag:0', 'hold:0', 'holdDrag:0', 'multiTap:0', 'tap:0'])
+    ['doubleTap:0', 'drag:0', 'hold:0', 'holdDrag:0', 'multiDrag:0', 'multiTap:0', 'tap:0'])
   const r2 = rig({ sel: ['mouse:tap'] }, {}, 20)
   let m = 0
   r2.os.command('sel', () => { m++ })

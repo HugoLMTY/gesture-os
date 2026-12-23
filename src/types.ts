@@ -12,7 +12,7 @@ export interface PressConfig {
   doubleMs: number     // max delay between two taps of a double tap
   doublePx: number     // max distance between two taps of a double tap
   multiTapMs: number   // max duration of a multi-finger tap
-  multiTapPx: number   // max travel of any finger in a multi-finger tap
+  multiTapPx: number   // max travel of any finger in a multi-finger tap; past it, fingers travelling together are a multiDrag
   holdPx?: number | null       // movement tolerance of the long press (mouse); null = same as the tap tolerance
   holdTouchPx?: number | null  // same for touch and pen; null = holdPx * touchFactor when holdPx is set, else the tap tolerance
   holdDragPx?: number | null   // after 'held', a holdDrag starts past this distance from where 'held' fired; null = leave the tap tolerance from the origin
@@ -37,11 +37,12 @@ export type GestureType =
   | 'drag'       // left tolerance before the hold deadline. phases start/move/end
   | 'holdDrag'   // left tolerance after the hold deadline. phases start/move/end
   | 'multiTap'   // brief tap with 2+ touch fingers; e.fingers = count
+  | 'multiDrag'  // 2+ touch fingers travelling together. phases start/move/end; e.fingers = count, x / y = their middle
   | 'cancel'     // the press was cancelled (second finger, pointercancel, Escape, blur, explicit)
 
 export interface GestureEvent {
   type: GestureType
-  phase?: 'start' | 'move' | 'end'      // drag, holdDrag and holdProgress
+  phase?: 'start' | 'move' | 'end'      // drag, holdDrag, multiDrag and holdProgress
   cancelled?: boolean                   // phase 'end' only: ended by a cancel, not a release
   reason?: 'multitouch' | 'pointercancel' | 'escape' | 'blur' | 'api' | 'leave'   // type 'cancel' and cancelled ends
   progress?: number     // holdProgress: elapsed / holdMs, 0..1
@@ -52,10 +53,10 @@ export interface GestureEvent {
   button: Button
   mods: Mods            // live: read at the time of the event
   x: number; y: number  // current position (client px)
-  x0: number; y0: number// position at pointer down
+  x0: number; y0: number// position at pointer down (multiDrag: the fingers' middle when their count last changed)
   dx: number; dy: number// x - x0, y - y0
   t: number; t0: number // ms timestamps (now, down)
-  fingers: number       // touch pointers currently down (1 for mouse/pen); for multiTap: max fingers of the tap
+  fingers: number       // touch pointers currently down (1 for mouse/pen); multiTap: max fingers of the tap; multiDrag: the fingers of the drag
   target?: unknown      // whatever the adapter passes at down
   native?: unknown      // the original DOM event when there is one
   data: Record<string, unknown>  // per-press scratch object, same object for every event of one press

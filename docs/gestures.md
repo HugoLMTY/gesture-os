@@ -59,6 +59,7 @@ stateDiagram-v2
   tap --> [*]: or doubleTap
   hold --> [*]
   cancelled --> multiTap: brief, all fingers up
+  cancelled --> multiDrag: the fingers travel together
   cancelled --> [*]
 ```
 
@@ -83,6 +84,7 @@ stateDiagram-v2
 | `drag` | Left the tolerance **before** the hold deadline. Phases `start` / `move` / `end`. | at `start` |
 | `holdDrag` | Left the tolerance **after** the hold deadline. Phases `start` / `move` / `end`. | at `start` |
 | `multiTap` | A brief tap with 2+ touch fingers. `e.fingers` is the count, `x` / `y` the centroid. | yes |
+| `multiDrag` | 2+ touch fingers travelling together. Phases `start` / `move` / `end`; `e.fingers` is the count, `x` / `y` their middle. | at `start` |
 | `cancel` | The press was cancelled: `reason` is `multitouch`, `pointercancel`, `escape`, `blur`, `api` or `leave`. | no |
 
 > [!IMPORTANT]
@@ -106,7 +108,7 @@ Every handler receives a `GestureEvent`:
 | `kind` | `'mouse' \| 'touch' \| 'pen'` | The pointer type. |
 | `button` | `'left' \| 'middle' \| 'right'` | Ctrl + click is `right` on macOS (see `attach`). |
 | `mods` | `{ shift, ctrl, alt, meta }` | **Live**: Shift pressed in the middle of a drag shows up. |
-| `fingers` | `number` | Touch pointers down (1 for mouse and pen); the max count for `multiTap`. |
+| `fingers` | `number` | Touch pointers down (1 for mouse and pen); the max count for `multiTap`; the fingers of a `multiDrag`. |
 | `pointerId` | `number` | The pointer's id. |
 | `target` | `unknown` | What the adapter passed at down (the DOM target with `attach`). |
 | `native` | `unknown` | The original DOM event, when there is one. |
@@ -116,8 +118,27 @@ Every handler receives a `GestureEvent`:
 ## Taking a gesture: priorities and `when`
 
 Discrete events (`tap`, `doubleTap`, `hold`, `multiTap`) go to handlers **in priority order until one returns
-`true`**. For `drag` and `holdDrag`, the handler that returns `true` on `phase: 'start'` **owns** the gesture and alone
-receives every `move` and the `end`.
+`true`**. For `drag`, `holdDrag` and `multiDrag`, the handler that returns `true` on `phase: 'start'` **owns** the
+gesture and alone receives every `move` and the `end`.
+
+**Several fingers travelling together** (a two-finger swipe) are a `multiDrag`. It starts once the fingers' middle
+has left `multiTapPx` from where it was when the last finger landed, and only when every finger went that way: a
+pinch or a turn, where the fingers move apart or around, is not one. `x0` / `y0` is that starting middle, `dx` / `dy`
+the travel since. It is offered **once a touch**: it ends when a finger leaves (`end`), or cancelled when one more
+lands (`reason: 'multitouch'`), and nothing more starts until every finger is up. It never starts while a handler
+owns the first finger's drag, or while that press keeps itself (`keepOnMultitouch`).
+
+```ts
+gestures.on('multiDrag', (e) => {
+  if (e.fingers !== 2) return false
+  if (e.phase === 'start') return true                    // take it; decide on the way
+  if (e.phase === 'move' && e.dy < -120 && !e.data.done) { e.data.done = true; openSwitcher() }
+}, { id: 'switcher.swipe', label: 'Two fingers up: the open applications' })
+```
+
+> [!NOTE]
+> The page must let the fingers through: an element with `touch-action: pan-y` (or `auto`) hands a two-finger pan to
+> the browser, which then sends `pointercancel`. Use `touch-action: none` where a `multiDrag` is to be read.
 
 ```ts
 gestures.on('tap', handler, {

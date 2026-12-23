@@ -219,6 +219,7 @@ pointer down ──► press                       (informational: set a per-pre
          └─ moves ─────────────────────────► holdDrag  start / move / end
 
 second finger ──► cancel (multitouch) ──► brief? ──► multiTap
+                                       └─► the fingers travel together ──► multiDrag  start / move / end
 Escape / blur / pointercancel ──► cancel, or drag end with cancelled: true
 ```
 

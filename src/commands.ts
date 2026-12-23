@@ -675,7 +675,9 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     const hopts = { priority: opts.priority ?? 0, id: 'commands', label: 'Commands and bindings' }
     const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
     const triggerOf = (e: GestureEvent, type: GestureType | 'tap'): string | null => {
-      if (type === 'multiTap') return e.fingers >= 2 && e.fingers <= 5 ? `touch${e.fingers}:tap` : null
+      if (type === 'multiTap' || type === 'multiDrag') {
+        return e.fingers >= 2 && e.fingers <= 5 ? `touch${e.fingers}:${type === 'multiTap' ? 'tap' : 'drag'}` : null
+      }
       const origin = e.kind === 'mouse' ? 'mouse' : 'touch'
       const name = e.button === 'left' ? type : e.button + (type === 'tap' ? 'Click' : cap(type))
       return `${origin}:${name}`
@@ -699,7 +701,7 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
         return false
       }, hopts))
     }
-    for (const type of ['drag', 'holdDrag'] as const) {
+    for (const type of ['drag', 'holdDrag', 'multiDrag'] as const) {
       unsubs.push(g.on(type, (e) => {
         const t = triggerOf(e, type)
         if (!t || !e.phase) return false

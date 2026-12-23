@@ -114,7 +114,7 @@ How a pointer press is read. All values are numbers ≥ 0; times in milliseconds
 | `doubleMs` | `320` | Maximum gap between two taps for a `doubleTap`. |
 | `doublePx` | `40` | Maximum distance between two taps for a `doubleTap`. |
 | `multiTapMs` | `450` | Window to put several fingers down for a `multiTap`. |
-| `multiTapPx` | `14` | Movement tolerance of each finger in a `multiTap`. |
+| `multiTapPx` | `14` | Movement tolerance of each finger in a `multiTap`; past it, fingers travelling together are a `multiDrag`. |
 | `holdPx` | `null` | Movement tolerance of the long press for a mouse. `null` = `tapPx`. |
 | `holdTouchPx` | `null` | Same for touch and pen. `null` = `holdPx × touchFactor` if `holdPx` is set, else `tapPx × touchFactor`. |
 | `holdDragPx` | `null` | After `held`, a `holdDrag` starts once the pointer is farther than this from where `held` fired (`0` = the first moved pixel). `null` = leave the tap tolerance from the press origin. |

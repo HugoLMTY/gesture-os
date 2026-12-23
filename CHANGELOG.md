@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0-rc.15 (2026-12-23)
+
+A fist that clicks, two fists held, and several fingers that travel together. Everything else of rc.14 below is unchanged.
+
+- Hands: on a wall the fist is a grab and a click. An open hand that closes and opens again in place is `<role>:grabTap` (`x`, `y`: where it closed); the same fist held still after it grabbed is `<role>:grabHold`, once (the secondary click), and the drag it would have started is spent; a fist that moves still drags as before. Two open hands that close and hold still are `hands:fistsHold`, once (role `hands`, both hands in `hands`, `x`, `y` their middle). Only an open hand that closes counts for the click and for the two fists: a hand that comes into view closed, or a second hand resting closed, changes nothing to what a single fist did. New in the wall state: `grabHold` (0..1, how far the held fist is) and the hold kind `fists`. Config `hands.wall.grabOpenMs` (600), `grabTapMs` (120), `grabHoldMs` (700), `grabReleaseMs` (400), `fistsMs` (1000). `fist: false` in the wall context turns all of it off. One change of behaviour: a fist closed from an open hand and held still for `grabMs + grabHoldMs` (about a second) before it moves is now the secondary click, no longer a drag. Guide in `docs/hands.md`.
+- Hands: the view reader's `explode` and `reset` are two modes of their own. A reader asked for one alone (`use('view', { modes: ['explode'] })`) never starts the other: it used to send `hands:still` to an application that only took the spread. Fix.
+- Gestures: `multiDrag`, two or more touch fingers that travel together (a two-finger swipe). It starts once their middle has left `multiTapPx` from where it was when the count of fingers last changed, each finger going the same way (a pinch or a turn is not one); `fingers`, `x` / `y` (the middle), `x0` / `y0`, `dx` / `dy`; offered once a touch, to the first handler that takes its `start`. It ends when a finger leaves and is cancelled (`multitouch`) when one more lands. It never starts while a handler owns the first finger's drag or the press keeps itself (`keepOnMultitouch`), and the single press's `active` / `busy` are unchanged. Commands: the triggers `touch2:drag` … `touch5:drag` (continuous). Guides in `docs/gestures.md` and `docs/commands.md`. Additive.
+
 ## 0.9.0-rc.14 (2026-12-23)
 
 A refused note says why. Everything else of rc.13 below is unchanged.

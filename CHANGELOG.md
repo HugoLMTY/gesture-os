@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.10 (2026-12-23)
 
 A cursor that is not the mouse can act on the page.
 

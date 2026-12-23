@@ -1,10 +1,38 @@
 import { defineAsyncComponent, type Component } from 'vue'
-import type { Text } from './shell/i18n'
+import { CLASS } from './people/class'
+import { KITCHEN } from './people/kitchen'
+import { LIVING } from './people/living'
+import { TEAM } from './people/team'
+import { TRIP } from './people/trip'
 import ClassScene from './scenes/ClassScene.vue'
 import KitchenScene from './scenes/KitchenScene.vue'
 import LivingScene from './scenes/LivingScene.vue'
 import TeamScene from './scenes/TeamScene.vue'
 import TripScene from './scenes/TripScene.vue'
+import type { Text } from './shell/i18n'
+
+/** What a person holds: it picks the icon of their button. */
+export type Input = 'mouse' | 'touch' | 'pen' | 'gamepad' | 'hand'
+
+/** Someone of a moment. Choosing them plays their loop of beats in their scene, or in the moment's. */
+export interface Person {
+  /** What the scene reads with `useScene().who`. */
+  id: string
+  name: Text
+  /** Where they are, one to three words: on their button, after the name. */
+  place: Text
+  /** With what, or what they are doing: the line under the buttons. It does not repeat the place. */
+  how: Text
+  input: Input
+  /** A scene of their own, which may be async (`defineAsyncComponent`). */
+  scene?: Component
+  /** `close` for their scene, when it differs from the moment's. */
+  close?: boolean
+  beats: string[]
+  rest: string
+  /** One to three. `on`: the beats during which the action is the one being done; pressing it goes to the first. */
+  actions: { on: string[]; text: Text }[]
+}
 
 export interface Moment {
   hour: string
@@ -16,6 +44,8 @@ export interface Moment {
   rest: string
   /** Drawn larger on a phone: all of it happens in the middle. */
   close?: boolean
+  /** When given, their beats are played instead of the moment's: the first is chosen on load. */
+  people?: Person[]
 }
 
 /** The day, from breakfast to the evening. Every gesture here exists in gesture-os; the applications are imagined. */
@@ -29,9 +59,10 @@ export const DAY: Moment[] = [
       fr: 'Un balayage de la main dans l’air, et la recette avance. Un pincement tenu, et le minuteur part. Personne n’a touché l’écran.',
     },
     scene: KitchenScene,
-    beats: ['open', 'flick', 'ready', 'flick2', 'timer', 'run'],
-    rest: 'run',
+    beats: KITCHEN[0].beats,
+    rest: KITCHEN[0].rest,
     close: true,
+    people: KITCHEN,
   },
   {
     hour: '10:00',
@@ -42,8 +73,9 @@ export const DAY: Moment[] = [
       fr: 'Les curseurs des collègues bougent en direct sur le mur, la tablette et le téléphone. L’un montre un endroit, les autres suivent.',
     },
     scene: TeamScene,
-    beats: ['meet', 'ping', 'talk', 'add', 'move', 'done'],
-    rest: 'ping',
+    beats: TEAM[0].beats,
+    rest: TEAM[0].rest,
+    people: TEAM,
   },
   {
     hour: '14:00',
@@ -54,8 +86,9 @@ export const DAY: Moment[] = [
       fr: 'Deux mains s’écartent et la maquette se déplie, étage par étage. Un pincement en attrape un pour le regarder de près.',
     },
     scene: ClassScene,
-    beats: ['whole', 'spread', 'show', 'pick', 'turn'],
-    rest: 'show',
+    beats: CLASS[0].beats,
+    rest: CLASS[0].rest,
+    people: CLASS,
   },
   {
     hour: '18:00',
@@ -66,8 +99,9 @@ export const DAY: Moment[] = [
       fr: 'Ce qu’on préparait sur la tablette glisse par-dessus le bord et continue sur l’écran d’à côté, là où on l’avait laissé.',
     },
     scene: TripScene,
-    beats: ['plan', 'grab', 'carry', 'cross', 'arrive', 'go'],
-    rest: 'carry',
+    beats: TRIP[0].beats,
+    rest: TRIP[0].rest,
+    people: TRIP,
   },
   {
     hour: '21:00',
@@ -78,9 +112,10 @@ export const DAY: Moment[] = [
       fr: 'L’heure, la lampe, le film du soir : de grandes tuiles qu’on atteint du canapé, manette en main. La lumière baisse, le film s’agrandit.',
     },
     scene: LivingScene,
-    beats: ['home', 'right', 'aim', 'lamp', 'choose', 'film', 'watch'],
-    rest: 'aim',
+    beats: LIVING[0].beats,
+    rest: LIVING[0].rest,
     close: true,
+    people: LIVING,
   },
 ]
 

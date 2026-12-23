@@ -99,18 +99,44 @@
   }
 }
 
-.d-foot {
+.d-credits {
   display: flex;
   justify-content: center;
-  // The room under the link is where the fixed buttons rest at the end of the page.
+  // The room under the credits is where the fixed buttons rest at the end of the page.
   padding: 12px 16px 72px;
+}
+.d-credits__line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 8px;
+}
+.d-credits__label {
   color: var(--s-dim);
-  font-size: 14px;
-
-  a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 8px;
-  }
+  font-size: 13px;
+}
+.d-credits__pair {
+  display: flex;
+  gap: 8px;
+}
+.d-credits__one {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: var(--foreground);
+  font: 600 16px var(--s-title);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+a.d-credits__one:hover {
+  text-decoration: underline;
+}
+.d-credits__mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
 }

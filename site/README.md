@@ -2,7 +2,9 @@
 
 A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told as a day in
 five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
-ends with a block for developers. In French and in English.
+ends with a block for developers. In French and in English. A ruler of time runs down the left of the day (`src/DayRail.vue`):
+a node at each moment's hour, and a marker that the scroll carries down the window with the time and that merges with
+each hour, stays on it while that hour is on screen, then springs back to its place.
 
 ```sh
 cd site
@@ -11,10 +13,29 @@ npm run dev
 ```
 
 - `src/Page.vue` and `src/content.ts`: the texts.
+- The people of a moment (`people` in `src/content.ts`, styles in `src/css/people.scss`): buttons under its text, one per
+  person, with the gestures they would do. Choosing one gives the scene their beats, without remounting it; the scene
+  reads who it is with `useScene().who`; the action being played is marked, and pressing one goes to it. To add people to
+  a moment: its `people` (the first is chosen on load, and `beats` / `rest` of the moment are then the first one's), and
+  in its scene the beats they name. A scene must not rely on a beat of another person's loop: `is` and `span` are false for
+  a beat that is not in the loop playing.
 - `src/scenes/`: one drawing per scene. A scene is a list of beats played in a loop (`src/stage/beats.ts`), and CSS does
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
+- `src/css/ground.scss`: the grounds, a dot or line grid over a light grain (noise in an inline SVG, gone when more
+  contrast is asked for).
+- `src/stage/motion.ts`: blocks that rise into the window, parallax with the scroll and reactions to the mouse. With
+  `v-rise` on the page, the children of every section and of the footer (and, in place of one marked `data-rise-group`,
+  its own children) come up from below their place while they enter the window, tied to the scroll position: a title
+  first, its text, then the big block from furthest (less on a phone). What is in the window at the top of the page does
+  not rise, and everything is in place at its end. It writes `--rise`, and `--mx`, `--my`, `--mon` (the
+  mouse is over the stage: the lamp of 21:00 goes to it) and `--sy` on what is on screen (`--hx`, `--hy`, `--lit` on the
+  hero, for its dots), and the end of `src/css/page.scss` decides what moves and how far (classes `d-z1` to `d-z4`, from
+  the back to the front; `d-scenery` for what stays anchored: a third of the mouse's travel sideways, a quarter up and
+  down). One frame loop, stopped when nothing moves. Off with reduced motion (nothing listens) and with
+  the pause button (everything eases back); no mouse effect on touch.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
-  works out the other colours, readable in light and in dark.
+  works out the other colours, readable in light and in dark. The themes are one row that scrolls sideways
+  (`Themes.vue`): it keeps the theme of the tour in view until someone moves it or picks a theme.
 - `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that
   carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
   pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The

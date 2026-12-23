@@ -1,0 +1,337 @@
+// The two new scenes of 18:00 (scenes/trip/). Prefix `d-ev-`. Devices keep the looks of page.scss.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+
+// Flat drawings keep their own fills: `.s-stage svg` would outline them.
+.s-stage :is(.d-ev-photo, .d-ev-chips, .d-ev-camera, .d-ev-mate) {
+  stroke: none;
+}
+.s-stage .d-ev-photo {
+  width: 100%;
+  height: 100%;
+}
+
+// ---- the studio desk
+.d-ev-desk {
+  border: 1.5px solid color-mix(in srgb, #5c3b22 55%, transparent);
+  border-radius: u(30);
+  background: #e3bd92;
+
+  .body--dark & {
+    background: #4a3527;
+    border-color: #7a5a41;
+  }
+}
+.d-ev-deck {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: repeat(3, 1fr) 1.3fr;
+  gap: u(4);
+  padding: u(9) u(14);
+  border-radius: u(4) u(4) u(18) u(18);
+  background: #b9c0c6;
+
+  .body--dark & {
+    background: #3a4248;
+  }
+}
+.d-ev-key {
+  border-radius: u(3);
+  background: #2c3238;
+}
+.d-ev-pad {
+  grid-column: 5 / 9;
+  border: 1.5px solid #6d767e;
+  border-radius: u(5);
+}
+.d-ev-page {
+  position: absolute;
+  inset: 0;
+  background: var(--card);
+
+  b {
+    font: 650 u(27) / 1.2 var(--s-title);
+    white-space: nowrap;
+  }
+}
+.d-ev-rule {
+  background: var(--foreground);
+  opacity: 0.8;
+}
+.d-ev-frame {
+  display: grid;
+  place-items: center;
+  border: u(3) dashed color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+
+  svg {
+    width: u(52);
+    height: u(52);
+  }
+  &--wait {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    color: var(--primary);
+  }
+}
+.d-ev-final {
+  overflow: clip;
+}
+.d-ev-caption {
+  border-radius: u(4);
+  background: #ef6a4c;
+}
+.d-ev-phone b {
+  font: 650 u(21) / 1.2 var(--s-title);
+}
+.d-ev-thumb {
+  overflow: clip;
+  border-radius: u(9);
+}
+.d-ev-thumb--gone {
+  opacity: 0.22 !important;
+}
+.d-ev-carry {
+  z-index: 40;
+  overflow: clip;
+  border: u(5) solid #fff;
+  border-radius: u(10);
+  box-shadow: 0 u(18) u(30) rgb(0 0 0 / 0.35);
+
+  // Set down: flat on the page.
+  &--down {
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: 0 0 0 rgb(0 0 0 / 0);
+  }
+}
+.s-stage .d-ev-trail {
+  z-index: 35;
+  overflow: visible;
+  stroke: var(--primary);
+  stroke-width: 6;
+  stroke-dasharray: 2 15;
+  opacity: 0 !important;
+
+  &.on {
+    opacity: 1 !important;
+  }
+}
+// A ring around the fingertip while it holds: the stage's own dot is small over a picture.
+.d-ev-tap {
+  z-index: 45;
+
+  &::before {
+    content: '';
+    position: absolute;
+    width: u(58);
+    height: u(58);
+    margin: u(-29);
+    border: u(4) solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px #15181a;
+    opacity: 0;
+    scale: 1.5;
+    transition: opacity 0.3s, scale 0.4s;
+  }
+  &.on::before {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+// ---- the meeting room
+.s-stage .d-ev-clock {
+  stroke: var(--foreground);
+
+  .d-ev-clock__face {
+    fill: var(--card);
+    stroke: #16191b;
+    stroke-width: 7;
+  }
+  .d-ev-clock__tick {
+    stroke-width: 3;
+    opacity: 0.6;
+  }
+  .d-ev-clock__min {
+    stroke-width: 4.5;
+  }
+  .d-ev-clock__hour {
+    stroke-width: 8;
+  }
+  .d-ev-clock__pin {
+    fill: var(--primary);
+    stroke: none;
+  }
+}
+.d-ev-agenda {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: u(18);
+
+  b {
+    font: 650 u(30) / 1.2 var(--s-title);
+  }
+  .s-ln {
+    height: u(9);
+  }
+}
+.d-ev-title {
+  font: 650 u(24) / 1.2 var(--s-title);
+}
+.d-ev-up,
+.d-ev-mine {
+  overflow: clip;
+}
+.d-ev-up {
+  background: var(--card);
+  border: u(3) solid transparent;
+  border-radius: u(8);
+
+  // Still on its way: framed like the half that has not crossed yet.
+  &--coming {
+    border-color: var(--primary);
+  }
+}
+.d-ev-laptop {
+  background: var(--card);
+  border-radius: u(10);
+
+  b {
+    font: 650 u(19) / 1.2 var(--s-title);
+  }
+}
+.d-ev-base {
+  border-radius: u(3) u(3) u(14) u(14);
+  background: #aab2b9;
+
+  .body--dark & {
+    background: #59636b;
+  }
+}
+.d-ev-table {
+  border-top: u(9) solid #c8955f;
+  border-radius: u(8);
+  background: #8d5f3c;
+}
+.d-ev-slot {
+  border: u(2.5) dashed color-mix(in srgb, var(--foreground) 40%, transparent);
+  border-radius: u(8);
+}
+.s-stage .d-ev-chart {
+  width: 100%;
+  height: 100%;
+  stroke-width: 0;
+
+  .d-ev-chart__axis {
+    stroke: color-mix(in srgb, var(--foreground) 55%, transparent);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+  .d-ev-chart__bar {
+    fill: #6b89de;
+  }
+  .last {
+    fill: var(--primary);
+  }
+  .d-ev-chart__trend {
+    stroke: #ef6a4c;
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+  }
+}
+.d-ev-fly {
+  z-index: 40;
+  overflow: clip;
+  border-radius: u(8);
+  background: var(--card);
+  border: u(3) solid var(--primary);
+  box-shadow: 0 u(16) u(28) rgb(0 0 0 / 0.32);
+
+  // The drawing keeps its height while the box loses its upper half: the edge of the wall cuts it.
+  > div {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: u(96);
+    padding: u(5);
+  }
+  &--half {
+    border-top: 0;
+    border-radius: 0 0 u(8) u(8);
+  }
+}
+.s-stage .d-ev-way {
+  z-index: 38;
+  // Darker than the brand blue on the evening's light ground, which is mid-toned there.
+  stroke: color-mix(in srgb, var(--primary) 75%, #000);
+  stroke-width: 7;
+  opacity: 0 !important;
+
+  &.on {
+    opacity: 1 !important;
+  }
+}
+.d-ev-say {
+  z-index: 45;
+  padding: u(8) u(14);
+  border-radius: u(16) u(16) u(16) u(4);
+  background: #c0462b;
+  color: #fff;
+  font-size: u(22);
+  white-space: nowrap;
+  transform-origin: 0 100%;
+}
+.s-stage .d-ev-mate {
+  z-index: 20;
+  overflow: visible;
+
+  &__top {
+    transform-origin: 75px 88px;
+    transition: rotate 0.8s ease, translate 0.8s ease;
+  }
+
+  &__body {
+    fill: #2e2748;
+  }
+  &__skin {
+    fill: #b9775a;
+  }
+  &__hair {
+    fill: #221a2c;
+  }
+  .body--dark & {
+    .d-ev-mate__body {
+      fill: #837ba6;
+    }
+  }
+}
+
+// ---- the dark theme: dark bezels and objects on a dark ground need a rim to keep their shape.
+.body--dark {
+  .d-ev-screen,
+  .d-ev-phone {
+    box-shadow: 0 0 0 u(9) #737d86;
+  }
+  .d-ev-key {
+    background: #0b0d0f;
+  }
+  .d-ev-deck {
+    background: #56616a;
+  }
+  .s-stage .d-ev-way {
+    stroke: var(--primary);
+  }
+  .s-stage .d-ev-camera path:first-child {
+    fill: #7d8793;
+  }
+  .s-stage .d-ev-mate .d-ev-mate__hair {
+    stroke: #837ba6;
+    stroke-width: 3;
+  }
+  .s-stage .d-ev-clock .d-ev-clock__face {
+    stroke: #737d86;
+  }
+}

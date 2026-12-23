@@ -3,6 +3,9 @@
   @return calc(var(--u) * #{$n});
 }
 $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+// The part of the mouse's travel the scenery takes.
+$scenery-x: 0.33;
+$scenery-y: 0.25;
 
 // Over `.s-home`'s width (stage.scss). Two classes: with two entries, the built CSS does not keep the import order.
 .s-home.d-page {
@@ -10,7 +13,8 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 
 .d-page {
-  overflow-x: clip;
+  // Clipped below too: a block still rising at the foot of the page must not make the page longer.
+  overflow: clip;
 
   h1,
   h2 {
@@ -207,11 +211,11 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 // ---- the day: one sky from the morning to the night
 .d-day {
   --night: #10131f;
-  background: linear-gradient(var(--background), #ffe1c7 5%, #ffeade 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
+  background: var(--g-grain), linear-gradient(var(--background), #ffe1c7 5%, #ffeade 18%, #dff0fb 34%, #cfe4fa 50%, #ffc9a3 68%, #664690 79%, var(--night) 90%);
   color: #14181a;
 }
 .body--dark .d-day {
-  background: linear-gradient(var(--background), #4a2f27 5%, #44343a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
+  background: var(--g-grain), linear-gradient(var(--background), #4a2f27 5%, #44343a 18%, #1f3a4d 34%, #1c3353 50%, #6b3a35 68%, #3a2a5c 80%, var(--night) 90%);
   color: #eceef0;
 }
 .d-moment {
@@ -248,7 +252,8 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   h2 {
     max-width: 15em;
   }
-  > p:last-child {
+  // The paragraph: not the last child in a moment with people.
+  > h2 + p {
     max-width: 600px;
     margin: 18px 0 0;
     font-size: clamp(17px, 1.6vw, 21px);
@@ -573,7 +578,7 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 }
 .d-end {
   padding-block: clamp(90px, 16vh, 180px);
-  background: var(--primary);
+  background: var(--g-grain), var(--primary);
   --foreground: var(--primary-foreground);
   --background: var(--primary);
   color: var(--primary-foreground);
@@ -594,5 +599,131 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 @media (prefers-reduced-motion: reduce) {
   .d-cta {
     transition: none;
+  }
+}
+
+// ---- parallax: stage/motion.ts writes the numbers, these rules say what they move. They use `translate` and `rotate`,
+// which add to the `transform` of `at()` and are not eased by `.s-o`'s transitions: the numbers already are.
+.d-stage {
+  --mx: 0;
+  --my: 0;
+  --mon: 0;
+  --sy: 0;
+}
+// Depths, from the back to the front. In units: `--dx` and `--dy` with the mouse, `--ds` against the scroll.
+.s-stage .d-z1 {
+  --dx: 2;
+  --dy: 1.5;
+  --ds: 6;
+}
+.s-stage .d-z2 {
+  --dx: 4;
+  --dy: 3;
+  --ds: 12;
+}
+.s-stage .d-z3 {
+  --dx: 7;
+  --dy: 5;
+  --ds: 18;
+}
+// Between three and four: what travels from the tablet (three) to the phone (four).
+.s-stage .d-zm {
+  --dx: 8.5;
+  --dy: 6;
+  --ds: 21;
+}
+.s-stage .d-z4 {
+  --dx: 10;
+  --dy: 7;
+  --ds: 24;
+}
+// The hero's window: in front, then as deep as the phone, which is scenery, once it sits on it. `--dock` eases from one to the other.
+@property --dock {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.s-stage .d-lands {
+  --dx: calc(10 - #{10 - 7 * $scenery-x} * var(--dock));
+  --dy: calc(7 - #{7 - 5 * $scenery-y} * var(--dock));
+  --ds: calc(24 - 6 * var(--dock));
+  // The list of `.s-o` (stage.scss), and `--dock`.
+  transition: transform 0.85s $ease, width 0.7s $ease, height 0.7s $ease, opacity 0.35s ease, background-color 0.3s, border-color 0.3s, box-shadow 0.3s, --dock 0.85s ease;
+
+  &--on {
+    --dock: 1;
+  }
+}
+// Scenery (walls' screens, furniture, what sits on it) stays anchored: it takes a part of the mouse's travel, less up and
+// down. What is held or alive (hands, pointers, what is carried) takes all of it. The scroll depth is the same.
+.s-stage .d-scenery {
+  --kx: #{$scenery-x};
+  --ky: #{$scenery-y};
+}
+.s-stage :is(.d-z1, .d-z2, .d-zm, .d-z3, .d-z4, .d-lands) {
+  translate: calc(var(--mx) * var(--dx) * var(--kx, 1) * var(--u)) calc((var(--my) * var(--dy) * var(--ky, 1) - var(--sy) * var(--ds)) * var(--u));
+}
+// A light that goes to the mouse: `--fx` and `--fy` units at most.
+.s-stage .d-follow {
+  translate: calc(var(--mx) * var(--fx) * var(--kx, 1) * var(--u)) calc(var(--my) * var(--fy) * var(--ky, 1) * var(--u));
+}
+// The lamp's light goes under the pointer while it is over the stage (`--mon`). Its box, 620 units at (-140, -110), has
+// its centre at home on (170, 200); `--mx` / `--my` put the pointer on (500 + mx * 500, 260 + my * 260) of the 1000 × 520
+// stage: the difference between the two is (330 + mx * 500, 60 + my * 260).
+.s-stage .d-torch {
+  translate: calc(var(--mon) * (330 + var(--mx) * 500) * var(--u)) calc(var(--mon) * (60 + var(--my) * 260) * var(--u));
+}
+// The same light on what stands in front of the wall (the TV, the sofa), or it would vanish behind them. Only while it
+// follows the pointer: at home nothing is added to the drawing.
+.s-stage .d-glowlamp--near {
+  z-index: 11;
+  background: radial-gradient(closest-side, rgb(255 196 107 / calc(0.26 * var(--mon))), transparent 72%);
+  mix-blend-mode: screen;
+}
+// A device held in a hand turns a little around its centre (`--cx`, `--cy` on the stage). Only for one that `at()`
+// places without a turn or a scale, which this origin would change.
+.s-stage .d-held {
+  transform-origin: calc(var(--cx) * var(--u)) calc(var(--cy) * var(--u));
+  rotate: calc(var(--mx) * var(--turn) * 1deg);
+}
+
+// A block still below its place (`v-rise`). Typed, and not inherited: a new value restyles the block, not all it holds.
+@property --rise {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.d-page [data-rising] {
+  translate: 0 var(--rise);
+}
+
+// The hero's dots lag behind the page. A second grid, the same one in the brand colour, shows around the mouse.
+.d-page .d-hero {
+  --drift: calc(var(--sy, 0) * 40px);
+
+  &::before {
+    translate: 0 var(--drift);
+  }
+  // A square that follows the mouse, not a mask over the whole hero: that one repainted all of it at every move. Its
+  // dots are shifted back by as much as it is moved, so they stay on those of the ground.
+  &::after {
+    --left: calc(var(--hx, 0) * 1px - 140px);
+    --top: calc(var(--hy, 0) * 1px - 140px);
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: 280px;
+    height: 280px;
+    translate: var(--left) var(--top);
+    // Same centres as the dots below, half as large again so the light is seen.
+    background: radial-gradient(circle, var(--primary) calc(var(--g-dot) * 0.75 - 0.25px), transparent calc(var(--g-dot) * 0.75 + 0.25px));
+    background-position: calc(-1 * var(--left)) calc(var(--drift) - var(--top));
+    background-size: var(--g-pitch) var(--g-pitch);
+    mask-image: radial-gradient(closest-side, #000 35%, transparent);
+    opacity: var(--lit, 0);
+    pointer-events: none;
+    transition: opacity 0.35s ease;
   }
 }

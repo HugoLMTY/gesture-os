@@ -1,0 +1,168 @@
+// The people of a moment (Day.vue): quieter than the hour key above them. Tokens and `currentColor` only, so that the
+// moments that turn to night need nothing of their own.
+.d-people {
+  max-width: 600px;
+  margin-top: 22px;
+
+  button {
+    min-height: 44px;
+    font: 500 15px / 1.35 var(--s-sans);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+.d-people__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 18px 0 15px;
+    border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent);
+    border-radius: 22px;
+    background: transparent;
+    color: inherit;
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+  }
+  svg {
+    flex: none;
+  }
+  // The place goes under the name only where the button cannot hold both on one line.
+  span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 6px;
+    padding-block: 4px;
+    text-align: left;
+  }
+  small {
+    color: color-mix(in srgb, currentColor 80%, transparent);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  button[aria-pressed='true'] {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  @media (hover: hover) {
+    button[aria-pressed='false']:hover {
+      border-color: currentColor;
+    }
+  }
+}
+.d-people__does {
+  display: grid;
+  margin-top: 12px;
+
+  > div {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.2s linear, visibility 0.2s;
+  }
+  > .on {
+    visibility: visible;
+    opacity: 1;
+  }
+  p {
+    margin: 0 0 2px;
+    color: color-mix(in srgb, currentColor 88%, transparent);
+    font: 400 14px / 1.5 var(--s-mono);
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: color-mix(in srgb, currentColor 82%, transparent);
+    text-align: left;
+
+    // The mark of the action the scene is doing: the ring fills.
+    &::before {
+      content: '';
+      flex: none;
+      box-sizing: border-box;
+      width: 9px;
+      height: 9px;
+      border: 1.5px solid currentColor;
+      border-radius: 50%;
+      transition: background-color 0.2s;
+    }
+    &.now {
+      color: inherit;
+    }
+    &.now::before {
+      background: currentColor;
+    }
+  }
+  @media (hover: hover) {
+    button:hover {
+      background: color-mix(in srgb, currentColor 7%, transparent);
+    }
+  }
+}
+
+// ---- in the scenes
+// The screen the chosen person has in front of them: a ring around its bezel (page.scss draws the bezel 7 units wide).
+.d-page :is(.d-tv, .d-tablet, .d-phone).d-mine {
+  box-shadow: 0 0 0 calc(var(--u) * 12) var(--primary), 0 calc(var(--u) * 30) calc(var(--u) * 60) rgb(0 0 0 / 0.28);
+}
+// A fingertip in place of the arrow, on the screen that is touched.
+.d-cursor--finger {
+  svg {
+    opacity: 0;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    width: calc(var(--u) * 34);
+    height: calc(var(--u) * 34);
+    margin: calc(var(--u) * -17);
+    border: 1.5px solid var(--foreground);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  }
+}
+// A long press filling up.
+.d-press {
+  z-index: 39;
+
+  svg {
+    width: 100%;
+    transform: rotate(-90deg);
+  }
+  circle {
+    stroke: var(--primary);
+    stroke-width: 9;
+    stroke-dasharray: 0 100;
+  }
+  &.on circle {
+    stroke-dasharray: 100 0;
+    transition: stroke-dasharray 1.5s linear;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-people__who button,
+  .d-people__does > div,
+  .d-people__does button::before {
+    transition: none;
+  }
+}

@@ -1,5 +1,5 @@
 <template>
-  <div class="s-home d-page">
+  <div v-rise class="s-home d-page">
     <header class="d-top">
       <span class="d-brand"><b>GestureOS</b><i>×</i><b>mastok</b></span>
       <div class="s-header__tools">
@@ -11,7 +11,7 @@
     </header>
 
     <main>
-      <section class="d-hero g-dots g-fade">
+      <section v-parallax="'hero'" class="d-hero g-dots g-fade">
         <h1>{{ fr ? 'Vos écrans, à portée de main.' : 'Your screens, within reach.' }}</h1>
         <p>{{ fr
           ? 'Attraper une fenêtre, la lancer vers l’écran d’à côté, tourner une page sans rien toucher. GestureOS comprend le geste, mastok lui donne une forme.'
@@ -42,6 +42,17 @@
         <h3>{{ fr ? 'Puis envoyez une vue à l’écran voisin.' : 'Then send a view to the screen next door.' }}</h3>
         <p>{{ fr ? 'Tirez le bouton rond jusqu’au bord. Le second écran est simulé dans la page.' : 'Drag the round button to the edge. The second screen is simulated in the page.' }}</p>
         <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
+        <div class="d-mastok">
+          <div>
+            <h3>mastok</h3>
+            <p>{{ fr
+              ? 'Les fenêtres et le passage d’un écran à l’autre, juste au-dessus, viennent de mastok\u00a0: une bibliothèque Vue qui donne une forme aux gestes.'
+              : 'The windows and the move from one screen to the other, just above, come from mastok: a Vue library that gives gestures a shape.' }}</p>
+          </div>
+          <a class="d-cta d-cta--out" href="https://hugolmty.github.io/mastok/" target="_blank" rel="noopener">
+            {{ fr ? 'Voir les composants mastok' : 'See the mastok components' }}<ArrowUpRight :size="18" aria-hidden="true" />
+          </a>
+        </div>
       </section>
 
       <Developers />
@@ -62,8 +73,26 @@
       </section>
     </main>
 
-    <footer class="d-foot">
-      <a href="https://improba.fr/" target="_blank" rel="noopener">{{ fr ? 'Propulsé par Improba' : 'Powered by Improba' }}</a>
+    <!-- Not `d-foot`: a drawn monitor's stand has that class (inputs.scss). -->
+    <footer class="d-credits">
+      <!-- One child, so the signature rises as one block (`v-rise`). -->
+      <div class="d-credits__line">
+        <span class="d-credits__label">{{ fr ? 'Propulsé par' : 'Powered by' }}</span>
+        <div class="d-credits__pair">
+          <component
+            :is="c.href ? 'a' : 'span'"
+            v-for="c in credits"
+            :key="c.name"
+            class="d-credits__one"
+            :href="c.href"
+            :target="c.href ? '_blank' : undefined"
+            :rel="c.href ? 'noopener' : undefined"
+          >
+            <component :is="c.mark" class="d-credits__mark" />
+            <span>{{ c.name }}</span>
+          </component>
+        </div>
+      </div>
     </footer>
 
     <div class="d-tools">
@@ -81,11 +110,14 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { ArrowUpRight, Moon, Pause, Play, Sun } from '@lucide/vue'
+import ImprobaMark from './brand/ImprobaMark.vue'
+import StriveMark from './brand/StriveMark.vue'
 import Developers from './dev/Developers.vue'
 import DemoBoundary from './shell/DemoBoundary.vue'
 import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'
 import { paused, still } from './stage/beats'
+import { vParallax, vRise } from './stage/motion'
 import Stage from './stage/Stage.vue'
 import Day from './Day.vue'
 import Themes from './themes/Themes.vue'
@@ -95,6 +127,12 @@ import Inputs from './scenes/Inputs.vue'
 
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')
+
+// An `href` turns a credit into a link.
+const credits: { name: string; mark: Component; href?: string }[] = [
+  { name: 'Improba', mark: ImprobaMark, href: 'https://improba.fr/' },
+  { name: 'Strive', mark: StriveMark, href: 'https://strive-airsoft.com/' },
+]
 
 // Loaded apart: the page shows before the real components are there.
 const windows = () => import('./demos/Windows.vue').then((m) => m.default as Component)

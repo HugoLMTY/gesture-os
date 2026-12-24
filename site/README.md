@@ -35,7 +35,10 @@ npm run dev
   the pause button (everything eases back); no mouse effect on touch.
 - `src/themes/`: the AnubisUI section. A theme is six colours, a corner radius and a font (`themes.ts`), and `palette.ts`
   works out the other colours, readable in light and in dark. The themes are one row that scrolls sideways
-  (`Themes.vue`): it keeps the theme of the tour in view until someone moves it or picks a theme.
+  (`Themes.vue`): it keeps the theme of the tour in view until someone moves it or picks a theme. A choice (theme, colour,
+  light or dark, corners, font, continuous corners) is laid over the whole page (`Page.vue`, on `body`; every corner of
+  the interface is a part of `--k-radius`), without being stored as the visitor's preference; the drawn scenes keep their
+  own corners and lettering. "Give the page its colours back" undoes it.
 - `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that
   carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
   pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The

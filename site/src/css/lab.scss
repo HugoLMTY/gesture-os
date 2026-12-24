@@ -28,7 +28,7 @@ $accent: #edf24a;
   i {
     display: block;
     padding: 4px 12px;
-    border-radius: 16px;
+    border-radius: calc(var(--k-radius, 18px) * 8 / 9);
     background: linear-gradient(var(--held), var(--held)) no-repeat 0 0 / 0 100% var(--primary);
     // Away from the text colour, so that it stays readable while the key fills.
     --held: color-mix(in srgb, var(--primary) 60%, var(--foreground));
@@ -55,7 +55,7 @@ $accent: #edf24a;
   }
   &:focus-visible {
     outline-offset: 0;
-    border-radius: 16px;
+    border-radius: calc(var(--k-radius, 18px) * 8 / 9);
   }
 }
 @keyframes d-slip {

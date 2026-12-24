@@ -107,7 +107,7 @@ $scenery-y: 0.25;
   min-height: 52px;
   padding: 0 26px;
   border: 1.5px solid var(--foreground);
-  border-radius: 26px;
+  border-radius: calc(var(--k-radius, 18px) * 13 / 9);
   background: var(--foreground);
   color: var(--background);
   font-size: 17px;
@@ -231,18 +231,22 @@ $scenery-y: 0.25;
   }
 
   &:nth-of-type(n + 5) {
-    --card: #15181a;
-    --card-foreground: #eceef0;
-    --foreground: #eceef0;
-    --background: #0a0b0c;
-    --muted: #22282b;
-    --primary: #6fa8ff;
-    --primary-foreground: #04163a;
+    // The theme's dark side once one is chosen (themes.scss).
+    --card: var(--night-card, #15181a);
+    --card-foreground: var(--night-foreground, #eceef0);
+    --foreground: var(--night-foreground, #eceef0);
+    --background: var(--night-background, #0a0b0c);
+    --muted: var(--night-muted, #22282b);
+    --primary: var(--night-primary, #6fa8ff);
+    --primary-foreground: var(--night-primary-foreground, #04163a);
     --s-frame: #0f1214;
-    --s-line: #2a3135;
-    --s-dim: #abb5bb;
-    color: #eceef0;
+    --s-line: var(--night-line, #2a3135);
+    --s-dim: var(--night-dim, #abb5bb);
+    color: var(--foreground);
   }
+}
+body.d-themed .d-moment:nth-of-type(n + 5) {
+  --s-frame: var(--night-muted);
 }
 .d-moment__text {
   width: 100%;
@@ -552,7 +556,7 @@ $scenery-y: 0.25;
   margin-top: 36px;
   overflow: clip;
   border: 1px solid var(--s-line);
-  border-radius: 24px;
+  border-radius: calc(var(--k-radius, 18px) * 4 / 3);
   background: var(--s-frame);
   font-size: 14px;
   line-height: normal;
@@ -593,6 +597,7 @@ $scenery-y: 0.25;
 
   .s-btn {
     border-radius: 24px;
+    corner-shape: round;
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
   }
 }

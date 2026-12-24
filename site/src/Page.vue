@@ -38,10 +38,10 @@
         <p>{{ fr
           ? 'Ici, plus de dessin : ce sont les vrais composants. Déplacez, agrandissez, repliez. Une fenêtre fermée se rouvre depuis la barre du bas.'
           : 'No more drawings: these are the real components. Move, resize, fold. A closed window opens again from the bottom bar.' }}</p>
-        <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`f-${locale}`" :load="windows" /></div>
+        <div class="d-live" :class="{ 'd-live--themed': chosen }"><DemoBoundary :key="`f-${locale}`" :load="windows" /></div>
         <h3>{{ fr ? 'Puis envoyez une vue à l’écran voisin.' : 'Then send a view to the screen next door.' }}</h3>
         <p>{{ fr ? 'Tirez le bouton rond jusqu’au bord. Le second écran est simulé dans la page.' : 'Drag the round button to the edge. The second screen is simulated in the page.' }}</p>
-        <div class="d-live" :class="{ 'd-live--themed': chosen }" :style="liveStyle"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
+        <div class="d-live" :class="{ 'd-live--themed': chosen }"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
         <div class="d-mastok">
           <div>
             <h3>mastok</h3>
@@ -96,8 +96,8 @@
     </footer>
 
     <div class="d-tools">
-      <button type="button" class="s-btn s-btn--icon" :aria-label="theme === 'dark' ? t.toLight : t.toDark" @click="setTheme(theme === 'dark' ? 'light' : 'dark')">
-        <Sun v-if="theme === 'dark'" :size="16" aria-hidden="true" /><Moon v-else :size="16" aria-hidden="true" />
+      <button type="button" class="s-btn s-btn--icon" :aria-label="pageMode === 'dark' ? t.toLight : t.toDark" @click="toggleMode">
+        <Sun v-if="pageMode === 'dark'" :size="16" aria-hidden="true" /><Moon v-else :size="16" aria-hidden="true" />
       </button>
       <button v-if="!still" type="button" class="s-btn d-pause" @click="paused = !paused">
         <Play v-if="paused" :size="16" aria-hidden="true" /><Pause v-else :size="16" aria-hidden="true" />
@@ -108,7 +108,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, watch, type Component } from 'vue'
 import { ArrowUpRight, Moon, Pause, Play, Sun } from '@lucide/vue'
 import ImprobaMark from './brand/ImprobaMark.vue'
 import StriveMark from './brand/StriveMark.vue'
@@ -121,12 +121,61 @@ import { vParallax, vRise } from './stage/motion'
 import Stage from './stage/Stage.vue'
 import Day from './Day.vue'
 import Themes from './themes/Themes.vue'
-import { chosen, liveStyle } from './themes/state'
+import { palette } from './themes/palette'
+import { chosen, custom, seed, setMode, style } from './themes/state'
+import { FONTS } from './themes/themes'
 import HeroScene from './scenes/HeroScene.vue'
 import Inputs from './scenes/Inputs.vue'
 
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')
+
+// A theme chosen in the studio is laid over the whole page, its light or dark included. Nothing of it is stored: only the
+// round button keeps the visitor's preference.
+const pageMode = computed(() => (chosen.value ? custom.mode : theme.value))
+function toggleMode() {
+  const value = pageMode.value === 'dark' ? 'light' : 'dark'
+  setTheme(value)
+  setMode(value)
+}
+// After `shell/prefs.ts`, whose watcher sets the same classes from the preference alone.
+watch(pageMode, (mode) => {
+  document.body.classList.toggle('body--light', mode === 'light')
+  document.body.classList.toggle('body--dark', mode === 'dark')
+}, { immediate: true })
+
+/** The evening and night moments of the day are dark in both modes: they take the theme's dark side (themes.scss). */
+function night(): Record<string, string> {
+  const c = palette(seed.value, 'dark')
+  return {
+    '--night-background': c.background!,
+    '--night-foreground': c.foreground!,
+    '--night-card': c.card!,
+    '--night-muted': c.muted!,
+    '--night-primary': c.primary!,
+    '--night-primary-foreground': c['primary-foreground']!,
+    '--night-line': c.border!,
+    '--night-dim': c['muted-foreground']!,
+  }
+}
+const laid = new Set<string>()
+watch([chosen, style], () => {
+  const { classList, style: body } = document.body
+  classList.toggle('d-themed', chosen.value)
+  if (!chosen.value) {
+    for (const name of laid) body.removeProperty(name)
+    laid.clear()
+    return
+  }
+  // Colours glide from the first choice on, the way back included.
+  classList.add('d-glide')
+  const font = FONTS[custom.font]
+  for (const [name, value] of Object.entries({ ...style.value, ...night(), '--s-sans': font, '--s-title': font })) {
+    if (!name.startsWith('--')) continue
+    body.setProperty(name, value)
+    laid.add(name)
+  }
+})
 
 // An `href` turns a credit into a link.
 const credits: { name: string; mark: Component; href?: string }[] = [

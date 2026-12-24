@@ -483,7 +483,7 @@ $brand: #6fa8ff;
     min-height: 116px;
     padding: 10px 2px;
     border: 1.5px solid var(--s-line);
-    border-radius: 24px;
+    border-radius: calc(var(--k-radius, 18px) * 4 / 3);
     background: transparent;
     color: var(--foreground);
     font: 600 17px / 1.2 var(--s-sans);
@@ -535,7 +535,7 @@ $brand: #6fa8ff;
     button {
       min-height: 88px;
       padding-inline: 0;
-      border-radius: 18px;
+      border-radius: var(--k-radius, 18px);
       font-size: clamp(11px, 3.4vw, 14px);
     }
     svg {

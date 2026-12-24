@@ -9,8 +9,8 @@
   --ink-night: #eceef0;
   --fill: var(--primary);
   --on-fill: var(--primary-foreground);
-  --fill-night: #6fa8ff;
-  --on-fill-night: #04163a;
+  --fill-night: var(--night-primary, #6fa8ff);
+  --on-fill-night: var(--night-primary-foreground, #04163a);
   --i: var(--ink);
   --f: var(--fill);
   --on: var(--on-fill);
@@ -73,6 +73,7 @@
   height: 11px;
   border: 1.5px solid color-mix(in srgb, var(--i) 70%, transparent);
   border-radius: 50%;
+  corner-shape: round;
   transition: background-color 0.2s, border-color 0.2s;
 
   &.passed {
@@ -102,7 +103,8 @@
   }
   // The body and its neck: their sizes, and the neck's turn towards the hour it merges with, come from DayRail.vue.
   i {
-    border-radius: 999px;
+    // A pill at the default corners: it takes those of the hour chip it merges into.
+    border-radius: calc(var(--k-radius, 18px) * 8 / 9);
     background: var(--f);
   }
 }

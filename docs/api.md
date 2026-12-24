@@ -474,6 +474,9 @@ Move or copy a view to another screen; place devices and drag it across an edge.
 | `watchEdgeEntries(el, spatial, options?)` | function → cleanup | Reports a pointer coming in through an edge: the other half of a pairing. |
 | `pairPlacement(arrangement, { from, to })` | function | The pure geometry of a pairing: `{ rects, moves }`. [Pairing](handoff.md#pairing-by-dragging-across) |
 | `windowPlacement(win?, options?)` · `trackWindowPlacement(spatial, options?)` | function | Where this window is on the desktop, and following it. [Windows of one computer](handoff.md#windows-of-one-computer) |
+| `createCursorCrossing({ transport, spatial, size, … })` | function → `CursorCrossing` | Experimental: my mouse cursor acting on the screen across an edge, and theirs here (`hover`, `start`, `block`, `move`, `down`, `up`, `wheel`, `back`, `dismiss`, `guests`, `enable`, `on`). [Cursor crossing](handoff.md#cursor-crossing-experimental) |
+| `attachCursorCrossing(crossing, options?)` | function → `CrossingBinding` | The DOM side: the mouse and Pointer Lock, an air pointer per guest. |
+| `CHANNEL_CURSOR` | const | Its transport channel, `'cursor'`. |
 | `place` · `unplace` · `neighbours` · `neighbourAt` · `snap` · `approxSizeMm` · `readArrangement` · `isArrangement` · `emptyArrangement` · `opposite` | function | The pure plan (millimetres), usable on a server. |
 | `bridgeLink(baseUrl, code)` · `readBridgeCode(urlOrText)` | function | The link a QR code carries, and the tolerant reader of a typed or scanned code. |
 | `MAX_SCREENS` · `MAX_SCREEN_MM` · `validMm` · `MAX_PREVIEW_IMAGE` | const · function | Limits. |
@@ -484,7 +487,8 @@ Types: `Handoff`, `HandoffOptions`, `HandoffView`, `HandoffState`, `HandoffMode`
 `SpatialEvents`, `SpatialNeighbour`, `ArrangementStore`, `Aim`, `Incoming`, `DropEvent`, `ScreenInfo`, `PairingProposal`,
 `PairingEvent`, `PairParty`, `PairSide`, `PairPlacement`, `TrackedElement`, `EdgeWatchTarget`, `EdgeWatchOptions`,
 `WindowLike`, `WindowPlacementOptions`, `TrackWindowOptions`, `Notes`, `NotesOptions`, `NotesStore`, `NotesEvents`, `Note`,
-`NoteStroke`, `NoteSendResult`, `NoteRefusal`.
+`NoteStroke`, `NoteSendResult`, `NoteRefusal`, `CursorCrossing`, `CrossingOptions`, `CrossingState`, `CrossingEvents`, `CrossingEdge`,
+`CrossingAway`, `CrossingGuest`, `CrossingEnd`, `GuestLeave`, `GuestEvent`, `AttachCrossingOptions`, `CrossingBinding`.
 
 ## `gesture-os/presence`
 
@@ -501,6 +505,7 @@ Several people on one view: participants, roles, cursors, follow, shared setting
 | `attachCanvas(el, canvas, options?)` | function → detach | Shows a canvas while the element is on screen and publishes the pointer over it as my cursor (`attach(el, g, { canvas })` is the shortcut). |
 | `createSimulation({ hub, participants })` | function → `Simulation` | Scripted participants on a memory hub, for demos and tests. [Simulation](presence.md#simulation) |
 | `ROLES` · `PRESENCE_LIMITS` · `canOp` · `canSetting` | const · function | The roles and what they may do. |
+| `peerColor(id)` · `isCssColor(value)` | function | The colour a screen gets when it names none (one per peer id), and whether a string from the network is safe as a CSS colour. |
 | `SHARED_LIMITS` · `canWriteKey` | const · function | The document's limits and its default write rule. |
 | `CHAT_LIMITS` · `cleanChatText` | const · function | The cursor chat's limits and how a message is made one clean line. |
 | `PING_LIMITS` · `readPingPoint` · `readPingView` | const · function | The pings' limits, how a point and an author's view are read. |

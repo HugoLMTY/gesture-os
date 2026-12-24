@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Handoff, experimental: cursor crossing. `createCursorCrossing` and `attachCursorCrossing` (`gesture-os/handoff`) let my mouse cursor leave by an edge that leads to another screen of the plan and act there as a guest (hover, click, drag, wheel), then come back. Mouse only, needs Pointer Lock, only my own screens may come by default. Example in `examples/crossing/`, guide in `docs/handoff.md`.
+- Presence: `peerColor(id)` and `isCssColor(value)` are exported.
+
 ## 0.9.0-rc.15 (2026-12-23)
 
 A fist that clicks, two fists held, several fingers that travel together, and a screen that comes back under the same name. Everything else of rc.14 below is unchanged.

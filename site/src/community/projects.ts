@@ -23,7 +23,7 @@ const LABELS: Record<string, Record<MastokLocale, string>> = {
   drag: { en: 'Drag and drop', fr: 'Glisser-déposer' },
   gestures: { en: 'Gestures', fr: 'Gestes' },
   grid: { en: 'Widget grid', fr: 'Grille de widgets' },
-  handoff: { en: 'Shared canvas', fr: 'Canvas partagé' },
+  handoff: { en: 'Screen to screen', fr: 'D’un écran à l’autre' },
   hands: { en: 'Hand tracking', fr: 'Suivi des mains' },
   home: { en: 'Home screen', fr: 'Écran d’accueil' },
   layout: { en: 'Layout', fr: 'Mise en page' },
@@ -31,6 +31,7 @@ const LABELS: Record<string, Record<MastokLocale, string>> = {
   panels: { en: 'Floating panels', fr: 'Fenêtres flottantes' },
   presence: { en: 'Presence', fr: 'Présence' },
   relay: { en: 'Relay', fr: 'Relais' },
+  space: { en: 'Free pages', fr: 'Pages libres' },
   transport: { en: 'Transport', fr: 'Transport' },
   view: { en: 'View navigation', fr: 'Navigation dans la vue' },
 }

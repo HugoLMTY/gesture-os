@@ -2,7 +2,7 @@
 <template>
   <section id="projects" class="d-try c-built">
     <h2>{{ fr ? 'Réalisés avec GestureOS' : 'Built with GestureOS' }}</h2>
-    <p>{{ fr ? 'Des projets entiers, et ce que la bibliothèque y fait.' : 'Whole projects, and what the library does in each.' }}</p>
+    <p>{{ fr ? 'Voici des projets construits avec la bibliothèque, et ce dont elle s’occupe dans chacun.' : 'Here are some projects built with the library, and what it takes care of in each of them.' }}</p>
 
     <ul class="c-projects">
       <li v-for="p in projects" :key="p.id" class="c-card c-project" :style="p.accent ? { '--card-accent': p.accent } : undefined">

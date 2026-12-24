@@ -142,11 +142,6 @@ $accent: #edf24a;
   width: 100%;
   height: 100%;
 }
-.l-fill {
-  overflow: clip;
-  border-radius: inherit;
-  background: $app;
-}
 // What follows the model at each frame has no transition of its own.
 .l-live.l-live,
 .l-hold {
@@ -359,128 +354,9 @@ $accent: #edf24a;
     transition: transform 1.1s linear, opacity 0.3s;
   }
 }
-.l-phone,
-.l-tv,
-.l-card {
+.l-phone {
   background: $app;
   outline-color: #2a3238;
-}
-.l-card.l-card {
-  border-color: $brand;
-}
-.l-real.l-real {
-  position: absolute;
-  top: u(14);
-  left: 50%;
-  height: u(26);
-  background: rgb(15 19 22 / 0.75);
-  transform: translateX(-50%);
-}
-.l-sent {
-  color: #99a4aa;
-  font-size: u(13);
-  text-align: center;
-}
-.l-shutter {
-  position: absolute;
-  bottom: u(16);
-  left: 50%;
-  width: u(38);
-  height: u(38);
-  margin-left: u(-19);
-  border: u(3) solid #fff;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.35);
-  background-clip: content-box;
-}
-
-.d-tag.d-tag {
-  z-index: 40;
-  transition: opacity 0.35s;
-  padding: u(7) u(15);
-  border: 1px solid $light;
-  border-radius: u(8);
-  background: #10263a;
-  color: #e6f4fa;
-  font-size: u(17);
-  white-space: nowrap;
-
-  &.on {
-    border-color: $brand;
-    background: $brand;
-    color: #04163a;
-  }
-  &.d-tag--bad {
-    border-color: #ff6f5c;
-    background: #ff6f5c;
-    color: #17080a;
-  }
-}
-// What a label would have said.
-.d-ink {
-  display: block;
-  height: u(18);
-  background: #000;
-}
-
-// ---- the leak
-.d-file {
-  overflow: clip;
-  border: 1px solid #3b5a78;
-  border-radius: u(14);
-  background: #0e1a2b;
-  box-shadow: 0 u(30) u(70) rgb(0 0 0 / 0.5);
-
-  &__top {
-    color: $light;
-    font: 500 u(16) var(--s-mono);
-  }
-  &__name {
-    font: 700 u(68) / 1 var(--s-title);
-    letter-spacing: -0.02em;
-  }
-  &__line {
-    font-size: u(20);
-  }
-  &.cut > :not(.d-static) {
-    animation: d-shake 0.16s steps(2) 4;
-  }
-}
-.s-stage .d-file__peek {
-  overflow: clip;
-  filter: blur(u(15));
-  opacity: 0.85;
-  transition: filter 0.7s, opacity 0.7s;
-
-  &.clear {
-    filter: blur(u(2));
-    opacity: 1;
-  }
-}
-@keyframes d-shake {
-  50% {
-    translate: u(8) 0;
-  }
-}
-// Pulled off the page, and gone once it is.
-.d-bar.d-bar {
-  transition: transform 0.9s $ease, width 0.9s $ease, opacity 0.25s 0.3s;
-  background: #000;
-}
-.d-stamp {
-  display: grid;
-  place-items: center;
-  border: u(4) solid #ff6f5c;
-  border-radius: u(8);
-  color: #ff8d7d;
-  font: 700 u(18) var(--s-mono);
-  transition: transform 0.25s ease-in, opacity 0.15s;
-}
-.d-static {
-  display: grid;
-  place-items: center;
-  background: repeating-linear-gradient(#0b1220 0 #{u(3)}, #1a2a40 #{u(3)} #{u(5)});
-  font: 500 u(22) var(--s-mono);
 }
 @media (prefers-reduced-motion: reduce) {
   .d-key time {

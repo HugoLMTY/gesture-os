@@ -1,10 +1,10 @@
 import {
-  AdditiveBlending, BoxGeometry, CatmullRomCurve3, CylinderGeometry, Euler, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Path, Plane, PlaneGeometry, PointLight, RingGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type Material,
+  AdditiveBlending, CatmullRomCurve3, CylinderGeometry, Euler, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  Path, Plane, PlaneGeometry, PointLight, SphereGeometry, TubeGeometry, Vector3, type Material,
 } from 'three'
-import { board, breadboard, column, diode, spark, Wire } from './three/board'
+import { board } from './three/board'
 import { armShape, glasses, HOME, type Glasses } from './three/glasses'
-import { group, inPicture, mark, matter, paint, room3D, solid, Springs, SUN, Tip, type Set3D } from './three/kit'
+import { group, inPicture, mark, matter, room3D, solid, Springs, SUN, Tip, type Set3D } from './three/kit'
 
 const on = (beat: string) => (...beats: string[]) => beats.includes(beat)
 const SIDES = [-1, 1] as const
@@ -19,110 +19,6 @@ function assemble(springs: Springs, pair: Glasses, apart = false) {
     springs.move(`arm${i}`, pair.arms[i]!, apart ? [ax + side * 1.1, ay, az - 0.5] : [ax, ay, az], [0, apart ? side * 0.16 : 0, 0], late(2 + i))
     springs.move(`screw${i}`, pair.screws[i]!, apart ? [sx + side * 0.35, sy + 0.85, sz] : [sx, sy, sz], [0, apart ? 7 : 0, 0], late(3))
   })
-}
-
-/** 07:30. An ordinary pair, taken apart in the 3D view. */
-export function apart(): Set3D {
-  const springs = new Springs()
-  const { scene, camera } = room3D({ eye: [0, 4.6, 13], look: [0, 1.35, 0] })
-  const pair = glasses()
-  scene.add(pair.all)
-  return {
-    scene,
-    camera,
-    springs,
-    marks: { front: mark(pair.front, 0, -1, 0), arm: mark(pair.arms[0], 0, 0.3, -1) },
-    pose(beat) {
-      const is = on(beat)
-      assemble(springs, pair, !is('whole', 'grab'))
-      springs.move('pair', pair.all, [0, 1.75, 0], [0.12, is('turn', 'look') ? 0.72 : -0.5, 0], { pull: is('turn') ? 3.2 : 3 })
-    },
-    tick(_, idle) {
-      pair.all.position.y += Math.sin(idle * 1.3) * 0.03
-    },
-  }
-}
-
-/** The box that Teardown draws around a part that has something to say. */
-function warning(w: number, h: number, d: number) {
-  const ink = new MeshBasicMaterial({ color: '#f08a24', transparent: true })
-  const all = new Group()
-  for (const a of SIDES)
-    for (const b of SIDES) {
-      const edges: [number[], number[]][] = [[[w, 0, 0], [0, a * h, b * d]], [[0, h, 0], [a * w, 0, b * d]], [[0, 0, d], [a * w, b * h, 0]]]
-      for (const [size, at] of edges) {
-        const edge = new Mesh(new BoxGeometry(...(size.map((n) => n + 0.03) as [number, number, number])), ink)
-        edge.position.set(at[0]! / 2, at[1]! / 2, at[2]! / 2)
-        all.add(edge)
-      }
-    }
-  return { all, ink }
-}
-
-/** 10:00. The wire that was missing. */
-export function bench(): Set3D {
-  const springs = new Springs()
-  const { scene, camera } = room3D({ eye: [3.6, 7.8, 11], look: [1.75, 0.2, 0.35] })
-  const top = 0.42
-  const base = breadboard()
-  base.position.y = 0.21
-  const card = board(2.3, 1.2)
-  card.position.set(-1.25, top + 0.2, 0)
-  const lamp = diode()
-  lamp.all.position.set(column(24), top, -0.4)
-  const alarm = warning(0.75, 1.15, 0.7)
-  alarm.all.position.set(column(24), top + 0.55, -0.4)
-  const [red, sun, green] = [new Wire('#e0382f'), new Wire('#f0a028'), new Wire('#2fbf62')]
-  red.draw(new Vector3(column(12), top, -0.94), new Vector3(column(24) - 0.1, top, -0.76), 0.6)
-  sun.draw(new Vector3(column(3), top, -1.36), new Vector3(column(19), top, -1.16), 0.7)
-  const glow = new PointLight('#ffe27a', 0, 0, 2)
-  glow.position.set(column(24), 1.3, -0.1)
-  const zap = new PointLight('#a8e4ff', 0, 0, 2)
-  const bits = Array.from({ length: 9 }, spark)
-  const tip = new Tip(springs)
-  scene.add(base, card, lamp.all, alarm.all, red.all, sun.all, green.all, glow, zap, ...bits, tip.all)
-
-  const start = new Vector3(column(24) + 0.1, top, -0.22)
-  const hole = new Vector3(column(13), top, 0.94)
-  zap.position.copy(hole).setY(top + 0.25)
-  const end = mark(scene, 0, 0, 0)
-  const grip = mark(end, 0, 0.45, 0)
-  let since = 99
-  let lean = 0
-  return {
-    scene,
-    camera,
-    springs,
-    marks: { tip: tip.all },
-    pose(beat) {
-      const is = on(beat)
-      const [plugged, lit] = [is('plug', 'light', 'admire'), is('light', 'admire')]
-      springs.move('end', end, is('warn', 'grab') ? [2.4, 0.16, 2.6] : is('pull') ? [1.1, 1.25, 1.7] : [hole.x, plugged ? top : 1.2, hole.z], undefined, { pull: is('plug') ? 6 : 3.4 })
-      springs.value('lean', is('warn', 'grab') ? -1.15 : is('pull') ? -0.35 : 0, (v) => (end.rotation.z = lean = v), { pull: 4 })
-      if (is('plug')) since = -0.75
-      if (is('warn')) since = 99
-      springs.value('lamp', lit ? 1 : 0, (v) => ((lamp.glass.emissiveIntensity = v * 3.2), (glow.intensity = v * 26)), { pull: 7 })
-      springs.value('alarm', plugged ? 0 : 1, (v) => (alarm.ink.opacity = v), { pull: 8, wait: plugged ? 0.8 : 0 })
-      tip.pose(is('warn') ? inPicture(camera, 0.6, 0.84) : inPicture(camera, 0.84, 0.86), { hold: is('grab', 'pull', 'plug') })
-    },
-    tick(dt, idle) {
-      end.updateMatrixWorld(true)
-      green.draw(start, end.position, 0.6, lean)
-      tip.follow(grip)
-      since += dt
-      // Two sparks, no more.
-      const flash = [0, 0.32].map((t) => since - t).find((t) => t >= 0 && t < 0.28)
-      zap.intensity = flash === undefined ? 0 : 60 * (1 - flash / 0.28) ** 2
-      bits.forEach((bit, i) => {
-        bit.visible = flash !== undefined
-        const a = i * 2.4
-        const far = (flash ?? 0) * (2.4 + (i % 3))
-        bit.position.set(zap.position.x + Math.cos(a) * far, zap.position.y + far * (1.1 - (flash ?? 0) * 3) * (0.4 + (i % 4) / 4), zap.position.z + Math.sin(a) * far)
-        bit.scale.setScalar(1 - (flash ?? 0) * 3)
-      })
-      glow.intensity *= 1 + Math.sin(idle * 9) * 0.015
-    },
-  }
 }
 
 /** The pair seen through, with an invented circuit in one arm. */
@@ -171,65 +67,6 @@ export function xray(): Set3D {
     pose: () => springs.move('pair', pair.all, [0, 1.5, 0], [0.1, -0.7, 0]),
     tick(_, idle) {
       pair.all.rotation.y = -0.7 + Math.sin(idle * 0.5) * 0.12
-    },
-  }
-}
-
-/** The camera of the phone: a real table, and the circuit that stands on it. */
-export function reality(): Set3D {
-  const springs = new Springs()
-  const { scene, camera } = room3D({ grid: false })
-  const wood = paint(1024, 1024, (c) => {
-    c.fillStyle = '#b98a5c'
-    c.fillRect(0, 0, 1024, 1024)
-    for (let i = 0; i < 260; i++) {
-      c.fillStyle = `rgb(${i % 3 ? '95 60 32' : '225 180 130'} / ${0.05 + (i % 5) * 0.02})`
-      c.fillRect(0, (i * 397) % 1024, 1024, 1 + (i % 4))
-    }
-    c.fillStyle = 'rgb(60 36 18 / 0.5)'
-    for (const y of [256, 512, 768]) c.fillRect(0, y, 1024, 3)
-  })
-  const table = new Mesh(new PlaneGeometry(26, 16), new MeshStandardMaterial({ map: wood, roughness: 0.55 }))
-  table.rotation.x = -Math.PI / 2
-  table.position.y = -0.02
-  const wall = new Mesh(new PlaneGeometry(60, 30), new MeshStandardMaterial({ color: '#d8cbb8', roughness: 1 }))
-  wall.position.set(0, 8, -13)
-  const cup = new Mesh(new LatheGeometry([[0, 0], [0.85, 0], [0.95, 0.1], [1, 1.9], [0.9, 1.9], [0.84, 0.25], [0, 0.2]].map(([x, y]) => new Vector2(x, y)), 48), new MeshStandardMaterial({ color: '#ef6a4c', roughness: 0.35 }))
-  const handle = new Mesh(new TorusGeometry(0.5, 0.12, 14, 30), cup.material)
-  handle.position.set(1.1, 1, 0)
-  const coffee = new Mesh(new CylinderGeometry(0.88, 0.88, 0.02, 40), new MeshStandardMaterial({ color: '#2c1509', roughness: 0.15 }))
-  coffee.position.y = 1.6
-  const mug = solid(group(cup, handle, coffee))
-  mug.position.set(-1.7, 0, -3.6)
-  const pages = solid(new Mesh(new BoxGeometry(3.4, 0.22, 4.4), new MeshStandardMaterial({ color: '#f3efe6', roughness: 0.8 })))
-  pages.position.set(2.2, 0.1, -3.4)
-  pages.rotation.y = -0.35
-  const pair = seenThrough()
-  const ring = new Mesh(new RingGeometry(1.62, 1.67, 64), new MeshBasicMaterial({ color: SUN, transparent: true }))
-  ring.rotation.x = -Math.PI / 2
-  ring.position.set(0, 0.02, 0)
-  scene.add(table, wall, mug, pages, pair.all, ring)
-  const eye = new Vector3()
-  return {
-    scene,
-    camera,
-    springs,
-    pose(beat) {
-      const is = on(beat)
-      const here = is('arrive', 'place', 'walk', 'near')
-      springs.value('grow', here ? 0.55 : 0.01, (v) => pair.all.scale.setScalar(v), { pull: 5, wait: 0.15 })
-      springs.move('pair', pair.all, is('arrive') ? [0.3, 1.3, 0.5] : [-0.2, 0.57, 0.56], [0, is('arrive') ? 0.6 : -0.35, 0], { pull: 4 })
-      springs.value('ring', here && !is('near') ? 1 : 0, (v) => ((ring.material as MeshBasicMaterial).opacity = v), { pull: 5 })
-      // The phone walks around: the pair stays on its table.
-      springs.value('angle', is('walk') ? 0.75 : is('near') ? 0.95 : 0, (v) => (eye.x = v), { pull: 2.4 })
-      springs.value('far', is('near') ? 9.4 : 12, (v) => (eye.z = v), { pull: 2.4 })
-      springs.value('high', is('near') ? 3.4 : 5.4, (v) => (eye.y = v), { pull: 2.4 })
-    },
-    tick(_, idle) {
-      // A phone is never quite still in a hand.
-      const a = eye.x + Math.sin(idle * 0.9) * 0.015
-      camera.position.set(Math.sin(a) * eye.z, eye.y + Math.sin(idle * 1.3) * 0.05, Math.cos(a) * eye.z)
-      camera.lookAt(0, 0.65, 0)
     },
   }
 }
@@ -331,12 +168,3 @@ export function reveal(): Set3D {
     },
   }
 }
-
-// ---- 03:47. The pictures of the files.
-const picture = (build: () => Set3D, beat: string) => (): Set3D => {
-  const set = build()
-  return { ...set, marks: undefined, pose: () => set.pose(beat) }
-}
-export const benchPicture = picture(bench, 'admire')
-export const casePicture = picture(suit, 'fit')
-export const pairPicture = picture(reveal, 'lit')

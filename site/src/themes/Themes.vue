@@ -35,6 +35,12 @@
           <input type="range" min="0" max="30" :value="custom.radius" @input="adjust({ radius: +($event.target as HTMLInputElement).value })" />
         </label>
 
+        <label class="k-check">
+          <input type="checkbox" :checked="custom.squircle" @change="adjust({ squircle: ($event.target as HTMLInputElement).checked })" />
+          <span>{{ fr ? 'Coins continus (squircle)' : 'Continuous corners (squircle)' }}</span>
+          <small v-if="!squircleDrawn">{{ fr ? 'Ce navigateur les garde ronds' : 'This browser keeps them round' }}</small>
+        </label>
+
         <div class="k-field">
           <span id="k-font">{{ fr ? 'Police' : 'Font' }}</span>
           <div class="k-fonts" role="group" aria-labelledby="k-font">
@@ -72,7 +78,8 @@
         <span class="k-tile__foot" aria-hidden="true"><i /><i /></span>
       </button>
     </div>
-    <p class="k-note" :class="{ on: chosen }">{{ fr ? 'Les vrais composants, juste en dessous, prennent le thème choisi.' : 'The real components, right below, take the theme you choose.' }}</p>
+    <p class="k-note" :class="{ on: chosen }">{{ fr ? 'Toute la page prend le thème choisi.' : 'The whole page takes the theme you choose.' }}</p>
+    <button type="button" class="d-cta d-cta--quiet k-reset" :disabled="!chosen" @click="reset">{{ fr ? 'Rendre ses couleurs à la page' : 'Give the page its colours back' }}</button>
     <div class="k-more">
       <a class="d-cta d-cta--out" href="https://hugolmty.github.io/anubis-ui/" target="_blank" rel="noopener">
         {{ fr ? 'Découvrir AnubisUI' : 'Discover AnubisUI' }}<ArrowUpRight :size="18" aria-hidden="true" />
@@ -89,7 +96,7 @@ import { locale, theme as pageTheme } from '../shell/prefs'
 import { still, stopped } from '../stage/beats'
 import ThemeApp from './ThemeApp.vue'
 import { anubisConfig } from './palette'
-import { adjust, choose, chosen, custom, modeOf, next, preset, seed, setMode, style, themeStyle } from './state'
+import { adjust, choose, chosen, custom, modeOf, next, preset, reset, seed, setMode, squircleDrawn, style, themeStyle } from './state'
 import { FONTS, THEMES } from './themes'
 
 const fr = computed(() => locale.value === 'fr')
@@ -197,7 +204,7 @@ const copied = ref(false)
 let done = 0
 async function copy() {
   try {
-    await navigator.clipboard.writeText(anubisConfig(seed.value))
+    await navigator.clipboard.writeText(anubisConfig(seed.value, custom.squircle))
   } catch {
     return // The browser refused: the button keeps its first label.
   }

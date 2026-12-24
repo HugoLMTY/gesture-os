@@ -100,7 +100,7 @@ onMounted(() => {
 .score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; gap: 8px; }
 .score b { display: block; font-size: 30px; line-height: 1.15; }
 .score__team { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
-.score__team::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.score__team::before { content: ''; width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--tone); }
 .score__clock { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .score__clock small { display: block; font-size: 11px; font-weight: 400; color: var(--muted-foreground); }
 .bar { height: 6px; margin: 10px 0 8px; border-radius: 3px; background: var(--muted); overflow: hidden; }
@@ -117,10 +117,11 @@ onMounted(() => {
   height: 20px;
   margin: 0;
   border-radius: 10px;
+  corner-shape: round;
   background: color-mix(in srgb, var(--foreground) 22%, transparent);
   cursor: pointer;
 }
-.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--background); transition: translate 0.15s; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; corner-shape: round; background: var(--background); transition: translate 0.15s; }
 .switch:checked { background: var(--primary); }
 .switch:checked::after { translate: 14px 0; background: var(--primary-foreground); }
 .tools {
@@ -132,7 +133,7 @@ onMounted(() => {
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: calc(var(--k-radius, 18px) * 8 / 9);
   background: color-mix(in srgb, var(--card) 70%, transparent);
   backdrop-filter: var(--glass-filter, blur(18px));
   box-shadow: var(--glass-shadow, 0 8px 24px rgb(0 0 0 / 0.2));
@@ -144,7 +145,7 @@ onMounted(() => {
   height: 36px;
   padding: 0 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   background: none;
   color: var(--muted-foreground);
   font: inherit;

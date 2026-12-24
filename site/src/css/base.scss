@@ -71,7 +71,7 @@ body {
   min-height: var(--s-target);
   padding: 0 14px;
   border: 1px solid var(--s-line);
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   background: var(--card);
   color: var(--foreground);
   font: 500 14px/1 var(--s-sans);
@@ -97,7 +97,7 @@ body {
 .s-langs {
   display: flex;
   border: 1px solid var(--s-line);
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   overflow: hidden;
 }
 .s-langs button {
@@ -129,7 +129,7 @@ body {
   gap: 6px;
   padding: 16px;
   border: 1px solid var(--destructive);
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   background: var(--card);
   overflow-wrap: anywhere;
 }

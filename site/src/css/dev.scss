@@ -5,7 +5,7 @@
   gap: 4px;
   min-height: 44px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   font-weight: 600;
   text-underline-offset: 3px;
 }
@@ -55,7 +55,7 @@
   margin-top: 32px;
   padding: 6px 6px 6px 18px;
   border: 1px solid var(--s-line);
-  border-radius: 18px;
+  border-radius: var(--k-radius, 18px);
   background: var(--s-frame);
   font-size: 15px;
 }
@@ -71,7 +71,7 @@
   padding: 22px 24px;
   overflow-x: auto;
   border: 1px solid var(--s-line);
-  border-radius: 18px;
+  border-radius: var(--k-radius, 18px);
   background: var(--s-frame);
   font-size: 14px;
   line-height: 1.75;
@@ -126,7 +126,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 8px;
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   color: var(--foreground);
   font: 600 16px var(--s-title);
   text-decoration: none;

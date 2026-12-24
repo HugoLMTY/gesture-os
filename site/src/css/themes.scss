@@ -1,3 +1,5 @@
+@use 'sass:math';
+
 // The AnubisUI section. `.k-app` is drawn in units of its own width: `u(n)` is n of 900 (480 on a phone).
 @function u($n) {
   @return calc(var(--u) * #{$n});
@@ -23,15 +25,49 @@ $colours: background, foreground, card, card-foreground, popover, popover-foregr
 @property --k-radius {
   syntax: '<length>';
   inherits: true;
-  initial-value: 0px;
+  // What the page's own corners are parts of, until a theme says otherwise.
+  initial-value: 18px;
 }
 $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
 @each $name in $colours {
   $moves: $moves, --#{$name} 0.9s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.k-frame,
-.d-live {
+.k-frame {
   transition: $moves;
+}
+
+// ---- the whole page, once a theme is chosen (Page.vue lays it on the body)
+
+// The dark side of the theme, for the moments of the day that are at night in both modes. The page's own until then.
+$night: (background: #0a0b0c, foreground: #eceef0, card: #15181a, muted: #22282b, primary: #6fa8ff, primary-foreground: #04163a,
+  line: #2a3135, dim: #abb5bb);
+$glides: $moves;
+@each $name, $own in $night {
+  @property --night-#{$name} {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: $own;
+  }
+  $glides: $glides, --night-#{$name} 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+body.d-glide {
+  transition: $glides;
+}
+// The shape of every corner is the studio's. Not inside the drawn scenes: they keep their own.
+:where(body),
+:where(body) :where(*):not(:where(.s-stage *)),
+:where(body) :where(*):not(:where(.s-stage *))::before,
+:where(body) :where(*):not(:where(.s-stage *))::after {
+  corner-shape: var(--k-corner, round);
+}
+// The drawn scenes keep their own lettering too: their words are fitted to it.
+body.d-themed .s-stage {
+  --s-sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --s-title: 'Sora Variable', var(--s-sans);
+}
+// The preview keeps its own frame until the page is themed: the tour would move it.
+body.d-themed .k-frame {
+  border-radius: r(math.div(14, 9));
 }
 
 .d-themes {
@@ -134,6 +170,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   width: u(34);
   height: u(34);
   border-radius: 50%;
+  corner-shape: round;
   background: var(--chart-2);
 }
 .k-body {
@@ -216,16 +253,16 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   &--1 {
     grid-row: span 2;
     background: var(--chart-1);
-    &::before { left: 18%; bottom: 0; width: 64%; height: 58%; border-radius: 999px 999px 0 0; background: var(--chart-3); }
-    &::after { left: 34%; top: 16%; width: 32%; aspect-ratio: 1; border-radius: 50%; background: var(--background); }
+    &::before { left: 18%; bottom: 0; width: 64%; height: 58%; border-radius: 999px 999px 0 0; corner-shape: round; background: var(--chart-3); }
+    &::after { left: 34%; top: 16%; width: 32%; aspect-ratio: 1; border-radius: 50%; corner-shape: round; background: var(--background); }
   }
   &--2 {
     background: var(--accent);
-    &::before { left: 50%; top: 50%; height: 62%; aspect-ratio: 1; border-radius: 50%; background: var(--chart-2); transform: translate(-50%, -50%); }
+    &::before { left: 50%; top: 50%; height: 62%; aspect-ratio: 1; border-radius: 50%; corner-shape: round; background: var(--chart-2); transform: translate(-50%, -50%); }
   }
   &--3 {
     background: var(--chart-3);
-    &::before { right: -10%; top: -20%; height: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--chart-1); }
+    &::before { right: -10%; top: -20%; height: 100%; aspect-ratio: 1; border-radius: 50%; corner-shape: round; background: var(--chart-1); }
   }
 }
 .k-chart {
@@ -288,6 +325,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
     width: u(12);
     height: u(12);
     border-radius: min(#{r(1)}, 50%);
+    corner-shape: round;
     background: var(--primary-foreground);
   }
 }
@@ -314,6 +352,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
     width: u(46);
     height: u(26);
     border-radius: min(#{r(1)}, #{u(13)});
+    corner-shape: round;
     background: var(--input);
   }
   i::after {
@@ -322,6 +361,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
     inset: u(4) auto u(4) u(4);
     width: u(18);
     border-radius: inherit;
+    corner-shape: round;
     background: var(--background);
   }
   i.on { background: var(--primary); }
@@ -381,7 +421,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 20px;
   padding: 22px;
   border: 1px solid var(--s-line);
-  border-radius: 24px;
+  border-radius: calc(var(--k-radius, 18px) * 4 / 3);
   background: var(--card);
 }
 .k-panel__name {
@@ -417,7 +457,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   height: 40px;
   padding: 0;
   border: 1px solid rgb(127 127 127 / 0.4);
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   cursor: pointer;
 }
 .k-any {
@@ -430,6 +470,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
     box-sizing: content-box;
     padding: 5px;
     border-radius: 50%;
+    corner-shape: round;
     background: var(--card);
     pointer-events: none;
   }
@@ -453,7 +494,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
 .k-modes button {
   min-height: 40px;
   border: 1px solid var(--s-line);
-  border-radius: 12px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
   background: transparent;
   color: var(--foreground);
   font-size: 17px;
@@ -487,11 +528,33 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
   margin-top: auto;
   padding: 0 12px;
   border: 0;
-  border-radius: 24px;
+  border-radius: calc(var(--k-radius, 18px) * 4 / 3);
   background: var(--foreground);
   color: var(--background);
   font: 600 14px var(--s-sans);
   cursor: pointer;
+}
+
+.k-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  font: 500 15px var(--s-sans);
+  cursor: pointer;
+
+  input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--foreground);
+  }
+  small {
+    flex-basis: 100%;
+    color: var(--s-dim);
+    font-size: 13px;
+  }
 }
 
 // ---- the row of themes
@@ -524,6 +587,7 @@ $moves: --k-radius 0.9s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 0;
     border: 1px solid var(--s-line);
     border-radius: 50%;
+    corner-shape: round;
     background: var(--card);
     color: var(--foreground);
     cursor: pointer;
@@ -617,6 +681,10 @@ body.body--dark {
   --k-page: #090b0c;
   --k-mark: #eceef0;
 }
+body.d-themed {
+  --k-page: var(--background);
+  --k-mark: var(--foreground);
+}
 .k-tile__top {
   display: flex;
   align-items: center;
@@ -629,6 +697,7 @@ body.body--dark {
     width: 14px;
     height: 14px;
     border-radius: min(#{r(1)}, 50%);
+    corner-shape: round;
     background: var(--chart-1);
   }
   i:nth-of-type(2) { background: var(--chart-2); }
@@ -662,6 +731,19 @@ body.body--dark {
   }
 }
 
+.k-reset {
+  margin-top: 16px;
+  font-family: inherit;
+  cursor: pointer;
+
+  // Nothing to give back: it keeps its room.
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+    transform: none;
+  }
+}
+
 // ---- the real components, with the chosen theme
 .d-live--themed {
   background: var(--background);
@@ -676,7 +758,7 @@ body.body--dark {
 @media (prefers-reduced-motion: reduce) {
   .k-frame,
   .k-app *,
-  .d-live,
+  body.d-glide,
   .k-wall,
   .k-arrows button,
   .k-tile {

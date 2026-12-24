@@ -25,8 +25,10 @@ A community application is an npm package that exports an [`AppDefinition`](apps
 The lifecycle (pause, resume, suspend and the state that comes back) is the one of [Apps](apps.md#lifecycle).
 
 Start from [`examples/app-template/`](../examples/app-template/): a small, complete application with its demo host. The
-three applications that run on the page are single files you can read in
-[`site/src/community/apps/`](../site/src/community/apps/).
+examples that run on the page are short files too: three applications, each one file in
+[`site/src/community/apps/`](../site/src/community/apps/), and in
+[`site/src/community/walls/`](../site/src/community/walls/) two linked screens that hold them as widgets and icons, with
+sticky notes sent from one to the other.
 
 ## The package
 
@@ -178,6 +180,7 @@ A card that does not pass stops the build of the site.
 ## Not there yet
 
 - **Widgets.** A `widget` tile of a [home document](home.md) is only a name the host draws: there is no contract for a
-  widget to publish yet.
+  widget to publish yet. A host can still run an application inside one, with
+  [`apps.embed`](apps.md), as the examples on the page do.
 - **Permissions.** Nothing limits what an application can do in the page that installs it.
 - **Installing from inside an application.** A host adds an application in its code, with `npm install`.

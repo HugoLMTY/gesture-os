@@ -238,6 +238,30 @@ gestures.on('tap', (e) => (e.target ? use(e.target) : false))
 pointer.move(player.x, player.y)   // every frame
 pointer.down()                     // action key pressed
 pointer.up()                       // released: a tap, or a hold if it lasted`,
+      }, {
+        title: { en: 'Gaze (experimental)', fr: 'Regard (expérimental)' },
+        note: {
+          en: 'A look that stays presses, and looking away cancels. No eye tracker ships with GestureOS: the gaze is yours to track and to filter. The gaze guide (`docs/gaze.md`) has the full recipes.',
+          fr: 'Un regard qui se pose appuie, et regarder ailleurs annule. GestureOS ne livre aucun suivi oculaire : le suivi du regard et son filtrage restent à votre charge. Le guide du regard (`docs/gaze.md`) donne les recettes complètes.',
+        },
+        code: `import { createGestures, createVirtualPointer, insideOf } from 'gesture-os'
+
+const gestures = createGestures()
+const eye = createVirtualPointer(gestures, { targetAt: (x, y) => tileAt(x, y) })
+
+// sticky: the tremble of the eye is not a drag; inside: leaving the tile cancels
+gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 24) }))
+
+let done: unknown = null             // one activation per look
+gestures.on('held', (e) => { open(e.target); done = e.target; eye.up() })
+
+// every sample of your tracker, once filtered
+function onGaze(x: number, y: number) {
+  eye.move(x, y)
+  const tile = tileAt(x, y)
+  if (tile !== done) done = null
+  if (tile && !done && !eye.isDown) eye.down()
+}`,
       }],
       related: ['createGestures', 'createPointerField', 'VirtualPointer'],
       guide: 'virtual-pointer.md#quick-start',

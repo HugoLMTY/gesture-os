@@ -58,7 +58,7 @@ Une interface, ce n'est plus une personne, une souris et un écran. GestureOS es
 
 | | |
 | --- | --- |
-| **Informatique spatiale** | Un appui est une position et un état, quoi qui le fasse : une main lue par une caméra en 21 points, une manette, un personnage de jeu, un regard suivi. Les écrans savent où sont leurs voisins, en millimètres : une vue lancée vers la droite arrive sur l'écran de droite. → [Mains](docs/hands.md) · [Pointeur virtuel](docs/virtual-pointer.md) · [Vue](docs/view.md) |
+| **Informatique spatiale** | Un appui est une position et un état, quoi qui le fasse : une main lue par une caméra en 21 points, une manette, un personnage de jeu, un regard suivi. Les écrans savent où sont leurs voisins, en millimètres : une vue lancée vers la droite arrive sur l'écran de droite. → [Mains](docs/hands.md) · [Pointeur virtuel](docs/virtual-pointer.md) · [Vue](docs/view.md) · [Regard](docs/gaze.md) (expérimental) |
 | **Ensemble sur un même canvas** | `presence` met plusieurs personnes sur une même vue : qui est là, son rôle, son curseur, la vue de qui suivre, des réglages et un document partagés, un chat au curseur, des signaux. Avec les pages libres (`gesture-os/space`), les fenêtres de plusieurs applications partagent une page, et une fenêtre que quelqu'un tire bouge en direct chez les autres. → [Présence](docs/presence.md) |
 | **D'un écran au suivant** | `handoff` déplace ou copie une vue vers un autre écran, ou la laisse glisser par un bord jusqu'à son voisin. Le contenu est le vôtre (`serialize`, `hydrate`), et les réglages, les menus et les fenêtres voyagent avec, par les onglets d'un navigateur, une socket locale ou un relais sur votre propre serveur. → [Handoff](docs/handoff.md) · [Relais](docs/relay.md) |
 
@@ -66,9 +66,9 @@ Une interface, ce n'est plus une personne, une souris et un écran. GestureOS es
 (`mastok/presence`), la carte qui franchit le bord (`mastok/handoff`), la page libre (`mastok/space`).
 
 > **Ce qui est livré aujourd'hui.** Les mains, les pointeurs virtuels, la présence et le handoff sont dans la 0.8. Les
-> pages libres sont expérimentales et arrivent avec la 0.9 (`npm install gesture-os@next`). Le regard est un concept
-> documenté, pas un suivi oculaire. Il n'y a pas encore d'adaptateur WebXR ni de casque : les pièces sont faites pour,
-> il n'est pas écrit.
+> pages libres sont expérimentales et arrivent avec la 0.9 (`npm install gesture-os@next`). Le regard est une
+> [expérimentation](#expérimental--le-regard) avec ses recettes écrites, pas un suivi oculaire. Il n'y a pas encore
+> d'adaptateur WebXR ni de casque : les pièces sont faites pour, il n'est pas écrit.
 
 ## Réalisé avec
 
@@ -143,6 +143,24 @@ pour vous et [AnubisUI](https://github.com/HugoLMTY/anubis-ui) lui donne vos cou
 
 **Pourquoi « OS » ?** Comme dans ROS : pas un noyau, la couche que les gens touchent. Elle fait pour un écran ce qu'un
 système fait pour un ordinateur : les entrées, les fenêtres, un accueil avec ses applications, et le lien entre les écrans.
+
+## Expérimental : le regard
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/gaze-fr-dark.webp">
+  <img src="docs/media/readme/gaze-fr-light.webp" alt="Trois panneaux. Un coup d’œil traverse une tuile et rien ne se passe, un regard posé remplit un anneau et appuie. Après un regard posé sur une lampe, rester immobile l’allume ou l’éteint, et regarder vers le haut monte son niveau. Sur une carte, l’œil choisit un repère pendant que deux mains saisissent, déplacent, zooment et tournent." width="100%">
+</picture></p>
+
+L'endroit que quelqu'un regarde peut devenir un pointeur de plus. Un coup d'œil ne fait rien, un regard qui se pose
+remplit un anneau puis appuie, et vos fonctions reçoivent alors les mêmes `held`, `hold` et `holdDrag` que pour un
+doigt : posez le regard sur une lampe sans bouger pour l'allumer, posez-le puis regardez vers le haut pour monter la
+lumière. Quand les mains sont dans le champ, le travail se partage tout seul, l'œil choisit pendant qu'une main saisit
+et que l'autre zoome et tourne.
+
+C'est une expérimentation, voici donc jusqu'où elle va. GestureOS ne livre aucun suivi oculaire et il n'existe pas
+de point d'entrée `gesture-os/gaze`. Le suivi du regard reste à votre charge, les recettes s'appuient sur des pièces
+déjà livrées (le pointeur virtuel, les appuis `sticky`, le champ de pointeurs), et leurs réglages ont été faits sur un
+œil simulé. → [Guide du regard](docs/gaze.md) (en anglais)
 
 ## Comparée aux autres, et où elle en est
 

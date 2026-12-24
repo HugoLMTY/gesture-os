@@ -180,6 +180,11 @@ Every export of every entry point, with its signature and a link to its guide.
 <b><a href="pages.md">Pages</a></b><br/>
 A list of pages with a current one: next, previous, idle return, a live list, a dragged track.
 </td>
+<td valign="top">
+<img src="media/brand/icons/gaze.svg" width="40" alt="" /><br/>
+<b><a href="gaze.md">Gaze</a></b> <sub>experimental</sub><br/>
+Where someone looks as one more pointer: a glance does nothing, a dwell presses, the eye and the hands share a view.
+</td>
 </tr>
 </table>
 
@@ -205,6 +210,7 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
 | Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
+| Open something by looking at it, without opening everything you look at | [Gaze › Dwell to activate](gaze.md#dwell-to-activate) (experimental) |
 | Move a 3D view with mouse, trackpad and fingers, one feel | [View](view.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

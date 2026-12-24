@@ -1,5 +1,5 @@
-<!-- Foundry on the big screen of the lab. The board sticks out of the case: the mouse takes the handle and pulls until
-     it all fits, the lid settles, a click sends it to the printer, which prints it in yellow. -->
+<!-- Foundry on the big screen of the lab. The board sticks out of the case: one click on Fit, in the dock, and Foundry
+     stretches the case by itself until it all fits, the lid settles, a click sends it to the printer, in yellow. -->
 <template>
   <i class="s-o l-case-aura d-z1 d-scenery" :style="at(596, 80, 358, 400, { show: span('print', 'done') })" />
 
@@ -9,8 +9,7 @@
   <i class="s-o l-case-base d-z2 d-scenery" :style="at(316, 440, 180, 12)" />
 
   <!-- The big screen. -->
-  <AppWindow class="s-o l-case-win d-z2 d-scenery" :style="at(...BOX)" foundry small :dock="['xray', 'open', 'plates']"
-    :active="span('print', 'done') ? 'plates' : is('close') ? 'open' : 'xray'">
+  <AppWindow class="s-o l-case-win d-z2 d-scenery" :style="at(...BOX)" foundry small>
     <Set v-model:marks="marks" :build="model" :beat="beat" />
 
     <!-- The dimension, drawn under the case and as long as it. -->
@@ -26,6 +25,21 @@
     <p class="l-case-go" :class="{ ready: fits, hot: is('close'), down: is('print'), sent: span('layers', 'done') }">
       <component :is="span('layers', 'done') ? Check : Printer" />{{ span('layers', 'done') ? (fr ? 'Envoyé' : 'Sent') : fr ? 'Imprimer' : 'Print' }}
     </p>
+
+    <!-- The dock of Foundry. Only the Fit button says its name. -->
+    <div class="l-dock l-case-dock">
+      <span><ScanEye /></span>
+      <b class="l-case-fit" :class="{ hot: is('hover'), press: is('click'), on: span('click', 'fit'), busy: span('grow', 'more') }">
+        <i>
+          <Scaling />
+          <svg class="l-case-fit__ring" :class="{ run: span('grow', 'fit') }" viewBox="0 0 30 30">
+            <circle cx="15" cy="15" r="13" :style="{ strokeDashoffset: left }" />
+          </svg>
+        </i>
+        {{ fr ? 'Ajuster' : 'Fit' }}
+      </b>
+      <span :class="{ on: span('print', 'done') }"><LayoutGrid /></span>
+    </div>
   </AppWindow>
 
   <!-- The printer, its spool and how far it is. -->
@@ -40,7 +54,7 @@
     <i><em :style="{ width: `${idle ? 0 : pct}%` }" /></i>
   </div>
 
-  <!-- The mouse that does it all. -->
+  <!-- The mouse: two clicks, and nothing else to do. -->
   <i class="s-o l-case-pad d-z3 d-scenery" :style="at(490, 456, 156, 58)" />
   <div class="s-o l-case-mouse d-z4" :class="{ down: pressed }" :style="at(mouseX, 448, 46, 68, { turn: -8 })">
     <svg viewBox="0 0 46 68">
@@ -56,17 +70,16 @@
   <i class="s-o s-glow l-case-edge l-case-edge--in d-z3 d-scenery" :style="at(685, 260, 6, 130, { show: is('print') })" />
   <i class="s-o s-wave l-case-wave d-z3 d-scenery" :class="{ on: is('print') }" :style="at(679, 305, 0, 0)" />
 
-  <!-- At the point of action: the press, the snap when it all fits, the click. -->
-  <div class="s-o l-case-ring d-z2 d-scenery" :class="{ on: span('grab', 'more') }" :style="at(...knob, 0, 0, { show: span('grab', 'more') })"><i /><i /></div>
+  <!-- At the point of action: the click on Fit, the snap when it all fits, the click on Print. -->
+  <div class="s-o l-case-click l-case-click--fit d-z2 d-scenery" :class="{ on: is('click') }" :style="at(...FIT, 0, 0)"><i /></div>
   <div class="s-o l-case-snap d-z2 d-scenery" :class="{ on: is('fit') }" :style="at(...onStage('board'), 0, 0)"><i /><i /></div>
   <div class="s-o l-case-click d-z2 d-scenery" :class="{ on: is('print') }" :style="at(...GO, 0, 0)"><i /></div>
-  <div class="s-o l-case-arrows d-z2 d-scenery" :style="at(knob[0], knob[1], 0, 0, { show: is('hover', 'grab', 'pull', 'more') })"><MoveHorizontal /></div>
-  <Pointer class="l-case-pointer d-z2 d-scenery" :class="{ 'l-case-pointer--held': span('grab', 'fit') }" :x="pointer[0]" :y="pointer[1]" :down="pressed" color="#f4f5f5" />
+  <Pointer class="l-case-pointer d-z2 d-scenery" :x="pointer[0]" :y="pointer[1]" :down="pressed" color="#f4f5f5" />
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check, MoveHorizontal, Printer, TriangleAlert } from '@lucide/vue'
+import { Check, LayoutGrid, Printer, Scaling, ScanEye, TriangleAlert } from '@lucide/vue'
 import { at } from '../../stage/beats'
 import Pointer from '../../stage/Pointer.vue'
 import { useScene } from '../../stage/scene'
@@ -82,6 +95,8 @@ const u = (n: number) => `calc(var(--u) * ${n})`
 const BOX: [number, number, number, number] = [148, 22, 516, 396]
 /** The print button, on the stage. */
 const GO: [number, number] = [BOX[0] + 432, BOX[1] + 308]
+/** The Fit button, in the middle of the dock. */
+const FIT: [number, number] = [BOX[0] + BOX[2] / 2, BOX[1] + BOX[3] - 34]
 // The outline of an arm, for what is drawn flat.
 const ARM = 'M0 0H145C175 0 195 17 215 46Q217 62 201 56C181 35 170 21 145 20H0Z'
 
@@ -98,17 +113,20 @@ const p = (name: string) => `${x(name).toFixed(1)} ${y(name).toFixed(1)}`
 const onStage = (name: string): [number, number] => [BOX[0] + x(name), BOX[1] + y(name)]
 
 const fits = computed(() => mm.value >= LONG)
-const idle = computed(() => is('short', 'hover', 'grab', 'pull', 'more', 'fit', 'close'))
+const idle = computed(() => !span('print', 'reset'))
+// What is left of the ring around the icon while Foundry works: a circle of radius 13.
+const RING = 2 * Math.PI * 13
+const left = computed(() => RING * (is('fit', 'close') ? 0 : is('more') ? 1 / 3 : is('grow') ? 2 / 3 : 1))
 
-const knob = computed(() => onStage('knob'))
-const pressed = computed(() => is('grab', 'pull', 'more', 'print'))
+const pressed = computed(() => is('click', 'print'))
 const pointer = computed<[number, number]>(() => {
-  if (span('hover', 'fit')) return knob.value
+  // Beside the label, not on it. It does not move again until Foundry is done.
+  if (span('hover', 'fit')) return [FIT[0] + 42, FIT[1] + 8]
   if (is('close', 'print')) return GO
   if (is('layers')) return [GO[0] - 30, GO[1] + 30]
   if (is('done')) return [GO[0] - 80, GO[1] + 24]
-  if (is('reset')) return [BOX[0] + 322, BOX[1] + 300]
-  return [BOX[0] + 285, BOX[1] + 300]
+  if (is('reset')) return [BOX[0] + 372, BOX[1] + 312]
+  return [BOX[0] + 340, BOX[1] + 322]
 })
 // The mouse on its pad goes where the pointer goes, much less far.
 const mouseX = computed(() => 530 + (pointer.value[0] - BOX[0] - 250) * 0.22)

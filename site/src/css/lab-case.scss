@@ -72,15 +72,18 @@ $yellow: #f2f54a;
     color: #d9ffe3;
   }
 }
-// Nothing in the window but the case, its dimension, its state and the button: no tabs, and a dock of icons.
+// Nothing in the window but the case, its dimension, its state and the button: no tabs, and three buttons in the dock.
 .d-stage .l-case-win {
   .l-tabs {
     display: none;
   }
+  .l-dock {
+    align-items: center;
+    gap: u(4);
+  }
   .l-dock span {
     min-width: u(44);
-    padding-block: u(8);
-    font-size: 0;
+    padding-block: u(10);
   }
   .l-dock svg {
     width: u(18);
@@ -141,6 +144,70 @@ $yellow: #f2f54a;
   &.sent {
     background: #1d3527;
     color: $good;
+  }
+}
+
+// The one button of the dock with a name: the pointer comes to it, one click, and it stays lit while Foundry works.
+.d-stage .l-case-fit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(7);
+  width: u(120);
+  height: u(40);
+  border: u(2) solid #3b464c;
+  border-radius: u(10);
+  background: #252d31;
+  font: 650 u(15) var(--s-title);
+  white-space: nowrap;
+  transition: background-color 0.3s, border-color 0.3s, color 0.3s, box-shadow 0.3s;
+
+  i {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: u(28);
+    height: u(28);
+  }
+  &.hot {
+    border-color: $accent;
+    background: #3a4429;
+    box-shadow: 0 0 u(18) rgb(237 242 74 / 0.5);
+    // Once the pointer is there.
+    transition-delay: calc(var(--beat) * 0.7);
+  }
+  &.on {
+    border-color: $accent;
+    background: $accent;
+    color: #14170a;
+  }
+  &.press {
+    animation: l-case-press calc(var(--beat) * 0.5) ease-out;
+  }
+  &.busy {
+    animation: l-case-work calc(var(--beat) * 0.6) ease-in-out infinite alternate;
+  }
+}
+// How far Foundry is, around the icon.
+.d-stage .l-case-win .l-case-fit .l-case-fit__ring {
+  position: absolute;
+  inset: u(-1);
+  width: u(30);
+  height: u(30);
+  rotate: -90deg;
+  opacity: 0;
+  transition: opacity 0.25s;
+
+  circle {
+    fill: none;
+    stroke: #14170a;
+    stroke-width: 2.5;
+    stroke-dasharray: 81.7;
+    transition: stroke-dashoffset var(--beat) linear;
+  }
+  // Not `on`: the dock of the lab paints whatever has that class.
+  &.run {
+    opacity: 1;
   }
 }
 
@@ -322,41 +389,16 @@ $yellow: #f2f54a;
 }
 
 // ---- at the point of action
-.d-stage .s-o.l-case-ring,
-.d-stage .s-o.l-case-arrows {
-  transition: opacity 0.25s;
-}
-.d-stage .l-case-ring {
-  z-index: 30;
-
+// The click that starts it all is worth a larger ring than the other.
+.d-stage .l-case-click--fit {
   i {
-    position: absolute;
-    width: u(54);
-    height: u(54);
-    margin: u(-27);
-    border: u(3) solid $yellow;
-    border-radius: 50%;
-    corner-shape: round;
+    width: u(150);
+    height: u(150);
+    margin: u(-75);
+    border-color: $accent;
   }
-  i + i {
-    opacity: 0;
-  }
-  &.on i + i {
-    animation: s-ring calc(var(--beat) * 0.7) ease-out;
-  }
-}
-.d-stage .l-case-arrows {
-  z-index: 29;
-
-  svg {
-    position: absolute;
-    width: u(40);
-    height: u(40);
-    margin: u(-62) 0 0 u(-20);
-    color: $yellow;
-    stroke: currentColor;
-    stroke-width: 2.5;
-    animation: l-case-nudge 0.9s ease-in-out infinite;
+  &.on i {
+    animation-duration: calc(var(--beat) * 0.8);
   }
 }
 .d-stage .l-case-snap {
@@ -396,11 +438,6 @@ $yellow: #f2f54a;
     animation: s-ring calc(var(--beat) * 0.55) ease-out;
   }
 }
-// Glued to the handle while it is held.
-.d-stage .s-o.l-case-pointer--held {
-  transition: opacity 0.3s;
-}
-
 @keyframes l-case-spin {
   to {
     rotate: -360deg;
@@ -428,8 +465,17 @@ $yellow: #f2f54a;
     scale: 0.4;
   }
 }
-@keyframes l-case-nudge {
-  50% {
-    translate: u(5) 0;
+@keyframes l-case-press {
+  35% {
+    translate: 0 u(3);
+    scale: 0.9;
+  }
+}
+@keyframes l-case-work {
+  from {
+    box-shadow: 0 0 u(4) rgb(237 242 74 / 0.25);
+  }
+  to {
+    box-shadow: 0 0 u(22) rgb(237 242 74 / 0.7);
   }
 }

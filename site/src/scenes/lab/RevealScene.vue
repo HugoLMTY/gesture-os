@@ -1,5 +1,5 @@
-<!-- 21:00, curtains drawn: the finished pair on the big screen, turned from the sofa with a gamepad. The stick turns it,
-     A lights it, RB goes from one detail to the next, and every detail is blacked out. -->
+<!-- 21:00, curtains drawn: the finished pair on the big screen, handled from the sofa with a gamepad. The stick turns it,
+     RB goes from one detail to the next and every detail is blacked out, RT held opens it into its parts. -->
 <template>
   <!-- What the screen throws on the wall. -->
   <i class="s-o l-reveal-halo d-z1 d-scenery" :class="{ on: lit }" :style="at(60, -110, 880, 580)" />
@@ -46,15 +46,25 @@
   </div>
 
   <!-- The button, echoed on the screen next to what it did. -->
-  <div class="s-o l-reveal-echo d-z2" :style="at(echo[0], echo[1], 0, 0)">
-    <div :key="beat" class="l-reveal-echo__in" :class="{ held: is('zoom'), full: is('nope') }">
+  <div class="s-o l-reveal-echo d-z2" :style="at(echo[0], echo[1], 0, 0, { show: !span('half', 'close') })">
+    <div v-if="!span('half', 'close')" :key="beat" class="l-reveal-echo__in" :class="{ held: is('zoom'), full: is('nope') }">
       <svg viewBox="-30 -30 60 60"><circle r="26" pathLength="100" /></svg>
       <span>
         <ChevronLeft v-if="is('left')" /><template v-if="is('left', 'right')">L</template><ChevronRight v-if="is('right')" />
-        <template v-else-if="!is('left')">{{ button }}</template>
+        <template v-if="is('zoom', 'nope')">R<ChevronUp /></template>
+        <template v-else-if="!is('left', 'right')">{{ button }}</template>
       </span>
       <i />
     </div>
+  </div>
+
+  <!-- The trigger, and how far it is pressed. -->
+  <div class="s-o l-reveal-gauge d-z2" :style="at(690, 312, 0, 0, { show: span('half', 'close') })">
+    <svg viewBox="-30 -30 60 60">
+      <circle class="rail" r="26" />
+      <circle class="fill" r="26" pathLength="100" :style="{ strokeDashoffset: 100 - press * 100 }" />
+    </svg>
+    <span>RT</span>
   </div>
 
   <!-- The sofa, seen from behind. -->
@@ -67,38 +77,35 @@
   <div class="s-o l-reveal-pad d-z4" :style="at(350, 328, 300, 189)">
     <div class="l-reveal-pad__float">
       <svg viewBox="0 0 270 170">
-        <path class="shoulder" d="M42 24q6-18 32-18t32 14z" />
-        <g class="rt" :class="{ on: is('zoom', 'nope') }">
-          <path d="M184 2q2-18 20-18t22 20l-2 8h-40z" />
-          <text x="205" y="-1">RT</text>
-        </g>
-        <path class="body" d="M60 14h150c32 0 44 26 52 76l6 38c4 30-28 44-46 22l-26-30H74l-26 30c-18 22-50 8-46-22l6-38c8-50 20-76 52-76z" />
-        <g :key="`rb${beat}`" class="rb" :class="{ on: span('tag1', 'tag2') }">
-          <path d="M170 12q8-9 30-9t38 17l-4 8q-30-10-64-6z" />
-          <text x="202" y="19">RB</text>
-        </g>
+        <path class="sleeve" d="M14 164-30 236M256 164l44 72" />
+
+        <!-- Behind the shell, a thin lip of each: the trigger, the two bumpers, and the forefinger on them. -->
+        <path class="rt" :class="{ on: press > 0 }" :style="{ transform: `translate(0, ${press * 7}px)` }" d="M170 20C173 6 182-1 196-1s26 5 30 21z" />
+        <path class="lb" d="M100 16C94 9 80 8 60 9C37 10 22 21 16 38l14 3z" />
+        <path :key="`rb${beat}`" class="rb" :class="{ on: span('tag1', 'tag2') }" d="M216 12c20-2 34 10 40 28l-14 3z" />
+        <path class="finger" :d="finger" :style="{ d: `path('${finger}')` }" />
+
+        <path class="body" d="M60 14h150c32 0 44 26 52 76l6 38c4 30-28 44-46 22l-24-18H72l-24 18c-18 22-50 8-46-22l6-38c8-50 20-76 52-76z" />
 
         <circle class="well" cx="68" cy="60" r="32" />
-        <g class="cap" :class="stick"><circle cx="68" cy="60" r="22" /><circle class="dimple" cx="68" cy="60" r="11" /></g>
-        <path class="cross" d="M98 88h15v15h15v15h-15v15H98v-15H83v-15h15z" />
-        <circle class="well" cx="164" cy="108" r="19" />
-        <circle class="cap2" cx="164" cy="108" r="12" />
+        <g class="cap" :class="stick"><circle cx="68" cy="60" r="21" /><circle class="dimple" cx="68" cy="60" r="10" /></g>
+        <path class="cross" d="M99 80h14v14h14v14h-14v14H99v-14H85V94h14z" />
+        <circle class="well" :class="{ on: is('zoom', 'nope') }" cx="163" cy="100" r="21" />
+        <g class="cap2" :class="{ on: is('zoom', 'nope') }"><circle cx="163" cy="100" r="13" /></g>
         <path class="menu" d="M116 46h12M142 46h12" />
         <g class="keys">
-          <circle cx="204" cy="41" r="12" />
-          <circle cx="181" cy="63" r="12" />
-          <g :key="`a${beat}`" class="key" :class="{ on: is('lit') }"><circle cx="204" cy="85" r="14" /><text x="204" y="90">A</text></g>
-          <g :key="`b${beat}`" class="key" :class="{ on: is('back') }"><circle cx="228" cy="63" r="14" /><text x="228" y="68">B</text></g>
+          <circle cx="202" cy="40" r="11" />
+          <circle cx="180" cy="62" r="11" />
+          <circle cx="202" cy="84" r="11" />
+          <g :key="`b${beat}`" class="key" :class="{ on: is('shut', 'back') }"><circle cx="224" cy="62" r="12" /><text x="224" y="67">B</text></g>
         </g>
 
-        <!-- Hands: two thumbs, and the right forefinger over the shoulder. -->
-        <path class="sleeve" d="M14 164-30 236M256 164l44 72" />
+        <!-- The two thumbs. -->
         <path class="palm" d="M14 108c18-6 30 14 30 30s-16 34-32 30-20-16-18-32 8-25 20-28zM256 108c-18-6-30 14-30 30s16 34 32 30 20-16 18-32-8-25-20-28z" />
         <g class="thumb" :style="{ transform: `translate(${left}px, 66px)` }"><path d="M-55 62Q-44 18-4 6" /></g>
-        <g class="thumb" :style="{ transform: `translate(${right[0]}px, ${right[1]}px)` }"><path d="M46 56Q42 14 5 5" /></g>
-        <path class="finger" :style="{ transform: `translate(0, ${is('zoom', 'nope') ? 0 : span('tag1', 'tag2') ? 14 : 5}px)` }" d="M272 92C276 40 252-4 218-6" />
+        <path class="thumb thumb--right" :d="thumb" :style="{ d: `path('${thumb}')` }" />
 
-        <circle :key="`r${beat}`" class="ripple" :cx="used[0]" :cy="used[1]" r="24" />
+        <circle v-if="used" :key="`r${beat}`" class="ripple" :cx="used[0]" :cy="used[1]" r="14" />
       </svg>
     </div>
   </div>
@@ -106,11 +113,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, ChevronUp } from '@lucide/vue'
 import { at } from '../../stage/beats'
 import { useScene } from '../../stage/scene'
 import { useMarks } from './marks'
-import { reveal } from './sets/reveal'
+import { PRESS, reveal } from './sets/reveal'
 import Set from './three/Set.vue'
 
 const { is, span, beat, fr } = useScene()
@@ -136,18 +143,33 @@ const tags = computed(() => {
 const focus = computed(() => tags.value[is('tag2') ? 1 : 0]!)
 
 const ECHO: Record<string, [number, number]> = {
-  left: [318, 294], right: [682, 294], lit: [744, 206], tag1: [586, 76], tag2: [392, 268], zoom: [776, 290], nope: [776, 290], back: [500, 302],
+  left: [318, 294], right: [682, 294], tag1: [586, 76], tag2: [392, 268], shut: [500, 302], zoom: [776, 290], nope: [776, 290], back: [500, 302],
+  // Hidden while the trigger has its gauge: it waits where the right stick will want it.
+  half: [776, 290], open: [776, 290], close: [776, 290],
 }
-const echo = computed(() => ECHO[beat.value]!)
-const button = computed(() => (is('lit') ? 'A' : is('back') ? 'B' : is('zoom', 'nope') ? 'RT' : 'RB'))
+const echo = computed(() => ECHO[beat.value] ?? ECHO.back!)
+const button = computed(() => (is('shut', 'back') ? 'B' : 'RB'))
+const press = computed(() => PRESS[beat.value] ?? 0)
 
 const stick = computed(() => (is('left') ? 'west' : is('right') ? 'east' : ''))
-const left = computed(() => (is('left') ? 55 : is('right') ? 83 : 69))
-const right = computed<[number, number]>(() => (is('lit') ? [212, 96] : is('back') ? [235, 74] : [214, 106]))
-const used = computed<[number, number]>(() => {
+const left = computed(() => (is('left') ? 58 : is('right') ? 80 : 69))
+/** The forefinger comes from behind: it rides the trigger down, and goes to the bumper for the details. */
+const finger = computed(() => {
+  if (span('tag1', 'tag2')) return 'M236 46C245 36 245 25 236 19'
+  const y = (n: number) => n + press.value * 7
+  return `M242 44C242 ${y(18)} 225 ${y(6)} 205 ${y(6)}`
+})
+/** The right thumb, from the palm to what it uses: its tip and the way there. */
+const thumb = computed(() => {
+  if (is('shut', 'back')) return 'M258 140Q262 98 228 72'
+  if (is('zoom', 'nope')) return 'M258 140Q218 92 165 95'
+  return 'M258 140Q246 98 206 84'
+})
+const used = computed<[number, number] | undefined>(() => {
   if (is('left', 'right')) return [68, 60]
-  if (is('lit')) return [204, 85]
-  if (is('back')) return [228, 63]
-  return is('zoom', 'nope') ? [205, -4] : [202, 14]
+  if (is('shut', 'back')) return [224, 62]
+  if (is('zoom')) return [163, 100]
+  if (span('tag1', 'tag2')) return [236, 22]
+  return undefined
 })
 </script>

@@ -139,8 +139,8 @@ export const LAB: Moment[] = [
     place: { en: 'In the lab, still', fr: 'Au labo, toujours' },
     title: { en: 'Nobody went to bed', fr: 'Personne n’est allé se coucher' },
     text: {
-      en: 'On the screen, a perfectly ordinary pair of glasses, honest. Pinch it with both hands, pull, and it opens into seven pieces. There is even a little room inside the arm, goodness knows what for.',
-      fr: 'Sur l’écran, une paire de lunettes tout à fait banale, promis. On la pince des deux mains, on tire, et elle s’ouvre en sept morceaux. Il y a même un peu de place dans la branche, on se demande bien pour quoi.',
+      en: 'A perfectly ordinary pair of glasses, honest. Film it with the phone and there it is on the big screen: pinch it with both hands, pull, and it opens into seven pieces. There is even a little room inside the arm, goodness knows what for.',
+      fr: 'Une paire de lunettes tout à fait banale, promis. On la filme au téléphone, et la voilà sur le grand écran : il n’y a plus qu’à la pincer des deux mains et à tirer pour qu’elle s’ouvre en sept morceaux. Il y a même un peu de place dans la branche, on se demande bien pour quoi.',
     },
     scene: lazy(() => import('./scenes/lab/ApartScene.vue')),
     ...apartScore,
@@ -172,8 +172,8 @@ export const LAB: Moment[] = [
     place: { en: 'Next door, in the foundry', fr: 'À côté, à la fonderie' },
     title: { en: 'It’s going to need a suit', fr: 'Il va lui falloir une armure' },
     text: {
-      en: 'The board sticks out, of course. So you pull on the case with the mouse until everything fits, and it stops by itself in the right place. Red and gold will have to wait: there was only yellow left in the printer.',
-      fr: 'La carte dépasse, évidemment. On tire donc sur le boîtier à la souris jusqu’à ce que tout rentre, et il s’arrête de lui-même au bon endroit. Pour le rouge et or, il faudra repasser : il ne restait que du jaune dans l’imprimante.',
+      en: 'The board sticks out, of course. One click on Fit, and Foundry stretches the case by itself until everything is in. Red and gold will have to wait: there was only yellow left in the printer.',
+      fr: 'La carte dépasse, évidemment. Un clic sur Ajuster, et Foundry rallonge le boîtier tout seul jusqu’à ce que tout rentre. Pour le rouge et or, il faudra repasser : il ne restait que du jaune dans l’imprimante.',
     },
     scene: lazy(() => import('./scenes/lab/CaseScene.vue')),
     ...caseScore,
@@ -183,8 +183,8 @@ export const LAB: Moment[] = [
     place: { en: 'Curtains drawn', fr: 'Rideaux tirés' },
     title: { en: 'It’s finished, and that’s all we’ll say', fr: 'C’est fini, et on n’en dira pas plus' },
     text: {
-      en: 'Curtains drawn, you admire it on the big screen from the sofa, turning it with the gamepad. What is it for? It’s all on the labels, you only have to read them.',
-      fr: 'Rideaux tirés, on l’admire en grand depuis le canapé, en la faisant tourner à la manette. À quoi ça sert ? Tout est écrit sur les étiquettes, il suffit de les lire.',
+      en: 'Curtains drawn, you admire it on the big screen from the sofa: one stick to turn it, one trigger to open it into pieces. What is it for? It’s all on the labels, you only have to read them.',
+      fr: 'Rideaux tirés, on l’admire en grand depuis le canapé : un stick pour la faire tourner, une gâchette pour l’ouvrir en morceaux. À quoi ça sert ? Tout est écrit sur les étiquettes, il suffit de les lire.',
     },
     scene: lazy(() => import('./scenes/lab/RevealScene.vue')),
     ...revealScore,

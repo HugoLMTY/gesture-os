@@ -317,9 +317,26 @@ $skin: #e8bc9a;
     fill: #dfe3e8;
     filter: drop-shadow(0 u(10) u(10) rgb(0 0 0 / 0.5));
   }
-  .shoulder,
+  .lb,
+  .rb,
   .menu {
     fill: #9aa3ad;
+  }
+  .rt {
+    fill: #7c8692;
+    transition: transform var(--beat) $glide, fill 0.2s;
+
+    &.on {
+      fill: $brand;
+    }
+  }
+  .rb {
+    transition: fill 0.2s;
+
+    &.on {
+      fill: $brand;
+      animation: l-reveal-dip calc(var(--beat) * 0.4) ease-out;
+    }
   }
   .menu {
     stroke: #6b747e;
@@ -327,6 +344,11 @@ $skin: #e8bc9a;
   }
   .well {
     fill: #aab2bb;
+    transition: fill 0.2s;
+
+    &.on {
+      fill: #9cc2ff;
+    }
   }
   .cap,
   .cap2,
@@ -337,77 +359,55 @@ $skin: #e8bc9a;
   .dimple {
     fill: #252b32;
   }
-  .cap {
+  .cap,
+  .cap2 {
     transition: transform calc(var(--beat) * 0.3) $ease;
 
     circle:first-child {
       transition: fill 0.2s;
     }
+  }
+  .cap {
     &.west {
-      transform: translate(-13px, 0);
+      transform: translate(-10px, 0);
     }
     &.east {
-      transform: translate(13px, 0);
+      transform: translate(10px, 0);
     }
     &.west circle:first-child,
     &.east circle:first-child {
       fill: #2f6fe0;
     }
   }
-  .rt,
-  .rb {
-    path {
-      fill: #9aa3ad;
-      transition: fill 0.2s;
-    }
-    text {
-      fill: #232a33;
-      font: 800 12px var(--s-title);
-      text-anchor: middle;
-    }
-    &.on path {
-      fill: $brand;
-    }
-  }
-  .rt {
-    transition: transform calc(var(--beat) * 0.3) $ease;
+  .cap2.on {
+    transform: translate(0, -7px);
 
-    &.on {
-      transform: translateY(5px);
+    circle {
+      fill: #2f6fe0;
     }
-  }
-  .rb.on {
-    animation: l-reveal-dip calc(var(--beat) * 0.4) ease-out;
   }
   .key {
     transform-box: fill-box;
     transform-origin: center;
 
+    // A letter only on the control in use.
     text {
-      fill: #fff;
-      font: 700 15px var(--s-title);
+      fill: #04163a;
+      font: 700 14px var(--s-title);
       text-anchor: middle;
+      opacity: 0;
+      transition: opacity 0.2s;
     }
     &.on {
       animation: l-reveal-press calc(var(--beat) * 0.5) ease-out;
 
       circle {
         fill: $brand;
-        stroke: #2f6fe0;
-        stroke-width: 3;
       }
       text {
-        fill: #04163a;
+        opacity: 1;
       }
     }
-  }
-  // A letter only on the control in use.
-  text {
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .on text {
-    opacity: 1;
   }
   .thumb {
     opacity: 0.88;
@@ -420,13 +420,19 @@ $skin: #e8bc9a;
       stroke-linecap: round;
     }
   }
+  path.thumb--right {
+    fill: none;
+    stroke: $skin;
+    stroke-width: 23;
+    stroke-linecap: round;
+    transition: d calc(var(--beat) * 0.3) $ease;
+  }
   .finger {
     fill: none;
     stroke: $skin;
-    stroke-width: 21;
+    stroke-width: 17;
     stroke-linecap: round;
-    opacity: 0.88;
-    transition: transform calc(var(--beat) * 0.3) $ease;
+    transition: d var(--beat) $glide;
   }
   .palm {
     fill: $skin;
@@ -440,11 +446,56 @@ $skin: #e8bc9a;
   .ripple {
     fill: none;
     stroke: $brand;
-    stroke-width: 4;
+    stroke-width: 3;
     opacity: 0;
     transform-box: fill-box;
     transform-origin: center;
     animation: l-reveal-ripple calc(var(--beat) * 0.8) ease-out;
+  }
+}
+
+// ---- the trigger's gauge
+.d-stage .l-reveal-gauge {
+  z-index: 45;
+
+  svg,
+  span {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  svg {
+    width: u(66);
+    height: u(66);
+    margin: u(-33);
+    stroke-width: 6;
+
+    circle {
+      fill: none;
+      transform: rotate(-90deg);
+    }
+  }
+  .rail {
+    stroke: rgb(111 168 255 / 0.25);
+  }
+  .fill {
+    stroke: $light;
+    stroke-dasharray: 100 100;
+    transition: stroke-dashoffset var(--beat) $glide;
+  }
+  span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: u(40);
+    height: u(40);
+    margin: u(-20);
+    border: u(2.5) solid #fff;
+    border-radius: 50%;
+    corner-shape: round;
+    background: $brand;
+    color: #04163a;
+    font: 800 u(15) var(--s-title);
   }
 }
 
@@ -476,7 +527,7 @@ $skin: #e8bc9a;
 }
 @keyframes l-reveal-dip {
   45% {
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
 }
 @keyframes l-reveal-ripple {
@@ -486,6 +537,6 @@ $skin: #e8bc9a;
   }
   to {
     opacity: 0;
-    transform: scale(1.9);
+    transform: scale(1.6);
   }
 }

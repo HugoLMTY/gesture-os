@@ -1,7 +1,7 @@
 // 16:30, in the foundry: the case that is drawn around the board (on the screen), and the printer that makes it.
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Path, Plane, PointLight, RingGeometry, SphereGeometry, Vector3, type Material,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Path, Plane, PointLight, SphereGeometry, Vector3, type Material,
 } from 'three'
 import { board } from '../three/board'
 import { armShape } from '../three/glasses'
@@ -12,7 +12,7 @@ const MM = 34.1
 export const SHORT = 104
 export const LONG = 148
 /** How much each beat lacks to the full length, in mm. */
-const LACKS: Record<string, number> = { short: 44, hover: 44, grab: 44, pull: 27, more: 11, reset: 44 }
+const LACKS: Record<string, number> = { short: 44, hover: 44, click: 44, grow: 27, more: 11, reset: 44 }
 /** The end of the board when it is all in, from the hinge. */
 const BOARD = 2.86
 
@@ -78,16 +78,7 @@ export function caseModel(report: (mm: number) => void): Set3D {
   const clash = group(new Mesh(box, red), new LineSegments(new EdgesGeometry(box), redInk))
   clash.position.z = -0.03
 
-  // The handle at the end of the hook: the thing the mouse takes.
-  const grab = new MeshBasicMaterial({ color: SUN, toneMapped: false })
-  const knob = group(
-    new Mesh(new SphereGeometry(0.15, 24, 18), grab),
-    new Mesh(new RingGeometry(0.24, 0.29, 40), new MeshBasicMaterial({ color: SUN, toneMapped: false, transparent: true, opacity: 0.9 })),
-  )
-  const halo = new Mesh(new CircleGeometry(0.5, 40), new MeshBasicMaterial({ color: SUN, toneMapped: false, transparent: true, opacity: 0, depthWrite: false }))
-  knob.add(halo)
-
-  const all = group(back, lid, card, clash, knob)
+  const all = group(back, lid, card, clash)
   all.position.x = -2.1
   const stand = group(all)
   stand.position.set(0, 1.55, 0)
@@ -96,7 +87,6 @@ export function caseModel(report: (mm: number) => void): Set3D {
   scene.add(stand, lamp)
 
   const marks = {
-    knob: mark(all, 4.3, -0.86, 0),
     a: mark(all, -0.16, 0, 0),
     b: mark(all, 4.46, -0.9, 0),
     la: mark(all, -0.16, -1.42, 0),
@@ -107,7 +97,6 @@ export function caseModel(report: (mm: number) => void): Set3D {
   const green = new Color('#6fdc8c')
   let dx = -44 / MM
   let over = 1
-  let lit = 0
   return {
     scene,
     camera,
@@ -115,12 +104,10 @@ export function caseModel(report: (mm: number) => void): Set3D {
     marks,
     pose(beat) {
       const is = (...beats: string[]) => beats.includes(beat)
-      const open = is('short', 'hover', 'grab', 'pull', 'more', 'fit', 'reset')
+      const open = is('short', 'hover', 'click', 'grow', 'more', 'fit', 'reset')
       springs.value('dx', -(LACKS[beat] ?? 0) / MM, (v) => (dx = v), { pull: is('reset') ? 6 : 5.5 })
       springs.move('lid', lid, open ? [0, 0.78, 0.35] : [0, 0, 0], undefined, { pull: 5.5 })
       springs.value('good', is('fit', 'close') ? 1 : 0, (v) => plan.color.lerpColors(cyan, green, v), { pull: 7, wait: is('fit') ? 0.45 : 0 })
-      springs.value('hot', is('hover', 'grab', 'pull', 'more') ? 1 : 0, (v) => (lit = v), { pull: 8, wait: is('hover') ? 0.55 : 0 })
-      springs.value('knob', is('short', 'hover', 'grab', 'pull', 'more', 'fit', 'reset') ? 1 : 0.001, (v) => knob.scale.setScalar(v), { pull: 6 })
     },
     tick(_, idle) {
       stretch.by(dx)
@@ -133,11 +120,6 @@ export function caseModel(report: (mm: number) => void): Set3D {
       redInk.opacity = Math.min(1, over * 4)
       lamp.position.set(-2.1 + BOARD + dx / 2, 1.9, 1.2)
       lamp.intensity = over * (6 + 5 * throb)
-      knob.position.set(4.3 + dx, -0.86, 0.02)
-      grab.color.copy(SUN).lerp(new Color('#ffffff'), lit * 0.5)
-      ;(halo.material as MeshBasicMaterial).opacity = lit * 0.22
-      halo.scale.setScalar(1 + lit * 0.2 * throb)
-      marks.knob.position.x = 4.3 + dx
       marks.b.position.x = 4.46 + dx
       marks.lb.position.x = 4.46 + dx
       stand.rotation.y = 0.26 + Math.sin(idle * 0.6) * 0.012

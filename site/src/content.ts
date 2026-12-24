@@ -9,6 +9,12 @@ import KitchenScene from './scenes/KitchenScene.vue'
 import LivingScene from './scenes/LivingScene.vue'
 import TeamScene from './scenes/TeamScene.vue'
 import TripScene from './scenes/TripScene.vue'
+import { score as apartScore } from './scenes/lab/score/apart'
+import { score as benchScore } from './scenes/lab/score/bench'
+import { score as sendScore } from './scenes/lab/score/send'
+import { score as caseScore } from './scenes/lab/score/case'
+import { score as revealScore } from './scenes/lab/score/reveal'
+import { score as leakScore } from './scenes/lab/score/leak'
 import type { Text } from './shell/i18n'
 
 /** What a person holds: it picks the icon of their button. */
@@ -42,6 +48,8 @@ export interface Moment {
   scene: Component
   beats: string[]
   rest: string
+  /** How long a move of its scene lasts, in ms, when it has a rhythm of its own (`Stage`). */
+  pace?: number
   /** Drawn larger on a phone: all of it happens in the middle. */
   close?: boolean
   /** When given, their beats are played instead of the moment's: the first is chosen on load. */
@@ -55,8 +63,8 @@ export const DAY: Moment[] = [
     place: { en: 'In the kitchen', fr: 'Dans la cuisine' },
     title: { en: 'Halfway through the dough', fr: 'Les deux mains dans la pâte' },
     text: {
-      en: 'A sweep of the hand in the air moves the recipe on. Pinch and hold, and the timer starts. Nobody touched the screen.',
-      fr: 'Un balayage de la main dans l’air, et la recette avance. Un pincement tenu, et le minuteur part. Personne n’a touché l’écran.',
+      en: 'Flour up to the wrists is no time to touch a tablet. So you wave the recipe on to its next step, and pinch the air to start the timer.',
+      fr: 'Les doigts pleins de farine, pas question de toucher la tablette. Alors on fait signe à la recette de passer à la suite, et on pince l’air pour lancer le minuteur.',
     },
     scene: KitchenScene,
     beats: KITCHEN[0].beats,
@@ -69,8 +77,8 @@ export const DAY: Moment[] = [
     place: { en: 'At work', fr: 'Au travail' },
     title: { en: 'Half the team is at home today', fr: 'La moitié de l’équipe est chez elle' },
     text: {
-      en: 'Your colleagues’ pointers move live on the wall, the tablet and the phone. One points at a spot, the others follow.',
-      fr: 'Les curseurs des collègues bougent en direct sur le mur, la tablette et le téléphone. L’un montre un endroit, les autres suivent.',
+      en: 'Office wall, tablet or phone, it makes no difference: everyone’s pointer wanders over the same page. When someone has something to show, the others are already looking at it.',
+      fr: 'Mur du bureau, tablette ou téléphone, peu importe : le curseur de chacun se promène sur la même page. Quand quelqu’un veut montrer quelque chose, les autres le regardent déjà.',
     },
     scene: TeamScene,
     beats: TEAM[0].beats,
@@ -82,8 +90,8 @@ export const DAY: Moment[] = [
     place: { en: 'In class', fr: 'En classe' },
     title: { en: 'So what’s behind that wall?', fr: 'Et derrière ce mur, il y a quoi ?' },
     text: {
-      en: 'Two hands move apart and the model comes to pieces, floor by floor. A pinch picks one up to look at it closely.',
-      fr: 'Deux mains s’écartent et la maquette se déplie, étage par étage. Un pincement en attrape un pour le regarder de près.',
+      en: 'To find out, you open the model the way you would part a curtain, with both hands, and the floors come apart. Then you pick one up between two fingers and take a closer look.',
+      fr: 'Pour le savoir, on ouvre la maquette comme on écarterait un rideau, des deux mains, et les étages se séparent. Il n’y a plus qu’à en attraper un du bout des doigts pour aller voir de près.',
     },
     scene: ClassScene,
     beats: CLASS[0].beats,
@@ -95,8 +103,8 @@ export const DAY: Moment[] = [
     place: { en: 'On the way out', fr: 'Sur le départ' },
     title: { en: 'The train leaves in ten minutes', fr: 'Le train part dans dix minutes' },
     text: {
-      en: 'What you were preparing on the tablet slides past its edge and carries on next door, where you left it.',
-      fr: 'Ce qu’on préparait sur la tablette glisse par-dessus le bord et continue sur l’écran d’à côté, là où on l’avait laissé.',
+      en: 'No time to send yourself a link. You push what you were working on past the edge of the screen and find it on the next one, right where you left off.',
+      fr: 'Pas le temps de s’envoyer un lien. Ce qu’on préparait, on le pousse par-dessus le bord de l’écran et on le retrouve sur celui d’à côté, exactement où on en était.',
     },
     scene: TripScene,
     beats: TRIP[0].beats,
@@ -108,8 +116,8 @@ export const DAY: Moment[] = [
     place: { en: 'On the sofa', fr: 'Dans le canapé' },
     title: { en: 'Did anyone turn off the kitchen light?', fr: 'Quelqu’un a éteint la cuisine ?' },
     text: {
-      en: 'The time, the lamp, tonight’s film: large tiles you reach from the sofa, gamepad in hand. The light goes down, the film grows.',
-      fr: 'L’heure, la lampe, le film du soir : de grandes tuiles qu’on atteint du canapé, manette en main. La lumière baisse, le film s’agrandit.',
+      en: 'Nobody is getting up to check. From the sofa, gamepad in hand, you hop from the clock to the lamp to tonight’s film: the light goes down and the film takes over the screen.',
+      fr: 'Personne ne se lèvera pour vérifier. Depuis le canapé, manette en main, on passe de l’heure à la lampe, puis au film du soir : la lumière baisse et le film prend toute la place.',
     },
     scene: LivingScene,
     beats: LIVING[0].beats,
@@ -129,67 +137,57 @@ export const LAB: Moment[] = [
   {
     hour: '07:30',
     place: { en: 'In the lab, still', fr: 'Au labo, toujours' },
-    title: { en: 'Technically, it’s still yesterday', fr: 'Techniquement, on est encore hier' },
+    title: { en: 'Nobody went to bed', fr: 'Personne n’est allé se coucher' },
     text: {
-      en: 'An ordinary pair of glasses. Pinch it with both hands and pull: it comes apart. One hand is enough to turn it over.',
-      fr: 'Une paire de lunettes tout à fait banale. On la pince à deux mains, on écarte, et elle se démonte. Une seule main suffit pour la retourner.',
+      en: 'A perfectly ordinary pair of glasses, honest. Film it with the phone and there it is on the big screen: pinch it with both hands, pull, and it opens into seven pieces. There is even a little room inside the arm, goodness knows what for.',
+      fr: 'Une paire de lunettes tout à fait banale, promis. On la filme au téléphone, et la voilà sur le grand écran : il n’y a plus qu’à la pincer des deux mains et à tirer pour qu’elle s’ouvre en sept morceaux. Il y a même un peu de place dans la branche, on se demande bien pour quoi.',
     },
     scene: lazy(() => import('./scenes/lab/ApartScene.vue')),
-    beats: ['whole', 'grab', 'spread', 'show', 'drag', 'turn', 'look'],
-    rest: 'show',
-    close: true,
+    ...apartScore,
   },
   {
     hour: '10:00',
     place: { en: 'At the workbench', fr: 'À l’établi' },
     title: { en: 'It only sparked twice this time', fr: 'Seulement deux étincelles, cette fois' },
     text: {
-      en: 'The bench has seen the missing wire before anything burns. Hold a finger on it, drag it to its hole, and the light comes on.',
-      fr: 'L’établi a vu le fil qui manque avant que ça brûle. On garde le doigt dessus, on le glisse jusqu’à son trou, et la lumière s’allume.',
+      en: 'Progress: the bench spotted the forgotten wire before the smell of burning did. All that was left was to take it under a fingertip and walk it to its hole, and the light came on.',
+      fr: 'Il y a du progrès : l’établi a repéré le fil oublié avant l’odeur de brûlé. Il restait à le prendre du bout du doigt et à le conduire jusqu’à son trou pour que la lampe s’allume.',
     },
     scene: lazy(() => import('./scenes/lab/BenchScene.vue')),
-    beats: ['warn', 'grab', 'pull', 'plug', 'light', 'admire'],
-    rest: 'light',
-    close: true,
+    ...benchScore,
   },
   {
     hour: '14:00',
     place: { en: 'Between two coffees', fr: 'Entre deux cafés' },
     title: { en: 'Will that even fit on a nose?', fr: 'Et ça tiendra sur un nez, ça ?' },
     text: {
-      en: 'Push the circuit off the tablet: it lands on the phone, then on the table, life size. Walk around it, it stays put.',
-      fr: 'On pousse le circuit hors de la tablette : il arrive sur le téléphone, puis sur la table, en taille réelle. On tourne autour, il ne bouge pas.',
+      en: 'Only one way to find out: push the circuit off the tablet, catch it with the phone and set it down on the table, life size. Walk around it all you like, it stays where you put it.',
+      fr: 'Une seule façon de le savoir : pousser le circuit hors de la tablette, le rattraper avec le téléphone et le poser sur la table, à sa vraie taille. On peut tourner autour autant qu’on veut, il reste où on l’a mis.',
     },
     scene: lazy(() => import('./scenes/lab/SendScene.vue')),
-    beats: ['plan', 'grab', 'carry', 'cross', 'arrive', 'place', 'walk', 'near'],
-    rest: 'place',
-    close: true,
+    ...sendScore,
   },
   {
     hour: '16:30',
     place: { en: 'Next door, in the foundry', fr: 'À côté, à la fonderie' },
     title: { en: 'It’s going to need a suit', fr: 'Il va lui falloir une armure' },
     text: {
-      en: 'The board sticks out? Pull the case with the mouse, and it stops where everything fits. No red and gold today: there was only yellow left in the printer.',
-      fr: 'La carte dépasse ? On tire le boîtier à la souris, et il s’arrête là où tout rentre. Pas de rouge et or aujourd’hui : il ne restait que du jaune dans l’imprimante.',
+      en: 'The board sticks out, of course. One click on Fit, and Foundry stretches the case by itself until everything is in. Red and gold will have to wait: there was only yellow left in the printer.',
+      fr: 'La carte dépasse, évidemment. Un clic sur Ajuster, et Foundry rallonge le boîtier tout seul jusqu’à ce que tout rentre. Pour le rouge et or, il faudra repasser : il ne restait que du jaune dans l’imprimante.',
     },
     scene: lazy(() => import('./scenes/lab/CaseScene.vue')),
-    beats: ['short', 'grab', 'fit', 'close', 'print'],
-    rest: 'fit',
-    close: true,
+    ...caseScore,
   },
   {
     hour: '21:00',
     place: { en: 'Curtains drawn', fr: 'Rideaux tirés' },
-    title: { en: 'The neighbours have stopped asking', fr: 'Les voisins ne posent plus de questions' },
+    title: { en: 'It’s finished, and that’s all we’ll say', fr: 'C’est fini, et on n’en dira pas plus' },
     text: {
-      en: 'It’s finished, and it turns on the big screen from the sofa. What does it do? Lovely weather for the season, isn’t it?',
-      fr: 'C’est fini, et ça tourne en grand depuis le canapé, à la manette. À quoi ça sert ? Il fait doux pour la saison, non ?',
+      en: 'Curtains drawn, you admire it on the big screen from the sofa: one stick to turn it, one trigger to open it into pieces. What is it for? It’s all on the labels, you only have to read them.',
+      fr: 'Rideaux tirés, on l’admire en grand depuis le canapé : un stick pour la faire tourner, une gâchette pour l’ouvrir en morceaux. À quoi ça sert ? Tout est écrit sur les étiquettes, il suffit de les lire.',
     },
     scene: lazy(() => import('./scenes/lab/RevealScene.vue')),
-    beats: ['rest', 'left', 'right', 'lit', 'tags'],
-    rest: 'tags',
-    close: true,
+    ...revealScore,
   },
   {
     hour: '03:47',
@@ -200,8 +198,6 @@ export const LAB: Moment[] = [
       fr: 'Trois dossiers, et rien n’est encore sorti. Teardown, c’est l’établi, et Foundry fait les boîtiers. Quant à Aperture, vous n’avez pas lu ce nom ici.',
     },
     scene: lazy(() => import('./scenes/lab/LeakScene.vue')),
-    beats: ['sealed', 'teardown', 'sweep1', 'foundry', 'sweep2', 'last', 'stay', 'cut'],
-    rest: 'last',
-    close: true,
+    ...leakScore,
   },
 ]

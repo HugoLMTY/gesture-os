@@ -35,6 +35,13 @@ body.body--dark {
 *::after {
   box-sizing: border-box;
 }
+// Every move the page makes by itself glides: a link to a block, a button that leads somewhere. What the visitor
+// scrolls stays theirs, and a call that asks for `instant` still jumps.
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
 body {
   margin: 0;
   // The grain of ground.scss.

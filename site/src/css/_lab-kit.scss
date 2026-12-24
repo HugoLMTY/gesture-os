@@ -1,0 +1,10 @@
+// What the sheets of the hidden day share: the stage's unit and the lab's own colours (always dark, Teardown's yellow).
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+$light: #7fe0ff;
+// GestureOS's cobalt, as it reads on the dark grounds of the scenes.
+$brand: #6fa8ff;
+$app: #0c1013;
+$accent: #edf24a;

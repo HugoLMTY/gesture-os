@@ -32,7 +32,7 @@
         </div>
       </div>
       <Stage :scene="m.people?.[chosen[i] ?? 0]?.scene ?? m.scene"
-        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id" :pace="m.people?.[chosen[i] ?? 0]?.pace"
+        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id" :pace="(m.people?.[chosen[i] ?? 0] ?? m).pace"
         :close="m.people?.[chosen[i] ?? 0]?.close ?? m.close" v-bind="stageOf(m)" />
     </article>
     <p v-if="!lab" class="d-honest">{{ fr
@@ -107,7 +107,8 @@ function tap(i: number, event: MouseEvent) {
 }
 
 let end = 0
-/** Goes to the other day, and keeps the same moment in front of the visitor. */
+/** Goes to the other day. Nothing jumps under the light: the same moment stays in front of the visitor, then the
+ *  hidden day is read from its morning, so the page goes up to it. */
 async function turn(i: number, focus: boolean) {
   // The hidden day has one more moment.
   const moment = () => {
@@ -126,8 +127,10 @@ async function turn(i: number, focus: boolean) {
   lab.value = !lab.value
   await nextTick()
   window.scrollBy({ top: moment().getBoundingClientRect().top - top, behavior: 'instant' })
+  const first = lab.value ? document.querySelector<HTMLElement>('#day .d-moment') : null
+  first?.scrollIntoView({ behavior: still.value ? 'instant' : 'smooth' })
   // Only for a keyboard or a screen reader: the button they were on is gone.
-  if (focus) moment().querySelector<HTMLElement>('.d-key')!.focus({ preventScroll: true })
+  if (focus) (first ?? moment()).querySelector<HTMLElement>('.d-key')!.focus({ preventScroll: true })
 }
 onBeforeUnmount(() => [timer, forget, end].forEach((id) => clearTimeout(id)))
 </script>

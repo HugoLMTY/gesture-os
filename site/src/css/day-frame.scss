@@ -1,7 +1,7 @@
 // An hour of the day in a wide window (Day.vue): the scene in a framed panel, the people as tabs on the frame's top edge,
 // the chosen one's line at their right. Below this size the hour keeps its stacked layout (page.scss, people.scss).
 @media (min-width: 900px) and (min-height: 560px) {
-  .d-day:not(.d-day--lab) .d-moment {
+  .d-day .d-moment {
     // As wide as the window's height allows: title, tabs and frame are seen together.
     --frame-width: min(1240px, max(820px, (100svh - 268px) * 1000 / 520));
     --frame-radius: calc(var(--k-radius, 18px) * 14 / 9);
@@ -97,6 +97,10 @@
       border-radius: var(--frame-radius);
       background: var(--frame-ground);
       box-shadow: 0 28px 60px -12px rgb(0 0 0 / 0.26), 0 6px 16px rgb(0 0 0 / 0.08);
+    }
+    // No tab row in the hidden day: the frame keeps its distance from the text by itself.
+    .d-moment__text:not(:has(.d-people)) + .d-stage {
+      margin-top: 18px;
     }
     // No scroll depth in the frame: it lifts the scenery off its bottom edge. Set on the drawing, under the value that
     // motion.ts writes on the stage.

@@ -1,0 +1,552 @@
+// LeakScene.vue (the hidden day): every rule starts with `.d-stage` and uses the prefix `l-leak-`.
+@use 'lab-kit' as *;
+
+$bad: #ff6f5c;
+$kraft: #5a4930;
+$kraft-dark: #3d3222;
+$glass: #0b1524;
+
+// ---- the screen
+.d-stage .l-leak-spill {
+  background: radial-gradient(closest-side, color-mix(in srgb, $light 17%, transparent), transparent);
+}
+.d-stage .l-leak-screen {
+  overflow: clip;
+  border: u(9) solid #1b2430;
+  border-radius: u(22);
+  background: $glass;
+  box-shadow: 0 0 0 1px #34465c, 0 u(30) u(60) rgb(0 0 0 / 0.5);
+}
+.d-stage .l-leak-scan {
+  position: absolute;
+  inset: 0 0 auto;
+  height: u(70);
+  background: color-mix(in srgb, $light 5%, transparent);
+  animation: l-leak-scan 5s linear infinite;
+}
+.d-stage .l-leak-lens {
+  border: u(2.5) solid #39475a;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #0a0d10;
+
+  &.on {
+    background: #6fdc8c;
+    box-shadow: 0 0 u(10) u(2) rgb(111 220 140 / 0.6);
+  }
+}
+// ---- a file, in its own units: 400 × 352, the tab on top
+.d-stage .l-leak-glitch,
+.d-stage .l-leak-in {
+  position: absolute;
+  inset: 0;
+}
+.d-stage .l-leak-in {
+  perspective: u(2400);
+  transition: filter var(--beat);
+}
+.d-stage .l-leak-file:not(.front) .l-leak-in {
+  filter: brightness(0.62);
+}
+.d-stage .l-leak-tab {
+  position: absolute;
+  top: 0;
+  left: u(16);
+  width: u(150);
+  height: u(40);
+  border-radius: u(12) u(12) 0 0;
+  background: $kraft-dark;
+}
+.d-stage .l-leak-inside {
+  position: absolute;
+  inset: u(32) 0 0;
+  overflow: clip;
+  border: u(6) solid $kraft-dark;
+  border-radius: u(16);
+  background: #101f33;
+  box-shadow: 0 u(22) u(36) rgb(0 0 0 / 0.45);
+}
+.d-stage .l-leak-name {
+  position: absolute;
+  top: u(8);
+  left: u(18);
+  color: #e6f4fa;
+  font: 700 u(48) / 1.1 var(--s-title);
+  letter-spacing: -0.01em;
+}
+// The picture rises out of the folder.
+.d-stage .l-leak-view {
+  position: absolute;
+  top: u(52);
+  left: 0;
+  width: u(388);
+  height: u(214);
+  opacity: 0.4;
+  transform: translateY(#{u(60)}) scale(0.82);
+  transition: transform var(--beat) $ease, opacity var(--beat);
+}
+.d-stage .l-leak-cover {
+  position: absolute;
+  inset: u(32) 0 0;
+  border-radius: u(16);
+  background: $kraft;
+  box-shadow: inset 0 0 0 u(2) rgb(233 220 192 / 0.18);
+  transform-origin: 50% 100%;
+  transition: transform calc(var(--beat) * 0.6) cubic-bezier(0.5, 0, 0.3, 1.25), opacity calc(var(--beat) * 0.3);
+}
+.d-stage .l-leak-tape {
+  position: absolute;
+  top: u(186);
+  height: u(34);
+  overflow: clip;
+  background: $accent;
+  color: #14170a;
+  font: 700 u(14) / #{u(34)} var(--s-mono);
+  white-space: nowrap;
+  transition: transform calc(var(--beat) * 0.45) ease-in, opacity calc(var(--beat) * 0.3);
+
+  &--a {
+    left: u(-8);
+    width: u(208);
+    text-align: right;
+  }
+  &--b {
+    left: u(200);
+    width: u(208);
+  }
+  span {
+    padding: 0 u(8);
+  }
+}
+// Two halves of one round seal.
+.d-stage .l-leak-seal {
+  position: absolute;
+  top: u(161);
+  left: u(158);
+  display: grid;
+  place-items: center;
+  width: u(84);
+  height: u(84);
+  border: u(5) solid #b3342a;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #d94b3d;
+  box-shadow: 0 u(5) u(10) rgb(0 0 0 / 0.35);
+  clip-path: polygon(-10% -10%, 56% -10%, 44% 30%, 58% 55%, 46% 110%, -10% 110%);
+  transition: transform calc(var(--beat) * 0.45) ease-in, opacity calc(var(--beat) * 0.3);
+
+  svg {
+    width: u(34);
+    height: u(34);
+    stroke: #fff;
+    stroke-width: 2.2;
+  }
+  &--b {
+    clip-path: polygon(56% -10%, 110% -10%, 110% 110%, 46% 110%, 58% 55%, 44% 30%);
+  }
+}
+
+// The neighbours are silhouettes: nothing to read on them.
+.d-stage :is(.l-leak-name, .l-leak-tape span) {
+  transition: opacity calc(var(--beat) * 0.5);
+}
+.d-stage .l-leak-file:not(.front) {
+  :is(.l-leak-name, .l-leak-tape span) {
+    opacity: 0;
+  }
+  .l-leak-stamp {
+    visibility: hidden;
+  }
+}
+
+// ---- open: the seal jumps, the cover drops, the picture rises, the stamp falls
+.d-stage .l-leak-file.open {
+  --go: 0s;
+
+  .l-leak-seal,
+  .l-leak-tape {
+    opacity: 0;
+    transition: transform calc(var(--beat) * 0.45) ease-out var(--go), opacity calc(var(--beat) * 0.2) calc(var(--go) + var(--beat) * 0.25);
+  }
+  .l-leak-seal--a {
+    transform: translate(#{u(-70)}, #{u(-26)}) rotate(-34deg);
+  }
+  .l-leak-seal--b {
+    transform: translate(#{u(70)}, #{u(38)}) rotate(40deg);
+  }
+  .l-leak-tape--a {
+    transform: translate(#{u(-60)}, #{u(14)}) rotate(-12deg);
+  }
+  .l-leak-tape--b {
+    transform: translate(#{u(60)}, #{u(14)}) rotate(12deg);
+  }
+  .l-leak-cover {
+    opacity: 0;
+    transform: rotateX(-105deg);
+    transition: transform calc(var(--beat) * 0.55) cubic-bezier(0.4, 0, 0.3, 1) calc(var(--go) + var(--beat) * 0.1),
+      opacity calc(var(--beat) * 0.2) calc(var(--go) + var(--beat) * 0.5);
+  }
+  .l-leak-view {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--go) + var(--beat) * 0.2);
+  }
+}
+// The second one waits for the hand to come and stay.
+.d-stage .l-leak-file--1.open {
+  --go: calc(var(--beat) * 0.45);
+}
+// The third barely opens.
+.d-stage .l-leak-file--2.open {
+  .l-leak-cover {
+    opacity: 1;
+    transform: rotateX(-74deg);
+  }
+  .l-leak-view {
+    opacity: 0.85;
+  }
+}
+.d-stage .l-leak-stamp {
+  position: absolute;
+  top: u(276);
+  left: u(87);
+  width: u(226);
+  height: u(54);
+  opacity: 0;
+  transform: rotate(-9deg) scale(1.7);
+  transition: opacity 0.15s, transform 0.2s;
+
+  b {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 100%;
+    border: u(4) double $bad;
+    border-width: u(6);
+    border-radius: u(9);
+    background: rgb(40 12 14 / 0.72);
+    color: #ff8d7d;
+    font: 700 u(19) var(--s-mono);
+    white-space: nowrap;
+  }
+  // The ink that leaves it.
+  i {
+    position: absolute;
+    inset: u(-7);
+    border: u(5) solid $bad;
+    border-radius: u(14);
+    opacity: 0;
+  }
+}
+.d-stage .l-leak-file--2 .l-leak-stamp {
+  top: u(262);
+  transform: rotate(7deg) scale(1.7);
+}
+.d-stage .l-leak-file.open .l-leak-stamp {
+  --fall: calc(var(--go) + var(--beat) * 0.35);
+  opacity: 1;
+  transform: rotate(-9deg);
+  animation: l-leak-slam calc(var(--beat) * 0.3) calc(var(--fall)) cubic-bezier(0.6, 0, 1, 0.6) backwards;
+  transition: none;
+
+  i {
+    animation: l-leak-ink calc(var(--beat) * 0.45) calc(var(--fall) + var(--beat) * 0.28) ease-out;
+  }
+}
+.d-stage .l-leak-file--2.open .l-leak-stamp {
+  transform: rotate(7deg);
+}
+// The folder takes the hit.
+.d-stage .l-leak-file.open.typing .l-leak-in {
+  animation: l-leak-thud calc(var(--beat) * 0.3) calc(var(--go) + var(--beat) * 0.62) ease-out;
+}
+// The third one holds out.
+.d-stage .l-leak-file.refused .l-leak-glitch {
+  animation: l-leak-no calc(var(--beat) * 0.3) calc(var(--beat) * 0.75) 2;
+}
+.d-stage .l-leak-file.strain {
+  .l-leak-glitch {
+    animation: l-leak-no calc(var(--beat) * 0.18) calc(var(--beat) * 0.2) 5;
+  }
+  .l-leak-cover {
+    transform: rotateX(-13deg);
+    transition: transform var(--beat) ease-in;
+  }
+  .l-leak-seal--a {
+    transform: translate(#{u(-7)}, #{u(-2)}) rotate(-6deg);
+    transition: transform var(--beat) ease-in;
+  }
+  .l-leak-seal--b {
+    transform: translate(#{u(7)}, #{u(3)}) rotate(7deg);
+    transition: transform var(--beat) ease-in;
+  }
+}
+.d-stage .l-leak-file.lost .l-leak-glitch {
+  animation: l-leak-tear calc(var(--beat) * 0.22) steps(2) 5;
+}
+
+// ---- the echo of the hand
+.d-stage .l-leak-echo {
+  z-index: 8;
+
+  > i,
+  > svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+}
+.d-stage .l-leak-halo {
+  width: u(58);
+  height: u(58);
+  margin: u(-29);
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, $brand 32%, transparent);
+  animation: l-leak-breathe 2.4s ease-in-out infinite;
+}
+.d-stage .l-leak-dot {
+  width: u(20);
+  height: u(20);
+  margin: u(-10);
+  border: u(3) solid #fff;
+  border-radius: 50%;
+  corner-shape: round;
+  background: $brand;
+}
+.d-stage svg.l-leak-ring {
+  width: u(152);
+  height: u(152);
+  margin: u(-76);
+  stroke: $light;
+  stroke-width: 7;
+  opacity: 0;
+  transform: rotate(-90deg);
+  transition: opacity 0.2s;
+
+  circle {
+    stroke-dasharray: 0 100;
+  }
+  &.on {
+    opacity: 1;
+
+    circle {
+      stroke-dasharray: 100 0;
+      transition: stroke-dasharray calc(var(--beat) * 0.9) linear calc(var(--beat) * 0.25);
+    }
+  }
+  // Second file: the hand arrives, stays, and the seal gives within the beat.
+  &.quick {
+    animation: l-leak-gone calc(var(--beat) * 0.8) linear both;
+
+    circle {
+      animation: l-leak-fill calc(var(--beat) * 0.35) calc(var(--beat) * 0.2) linear both;
+    }
+  }
+  &--twice {
+    stroke: $accent;
+  }
+}
+.d-stage .l-leak-wave {
+  z-index: 7;
+  --primary: #{$light};
+
+  &::before,
+  &::after {
+    width: u(240);
+    height: u(240);
+    margin: u(-120);
+    border-width: u(4);
+    corner-shape: round;
+  }
+  &--late.on::before {
+    animation-delay: calc(var(--beat) * 0.55);
+  }
+  &--late.on::after {
+    animation-delay: calc(var(--beat) * 0.7);
+  }
+  &--bad {
+    --primary: #{$bad};
+  }
+}
+.d-stage .l-leak-trail {
+  z-index: 7;
+
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: color-mix(in srgb, $brand 55%, transparent);
+    // Thick where the hand is, thin where it was.
+    clip-path: polygon(0 0, 100% 42%, 100% 58%, 0 100%);
+    transform-origin: 100% 50%;
+  }
+  &.on i {
+    animation: l-leak-trail var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1) both;
+  }
+}
+.d-stage .l-leak-speed {
+  z-index: 61;
+
+  path {
+    stroke: $light;
+    stroke-width: 6;
+  }
+}
+
+// ---- the signal goes
+.d-stage .l-leak-snow {
+  z-index: 20;
+}
+.d-stage .l-leak-snow__in {
+  position: absolute;
+  inset: u(9);
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  border-radius: u(13);
+  background: #0b1220;
+  opacity: 0;
+  // The tube goes off: a line, then nothing.
+  transform: scaleY(0.006);
+  transition: transform calc(var(--beat) * 0.35) ease-in, opacity calc(var(--beat) * 0.2) calc(var(--beat) * 0.3);
+
+  > i {
+    position: absolute;
+    inset: u(-60);
+    background: repeating-linear-gradient(transparent 0 #{u(3)}, rgb(150 180 215 / 0.2) #{u(3)} #{u(5)});
+    animation: l-leak-noise 0.3s steps(3) infinite;
+  }
+  > i + i {
+    background: repeating-linear-gradient(97deg, transparent 0 #{u(7)}, rgb(230 244 250 / 0.09) #{u(7)} #{u(9)}, transparent #{u(9)} #{u(23)});
+    animation-duration: 0.23s;
+  }
+  > i + i + i {
+    inset: auto 0;
+    height: u(46);
+    background: rgb(230 244 250 / 0.14);
+    animation: l-leak-roll-bar calc(var(--beat) * 0.8) linear infinite;
+  }
+  b {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: u(14);
+    padding: u(16) u(28);
+    border: u(2) solid #e6f4fa;
+    background: #0b1220;
+    color: #e6f4fa;
+    font: 700 u(32) var(--s-mono);
+    white-space: nowrap;
+
+    svg {
+      width: u(34);
+      height: u(34);
+      stroke: #ff8d7d;
+    }
+  }
+}
+.d-stage .l-leak-snow.on .l-leak-snow__in {
+  opacity: 1;
+  transform: none;
+  transition: transform 0s, opacity calc(var(--beat) * 0.3) calc(var(--beat) * 0.25);
+}
+
+@keyframes l-leak-scan {
+  from {
+    transform: translateY(#{u(-70)});
+  }
+  to {
+    transform: translateY(#{u(484)});
+  }
+}
+@keyframes l-leak-breathe {
+  50% {
+    transform: scale(1.2);
+    opacity: 0.6;
+  }
+}
+@keyframes l-leak-slam {
+  from {
+    opacity: 0;
+    transform: rotate(-20deg) scale(2);
+  }
+}
+@keyframes l-leak-ink {
+  from {
+    opacity: 0.9;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25, 1.7);
+  }
+}
+@keyframes l-leak-thud {
+  25% {
+    transform: translateY(#{u(9)}) scale(0.98);
+  }
+  60% {
+    transform: translateY(#{u(-3)});
+  }
+}
+@keyframes l-leak-no {
+  25% {
+    transform: translateX(#{u(-6)});
+  }
+  75% {
+    transform: translateX(#{u(6)});
+  }
+}
+@keyframes l-leak-tear {
+  30% {
+    transform: translateX(#{u(22)}) skewX(8deg);
+  }
+  70% {
+    transform: translateX(#{u(-16)}) skewX(-5deg);
+  }
+}
+@keyframes l-leak-fill {
+  from {
+    stroke-dasharray: 0 100;
+  }
+  to {
+    stroke-dasharray: 100 0;
+  }
+}
+@keyframes l-leak-gone {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes l-leak-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  65% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.5);
+    opacity: 0;
+  }
+}
+@keyframes l-leak-noise {
+  to {
+    transform: translate(#{u(13)}, #{u(31)});
+  }
+}
+@keyframes l-leak-roll-bar {
+  from {
+    transform: translateY(#{u(-484)});
+  }
+  to {
+    transform: translateY(#{u(60)});
+  }
+}

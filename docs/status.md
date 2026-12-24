@@ -19,8 +19,9 @@ screen. Here is what that covers, and what it does not.
 - **Hands depend on the camera and the light.** The thresholds are tuned on a few setups. The detector is MediaPipe:
   you serve its model and its WASM yourself, but its 1.4.0 bundle also carries a call to a Google logging address
   (`odml.pa.googleapis.com`). Block it with a `connect-src` Content-Security-Policy if nothing may leave the page.
-- **Gaze is a concept.** The [virtual pointer guide](virtual-pointer.md#gaze-concept) shows how a tracked gaze would
-  feed a pointer. No eye tracker ships with the library.
+- **Gaze is experimental.** The [gaze guide](gaze.md) shows how a gaze you track yourself drives a virtual pointer:
+  dwell to activate, dwell then look, an eye and two hands together. No eye tracker ships with the library, there is no
+  `gesture-os/gaze` entry point, and nothing was measured with a real tracker.
 - **No WebXR or headset adapter.** Hands come from a camera, a video stream or points sent by another device. The
   press model, the virtual pointers and the placement of screens are made for a spatial setup, but nothing here opens an
   XR session.
@@ -39,7 +40,8 @@ use them: `vue` ^3.5 for the `*/vue` helpers, and `@mediapipe/tasks-vision` ^1.4
 ## Not built yet
 
 A dwell event for virtual pointers (`sticky` presses and `createGauge`
-[cover it](virtual-pointer.md#holding-without-a-button) for now), several pointers in one instance, picking helpers for
+[cover it](virtual-pointer.md#holding-without-a-button) for now), a gaze entry point with its filter and its rest rule
+(the [gaze guide](gaze.md#not-built-yet) lists what is missing), several pointers in one instance, picking helpers for
 three.js, and controls for AI agents through the Model Context Protocol.
 
 ## Why "OS"?

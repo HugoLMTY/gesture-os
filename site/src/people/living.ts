@@ -20,8 +20,11 @@ export const LIVING: [Person, ...Person[]] = [
     how: { en: 'a gamepad and a phone, one screen', fr: 'une manette et un téléphone, un seul écran' },
     input: 'gamepad',
     scene: defineAsyncComponent(() => import('../scenes/living/QuizScene.vue')),
-    beats: ['ask', 'move', 'first', 'second', 'reveal'],
-    rest: 'reveal',
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['ask', 'move', 'think', 'pick', 'lockA', 'lockB', 'reveal', 'party', 'next', 'move2', 'lock2', 'reveal2', 'party2'],
+    rest: 'party',
+    pace: 950,
+    close: true,
   },
   {
     id: 'kim',
@@ -30,7 +33,10 @@ export const LIVING: [Person, ...Person[]] = [
     how: { en: 'the gamepad goes from hand to hand', fr: 'la manette passe de main en main' },
     input: 'gamepad',
     scene: defineAsyncComponent(() => import('../scenes/living/BoardScene.vue')),
-    beats: ['right', 'down', 'left', 'up', 'open', 'back'],
-    rest: 'up',
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['up', 'open', 'live', 'back', 'give', 'take', 'down', 'look', 'tick', 'shut', 'home'],
+    rest: 'give',
+    pace: 950,
+    close: true,
   },
 ]

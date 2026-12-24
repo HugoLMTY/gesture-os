@@ -20,9 +20,11 @@ export const TEAM: [Person, ...Person[]] = [
     how: { en: 'remote, on the customer’s screen', fr: 'à distance, sur l’écran du client' },
     input: 'mouse',
     scene: defineAsyncComponent(() => import('../scenes/team/HelpScene.vue')),
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['stuck', 'miss', 'point', 'here', 'tap', 'pick', 'filled', 'send', 'done', 'back'],
+    rest: 'here',
+    pace: 950,
     close: true,
-    beats: ['stuck', 'find', 'word', 'tap', 'done'],
-    rest: 'word',
   },
   {
     id: 'theo',
@@ -31,8 +33,10 @@ export const TEAM: [Person, ...Person[]] = [
     how: { en: 'the plan in hand, the office online', fr: 'le plan dans la main, le bureau en ligne' },
     input: 'touch',
     scene: defineAsyncComponent(() => import('../scenes/team/SiteScene.vue')),
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['walk', 'press', 'mark', 'follow', 'arrive', 'drag', 'drop', 'ok', 'done', 'next'],
+    rest: 'done',
+    pace: 950,
     close: true,
-    beats: ['plan', 'press', 'there', 'join', 'mark'],
-    rest: 'mark',
   },
 ]

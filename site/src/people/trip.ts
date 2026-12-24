@@ -20,8 +20,10 @@ export const TRIP: [Person, ...Person[]] = [
     how: { en: 'from phone to computer, with a finger', fr: 'du téléphone à l’ordinateur, au doigt' },
     input: 'touch',
     scene: defineAsyncComponent(() => import('../scenes/trip/StudioScene.vue')),
-    beats: ['pick', 'grab', 'cross', 'land', 'placed'],
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['roll', 'tone', 'press', 'lift', 'drag', 'cross', 'land', 'reframe', 'kept', 'next'],
     rest: 'cross',
+    pace: 950,
   },
   {
     id: 'paco',
@@ -30,7 +32,9 @@ export const TRIP: [Person, ...Person[]] = [
     how: { en: 'from laptop to wall screen, with a mouse', fr: 'de l’ordinateur à l’écran du mur, à la souris' },
     input: 'mouse',
     scene: defineAsyncComponent(() => import('../scenes/trip/MeetingScene.vue')),
-    beats: ['notes', 'grab', 'push', 'cross', 'show', 'talk'],
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['pick', 'grab', 'drag', 'cross', 'land', 'ask', 'tap', 'answer', 'recall', 'down'],
     rest: 'cross',
+    pace: 950,
   },
 ]

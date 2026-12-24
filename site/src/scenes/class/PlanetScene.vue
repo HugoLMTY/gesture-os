@@ -1,83 +1,219 @@
-<!-- A planetarium: two hands moving apart dive into the solar system on the dome, a pinch opens a planet's card. -->
+<!-- 14:00, at the planetarium. Two hands, followed by a camera, stretch the sky: the solar system opens on the dome.
+     One hand pinches Saturn, brings it close, turns it, lets it go, and the two hands close the sky again. -->
 <template>
-  <svg class="s-o d-pm-dome d-z1 d-scenery" viewBox="0 0 1000 520" :style="at(0, 0, 1000, 520)">
-    <defs><clipPath :id="clip"><path :d="DOME" /></clipPath></defs>
-    <path class="d-pm-dome__sky" :d="DOME" />
-    <g :clip-path="`url(#${clip})`">
-      <path class="d-pm-dome__ribs" d="M500 14C380 60 290 250 290 500M500 14C620 60 710 250 710 500M500 14C300 40 160 220 160 500M500 14C700 40 840 220 840 500M500 14V500" />
-      <g class="d-pm-zoom" :style="zoom(1.3, 0.3)">
-        <circle v-for="(s, i) in STARS" :key="i" class="d-pm-dome__star" :cx="s[0]" :cy="s[1]" :r="s[2]" />
-      </g>
-      <g class="d-pm-zoom" :style="zoom(SCALE, 1)">
-        <ellipse v-for="p in PLANETS" :key="p.rx" class="d-pm-orbit" cx="500" cy="240" :rx="p.rx" :ry="p.rx * TILT" />
-        <circle class="d-pm-sun" cx="500" cy="240" r="34" />
-        <g v-for="p in PLANETS" :key="p.rx" :transform="`translate(${place(p)})`">
-          <path v-if="p.ring" class="d-pm-ring d-pm-ring--back" :d="ring(p.r, 0)" />
-          <circle :r="p.r" :fill="p.color" />
-          <path v-if="p.bands" class="d-pm-bands" :d="`M${-p.r * 0.92} ${-p.r * 0.36}H${p.r * 0.92}M${-p.r * 0.98} ${p.r * 0.14}H${p.r * 0.98}M${-p.r * 0.8} ${p.r * 0.58}H${p.r * 0.8}`" :style="{ strokeWidth: p.r * 0.16 }" />
-          <path v-if="p.ring" class="d-pm-ring" :d="ring(p.r, 1)" />
+  <!-- The dome: a dark room, whatever the page's theme -->
+  <svg class="s-o d-jpl-dome d-z1 d-scenery" viewBox="0 0 1000 520" :style="at(0, 0, 1000, 520)">
+    <path class="d-jpl-sky" :d="DOME" />
+    <path class="d-jpl-ribs" d="M500 10C360 60 250 260 250 510M500 10C640 60 750 260 750 510M500 10C250 40 110 250 110 510M500 10C750 40 890 250 890 510M500 10V70M90 168C260 118 740 118 910 168" />
+    <g class="d-jpl-stars" :style="{ transform: `translate(500px, 235px) scale(${1 + (k - COMPACT) * 0.34}) translate(-500px, -235px)` }">
+      <circle v-for="(s, i) in STARS" :key="i" :cx="s[0]" :cy="s[1]" :r="s[2]" :class="{ twinkle: i % 3 === 0 }" :style="{ animationDelay: `${-i * 0.37}s` }" />
+    </g>
+    <path class="d-jpl-rim" :d="DOME" />
+    <path class="d-jpl-lamps" :d="DOME" />
+  </svg>
+
+  <!-- The solar system, projected on it -->
+  <svg class="s-o d-jpl-system d-z2" :class="{ 'd-jpl-system--away': close }" viewBox="0 0 1000 520" :style="at(0, 0, 1000, 520)">
+    <g class="d-jpl-move d-jpl-orbits" :style="{ transform: `translate(500px, 235px) scale(${k})` }">
+      <ellipse v-for="p in ALL" :key="p.rx" :rx="p.rx" :ry="p.rx * TILT" :class="{ on: p.ring && (is('reach', 'pinch', 'back') || close) }" />
+    </g>
+
+    <g class="d-jpl-move d-jpl-far" :style="{ transform: `translate(500px, 235px) scale(${size})` }">
+      <circle class="d-jpl-corona" r="40" />
+      <circle class="d-jpl-sun" r="26" />
+    </g>
+
+    <g v-for="(p, i) in PLANETS" :key="p.rx" class="d-jpl-move d-jpl-far" :style="{ transform: `translate(${spot(p, k)[0]}px, ${spot(p, k)[1]}px)` }">
+      <g class="d-jpl-sway" :style="sway(p, i)">
+        <g class="d-jpl-move" :style="{ transform: `scale(${size})` }">
+          <circle :r="p.r" :class="`d-jpl-${p.id}`" />
+          <path v-if="p.id === 'jupiter'" class="d-jpl-jbands" d="M-19 -8H19M-21 3H21M-15 13H15" />
+          <ellipse v-if="p.id === 'jupiter'" class="d-jpl-eye" cx="7" cy="9" rx="5" ry="3" />
+          <path v-if="p.id === 'earth'" class="d-jpl-land" d="M-6 -6q6 -3 7 2t-5 4zM2 3q5 -2 6 1t-4 5z" />
+          <g v-if="p.id === 'earth'" class="d-jpl-moon"><circle cx="19" r="3" /></g>
         </g>
+        <text class="d-jpl-name" :class="{ on: named }" :y="p.r + 19">{{ fr ? p.fr : p.en }}</text>
       </g>
     </g>
-    <path class="d-pm-dome__rim" :d="DOME" />
+
+    <!-- The path Saturn takes back -->
+    <path class="d-jpl-return" :class="{ on: is('back') }" d="M612 222Q690 150 743 191" />
+
+    <!-- Saturn: the one that is pinched -->
+    <g class="d-jpl-move d-jpl-saturn" :style="{ transform: saturn }">
+      <text class="d-jpl-name" :class="{ on: named && !close }" :y="is('reach', 'pinch') ? -52 : -26">{{ fr ? 'Saturne' : 'Saturn' }}</text>
+      <circle class="d-jpl-hover" :class="{ on: is('reach') }" r="44" />
+      <g class="d-jpl-move" :style="{ transform: `rotate(${is('turn') ? -24 : -10}deg)` }">
+        <g class="d-jpl-move d-jpl-rings d-jpl-rings--back" :style="ringStyle">
+          <path class="d-jpl-ring-a" d="M-33 0A33 9.5 0 0 1 33 0" />
+          <path class="d-jpl-ring-b" d="M-25 0A25 7 0 0 1 25 0" />
+        </g>
+        <circle class="d-jpl-globe" r="17" />
+        <g :clip-path="`url(#${clip})`">
+          <path class="d-jpl-band" d="M-20 -8H20M-20 1H20" />
+          <path class="d-jpl-band d-jpl-band--dark" d="M-20 10H20" />
+          <!-- What shows that the globe turns -->
+          <g class="d-jpl-move" :style="{ transform: `translate(${is('turn') ? -21 : 0}px, 0px)` }">
+            <ellipse class="d-jpl-storm" cx="6" cy="-3.5" rx="4" ry="2" />
+            <ellipse class="d-jpl-storm" cx="24" cy="5.5" rx="3" ry="1.6" />
+            <ellipse class="d-jpl-storm" cx="35" cy="-6" rx="2.6" ry="1.4" />
+          </g>
+          <path class="d-jpl-night" d="M4 -17A17 17 0 0 1 4 17A26 26 0 0 0 4 -17Z" />
+        </g>
+        <g class="d-jpl-move d-jpl-rings" :style="ringStyle">
+          <path class="d-jpl-ring-a" d="M-33 0A33 9.5 0 0 0 33 0" />
+          <path class="d-jpl-ring-b" d="M-25 0A25 7 0 0 0 25 0" />
+        </g>
+      </g>
+      <defs><clipPath :id="clip"><circle r="17" /></clipPath></defs>
+    </g>
   </svg>
-  <!-- What the hands are doing, for a still picture: apart. -->
-  <svg class="s-o d-pm-apart d-z2" viewBox="0 0 440 40" :style="at(280, 376, 440, 40, { show: is('dive') })"><path d="M150 20H20M40 6L20 20l20 14M290 20h130M400 6l20 14-20 14" /></svg>
-  <i class="s-o d-pm-mark d-z2" :style="at(505, 165, 140, 140, { show: picked, scale: picked ? 1 : 1.5 })" />
-  <div class="s-o d-pm-card d-z2" :class="{ 'd-pm-card--in': picked }" :style="at(154, 136, 318, 192, { show: picked, scale: picked ? (is('read') ? 1.05 : 1) : 0.6 })">
-    <b>{{ fr ? 'Saturne' : 'Saturn' }}</b>
-    <span>{{ fr ? '9 fois la Terre' : '9 Earths wide' }}</span>
-    <span>{{ fr ? 'Anneaux de glace' : 'Rings of ice' }}</span>
+
+  <!-- The title of what is seen -->
+  <div class="s-o d-jpl-title d-z2" :style="at(350, is('near', 'turn') ? 26 : 40, 300, 30, { show: !close })">
+    <span><Transition name="d-jpl-swap"><b :key="named ? 1 : 0">{{ named ? (fr ? '8 planètes' : '8 planets') : fr ? 'Le système solaire' : 'The solar system' }}</b></Transition></span>
   </div>
-  <svg class="s-o d-pm-seats d-z3 d-scenery" viewBox="0 0 800 90" :style="at(100, 430, 800, 90)">
-    <circle v-for="x in [106, 332, 444, 670]" :key="x" :cx="x" cy="38" r="23" />
-    <path v-for="i in 7" :key="i" :d="`M${(i - 1) * 113 + 14} 90V66a20 20 0 0 1 20-20h50a20 20 0 0 1 20 20v24z`" />
+
+  <!-- Saturn's card -->
+  <div class="s-o d-jpl-card d-z2" :class="{ 'd-jpl-card--in': close }" :style="at(close ? 148 : 188, 108, 266, 224, { show: close, scale: close ? 1 : 0.7 })">
+    <h4>{{ fr ? 'Saturne' : 'Saturn' }}</h4>
+    <p><CircleDashed /><span>{{ fr ? 'Anneaux de glace et de roche' : 'Rings of ice and rock' }}</span></p>
+    <p><Sun /><span>{{ fr ? '1,4 milliard de km du Soleil' : '1.4 billion km from the Sun' }}</span></p>
+    <p class="d-jpl-card__more" :class="{ on: is('turn') }"><RotateCw /><span>{{ fr ? 'Un jour : moins de 11 h' : 'One day: under 11 h' }}</span></p>
+  </div>
+
+  <!-- How far apart the hands are: a stretched line from one pinch to the other -->
+  <svg class="s-o d-jpl-band-svg d-z3" viewBox="0 0 1000 520" :style="at(0, 0, 1000, 520, { show: both })">
+    <path class="d-jpl-stretch" v-bind="stretch" />
   </svg>
-  <Hand class="d-z3" mirror :size="220" :x="apart ? 80 : 292" :y="apart ? 240 : 300" :show="!is('near', 'pick', 'read')" />
-  <Hand class="d-z4" :size="220" :pinch="is('pick')" :x="right[0]" :y="right[1]" />
+  <div class="s-o d-jpl-gauge d-z3" :style="at(444, gaugeY, 112, 34, { show: both })">
+    <MoveHorizontal /><b>{{ CM[beat] ?? 86 }} cm</b>
+  </div>
+
+  <!-- The trail of the drag -->
+  <svg class="s-o d-jpl-trail d-z3" :class="{ on: is('turn') }" viewBox="0 0 1000 520" :style="at(0, 0, 1000, 520)">
+    <path pathLength="1" d="M690 282Q620 380 512 344" />
+    <path class="d-jpl-trail__head" d="M536 340L512 344L522 366" />
+  </svg>
+
+  <!-- Where a pinch takes hold -->
+  <div class="s-o d-jpl-pinch d-z3" :class="{ 'd-jpl-pinch--got': both }" :style="at(left[0], left[1], 0, 0, { show: both })"><i /><span /></div>
+  <div class="s-o d-jpl-pinch d-z3" :class="{ 'd-jpl-pinch--got': both || holding }" :style="at(right[0], right[1], 0, 0, { show: both || holding })"><i /><span /></div>
+  <!-- Where Saturn lands again -->
+  <div class="s-o d-jpl-land-ring d-z2" :class="{ on: is('back') }" :style="at(743, 191, 0, 0)"><i /><i /></div>
+
+  <!-- Lou's two hands -->
+  <Hand class="d-jpl-hand d-z3" mirror :size="SIZE" :x="left[0] - 135" :y="left[1] - 59" :pinch="both" />
+  <Hand class="d-jpl-hand d-jpl-hand--b d-z3" :size="SIZE" :x="right[0] - 55" :y="right[1] - 59" :pinch="both || holding" />
+
+  <!-- The room: seats and heads, and the camera that follows the hands -->
+  <svg class="s-o d-jpl-seats d-z4 d-scenery" viewBox="0 0 1000 80" :style="at(0, 448, 1000, 80)">
+    <g v-for="(x, i) in SEATS" :key="x" :transform="`translate(${x} 0)`">
+      <circle v-if="i !== 2 && i !== 5" class="d-jpl-head" cx="46" :cy="i % 2 ? 30 : 34" r="19" />
+      <path class="d-jpl-seat" d="M6 80V62a18 18 0 0 1 18-18h44a18 18 0 0 1 18 18v18z" />
+    </g>
+  </svg>
+  <div class="s-o d-jpl-cam d-z4 d-scenery" :style="at(424, 478, 152, 32)">
+    <i /><span :class="{ on: !is('sky') }">{{ fr ? '2 mains' : '2 hands' }}</span>
+  </div>
 </template>
+
+<script lang="ts">
+export const score = {
+  beats: ['sky', 'grip', 'spread', 'dive', 'reach', 'pinch', 'near', 'turn', 'back', 'close'],
+  rest: 'turn',
+  pace: 950,
+  close: true,
+}
+</script>
 
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import { CircleDashed, MoveHorizontal, RotateCw, Sun } from '@lucide/vue'
 import { at } from '../../stage/beats'
-import { useScene } from '../../stage/scene'
 import Hand from '../../stage/Hand.vue'
+import { useScene } from '../../stage/scene'
 
-const { is, fr, beat } = useScene()
+const { is, span, beat, fr } = useScene()
 const clip = useId()
-const DOME = 'M120 500V300C120 110 290 14 500 14s380 96 380 286v200z'
-const TILT = 0.42
-// From the sun outwards; `a` is where on its orbit, in degrees.
+
+const DOME = 'M24 512V300C24 128 237 10 500 10s476 118 476 290v212z'
+const TILT = 0.45
+/** From the Sun outwards; `a` is where on its orbit, in degrees. Sizes are not to scale. */
 const PLANETS = [
-  { rx: 62, a: 200, r: 6, color: '#cfc8bd' },
-  { rx: 100, a: 50, r: 9, color: '#f6bd84' },
-  { rx: 146, a: 204, r: 11, color: '#77c3ee' },
-  { rx: 190, a: 290, r: 8, color: '#ff9a7c' },
-  { rx: 240, a: 172, r: 22, color: '#e8b88c', bands: true },
-  { rx: 296, a: -30, r: 17, color: '#f4d68c', ring: true },
+  { id: 'mercury', fr: 'Mercure', en: 'Mercury', rx: 64, a: 160, r: 6 },
+  { id: 'venus', fr: 'Vénus', en: 'Venus', rx: 96, a: 36, r: 9 },
+  { id: 'earth', fr: 'Terre', en: 'Earth', rx: 132, a: 222, r: 10 },
+  { id: 'mars', fr: 'Mars', en: 'Mars', rx: 170, a: 303, r: 8 },
+  { id: 'jupiter', fr: 'Jupiter', en: 'Jupiter', rx: 216, a: 128, r: 23 },
+  { id: 'uranus', fr: 'Uranus', en: 'Uranus', rx: 308, a: 192, r: 13 },
+  { id: 'neptune', fr: 'Neptune', en: 'Neptune', rx: 346, a: 256, r: 13 },
 ]
 type Planet = (typeof PLANETS)[number]
-const spot = (p: Planet): [number, number] => [500 + p.rx * Math.cos((p.a * Math.PI) / 180), 240 + p.rx * TILT * Math.sin((p.a * Math.PI) / 180)]
-const place = (p: Planet) => spot(p).map((v) => v.toFixed(1)).join(' ')
-/** Half of a tilted ring: the back half passes behind the planet. */
-const ring = (r: number, front: 0 | 1) => `M${-r * 1.9} ${r * 0.34}A${r * 1.9} ${r * 0.52} -10 0 ${front ? 0 : 1} ${r * 1.9} ${-r * 0.34}`
+const SATURN = { rx: 264, a: -23, ring: true }
+const ALL = [...PLANETS.map((p) => ({ rx: p.rx, ring: false })), SATURN].sort((a, b) => a.rx - b.rx)
+const rad = (a: number) => (a * Math.PI) / 180
+const spot = (p: { rx: number; a: number }, k: number): [number, number] => [500 + p.rx * k * Math.cos(rad(p.a)), 235 + p.rx * k * TILT * Math.sin(rad(p.a))]
 
-// The dive brings Saturn from its place to `TARGET`: translation and scale ease together, so it travels in a straight line.
-const SCALE = 3.2
-const TARGET = [576, 236]
-const zoomed = computed(() => !is('sky'))
-function zoom(scale: number, follow: number) {
-  if (!zoomed.value) return { transform: 'translate(0px, 0px) scale(1)' }
-  const [x, y] = spot(PLANETS[5]!)
-  // The stars only follow from the middle, and less: they are far.
-  const [tx, ty] = follow === 1 ? [TARGET[0]! - scale * x, TARGET[1]! - scale * y] : [500 * (1 - scale), 240 * (1 - scale)]
-  return { transform: `translate(${tx}px, ${ty}px) scale(${scale})` }
+// ---- how far the sky is open
+const COMPACT = 0.46
+const k = computed(() => (is('sky', 'grip', 'close') ? COMPACT : is('spread') ? 0.72 : 1))
+const size = computed(() => (is('sky', 'grip', 'close') ? 0.64 : is('spread') ? 0.85 : 1))
+const named = computed(() => span('dive', 'back'))
+const close = computed(() => is('near', 'turn'))
+
+/** A planet drifts a few degrees along its orbit, to and fro. */
+const sway = (p: Planet, i: number) => ({
+  '--dx': `${(-p.rx * k.value * Math.sin(rad(p.a)) * 0.06).toFixed(1)}px`,
+  '--dy': `${(p.rx * k.value * TILT * Math.cos(rad(p.a)) * 0.06).toFixed(1)}px`,
+  animationDuration: `${3.2 + i * 0.45}s`,
+  animationDelay: `${-i * 1.3}s`,
+})
+
+const saturn = computed(() => {
+  if (close.value) return `translate(612px, 222px) scale(${is('turn') ? 5.1 : 4.8})`
+  const [x, y] = spot(SATURN, k.value)
+  return `translate(${x}px, ${y}px) scale(${is('pinch') ? 1.25 : size.value})`
+})
+// Turned, the rings are seen from higher.
+const ringStyle = computed(() => ({ transform: `scale(1, ${is('turn') ? 1.55 : 1})` }))
+
+// ---- the hands: where each pinch is (thumb and index meet)
+const SIZE = 190
+const PINCH: Record<string, [number, number, number, number]> = {
+  sky: [410, 394, 590, 394],
+  grip: [410, 344, 590, 344],
+  spread: [336, 352, 664, 352],
+  dive: [270, 352, 730, 352],
+  reach: [240, 384, 764, 216],
+  pinch: [240, 384, 752, 200],
+  near: [240, 384, 690, 282],
+  turn: [240, 384, 512, 344],
+  back: [268, 370, 732, 350],
+  close: [410, 344, 590, 344],
 }
-const apart = computed(() => !is('sky'))
-const picked = computed(() => is('pick', 'read'))
-const right = computed<[number, number]>(() => (({ sky: [488, 300], dive: [700, 236], near: [640, 262], pick: [553, 187], read: [650, 250] }) as Record<string, [number, number]>)[beat.value]!)
+const left = computed<[number, number]>(() => [PINCH[beat.value]![0], PINCH[beat.value]![1]])
+const right = computed<[number, number]>(() => [PINCH[beat.value]![2], PINCH[beat.value]![3]])
+/** Both hands hold the sky. */
+const both = computed(() => is('grip', 'spread', 'dive', 'close'))
+/** One hand holds Saturn. */
+const holding = computed(() => is('pinch', 'near', 'turn'))
+
+const CM: Record<string, number> = { grip: 24, spread: 52, dive: 86, close: 24 }
+const SAG: Record<string, number> = { grip: 54, spread: 70, dive: 84, close: 54 }
+/** The stretched line, also set as CSS so that it moves from one beat to the next; its last shape stays while it fades. */
+const shape = computed(() => {
+  const [lx, ly, rx, ry] = PINCH[both.value ? beat.value : 'dive']!
+  const sag = SAG[beat.value] ?? 84
+  return { path: `M${lx} ${ly}Q500 ${ly + sag * 2} ${rx} ${ry}`, low: ly + sag }
+})
+const stretch = computed(() => ({ d: shape.value.path, style: { d: `path('${shape.value.path}')` } }))
+const gaugeY = computed(() => shape.value.low - 17)
+
+const SEATS = [8, 124, 240, 320, 598, 690, 790, 900]
 const STARS: [number, number, number][] = [
-  [190, 180, 2.5], [236, 108, 2], [300, 66, 3], [352, 140, 1.8], [422, 52, 2], [560, 74, 2.8], [640, 46, 1.8], [712, 100, 2.4], [786, 150, 2], [834, 260, 2.8],
-  [160, 318, 2], [214, 396, 2.6], [292, 448, 1.8], [386, 392, 2], [452, 426, 2.6], [604, 410, 2], [690, 438, 2.8], [770, 372, 1.8], [846, 420, 2.2], [262, 244, 1.6], [742, 214, 1.6], [520, 126, 1.6],
+  [152, 212, 2.2], [196, 128, 1.6], [254, 92, 2.6], [318, 58, 1.6], [386, 96, 1.3], [446, 76, 2], [566, 62, 1.5], [622, 104, 2.4], [690, 76, 1.5], [748, 118, 2],
+  [818, 148, 1.6], [868, 232, 2.4], [916, 318, 1.6], [90, 304, 1.8], [128, 380, 2.4], [186, 426, 1.4], [300, 414, 2], [372, 446, 1.4], [462, 368, 1.6], [640, 420, 2.2],
+  [712, 392, 1.4], [842, 414, 2], [894, 390, 1.5], [284, 184, 1.4], [716, 268, 1.6], [504, 132, 1.3], [356, 250, 1.2], [642, 292, 1.3], [62, 440, 1.5], [938, 432, 2],
 ]
 </script>

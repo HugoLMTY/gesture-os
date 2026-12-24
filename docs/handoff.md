@@ -303,7 +303,7 @@ import { createCursorCrossing, attachCursorCrossing } from 'gesture-os/handoff'
 const crossing = createCursorCrossing({ transport, spatial, size: () => ({ width: innerWidth, height: innerHeight }) })
 const binding = attachCursorCrossing(crossing)          // feeds it the mouse, gives each guest an air pointer
 
-crossing.on('edge', drawHint)                           // { edge, pos, progress, against, target } or null
+crossing.on('edge', drawHint)                           // { edge, pos, progress, against, dwelling, target } or null
 crossing.on('state', drawHint)                          // idle, near, ready, blocked, asking, away
 crossing.on('away', drawAwayLine)                       // where my cursor is, or null
 crossing.on('guest', drawCursor)                        // { type: 'enter' | 'move' | ... | 'leave', guest }
@@ -311,6 +311,9 @@ crossing.on('guest', drawCursor)                        // { type: 'enter' | 'mo
 
 The library draws nothing. `examples/crossing/` draws the guests' cursors (give them `pointer-events: none`), a hint on
 the edge and a line while the cursor is away.
+
+In an `edge` event, `against` says only that the cursor is within `trigger` px of the edge; `dwelling` says the dwell is
+running or over (`ready`, `blocked`), so draw a filling line from `dwelling`.
 
 - **Leaving.** The cursor must stay against an edge that leads to an *online* neighbour (`trigger`, 2 px) for `dwell`
   (150 ms) with no button held. Then the state is `ready`, the binder asks for Pointer Lock and calls `start()`, and the
@@ -323,6 +326,8 @@ the edge and a line while the cursor is away.
 - **Coming back.** Push the guest `push` px (30) against the edge it came through, press Escape, or call
   `crossing.back()`. The other screen can send it home (`dismiss(id?)`).
 - **While away**, my own mouse events do not reach the page (`mute`, default true).
+- **My keyboard still types in my own page** while my cursor is away: keys are not sent and not muted; only Escape
+  matters to the browser, which releases the mouse.
 - **Who may come.** `accept`, by default only my own screens (`peer.kind === 'own'`); `false` for nobody, or a function.
   `send: false` keeps my cursor here. **A screen that lets a cursor in lets that person click anything on it**: widen
   `accept` only for people you would hand the mouse to.

@@ -93,7 +93,7 @@ test('the edge zone, the spans and the offline neighbour', () => {
   assert.equal(A.x.edge === null, true)
   A.x.hover({ x: 776, y: 300 })                                   // 24 px out, of a 48 px zone with a 2 px trigger
   assert.equal(A.x.state, 'near')
-  assert.deepEqual(A.x.edge, { edge: 'right', pos: 0.5, progress: 24 / 46, against: false, target: { device: 'dev-B', peer: 'B', name: 'Screen B' } })
+  assert.deepEqual(A.x.edge, { edge: 'right', pos: 0.5, progress: 24 / 46, against: false, dwelling: false, target: { device: 'dev-B', peer: 'B', name: 'Screen B' } })
   A.x.hover({ x: 776, y: 301 })                                   // under 0.01: nothing new
   assert.equal(edges.length, 1)
   A.x.hover({ x: 798, y: 300 })
@@ -163,6 +163,59 @@ test('the dwell: started once, kept while against, cancelled by leaving, a press
   assert.equal(A.x.state, 'ready')
   assert.equal(A.x.edge?.target.peer, 'C')
   assert.equal(B.got.length, 0)
+})
+
+test('dwelling: from the contact, through ready and blocked', () => {
+  const { A, clk } = pair()
+  const edges: [boolean, boolean, string][] = []
+  A.x.on('edge', (e) => { if (e) edges.push([e.against, e.dwelling, A.x.state]) })
+  A.x.hover(AGAINST)
+  assert.deepEqual(edges, [[true, true, 'near']], 'the event of the contact already says it')
+  clk.tick(150)
+  assert.equal(A.x.state, 'ready')
+  assert.equal(A.x.edge?.dwelling, true)
+  A.x.block()
+  A.x.hover(AGAINST)
+  assert.equal(A.x.state, 'blocked')
+  assert.equal(A.x.edge?.dwelling, true)
+  assert.equal(edges.length, 1, 'nothing changed in the edge')
+})
+
+test('dwelling: not with a button held; releasing it starts the dwell, pressing it says so', () => {
+  const { A, clk } = pair()
+  const edges: boolean[] = []
+  A.x.on('edge', (e) => { if (e) edges.push(e.dwelling) })
+  A.x.hover(AGAINST, { pressed: true })
+  assert.deepEqual([A.x.edge?.against, A.x.edge?.dwelling], [true, false])
+  clk.tick(500)
+  assert.equal(A.x.state, 'near')
+  A.x.hover(AGAINST)                                               // only `dwelling` changes
+  A.x.hover(AGAINST, { pressed: true })
+  clk.tick(500)
+  assert.equal(A.x.state, 'near')
+  assert.deepEqual(edges, [false, true, false])
+  A.x.hover(AGAINST)
+  clk.tick(150)
+  assert.equal(A.x.state, 'ready')
+})
+
+test('dwelling: not after a return until the cursor has left the edge and come back', () => {
+  for (const home of ['back()', 'a back message'] as const) {
+    const r = pair()
+    cross(r)
+    const { A, B, clk } = r
+    if (home === 'back()') A.x.back()
+    else B.x.dismiss()
+    A.x.hover(AGAINST)
+    assert.deepEqual([A.x.edge?.against, A.x.edge?.dwelling], [true, false], home)
+    A.x.hover({ x: 787, y: 300 })                                  // not farther than trigger + rearm
+    A.x.hover(AGAINST)
+    clk.tick(500)
+    assert.deepEqual([A.x.state, A.x.edge?.dwelling], ['near', false], home)
+    A.x.hover({ x: 785, y: 300 })
+    A.x.hover(AGAINST)
+    assert.equal(A.x.edge?.dwelling, true, home)
+  }
 })
 
 test('ready, start, ok, away; the guest arrives at the mapped height', () => {

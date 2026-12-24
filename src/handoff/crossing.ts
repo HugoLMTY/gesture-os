@@ -65,8 +65,10 @@ export interface CrossingEdge {
   pos: number
   /** 0 at the start of the edge zone .. 1 against the edge. */
   progress: number
-  /** The cursor is against the edge: the dwell runs or is over. */
+  /** The cursor is within `trigger` px of the edge. */
   against: boolean
+  /** The dwell for this edge and target is running, or is over (`ready`, `blocked`). False with a button held or not re-armed. */
+  dwelling: boolean
   target: { device: string; peer: string; name: string }
 }
 /** Where my cursor went (`edge`, `pos`: MY edge it left through). */
@@ -89,7 +91,7 @@ export type GuestEvent =
 
 export interface CrossingEvents {
   state: { state: CrossingState; was: CrossingState }
-  /** Only when edge, target, `against` or (rounded to 0.01) pos / progress changed. */
+  /** Only when edge, target, `against`, `dwelling` or (rounded to 0.01) pos / progress changed. */
   edge: CrossingEdge | null
   /** The dwell is over: whoever holds the mouse should capture it (Pointer Lock) and call `start()`, or `block()`. */
   ready: CrossingEdge
@@ -215,7 +217,7 @@ export function createCursorCrossing(o: CrossingOptions): CursorCrossing {
   // ---- state and edge ----
   /** Both are written before either is told, so a listener reads them together. */
   const publish = (next: CrossingState, value: CrossingEdge | null) => {
-    const key = value ? JSON.stringify([value.edge, value.target.peer, value.target.name, value.against, round(value.pos), round(value.progress)]) : ''
+    const key = value ? JSON.stringify([value.edge, value.target.peer, value.target.name, value.against, value.dwelling, round(value.pos), round(value.progress)]) : ''
     const changed = key !== edgeKey
     const was = state
     edge = value; edgeKey = key; state = next
@@ -256,16 +258,18 @@ export function createCursorCrossing(o: CrossingOptions): CursorCrossing {
     const n = best.n as SpatialNeighbour
     const against = best.dist <= trigger
     const progress = against ? 1 : edgeZone > trigger ? clamp01((edgeZone - best.dist) / (edgeZone - trigger)) : 0
-    const value: CrossingEdge = { edge: best.edge, pos: best.pos, progress, against, target: { device: n.device, peer: n.peer as string, name: n.name } }
-    const key = `${best.edge}|${value.target.peer}`
     const may = against && opts.pressed !== true && armed
+    const value: CrossingEdge = { edge: best.edge, pos: best.pos, progress, against, dwelling: may, target: { device: n.device, peer: n.peer as string, name: n.name } }
+    const key = `${best.edge}|${value.target.peer}`
     if (!may || (dwellKey !== '' && dwellKey !== key)) stopDwell()
     const held = may && dwellKey === key
-    publish(held && (state === 'ready' || state === 'blocked') ? state : 'near', value)
-    if (may && dwellKey === '' && state === 'near' && !out) {
+    const next = held && (state === 'ready' || state === 'blocked') ? state : 'near'
+    // Started before the edge is told, so whoever reads it (or changes things from there) finds the dwell running.
+    if (may && dwellKey === '') {
       dwellKey = key
       dwellTimer = setTimer(dwelled, dwell)
     }
+    publish(next, value)
   }
 
   // ---- my cursor, away ----

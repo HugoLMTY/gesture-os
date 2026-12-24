@@ -26,11 +26,6 @@
   <img src="media/readme/gaze-light.webp" alt="Three panels. A glance crosses a tile and nothing happens, a dwell fills a ring and presses. After a dwell on a lamp, staying still toggles it and looking up raises its level. On a map, the eye chooses a pin while two hands grab, move, zoom and rotate." width="100%">
 </picture></p>
 
-> [!TIP]
-> Try it without a tracker: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open
-> [`/examples/gaze/`](../examples/gaze/). The mouse plays the eye, with a tremor added, and two keyboard cursors play
-> the hands. The three tabs are the three recipes of this page.
-
 ## Where it stands
 
 | | |
@@ -375,7 +370,7 @@ GestureOS has no adapter for any of the three yet.
 Because the eye is a virtual pointer, a test can script it. This is how the recipes of this page were checked: a fake
 clock (the one of the [testing guide](testing.md)), a function that plays positions, and assertions on what fired. Test
 the glances as much as the dwells: the first version of two of these recipes passed every dwell and still fired on a
-glance, which only showed when the [example page](../examples/gaze/) was built on them.
+glance.
 
 ```ts
 import { test } from 'node:test'
@@ -407,6 +402,7 @@ serviceable eye for trying a layout before any tracker is plugged in.
 - A `gesture-os/gaze` entry point that would hold the filter, the fixation test and the rest rule of this page.
 - A dwell event of its own. Today the dwell is a long press with `sticky`, which is why the recipes release by hand.
 - An adapter for a tracker, for WebXR or for a headset.
+- A page in [`examples/`](../examples) to try the concepts live.
 - Anything measured on people: dwell times, error rates, fatigue.
 
 If you try one of these recipes with a real tracker, the [Discussions](https://github.com/HugoLMTY/gesture-os/discussions)
@@ -418,7 +414,6 @@ are the place to say how it went.
 - [Gestures](gestures.md#long-presses): per-press overrides, the progress ring, cancelling when the target is left
 - [Hands](hands.md): the other half of concepts 3 and 4
 - [Testing](testing.md): the fake clock
-- [`examples/gaze/`](../examples/gaze/): the three recipes, with the mouse as the eye
 - [Status and limits](status.md)
 
 ---

@@ -160,7 +160,7 @@ et que l'autre zoome et tourne.
 C'est une expérimentation, voici donc jusqu'où elle va. GestureOS ne livre aucun suivi oculaire et il n'existe pas
 de point d'entrée `gesture-os/gaze`. Le suivi du regard reste à votre charge, les recettes s'appuient sur des pièces
 déjà livrées (le pointeur virtuel, les appuis `sticky`, le champ de pointeurs), et leurs réglages ont été faits sur un
-œil simulé. → [Guide du regard](docs/gaze.md) (en anglais) · [une page pour l'essayer à la souris](examples/gaze/)
+œil simulé. → [Guide du regard](docs/gaze.md) (en anglais)
 
 ## Comparée aux autres, et où elle en est
 

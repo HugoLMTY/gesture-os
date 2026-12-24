@@ -156,7 +156,7 @@ while one hand grabs and the other zooms and turns.
 This is an experiment, so here is how far it goes. No eye tracker ships with GestureOS and there is no
 `gesture-os/gaze` entry point. The gaze is yours to track, the recipes are built on pieces that already ship (the
 virtual pointer, `sticky` presses, the pointer field), and their numbers were tuned on a simulated eye.
-→ [Gaze guide](docs/gaze.md) · [a page to try it with the mouse](examples/gaze/)
+→ [Gaze guide](docs/gaze.md)
 
 ## Compared to, and where it stands
 

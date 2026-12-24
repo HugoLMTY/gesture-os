@@ -463,6 +463,131 @@ test('multiTap is rejected when too long or when a finger moved too far', () => 
   assert.equal(small.events.length, 1)
 })
 
+test('multiDrag: two fingers that travel together are a drag of their middle; a finger lifted ends it, and no tap follows', () => {
+  const r = rig()
+  r.watch('multiDrag', true); r.watch('multiTap', true); r.watch('tap', true); r.watch('cancel')
+  down(r.g, 100, 300, touch(1))
+  r.advance(30)
+  down(r.g, 200, 300, touch(2))
+  r.advance(20)
+  r.g.pointerMove({ pointerId: 1, x: 100, y: 290, mods: NO })   // the middle went 5: under the tolerance
+  assert.equal(r.of('multiDrag').length, 0)
+  r.g.pointerMove({ pointerId: 2, x: 200, y: 280, mods: NO })   // the middle is at (150, 285): 15 > 14, both went up
+  const [start] = r.of('multiDrag')
+  assert.equal(start.phase, 'start')
+  assert.deepEqual([start.fingers, start.x, start.y, start.x0, start.y0, start.dx, start.dy], [2, 150, 285, 150, 300, 0, -15])
+  assert.deepEqual([start.kind, start.button, start.pointerId, start.t0], ['touch', 'left', 1, 0])
+  r.g.pointerMove({ pointerId: 1, x: 100, y: 200, mods: NO })
+  r.g.pointerMove({ pointerId: 2, x: 200, y: 200, mods: NO })
+  r.advance(50)
+  r.g.pointerUp({ pointerId: 2, x: 200, y: 180, mods: NO })     // an up at a new position counts as a move first
+  r.g.pointerMove({ pointerId: 1, x: 100, y: 100, mods: NO })   // the finger left behind moves nothing
+  r.g.pointerUp({ pointerId: 1, x: 100, y: 100, mods: NO })
+  assert.deepEqual(r.names(), ['cancel', 'multiDrag:start', 'multiDrag:move', 'multiDrag:move', 'multiDrag:move', 'multiDrag:end'])
+  const end = r.of('multiDrag').at(-1)!
+  assert.deepEqual([end.x, end.y, end.dy, end.fingers, end.cancelled], [150, 190, -110, 2, undefined])
+  assert.equal(end.data, start.data)
+  assert.equal(r.g.busy, false)
+})
+
+test('multiDrag: fingers that move apart, or one that moves alone, are not a drag', () => {
+  const pinch = rig()
+  pinch.watch('multiDrag', true)
+  down(pinch.g, 100, 300, touch(1)); down(pinch.g, 200, 300, touch(2))
+  pinch.g.pointerMove({ pointerId: 1, x: 40, y: 300, mods: NO }); pinch.g.pointerMove({ pointerId: 2, x: 260, y: 300, mods: NO })
+  pinch.g.pointerMove({ pointerId: 1, x: 10, y: 300, mods: NO }); pinch.g.pointerMove({ pointerId: 2, x: 290, y: 300, mods: NO })
+  assert.equal(pinch.events.length, 0)
+
+  const alone = rig()
+  alone.watch('multiDrag', true)
+  down(alone.g, 100, 300, touch(1)); down(alone.g, 200, 300, touch(2))
+  for (let y = 290; y >= 100; y -= 10) alone.g.pointerMove({ pointerId: 2, x: 200, y, mods: NO })
+  assert.equal(alone.events.length, 0)
+  // the other finger follows at last: now they went the same way
+  alone.g.pointerMove({ pointerId: 1, x: 100, y: 200, mods: NO })
+  assert.deepEqual(alone.names(), ['multiDrag:start'])
+})
+
+test('multiDrag: offered once a touch; a drag nobody takes sends no moves', () => {
+  const r = rig()
+  r.watch('multiDrag')            // looks, takes nothing
+  down(r.g, 100, 300, touch(1)); down(r.g, 200, 300, touch(2))
+  for (const y of [280, 260, 240]) { r.g.pointerMove({ pointerId: 1, x: 100, y, mods: NO }); r.g.pointerMove({ pointerId: 2, x: 200, y, mods: NO }) }
+  r.g.pointerUp({ pointerId: 1, x: 100, y: 240, mods: NO })
+  r.g.pointerMove({ pointerId: 2, x: 200, y: 100, mods: NO })
+  down(r.g, 100, 240, touch(1))                                  // a finger comes back: the same touch, already spent
+  for (const y of [80, 40]) { r.g.pointerMove({ pointerId: 1, x: 100, y, mods: NO }); r.g.pointerMove({ pointerId: 2, x: 200, y, mods: NO }) }
+  r.g.pointerUp({ pointerId: 1, x: 100, y: 40, mods: NO }); r.g.pointerUp({ pointerId: 2, x: 200, y: 40, mods: NO })
+  assert.deepEqual(r.names(), ['multiDrag:start'])
+  // every finger up: the next touch is a new one
+  down(r.g, 100, 300, touch(1)); down(r.g, 200, 300, touch(2))
+  r.g.pointerMove({ pointerId: 1, x: 130, y: 300, mods: NO }); r.g.pointerMove({ pointerId: 2, x: 230, y: 300, mods: NO })
+  assert.deepEqual(r.names(), ['multiDrag:start', 'multiDrag:start'])
+  assert.equal(r.events[1].dx, 30)
+})
+
+test('multiDrag: its owner gets a cancelled end when a finger is added, on pointercancel, on cancel() and on destroy', () => {
+  const begin = () => {
+    const r = rig()
+    r.watch('multiDrag', true)
+    down(r.g, 100, 300, touch(1)); down(r.g, 200, 300, touch(2))
+    r.g.pointerMove({ pointerId: 1, x: 100, y: 270, mods: NO }); r.g.pointerMove({ pointerId: 2, x: 200, y: 270, mods: NO })
+    assert.deepEqual(r.names(), ['multiDrag:start'])
+    return r
+  }
+  const last = (r: ReturnType<typeof rig>) => { const e = r.events.at(-1)!; return [e.phase, e.cancelled, e.reason] }
+
+  const more = begin()
+  down(more.g, 300, 300, touch(3))
+  assert.deepEqual(last(more), ['end', true, 'multitouch'])
+  for (const id of [1, 2, 3]) more.g.pointerMove({ pointerId: id, x: id * 100, y: 100, mods: NO })   // three now: no new drag in this touch
+  assert.equal(more.events.length, 2)
+
+  const lost = begin()
+  lost.g.pointerCancel(2)
+  assert.deepEqual(last(lost), ['end', true, 'pointercancel'])
+  lost.g.pointerMove({ pointerId: 1, x: 100, y: 100, mods: NO })
+  lost.g.pointerUp({ pointerId: 1, x: 100, y: 100, mods: NO })
+  assert.equal(lost.events.length, 2)
+
+  const esc = begin()
+  esc.g.cancel('escape')
+  assert.deepEqual(last(esc), ['end', true, 'escape'])
+
+  const gone = begin()
+  gone.g.destroy()
+  assert.deepEqual(last(gone), ['end', true, 'api'])
+})
+
+test('multiDrag: three fingers are a drag of three, measured from where the last finger landed', () => {
+  const r = rig()
+  r.watch('multiDrag', true)
+  down(r.g, 100, 300, touch(1)); down(r.g, 200, 300, touch(2))
+  r.g.pointerMove({ pointerId: 1, x: 100, y: 292, mods: NO }); r.g.pointerMove({ pointerId: 2, x: 200, y: 292, mods: NO })   // 8: not yet
+  down(r.g, 300, 292, touch(3))
+  for (const id of [1, 2, 3]) r.g.pointerMove({ pointerId: id, x: id * 100, y: 272, mods: NO })
+  assert.equal(r.events.length, 1)
+  const [start] = r.events
+  assert.deepEqual([start.phase, start.fingers, start.x0, start.y0, start.x, start.y], ['start', 3, 200, 292, 200, 272])
+})
+
+test('multiDrag never starts while a handler owns the first finger, or the press keeps itself', () => {
+  const owned = rig()
+  owned.watch('drag', true); owned.watch('multiDrag', true)
+  down(owned.g, 100, 300, touch(1))
+  owned.g.pointerMove({ pointerId: 1, x: 100, y: 270, mods: NO })      // the first finger's own drag, taken
+  down(owned.g, 200, 300, touch(2))
+  owned.g.pointerMove({ pointerId: 1, x: 100, y: 200, mods: NO }); owned.g.pointerMove({ pointerId: 2, x: 200, y: 200, mods: NO })
+  assert.equal(owned.of('multiDrag').length, 0)
+
+  const kept = rig()
+  kept.g.on('press', () => ({ keepOnMultitouch: () => true }))
+  kept.watch('multiDrag', true)
+  down(kept.g, 100, 300, touch(1)); down(kept.g, 200, 300, touch(2))
+  kept.g.pointerMove({ pointerId: 1, x: 100, y: 200, mods: NO }); kept.g.pointerMove({ pointerId: 2, x: 200, y: 200, mods: NO })
+  assert.equal(kept.of('multiDrag').length, 0)
+})
+
 test('multiTap is rejected when the primary finger had already moved too far', () => {
   const r = rig()
   r.watch('multiTap', true); r.watch('drag', false)

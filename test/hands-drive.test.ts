@@ -151,6 +151,34 @@ test('wall : a V held still and a thumbs-up held still are `hand:victoryHold` an
   assert.deepEqual(names(r.events), ['hand:victoryHold', 'hand:thumbupHold'])
 })
 
+test('wall : a fist closed and opened in place is `hand:grabTap`, held still it is `hand:grabHold`, two fists held are `hands:fistsHold`', () => {
+  const r = rig(resolveHandsConfig({ hands: { dominant: 'right' } }))
+  r.hands.use('wall')
+  r.watch('hand:grabTap', 'hand:grabHold', 'offhand:grabTap', 'offhand:grabHold', 'hands:fistsHold')
+  r.feed([...hold(0, 6, [right(0.5, 0.4, OPEN)]), ...hold(400, 3, [right(0.5, 0.4, FIST)]), ...hold(600, 8, [right(0.5, 0.4, OPEN)])])
+  assert.deepEqual(names(r.events), ['hand:grabTap'])
+  // where the fist closed, which is where the hand still is
+  const at = r.hands.pose('hand')!
+  assert.ok(Math.abs(r.events[0]!.x! - at.x) < 0.01 && Math.abs(r.events[0]!.y! - at.y) < 0.01)
+  assert.equal(r.events[0]!.hand, 'right')
+  r.events.length = 0
+  // held still: the secondary click, once, and no click when the fist opens
+  r.feed([...hold(2000, 6, [right(0.5, 0.4, OPEN)]), ...hold(2400, 24, [right(0.5, 0.4, FIST)]), ...hold(4100, 8, [right(0.5, 0.4, OPEN)])])
+  assert.deepEqual(names(r.events), ['hand:grabHold'])
+  r.events.length = 0
+  // the other hand does it: the same under `offhand:`
+  r.feed([...hold(6000, 6, [right(0.7, 0.5, OPEN), left(0.3, 0.5, OPEN)]), ...hold(6400, 3, [right(0.7, 0.5, OPEN), left(0.3, 0.5, FIST)]), ...hold(6600, 8, [right(0.7, 0.5, OPEN), left(0.3, 0.5, OPEN)])])
+  assert.deepEqual(names(r.events), ['offhand:grabTap'])
+  r.events.length = 0
+  // both hands close and hold: one event for the two, at the middle
+  r.feed([...hold(9000, 6, [right(0.7, 0.5, OPEN), left(0.3, 0.5, OPEN)]), ...hold(9400, 24, [right(0.7, 0.5, FIST), left(0.3, 0.5, FIST)]), ...hold(11100, 8, [right(0.7, 0.5, OPEN), left(0.3, 0.5, OPEN)])])
+  assert.deepEqual(names(r.events), ['hands:fistsHold'])
+  const both = r.events[0]!
+  assert.deepEqual([both.role, both.gesture, [...both.hands].sort()], ['hands', 'fistsHold', ['left', 'right']])
+  const a = r.hands.pose('hand')!, b = r.hands.pose('offhand')!
+  assert.ok(Math.abs(both.x! - (a.x + b.x) / 2) < 0.01 && Math.abs(both.y! - (a.y + b.y) / 2) < 0.01)
+})
+
 test('wall : thresholds come from the config (a longer V hold is not reached in the same time)', () => {
   const r = rig(resolveHandsConfig({ hands: { wall: { victoryMs: 5000 } } }))
   r.hands.use('wall')
@@ -239,6 +267,34 @@ test('view : a mode the app does not take is not read (`modes`)', () => {
   const two = (gap: number, t: number) => raw(t, td(0.5 - gap, 0.5, 'fist'), td(0.5 + gap, 0.5, 'fist'))
   r.feed([...Array.from({ length: 12 }, (_, i) => two(0.12, i * 50)), ...Array.from({ length: 12 }, (_, i) => two(0.12 + 0.015 * (i + 1), 600 + i * 50))])
   assert.equal(r.events.filter((e) => e.trigger === 'hands:grab').length, 0)
+})
+
+test('view : the spread and the still are two modes: an app that takes one never gets the other', () => {
+  const two = (gap: number, t: number) => raw(t, { ...td(0.5 - gap, 0.5, 'open'), handedness: 'left' }, td(0.5 + gap, 0.5, 'open'))
+  const calm = Array.from({ length: 30 }, (_, i) => two(0.12, i * 50))
+  const apart = Array.from({ length: 30 }, (_, i) => two(0.12 + 0.01 * (i + 1), 1500 + i * 50))
+  // the spread alone: two open hands held still say nothing, and the spread still reads, in and out
+  const a = rig()
+  a.hands.use('view', { modes: ['explode'] })
+  a.watch('hands:spread', 'hands:still')
+  a.feed(calm)
+  assert.deepEqual(names(a.events), [])
+  a.feed(apart)
+  const ds = a.events.filter((e) => e.trigger === 'hands:spread' && e.phase === 'move').map((e) => e.detail.ds as number)
+  assert.ok(ds.length > 10 && ds.at(-1)! > ds[1]! && ds.at(-1)! > 0, `ds ${ds.at(-1)}`)
+  assert.ok(a.events.every((e) => e.trigger === 'hands:spread'))
+  a.events.length = 0
+  a.feed(Array.from({ length: 30 }, (_, i) => two(0.42 - 0.01 * (i + 1), 3200 + i * 50)))
+  const back = a.events.filter((e) => e.trigger === 'hands:spread' && e.phase === 'move').map((e) => e.detail.ds as number)
+  assert.ok(back.length > 10 && back.at(-1)! < back[1]!, `ds ${back.at(-1)}`)
+  // the still alone: hands moving apart say nothing
+  const b = rig()
+  b.hands.use('view', { modes: ['reset'] })
+  b.watch('hands:spread', 'hands:still')
+  b.feed(calm)
+  assert.deepEqual(names(b.events), ['hands:still'])
+  b.feed(apart)
+  assert.ok(b.events.every((e) => e.trigger === 'hands:still'))
 })
 
 test('cancel ends a continuous gesture in progress as cancelled', () => {

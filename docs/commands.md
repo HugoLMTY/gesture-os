@@ -78,6 +78,7 @@ source) and matched as plain text.
 | `mouse:rightClick` · `rightDoubleTap` · `rightHold` · `rightDrag` · `rightHoldDrag` | Right button. `middle…` the same. A tap is written `Click` for these buttons. |
 | `touch:tap` · `doubleTap` · `hold` · `drag` · `holdDrag` | A finger **or a pen**. No right or middle. |
 | `touch2:tap` … `touch5:tap` | A `multiTap` with that many fingers. |
+| `touch2:drag` … `touch5:drag` | A `multiDrag` with that many fingers travelling together (continuous: `start` / `move` / `end`). |
 | `mouse:Shift+drag` · `mouse:Mod+tap` | Modifiers before the gesture. Modifiers the binding does not list are free. |
 | `key:E` · `key:Shift+E` · `key:Mod+Z` · `key:Escape` · `key:Space` · `key:ArrowUp` · `key:F10` | Keys. `Mod` is ⌘ on macOS and Ctrl elsewhere. |
 | `hand:…` · `offhand:…` · `hands:…` | Fed by the [hands module](hands.md#bindings-hands-as-triggers) or your own `os.trigger(…)`. |
@@ -327,7 +328,7 @@ the user's settings). Implicit layout bindings are not listed.
 function createCommands(opts?: CommandsOptions): Commands
 
 interface CommandsOptions {
-  gestures?: Gestures                     // listen to it: tap, doubleTap, hold, multiTap, drag, holdDrag
+  gestures?: Gestures                     // listen to it: tap, doubleTap, hold, multiTap, drag, holdDrag, multiDrag
   bindings?: Bindings | (() => Bindings)  // a function is read at each dispatch (live settings)
   state?: () => Record<string, unknown>   // for `when`. Default () => ({})
   priority?: number                       // priority of the handlers registered on `gestures`. Default 0

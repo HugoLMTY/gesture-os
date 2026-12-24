@@ -55,11 +55,25 @@ interface Active {
   keep: (() => boolean) | null   // keepOnMultitouch
   prog: { cancel: (() => void) | null; started: boolean } | null   // holdProgress ticker of this press
 }
-// Multi-finger tap tracking (starts when a second finger cancels the primary press).
+// One touch pointer that is down: where it landed, where it is, and where it was when the finger count last changed.
+interface Touch { x0: number; y0: number; x: number; y: number; fx: number; fy: number }
+// The drag of a multi-finger touch: the fingers travelling together.
+interface MultiDrag {
+  owner: Rec | null; fingers: number; data: Record<string, unknown>
+  x0: number; y0: number; x: number; y: number   // the fingers' middle: where the drag is measured from, and now
+}
+// Multi-finger tracking (starts when a second finger cancels the primary press): a brief still touch is a multiTap,
+// fingers that travel together are a multiDrag.
 interface Multi {
   t0: number; max: number; downs: { x0: number; y0: number }[]
   moved: boolean; invalid: boolean; target: unknown; native: unknown; pointerId: number
+  from: { x: number; y: number }   // the fingers' middle when their count last changed
+  drag: MultiDrag | null
+  spent: boolean                   // a drag was offered: nothing more starts until every finger is up
 }
+
+/** A drag wants every finger to go at least this share of the way their middle went (a pinch or a turn does not). */
+const MULTI_TOGETHER = 0.4
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false, meta: false }
 const asArray = <T>(v: T | T[]): T[] => (Array.isArray(v) ? v : [v])
@@ -84,7 +98,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
   let seq = 0
   let mods: Mods = { ...NO_MODS }
   let press: Active | null = null
-  const touches = new Map<number, { x0: number; y0: number }>()  // touch pointers currently down
+  const touches = new Map<number, Touch>()  // touch pointers currently down
   let multi: Multi | null = null
   let lastTap: { x: number; y: number; t: number; button: Button } | null = null
   let destroyed = false
@@ -280,16 +294,74 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     startProgress(r, t)
   }
 
-  // ---- multi-finger taps ----
+  // ---- multi-finger taps and drags ----
 
-  /** A second finger arrived while the primary press is not owned: cancel it and track a multi-tap. */
+  const middle = (): { x: number; y: number } => {
+    let x = 0, y = 0
+    for (const tc of touches.values()) { x += tc.x; y += tc.y }
+    const n = Math.max(1, touches.size)
+    return { x: x / n, y: y / n }
+  }
+  /** The finger count changed: a drag is measured from where the fingers are now. */
+  const rebase = (m: Multi) => {
+    m.from = middle()
+    for (const tc of touches.values()) { tc.fx = tc.x; tc.fy = tc.y }
+  }
+
+  /** A second finger arrived while the primary press is not owned: cancel it and track the multi-finger touch. */
   const startMulti = (r: Active, t: number) => {
-    multi = {
+    const m: Multi = {
       t0: r.p.t0, max: touches.size, downs: [...touches.values()], pointerId: r.pointerId,
       moved: Math.hypot(r.p.x - r.p.x0, r.p.y - r.p.y0) > cfg().multiTapPx,
-      invalid: false, target: r.target, native: r.native,
+      invalid: false, target: r.target, native: r.native, from: { x: 0, y: 0 }, drag: null, spent: false,
     }
+    rebase(m)
+    multi = m
     cancelPress('multitouch', t)
+  }
+
+  const multiEv = (m: Multi, d: MultiDrag, t: number, extra: Partial<GestureEvent>): GestureEvent => ev({
+    pointerId: m.pointerId, kind: 'touch' as const, button: 'left' as const,
+    p: { phase: 'off' as const, kind: 'touch' as const, x0: d.x0, y0: d.y0, x: d.x, y: d.y, t0: m.t0, holdMs: null },
+    data: d.data, target: m.target, native: m.native,
+  }, 'multiDrag', t, extra, d.fingers)
+
+  /** Whether every finger went the way their middle went. */
+  const together = (dx: number, dy: number, len: number): boolean => {
+    for (const tc of touches.values()) {
+      if (((tc.x - tc.fx) * dx + (tc.y - tc.fy) * dy) / len < len * MULTI_TOGETHER) return false
+    }
+    return true
+  }
+
+  /** A finger of the multi-finger touch moved: carry its drag on, or start it once the fingers travelled together. */
+  const moveMulti = (m: Multi, t: number) => {
+    const d = m.drag
+    if (d) {
+      const c = middle()
+      d.x = c.x; d.y = c.y
+      if (d.owner) call(d.owner, multiEv(m, d, t, { phase: 'move' }))
+      return
+    }
+    if (m.spent || m.invalid || touches.size < 2) return
+    const c = middle()
+    const dx = c.x - m.from.x, dy = c.y - m.from.y
+    const len = Math.hypot(dx, dy)
+    if (len <= cfg().multiTapPx || !together(dx, dy, len)) return
+    m.spent = true
+    m.moved = true
+    const drag: MultiDrag = { owner: null, fingers: touches.size, data: {}, x0: m.from.x, y0: m.from.y, x: c.x, y: c.y }
+    m.drag = drag
+    // The first handler to return true owns the drag; if none does, moves are not dispatched.
+    drag.owner = offer('multiDrag', multiEv(m, drag, t, { phase: 'start' }))
+  }
+
+  /** The drag of a multi-finger touch is over: released (a finger left), or cancelled with its reason. */
+  const endMultiDrag = (m: Multi, t: number, reason?: CancelReason) => {
+    const d = m.drag
+    if (!d) return
+    m.drag = null
+    if (d.owner) call(d.owner, multiEv(m, d, t, reason === undefined ? { phase: 'end' } : { phase: 'end', cancelled: true, reason }))
   }
 
   /** All fingers are up: emit multiTap if it was brief and still. */
@@ -329,13 +401,20 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       if (i.kind === 'touch') {
         if (touches.has(i.pointerId)) return
         const first = touches.size === 0
-        touches.set(i.pointerId, { x0: i.x, y0: i.y })
+        touches.set(i.pointerId, { x0: i.x, y0: i.y, x: i.x, y: i.y, fx: i.x, fy: i.y })
         if (press) {
           // Extra finger: ignored while a handler owns the drag or the press keeps itself, otherwise it cancels the press.
           if (press.kind === 'touch' && !press.owner && !callKeep(press)) startMulti(press, t)
           return
         }
-        if (multi) { multi.max = Math.max(multi.max, touches.size); multi.downs.push({ x0: i.x, y0: i.y }); return }
+        if (multi) {
+          multi.max = Math.max(multi.max, touches.size)
+          multi.downs.push({ x0: i.x, y0: i.y })
+          // One more finger: a drag in progress is no longer that drag, and one to come is measured from here.
+          endMultiDrag(multi, t, 'multitouch')
+          if (multi && !multi.spent) rebase(multi)
+          return
+        }
         if (!first) return  // a leftover finger from an earlier gesture is still down
       } else if (press) {
         return  // only one press at a time for mouse and pen
@@ -348,7 +427,12 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       mods = { ...i.mods }
       const t = i.t ?? clock()
       const tc = touches.get(i.pointerId)
-      if (tc && multi && Math.hypot(i.x - tc.x0, i.y - tc.y0) > cfg().multiTapPx) multi.moved = true
+      if (tc) { tc.x = i.x; tc.y = i.y }
+      if (tc && multi) {
+        if (Math.hypot(i.x - tc.x0, i.y - tc.y0) > cfg().multiTapPx) multi.moved = true
+        if (i.native !== undefined) multi.native = i.native
+        moveMulti(multi, t)
+      }
       const r = press
       if (!r || r.pointerId !== i.pointerId) return
       if (i.native !== undefined) r.native = i.native
@@ -364,6 +448,12 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       if (destroyed) return
       mods = { ...i.mods }
       const t = i.t ?? clock()
+      const tc = touches.get(i.pointerId)
+      if (tc && multi?.drag) {
+        // An up at a new position counts as a move first; then a finger left, so the drag is over.
+        if (i.x !== tc.x || i.y !== tc.y) { tc.x = i.x; tc.y = i.y; moveMulti(multi, t) }
+        if (multi) endMultiDrag(multi, t)
+      }
       touches.delete(i.pointerId)
       const r = press
       if (r && r.pointerId === i.pointerId) {
@@ -388,6 +478,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
         }
       }
       if (multi && touches.size === 0) finishMulti(t)
+      else if (multi && tc && !multi.spent) rebase(multi)
     },
 
     pointerCancel(pointerId, reason = 'pointercancel') {
@@ -395,8 +486,11 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       const wasTouch = touches.delete(pointerId)
       if (press && press.pointerId === pointerId) cancelPress(reason, clock())
       if (multi && wasTouch) {
-        multi.invalid = true
-        if (touches.size === 0) multi = null
+        endMultiDrag(multi, clock(), reason)
+        if (multi) {
+          multi.invalid = true
+          if (touches.size === 0) multi = null
+        }
       }
     },
 
@@ -405,6 +499,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     cancel(reason = 'api') {
       if (destroyed) return
       cancelPress(reason, clock())
+      if (multi) endMultiDrag(multi, clock(), reason)
       touches.clear()
       multi = null
     },
@@ -419,6 +514,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
 
     destroy() {
       if (press) { settle(press, clock(), [], true, 'api'); endPress(press) }
+      if (multi) endMultiDrag(multi, clock(), 'api')
       press = null; multi = null; handlers = []; touches.clear(); lastTap = null
       destroyed = true
     },

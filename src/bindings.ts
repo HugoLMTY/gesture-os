@@ -231,8 +231,8 @@ export function checkBindings(layer: unknown): string[] {
         out.push(`${at}: unknown gesture "${p.gesture}" for "mouse" (${MOUSE_GESTURES.join(', ')})`)
       } else if (p.origin === 'touch' && !TOUCH_GESTURES.includes(p.gesture)) {
         out.push(`${at}: unknown gesture "${p.gesture}" for "touch" (${TOUCH_GESTURES.join(', ')}; touch has no right or middle button)`)
-      } else if (isTouchN(p.origin) && p.gesture !== 'tap') {
-        out.push(`${at}: unknown gesture "${p.gesture}" for "${p.origin}" (only "tap")`)
+      } else if (isTouchN(p.origin) && p.gesture !== 'tap' && p.gesture !== 'drag') {
+        out.push(`${at}: unknown gesture "${p.gesture}" for "${p.origin}" (tap, drag)`)
       }
       const canon = normalizeTrigger(obj.trigger) as string
       const list2 = seen.get(canon) ?? []

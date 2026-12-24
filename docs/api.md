@@ -36,7 +36,7 @@ The core: press machine, gestures, DOM adapter, config, selection rectangle, vir
 
 | Export | Kind | |
 |---|---|---|
-| `createGestures(options?)` | function → `Gestures` | One press, many readings (`tap`, `hold`, `holdDrag`, `drag`, `doubleTap`, `multiTap`, `holdProgress`…), one taker each. |
+| `createGestures(options?)` | function → `Gestures` | One press, many readings (`tap`, `hold`, `holdDrag`, `drag`, `doubleTap`, `multiTap`, `multiDrag`, `holdProgress`…), one taker each. |
 | `attach(el, gestures, options?)` | function → detach | Wires an element's pointer, key and blur events to a `Gestures`; `options.canvas` also shows a presence canvas while the element is on screen and publishes the pointer as my cursor ([Places](presence.md#places)). |
 | `insideOf(el, pad?)` | function | An `inside` test for a press, read live from the element's box. |
 | `createGauge(opts)` | function | A pure 0..1 hold gauge shared by several holders (`hold`, `release`, `read`, `on('full' \| 'empty')`), no timer. |

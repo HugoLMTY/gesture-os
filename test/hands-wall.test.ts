@@ -469,3 +469,151 @@ test('a long gap in the samples (a sleeping tab) is like a lost hand', () => {
   assert.equal(r.gestures.length, 0)
   assert.equal(lastState(r).drag, null)
 })
+
+// _ the fist as a click: closed and opened in place (grabTap), held still (grabHold), and both hands (fists)
+
+const GRAB_HOLD_MS = W.grabHoldMs, GRAB_OPEN_MS = W.grabOpenMs, GRAB_RELEASE_MS = W.grabReleaseMs, GRAB_TAP_MS = W.grabTapMs, FISTS_MS = W.fistsMs
+
+/** An open hand at (x, y), the same hand closed for `ms`, then open again at (x2, y2). */
+function fistTap(ms: number, x = 0.5, y = 0.5, x2 = x, y2 = y): HandSample[] {
+  const open = still(0, 400, x, y, OPEN)
+  const fist = still(end(open) + DT, ms, x, y, FIST)
+  return [...open, ...fist, ...still(end(fist) + DT, 500, x2, y2, OPEN)]
+}
+/** The same samples with a second hand at (x, y) in `pose`. */
+const withOther = (samples: HandSample[], x: number, y: number, pose: HandPose, score = 0.9): HandSample[] =>
+  samples.map((s) => ({ ...s, other: { x, y, size: SIZE, pose, score, pinch: 0.9 } }))
+
+test('an open hand that closes and opens again in place is a click where it closed', () => {
+  const quick = run(fistTap(200))
+  assert.deepEqual(kinds(quick), ['grabTap'])
+  const g = quick.gestures[0]!.gesture as { x: number; y: number }
+  assert.ok(Math.abs(g.x - 0.5) < 0.01 && Math.abs(g.y - 0.5) < 0.01)
+  assert.ok(GRAB_TAP_MS < 200 && 200 < GRAB_MS)
+  // a fist that had the time to grab, opened before its hold, is a click too: the grab ends and nothing is dragged
+  const slow = run(fistTap(GRAB_MS + 300))
+  assert.deepEqual(kinds(slow), ['grabTap'])
+  assert.equal(lastState(slow).drag, null)
+  // a pose read as a fist for one image is nothing
+  assert.deepEqual(kinds(run(fistTap(DT))), [])
+  // twice in a row: two clicks
+  const twice = fistTap(200)
+  const again = fistTap(200).slice(6).map((s) => ({ ...s, t: s.t - 400 + end(twice) }))
+  assert.deepEqual(kinds(run([...twice, ...again])), ['grabTap', 'grabTap'])
+})
+
+test('a fist is a click only as an engaged open hand that closed, stayed in place and was seen open again there', () => {
+  // a hand that comes into view already closed
+  const closed = still(0, 200, 0.5, 0.5, FIST)
+  assert.deepEqual(kinds(run([...closed, ...still(end(closed) + DT, 500, 0.5, 0.5, OPEN)])), [])
+  // open, then at rest for a while, then closed: it did not just close
+  const idle = [...still(0, 400, 0.5, 0.5, OPEN), ...still(400 + DT, GRAB_OPEN_MS + 300, 0.5, 0.5, { pose: 'other' })]
+  const late = still(end(idle) + DT, 200, 0.5, 0.5, FIST)
+  assert.deepEqual(kinds(run([...idle, ...late, ...still(end(late) + DT, 500, 0.5, 0.5, OPEN)])), [])
+  // open for an instant only: the hand was not followed yet
+  const flash = still(0, 2 * DT, 0.5, 0.5, OPEN)
+  const blink = still(end(flash) + DT, 200, 0.5, 0.5, FIST)
+  assert.ok(end(blink) < ENGAGE_MS && end(blink) - blink[0]!.t >= GRAB_TAP_MS)
+  assert.deepEqual(kinds(run([...flash, ...blink, ...still(end(blink) + DT, 500, 0.5, 0.5, OPEN)])), [])
+  // the fist moved away before it opened
+  const open = still(0, 400, 0.5, 0.5, OPEN)
+  const go = move(end(open) + DT, 250, 0.5, 0.5, 0.5 + xHands(1.5), 0.5, FIST)
+  assert.deepEqual(kinds(run([...open, ...go, ...still(end(go) + DT, 500, 0.5 + xHands(1.5), 0.5, OPEN)])), [])
+  // it went away and came back before it opened: a drag given up, not a click
+  const out = move(end(open) + DT, 200, 0.5, 0.5, 0.5 + xHands(1.5), 0.5, FIST)
+  const back = move(end(out) + DT, 200, 0.5 + xHands(1.5), 0.5, 0.5, 0.5, FIST)
+  assert.deepEqual(kinds(run([...open, ...out, ...back, ...still(end(back) + DT, 500, 0.5, 0.5, OPEN)])), [])
+  // it opened somewhere else
+  assert.deepEqual(kinds(run(fistTap(200, 0.5, 0.5, 0.5 + xHands(1.5), 0.5))), [])
+  // not seen open again in time: another pose first, or the hand gone
+  const fist = [...open, ...still(end(open) + DT, 200, 0.5, 0.5, FIST)]
+  const other = still(end(fist) + DT, GRAB_RELEASE_MS + 400, 0.5, 0.5, { pose: 'other' })
+  assert.deepEqual(kinds(run([...fist, ...other, ...still(end(other) + DT, 300, 0.5, 0.5, OPEN)])), [])
+  assert.deepEqual(kinds(run([...fist, none(end(fist) + DT), none(end(fist) + 300), none(end(fist) + 600)])), [])
+  // into a thumbs-up: the thumb's own hold, no click
+  assert.deepEqual(kinds(run([...fist, ...still(end(fist) + DT, THUMBS_MS + 600, 0.5, 0.5, THUMB)])), ['thumbsUp'])
+  // on a page that keeps the fist for itself, nothing
+  assert.deepEqual(kinds(run(fistTap(200), { fist: false })), [])
+  // `grabOpenMs: 0` watches any fist, once the hand is followed
+  const any = still(0, ENGAGE_MS + 300, 0.5, 0.5, FIST)
+  assert.deepEqual(kinds(run([...any, ...still(end(any) + DT, 500, 0.5, 0.5, OPEN)], {}, { grabOpenMs: 0 })), ['grabTap'])
+})
+
+test('a fist held still after it grabbed is a grabHold, once, and that fist then drags nothing', () => {
+  const open = still(0, 400, 0.5, 0.5, OPEN)
+  const t0 = end(open) + DT
+  const fist = still(t0, GRAB_MS + GRAB_HOLD_MS + 600, 0.5, 0.5, FIST)
+  const r = run([...open, ...fist])
+  assert.deepEqual(kinds(r), ['grabHold'])
+  const g = r.gestures[0]!.gesture as { x: number; y: number }
+  assert.ok(Math.abs(g.x - 0.5) < 0.01 && Math.abs(g.y - 0.5) < 0.01)
+  const at = r.gestures[0]!.t - t0
+  assert.ok(at >= GRAB_MS + GRAB_HOLD_MS && at < GRAB_MS + GRAB_HOLD_MS + 3 * DT, `${at}`)
+  // the ring fills from the grab to the hold, then it is gone with the drag
+  const ring = r.states.filter((s) => s.t >= t0 && s.t < r.gestures[0]!.t).map((s) => s.state.grabHold)
+  assert.ok(ring.every((v, i) => i === 0 || v >= ring[i - 1]!))
+  assert.ok(ring[0] === 0 && ring[ring.length - 1]! > 0.8, ring.join())
+  assert.equal(lastState(r).grabHold, 0)
+  assert.equal(lastState(r).drag, null)
+  // dragged after its hold, then opened: no page, no volume, no click
+  const side = move(end(fist) + DT, 1500, 0.5, 0.5, 0.5 + xFor(0.6), 0.5, FIST)
+  assert.deepEqual(kinds(run([...open, ...fist, ...side, ...still(end(side) + DT, 500, 0.5 + xFor(0.6), 0.5, OPEN)])), ['grabHold'])
+  const up = move(end(fist) + DT, 600, 0.5, 0.5, 0.5, 0.5 - yGrab(4), FIST)
+  assert.deepEqual(kinds(run([...open, ...fist, ...up])), ['grabHold'])
+  // a fist that came into view closed never holds: it only grabs
+  assert.deepEqual(kinds(run(still(0, GRAB_MS + GRAB_HOLD_MS + 600, 0.5, 0.5, FIST))), [])
+})
+
+test('a fist that moves off before its hold drags as before, with no click', () => {
+  const open = still(0, 400, 0.7, 0.5, OPEN)
+  const grab = still(end(open) + DT, GRAB_MS + 3 * DT, 0.7, 0.5, FIST)
+  const go = move(end(grab) + DT, 2000, 0.7, 0.5, 0.7 - xFor(0.6), 0.5, FIST)
+  const r = run([...open, ...grab, ...go, ...still(end(go) + DT, 500, 0.7 - xFor(0.6), 0.5, OPEN)])
+  assert.deepEqual(r.gestures.map((g) => g.gesture), [{ kind: 'page', direction: 'next' }])
+  assert.ok(r.states.every((s) => s.state.grabHold < 1))
+  // up: the volume, as before
+  const up = move(end(grab) + DT, 600, 0.7, 0.5, 0.7, 0.5 - yGrab(4.5), FIST)
+  const v = run([...open, ...grab, ...up, ...still(end(up) + DT, 500, 0.7, 0.5 - yGrab(4.5), OPEN)])
+  assert.equal(volumeSteps(v), 4)
+  assert.ok(kinds(v).every((k) => k === 'volume'))
+})
+
+test('two open hands that close and hold still are a fists hold, once; a single fist does nothing meanwhile', () => {
+  const open = withOther(still(0, 400, 0.6, 0.5, OPEN), 0.4, 0.5, 'open')
+  const both = withOther(still(end(open) + DT, FISTS_MS + 600, 0.6, 0.5, FIST), 0.4, 0.5, 'fist')
+  const r = run([...open, ...both])
+  assert.deepEqual(kinds(r), ['fists'])
+  assert.ok(r.gestures[0]!.t - both[0]!.t >= FISTS_MS)
+  assert.ok(r.states.some((s) => s.state.hold?.kind === 'fists' && s.state.hold.progress > 0.5))
+  assert.ok(r.states.every((s) => s.state.drag === null && s.state.grabHold === 0))
+  // one hand opens, the other fist stays closed and still: no click and no hold of its own
+  const tail = withOther(still(end(both) + DT, GRAB_MS + GRAB_HOLD_MS + 600, 0.6, 0.5, FIST), 0.4, 0.5, 'open')
+  assert.deepEqual(kinds(run([...open, ...both, ...tail, ...still(end(tail) + DT, 500, 0.6, 0.5, OPEN)])), ['fists'])
+  // the second hand closes a little later: the grab the first one had taken is let go
+  const first = withOther(still(end(open) + DT, GRAB_MS + 200, 0.6, 0.5, FIST), 0.4, 0.5, 'open')
+  const then = withOther(still(end(first) + DT, FISTS_MS + 400, 0.6, 0.5, FIST), 0.4, 0.5, 'fist')
+  const late = run([...open, ...first, ...then])
+  assert.deepEqual(kinds(late), ['fists'])
+  assert.equal(lastState(late).drag, null)
+  // while a fist drags the pages, a second fist changes nothing
+  const grab = withOther(still(end(open) + DT, GRAB_MS + 3 * DT, 0.6, 0.5, FIST), 0.4, 0.5, 'open')
+  const go = withOther(move(end(grab) + DT, 2500, 0.6, 0.5, 0.6 - xFor(0.6), 0.5, FIST), 0.4, 0.5, 'fist')
+  assert.deepEqual(kinds(run([...open, ...grab, ...go.slice(0, 8).map((s) => ({ ...s, other: { ...s.other!, pose: 'open' as HandPose } })), ...go.slice(8), ...still(end(go) + DT, 500, 0.6 - xFor(0.6), 0.5, OPEN)])), ['page'])
+})
+
+test('two fists are a hold only when both closed from open hands, surely, and where the fist is not kept by the page', () => {
+  const open = still(0, 400, 0.6, 0.5, OPEN)
+  const fist = still(end(open) + DT, FISTS_MS + 1500, 0.6, 0.5, FIST)
+  // a second hand at rest, closed from the start: the main fist is alone, and gives its own hold
+  assert.deepEqual(kinds(run(withOther([...open, ...fist], 0.4, 0.8, 'fist'))), ['grabHold'])
+  // both closed, but the second one read with little confidence: no hold of both, and no click either
+  assert.deepEqual(kinds(run([...withOther(open, 0.4, 0.5, 'open'), ...withOther(fist, 0.4, 0.5, 'fist', 0.6)])), [])
+  // both hands came into view already closed
+  assert.deepEqual(kinds(run(withOther(still(0, FISTS_MS + 1500, 0.6, 0.5, FIST), 0.4, 0.5, 'fist'))), [])
+  // a page that keeps the fist
+  assert.deepEqual(kinds(run([...withOther(open, 0.4, 0.5, 'open'), ...withOther(fist, 0.4, 0.5, 'fist')], { fist: false })), [])
+  // `grabOpenMs: 0`: any two sure fists
+  assert.deepEqual(kinds(run(withOther(still(0, FISTS_MS + 600, 0.6, 0.5, FIST), 0.4, 0.5, 'fist'), {}, { grabOpenMs: 0 })), ['fists'])
+  // the thumbs-up and the V are not disturbed by a second fist
+  assert.deepEqual(kinds(run(withOther(still(0, THUMBS_MS + 500, 0.5, 0.5, THUMB), 0.2, 0.4, 'fist'))), ['thumbsUp'])
+})

@@ -241,9 +241,12 @@ A discrete event goes to the first handler (by priority) that returns `true`. A 
 | | `hands:still` · `hands:count` | Two open hands held still; `n` fingers counted. |
 | `wall` | `<role>:pinch` | A quick pinch, at `x`, `y`. |
 | | `<role>:pinchHold` | A long pinch, once. |
+| | `<role>:grabTap` | An open hand that closes and opens again in place: a click, at `x`, `y` (where it closed). |
+| | `<role>:grabHold` | The same fist held still after it grabbed (`wall.grabHoldMs`): the secondary click, once, at `x`, `y`. That fist then drags nothing. |
 | | `<role>:fistDrag` · `<role>:pinchDrag` | Move: `axis`, `offset` (pages), `steps` (vertical steps). |
 | | `<role>:flick` | `direction: 'left' \| 'right'`, `page: 'next' \| 'previous'`. |
 | | `<role>:thumbupHold` · `<role>:victoryHold` | A held thumbs-up / V, once. |
+| | `hands:fistsHold` | Two open hands that close and hold still (`wall.fistsMs`), once, at the middle of the two. |
 | `finder` (or `view`'s `aim`) | *(drives the pointer)* | See [the viewfinder](#the-viewfinder-a-virtual-pointer). |
 
 Every `HandEvent` carries `trigger`, `role`, `gesture`, `hand`, `hands`, `t`, optional `x`, `y` (0..1, mirrored for
@@ -263,7 +266,16 @@ hands.on('hand:fistDrag', (e) => {
 })
 ```
 
-**Drawing your own HUD.** `hands.wall(role)` gives the wall state (hold rings, pinch ring, the drag), `hands.view` the
+**The fist is a grab, and a click.** One closed hand does three things on a wall, told apart by time and travel: it
+opens again in place at once, a click (`grabTap`); it stays still, the secondary click (`grabHold`, a context menu,
+the back of a card); it moves after it grabbed, the drag (`fistDrag`, as before). Two closed hands held still are a
+gesture of their own (`hands:fistsHold`), since one fist is taken. **Only an open hand that closes counts** for the
+click and for the two fists (seen open at most `wall.grabOpenMs` before, by a hand already followed): a hand that
+comes into view already closed, or a second hand resting closed, still drags as it always did and never clicks.
+`fist: false` in the context turns all of it off, as it does the fist drag.
+
+**Drawing your own HUD.** `hands.wall(role)` gives the wall state (hold rings, pinch ring, the drag, `grabHold` 0..1
+while a grabbed fist waits for its hold, and a hold of kind `fists`), `hands.view` the
 3D reader's mode and hold, `hands.finder` the pointer. `hands.describe()` lists the handlers with an id, for a help
 table.
 
@@ -337,7 +349,7 @@ Under `hands` in the [config file](configuration.md). `resolveHandsConfig(...lay
 | `mirror` | `true` | The camera faces the user. |
 | `poses` | see below | The classifier. |
 | `holds` | `poseMs` 120, `holdMs` 1000, `holdSlop` 0.5, `gapMs` 150 | Pose-enter and held-pose events. |
-| `wall` | `minScore` 0.5, `engageMs` 300, `pinchOn` 0.3, `pinchOff` 0.55, `pinchHoldMs` 600, `pageCommit` 1/3, `flickSpeed` 3, `thumbsMs` 1000, `victoryMs` 1000, `holdCooldownMs` 3000, … | The wall reader (distances in hand sizes, times in ms). |
+| `wall` | `minScore` 0.5, `engageMs` 300, `pinchOn` 0.3, `pinchOff` 0.55, `pinchHoldMs` 600, `grabHoldMs` 700, `grabOpenMs` 600, `fistsMs` 1000, `pageCommit` 1/3, `flickSpeed` 3, `thumbsMs` 1000, `victoryMs` 1000, `holdCooldownMs` 3000, … | The wall reader (distances in hand sizes, times in ms). |
 | `view` | `pinchIn` 0.3, `pinchOut` 0.45, `aimTurnX` 0.7, `aimTurnY` 0.5, `aimMove` 0.8, `holdMs` 1000, … | The 3D view reader. |
 | `mediapipe` | see [Model files](#serving-the-model-yourself); `delegate` `"auto"`, `numHands` 2, `minDetection` 0.6, `minPresence` 0.6, `minTracking` 0.5 | The detector. |
 

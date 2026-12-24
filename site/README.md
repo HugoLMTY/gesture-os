@@ -49,7 +49,9 @@ npm run dev
 - `community/index.html` and `src/community/`: the second page, `community/`. Its list comes from the npm packages that
   carry the keyword of `config.ts`, read when the site is built (`community-vite.ts`): `featured.json` and `hidden.json`
   pick or hide one, `SITE_COMMUNITY=off` skips npm, `SITE_COMMUNITY_FIXTURE=answer.json` previews a saved answer. The
-  three house applications are in `src/community/apps/`. `npm test` covers the reading of npm's answer.
+  examples to copy are two small linked screens (`Walls.vue`): the applications in `src/community/apps/`, the page of
+  widgets, the arranging and the sticky notes sent across in `src/community/walls/`, one short file per idea. `npm test`
+  covers the reading of npm's answer.
 - `src/community/projects/`: the cards of "Built with GestureOS", one JSON file per project and `order.json`, read at
   build by `skill/card/card.mjs`; the screens of their `images` go in `public/community/projects/`. A wrong card stops the build
   (`docs/community.md`, "Show your project").

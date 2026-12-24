@@ -1,0 +1,731 @@
+// RevealScene.vue (the hidden day): every rule starts with `.d-stage` and uses the prefix `l-reveal-`.
+@use 'lab-kit' as *;
+
+$glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+$skin: #e8bc9a;
+
+// ---- the room
+.d-stage .l-reveal-halo {
+  border-radius: 50%;
+  corner-shape: round;
+  background: radial-gradient(closest-side, rgb(150 175 205 / 0.16), transparent);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: round;
+    background: radial-gradient(closest-side, rgb(60 190 255 / 0.42), transparent);
+    opacity: 0;
+    transition: opacity calc(var(--beat) * 0.6) calc(var(--beat) * 0.3);
+  }
+  &.on::after {
+    opacity: 1;
+  }
+}
+.d-stage .l-reveal-curtain {
+  stroke: none;
+  fill: #231c33;
+
+  .fold {
+    fill: #191427;
+  }
+}
+.d-stage .l-reveal-gap {
+  background: #05080f;
+  transition: background-color calc(var(--beat) * 0.5) calc(var(--beat) * 0.4), box-shadow calc(var(--beat) * 0.5) calc(var(--beat) * 0.4);
+
+  &.on {
+    background: #2b86b8;
+    box-shadow: 0 0 u(26) u(7) rgb(73 200 255 / 0.3);
+  }
+}
+.d-stage .l-reveal-hanger {
+  display: grid;
+  place-content: end center;
+  padding: 0 u(6) u(16);
+  border-radius: u(40) u(40) u(10) u(10);
+  background: $accent;
+  color: #14170a;
+  font: 700 u(14) / 1.15 var(--s-title);
+  text-align: center;
+
+  i {
+    position: absolute;
+    top: u(12);
+    left: 50%;
+    width: u(34);
+    height: u(34);
+    margin-left: u(-17);
+    border-radius: 50%;
+    corner-shape: round;
+    background: #231c33;
+  }
+}
+
+// ---- the screen
+.d-stage .l-reveal-tv {
+  background: $app;
+  outline: u(8) solid #05070a;
+  box-shadow: 0 0 0 u(9.5) #2a3a55, 0 u(20) u(50) rgb(0 0 0 / 0.45);
+
+  &.on {
+    box-shadow: 0 0 0 u(9.5) #2a3a55, 0 0 u(56) u(12) rgb(73 200 255 / 0.3);
+  }
+}
+.d-stage .l-reveal-head {
+  display: flex;
+  align-items: center;
+  gap: u(9);
+  color: #c8d6e2;
+  font: 600 u(14) var(--s-title);
+  white-space: nowrap;
+
+  i {
+    width: u(10);
+    height: u(10);
+    border-radius: 50%;
+    corner-shape: round;
+    background: #ff6f5c;
+    animation: l-reveal-blink 1.6s ease-in-out infinite alternate;
+  }
+}
+.d-stage .l-reveal-count {
+  display: flex;
+  justify-content: flex-end;
+  gap: u(16);
+  color: #99a4aa;
+  font: 500 u(13) var(--s-mono);
+  white-space: nowrap;
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: u(7);
+  }
+  b {
+    overflow: clip;
+    min-width: u(12);
+    color: $light;
+    font-size: u(19);
+    animation: l-reveal-roll 0.35s $ease;
+  }
+}
+.d-stage .l-reveal-angle {
+  display: grid;
+  place-items: center;
+  border: 1px solid #28405a;
+  border-radius: u(7);
+  background: #10263a;
+  color: $light;
+  font: 700 u(14) var(--s-mono);
+}
+
+// ---- the turn
+.d-stage .l-reveal-arc {
+  overflow: visible;
+
+  path {
+    stroke-width: 6;
+  }
+  .rail {
+    stroke: rgb(111 168 255 / 0.22);
+  }
+  .fill {
+    stroke: $light;
+    stroke-dasharray: 100 100;
+    stroke-dashoffset: 100;
+  }
+  .head {
+    stroke: $light;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  &.left .fill--left,
+  &.right .fill--right {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset var(--beat) $glide;
+  }
+  &.left .head--left,
+  &.right .head--right {
+    opacity: 1;
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+}
+
+// ---- the details
+.d-stage .l-reveal-leads {
+  g {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  g.on {
+    opacity: 1;
+    transition: opacity 0.3s calc(var(--beat) * 0.45);
+  }
+  line {
+    stroke: $light;
+    stroke-width: 1.6;
+  }
+  circle {
+    fill: $light;
+    stroke: none;
+  }
+}
+.d-stage .l-reveal-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(8);
+  height: 100%;
+  border: 1px solid $light;
+  border-radius: u(9);
+  background: #10263a;
+  color: #e6f4fa;
+  font: 600 u(15) var(--s-title);
+  white-space: nowrap;
+  transition: background-color 0.3s, color 0.3s;
+
+  i {
+    height: u(17);
+    background: #000;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18);
+  }
+  &.on {
+    animation: l-reveal-pop calc(var(--beat) * 0.45) $ease calc(var(--beat) * 0.35) backwards;
+  }
+  &.on i {
+    // The bar is drawn over what would have been read.
+    animation: l-reveal-ink calc(var(--beat) * 0.3) ease-out calc(var(--beat) * 0.55) backwards;
+  }
+  &.hot {
+    background: #1d4470;
+  }
+}
+.d-stage .d-take--paced .s-o.l-reveal-focus {
+  transition:
+    transform calc(var(--beat) * 0.55) calc(var(--beat) * 0.12) $glide,
+    width calc(var(--beat) * 0.55) calc(var(--beat) * 0.12) $glide,
+    opacity 0.25s;
+}
+.d-stage .l-reveal-focus {
+  filter: drop-shadow(0 0 u(6) $brand);
+
+  i {
+    position: absolute;
+    width: u(16);
+    height: u(16);
+    border: 0 solid $brand;
+  }
+  i:nth-child(1) {
+    top: 0;
+    left: 0;
+    border-width: u(4) 0 0 u(4);
+    border-radius: u(9) 0 0 0;
+  }
+  i:nth-child(2) {
+    top: 0;
+    right: 0;
+    border-width: u(4) u(4) 0 0;
+    border-radius: 0 u(9) 0 0;
+  }
+  i:nth-child(3) {
+    bottom: 0;
+    left: 0;
+    border-width: 0 0 u(4) u(4);
+    border-radius: 0 0 0 u(9);
+  }
+  i:nth-child(4) {
+    right: 0;
+    bottom: 0;
+    border-width: 0 u(4) u(4) 0;
+    border-radius: 0 0 u(9) 0;
+  }
+}
+
+// ---- the bar over the close-up
+.d-stage .l-reveal-bar {
+  i {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    box-shadow: 0 u(12) u(26) rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.2);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform calc(var(--beat) * 0.3) ease-in;
+  }
+  b {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    padding: u(5) u(14);
+    border: u(3) solid #ff6f5c;
+    border-radius: u(8);
+    color: #ff8d7d;
+    font: 700 u(24) var(--s-mono);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-5deg) scale(1.8);
+    transition: opacity 0.15s, transform 0.25s ease-in;
+  }
+  &.on i {
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.1);
+  }
+  &.on b {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-5deg);
+    transition-delay: calc(var(--beat) * 0.55);
+  }
+}
+
+// ---- the echo of the button
+.d-stage .l-reveal-echo {
+  z-index: 45;
+}
+.d-stage .l-reveal-echo__in {
+  animation: l-reveal-pop calc(var(--beat) * 0.35) $ease backwards;
+
+  > span,
+  > svg,
+  > i {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: u(40);
+    height: u(40);
+    margin: u(-20);
+    border: u(2.5) solid #fff;
+    border-radius: 50%;
+    corner-shape: round;
+    background: $brand;
+    color: #04163a;
+    font: 800 u(15) var(--s-title);
+
+    svg {
+      width: u(15);
+      height: u(15);
+      margin: 0 u(-2);
+      stroke-width: 3.6;
+    }
+  }
+  > svg {
+    width: u(60);
+    height: u(60);
+    margin: u(-30);
+    stroke: $light;
+    stroke-width: 6;
+    opacity: 0;
+
+    circle {
+      stroke-dasharray: 100 100;
+      stroke-dashoffset: 100;
+      transform: rotate(-90deg);
+    }
+  }
+  > i {
+    width: u(100);
+    height: u(100);
+    margin: u(-50);
+    border: u(3) solid $brand;
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+    animation: s-ring calc(var(--beat) * 0.8) ease-out calc(var(--beat) * 0.1);
+  }
+  &.held > svg {
+    opacity: 1;
+
+    circle {
+      animation: l-reveal-fill var(--beat) linear forwards;
+    }
+  }
+  &.full > svg {
+    opacity: 1;
+
+    circle {
+      stroke-dashoffset: 0;
+    }
+  }
+  &.held > i,
+  &.full > i {
+    animation: none;
+  }
+}
+
+// ---- the sofa and what is around
+.d-stage svg.l-reveal-sofa {
+  overflow: visible;
+  stroke: none;
+
+  .back {
+    fill: #222a45;
+    transition: fill var(--beat);
+  }
+  .rim {
+    fill: none;
+    stroke: #4a5878;
+    stroke-width: 3.5;
+    transition: stroke var(--beat);
+  }
+  &.on .back {
+    fill: #213353;
+  }
+  &.on .rim {
+    stroke: #63d0ff;
+  }
+}
+.d-stage svg.l-reveal-pizza {
+  overflow: visible;
+  stroke: none;
+
+  .lid {
+    fill: #8c6a45;
+  }
+  .box {
+    fill: #b08658;
+  }
+  .crust {
+    fill: #d99a4e;
+  }
+  .cheese {
+    fill: #f2cd6b;
+  }
+  .gone {
+    fill: #b08658;
+  }
+  .cut {
+    stroke: #c98f45;
+    stroke-width: 2;
+  }
+  circle {
+    fill: #b8432f;
+  }
+}
+.d-stage svg.l-reveal-remote {
+  overflow: visible;
+  stroke: none;
+
+  rect {
+    fill: #111722;
+    stroke: #39455c;
+    stroke-width: 2;
+  }
+  circle {
+    fill: #56627a;
+  }
+  .power {
+    fill: #a3453a;
+  }
+  path {
+    stroke: #56627a;
+    stroke-width: 6;
+  }
+}
+
+// ---- the phone
+.d-stage .l-reveal-phone {
+  background: #111a2b;
+  outline-color: #05070a;
+  color: #e6f4fa;
+  box-shadow: 0 0 0 u(8.5) #2a3a55, 0 u(20) u(40) rgb(0 0 0 / 0.45);
+}
+.d-stage .l-reveal-phone__in {
+  position: absolute;
+  inset: 0;
+
+  time {
+    display: block;
+    padding-top: u(12);
+    font: 650 u(24) var(--s-title);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  &.buzz {
+    animation: l-reveal-buzz 0.18s linear calc(var(--beat) * 0.15) 5;
+  }
+}
+.d-stage .l-reveal-note {
+  position: absolute;
+  inset: u(50) u(7) auto;
+  padding: u(8) u(9) u(10);
+  border-radius: u(12);
+  background: #e6f4fa;
+  color: #0a0f1c;
+  opacity: 0;
+  transform: translateY(#{u(20)}) scale(0.9);
+  transition: opacity 0.25s, transform 0.3s;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.25s calc(var(--beat) * 0.2), transform 0.4s $ease calc(var(--beat) * 0.2);
+  }
+  em {
+    display: flex;
+    align-items: center;
+    gap: u(5);
+    color: #3d5a80;
+    font: 600 u(11.5) var(--s-sans);
+    font-style: normal;
+    white-space: nowrap;
+
+    svg {
+      width: u(13);
+      height: u(13);
+    }
+  }
+  p {
+    display: grid;
+    gap: u(4);
+    justify-items: start;
+    margin: u(6) 0 0;
+    font: 700 u(14.5) / 1.3 var(--s-title);
+    white-space: nowrap;
+  }
+  span {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: u(0) u(-2);
+      background: #000;
+      transform: scaleX(0);
+      transform-origin: 0 50%;
+      transition: transform 0.25s ease-out;
+    }
+  }
+  &.inked span::after {
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.55);
+  }
+  &.inked span + span::after {
+    transition-delay: calc(var(--beat) * 0.75);
+  }
+}
+.d-stage .l-reveal-ping {
+  z-index: 8;
+
+  i {
+    position: absolute;
+    width: u(230);
+    height: u(230);
+    margin: u(-115);
+    border: u(3) solid $light;
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.on i {
+    animation: s-ring calc(var(--beat) * 0.8) ease-out calc(var(--beat) * 0.2);
+  }
+  &.on i + i {
+    animation-delay: calc(var(--beat) * 0.45);
+  }
+}
+
+// ---- the gamepad and the hands
+.d-stage .l-reveal-pad {
+  z-index: 50;
+}
+.d-stage .l-reveal-pad__float {
+  animation: l-reveal-breathe 3.4s ease-in-out infinite;
+
+  svg {
+    width: 100%;
+    overflow: visible;
+    stroke: none;
+  }
+  .body {
+    fill: #dfe3e8;
+    filter: drop-shadow(0 u(10) u(10) rgb(0 0 0 / 0.5));
+  }
+  .shoulder,
+  .menu {
+    fill: #9aa3ad;
+  }
+  .menu {
+    stroke: #6b747e;
+    stroke-width: 6;
+  }
+  .well {
+    fill: #aab2bb;
+  }
+  .cap,
+  .cap2,
+  .cross,
+  .keys circle {
+    fill: #343b44;
+  }
+  .dimple {
+    fill: #252b32;
+  }
+  .cap {
+    transition: transform calc(var(--beat) * 0.3) $ease;
+
+    circle:first-child {
+      transition: fill 0.2s;
+    }
+    &.west {
+      transform: translate(-13px, 0);
+    }
+    &.east {
+      transform: translate(13px, 0);
+    }
+    &.west circle:first-child,
+    &.east circle:first-child {
+      fill: #2f6fe0;
+    }
+  }
+  .rt,
+  .rb {
+    path {
+      fill: #9aa3ad;
+      transition: fill 0.2s;
+    }
+    text {
+      fill: #232a33;
+      font: 800 12px var(--s-title);
+      text-anchor: middle;
+    }
+    &.on path {
+      fill: $brand;
+    }
+  }
+  .rt {
+    transition: transform calc(var(--beat) * 0.3) $ease;
+
+    &.on {
+      transform: translateY(5px);
+    }
+  }
+  .rb.on {
+    animation: l-reveal-dip calc(var(--beat) * 0.4) ease-out;
+  }
+  .key {
+    transform-box: fill-box;
+    transform-origin: center;
+
+    text {
+      fill: #fff;
+      font: 700 15px var(--s-title);
+      text-anchor: middle;
+    }
+    &.on {
+      animation: l-reveal-press calc(var(--beat) * 0.5) ease-out;
+
+      circle {
+        fill: $brand;
+        stroke: #2f6fe0;
+        stroke-width: 3;
+      }
+      text {
+        fill: #04163a;
+      }
+    }
+  }
+  .thumb {
+    opacity: 0.88;
+    transition: transform calc(var(--beat) * 0.3) $ease;
+
+    path {
+      fill: none;
+      stroke: $skin;
+      stroke-width: 24;
+      stroke-linecap: round;
+    }
+  }
+  .finger {
+    fill: none;
+    stroke: $skin;
+    stroke-width: 21;
+    stroke-linecap: round;
+    opacity: 0.88;
+    transition: transform calc(var(--beat) * 0.3) $ease;
+  }
+  .palm {
+    fill: $skin;
+  }
+  .sleeve {
+    fill: none;
+    stroke: #4f5fa8;
+    stroke-width: 54;
+    stroke-linecap: round;
+  }
+  .ripple {
+    fill: none;
+    stroke: $brand;
+    stroke-width: 4;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: l-reveal-ripple calc(var(--beat) * 0.8) ease-out;
+  }
+}
+
+@keyframes l-reveal-blink {
+  to {
+    opacity: 0.3;
+  }
+}
+@keyframes l-reveal-roll {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes l-reveal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@keyframes l-reveal-ink {
+  from {
+    width: 0;
+  }
+}
+@keyframes l-reveal-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes l-reveal-buzz {
+  25% {
+    transform: translateX(#{u(-4)}) rotate(-1.5deg);
+  }
+  75% {
+    transform: translateX(#{u(4)}) rotate(1.5deg);
+  }
+}
+@keyframes l-reveal-breathe {
+  50% {
+    transform: translateY(-1.6%);
+  }
+}
+@keyframes l-reveal-press {
+  40% {
+    transform: scale(0.72);
+  }
+}
+@keyframes l-reveal-dip {
+  45% {
+    transform: translateY(4px);
+  }
+}
+@keyframes l-reveal-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}

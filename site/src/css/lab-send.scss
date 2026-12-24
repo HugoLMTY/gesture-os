@@ -1,0 +1,559 @@
+// SendScene.vue (the hidden day).
+@use 'lab-kit' as *;
+
+$wood: #6a4a35;
+
+// ---- the desk
+.d-stage .l-send-desk {
+  border-top: u(9) solid color-mix(in srgb, $wood 70%, #d9ab7c);
+  border-radius: u(6);
+  background: $wood;
+}
+.d-stage .l-send-lamp {
+  stroke: none;
+
+  .light {
+    fill: rgb(255 214 140 / 0.16);
+  }
+  .beam {
+    fill: rgb(255 214 140 / 0.07);
+    animation: l-send-hum 4s ease-in-out infinite alternate;
+  }
+  .arm {
+    fill: none;
+    stroke: #44556e;
+    stroke-width: 9;
+  }
+  .shade,
+  .foot {
+    fill: #52667f;
+  }
+}
+.d-stage .l-send-shelf {
+  .l-send-plank {
+    position: absolute;
+    inset: auto 0 0;
+    height: u(9);
+    border-radius: u(4);
+    background: $wood;
+  }
+}
+.d-stage .l-send-spool {
+  position: absolute;
+  left: u(10);
+  bottom: u(9);
+  width: u(58);
+  height: u(58);
+  border: u(7) solid #273347;
+  border-radius: 50%;
+  corner-shape: round;
+  background: radial-gradient(#0a0f1c 0 #{u(8)}, $accent #{u(9)});
+
+  &--empty {
+    left: u(72);
+    width: u(36);
+    height: u(36);
+    border-width: u(5);
+    background: #0a0f1c;
+  }
+}
+.d-stage .l-send-stand {
+  background: #2b333b;
+  clip-path: polygon(36% 0, 64% 0, 68% 78%, 100% 88%, 100% 100%, 0 100%, 0 88%, 32% 78%);
+}
+.d-stage .l-send-book {
+  stroke: none;
+
+  .pages {
+    fill: #d9d2c2;
+  }
+  .lines {
+    fill: none;
+    stroke: #8b8577;
+    stroke-width: 1.6;
+  }
+  .pen {
+    stroke: $brand;
+    stroke-width: 6;
+  }
+}
+.d-stage .l-send-mug {
+  svg {
+    width: 100%;
+    overflow: visible;
+  }
+  .cup {
+    fill: #ef6a4c;
+    stroke: none;
+  }
+  .handle {
+    stroke: #ef6a4c;
+    stroke-width: 7;
+  }
+  .steam {
+    stroke: rgb(230 244 250 / 0.4);
+    stroke-width: 4;
+    animation: l-send-steam 3s ease-in-out infinite;
+  }
+  .steam--b {
+    animation-delay: -1.4s;
+  }
+}
+
+// ---- the tablet
+.d-stage .l-send-tablet {
+  z-index: 2;
+}
+.d-stage .l-send-view {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.4s;
+
+  &.faded {
+    opacity: 0.24;
+  }
+}
+.d-stage .l-send-size {
+  position: absolute;
+  right: u(12);
+  bottom: u(68);
+  transition: opacity 0.3s;
+
+  &.off {
+    opacity: 0;
+  }
+}
+// Where the card was taken from.
+.d-stage .l-send-hole {
+  position: absolute;
+  left: u(108);
+  top: u(76);
+  width: u(224);
+  height: u(164);
+  border: u(2.5) dashed color-mix(in srgb, $brand 70%, transparent);
+  border-radius: u(14);
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .l-send-sent {
+  position: absolute;
+  inset: u(136) 0 auto;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(#{u(14)});
+  transition: opacity 0.3s, transform 0.4s $ease;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.45);
+  }
+  b {
+    display: flex;
+    align-items: center;
+    gap: u(10);
+    height: u(44);
+    padding: 0 u(18);
+    border-radius: u(22);
+    background: #e6f4fa;
+    color: #0a0f1c;
+    font: 650 u(15) var(--s-title);
+  }
+  svg {
+    width: u(20);
+    height: u(20);
+    animation: l-send-nudge 1.6s ease-in-out infinite alternate;
+  }
+}
+
+// ---- the phone
+.d-stage .l-send-phone {
+  z-index: 3;
+  border-radius: u(30);
+  outline-width: u(8);
+  font-size: u(13);
+
+  svg {
+    stroke-width: 2.2;
+  }
+}
+.d-stage .l-send-track {
+  position: absolute;
+  top: u(14);
+  left: u(14);
+  right: u(14);
+  height: u(32);
+
+  span {
+    position: absolute;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: u(7);
+    height: 100%;
+    padding: 0 u(12);
+    border-radius: u(16);
+    background: rgb(10 15 28 / 0.82);
+    color: #fff;
+    font: 600 u(12.5) var(--s-title);
+    white-space: nowrap;
+    transform: translateX(-50%);
+    transition: opacity 0.25s;
+  }
+  span:last-child {
+    opacity: 0;
+
+    svg {
+      color: #6fdc8c;
+    }
+  }
+  svg {
+    width: u(16);
+    height: u(16);
+  }
+  // One after the other: the two never overlap.
+  &.found span:first-child {
+    opacity: 0;
+    transition-duration: 0.12s;
+  }
+  &.found span:last-child {
+    opacity: 1;
+    transition-delay: 0.15s;
+  }
+}
+.d-stage .l-send-cote {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: $accent;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 u(2) rgb(0 0 0 / 0.7));
+  opacity: 0;
+  transition: opacity 0.2s;
+
+  &.on {
+    opacity: 1;
+    transition: opacity 0.3s calc(var(--beat) * 0.5);
+  }
+}
+.d-stage .l-send-mm {
+  position: absolute;
+  padding: u(3) u(9);
+  border-radius: u(7);
+  background: $accent;
+  color: #14170a;
+  font: 700 u(16) var(--s-mono);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.2s;
+
+  &.on {
+    opacity: 1;
+    transition: opacity 0.3s calc(var(--beat) * 0.5);
+  }
+}
+.d-stage .l-send-fits {
+  position: absolute;
+  left: 50%;
+  bottom: u(98);
+  display: flex;
+  align-items: center;
+  gap: u(8);
+  padding: u(9) u(16);
+  border-radius: u(22);
+  background: $accent;
+  color: #14170a;
+  font: 700 u(19) var(--s-title);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.5);
+  transition: opacity 0.2s, transform 0.3s;
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke-width: 3.5;
+  }
+  &.on {
+    opacity: 1;
+    transform: translateX(-50%);
+    transition: opacity 0.2s calc(var(--beat) * 0.7), transform 0.4s $ease calc(var(--beat) * 0.7);
+  }
+}
+.d-stage .l-send-radar {
+  position: absolute;
+  top: u(56);
+  right: u(12);
+  width: u(64);
+  height: u(64);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgb(10 15 28 / 0.82);
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  &.on {
+    opacity: 1;
+  }
+  > svg {
+    position: absolute;
+    left: u(20);
+    top: u(20);
+    width: u(22);
+    height: u(22);
+    color: $accent;
+  }
+  > i {
+    position: absolute;
+    inset: 0;
+    transition: rotate var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
+  }
+  em {
+    position: absolute;
+    left: 50%;
+    bottom: u(2);
+    width: u(9);
+    height: u(15);
+    margin-left: u(-4.5);
+    border: u(1.5) solid #fff;
+    border-radius: u(3);
+    background: $brand;
+  }
+}
+.d-stage .l-send-foot {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: u(8);
+  height: u(86);
+  padding-bottom: u(10);
+}
+.d-stage .l-send-life {
+  padding: u(3) u(11);
+  border-radius: u(11);
+  background: rgb(10 15 28 / 0.82);
+  color: #fff;
+  font: 600 u(12.5) var(--s-title);
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .l-send-shutter {
+  width: u(42);
+  height: u(42);
+  border: u(3) solid #fff;
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgb(255 255 255 / 0.6) content-box;
+  padding: u(3);
+}
+// The phone answers as the thing lands.
+.d-stage .l-send-bump {
+  position: absolute;
+  inset: 0;
+  border: u(6) solid $brand;
+  border-radius: u(30);
+  opacity: 0;
+
+  &.on {
+    animation: l-send-flash calc(var(--beat) * 0.9) ease-out;
+  }
+}
+.d-stage .l-send-shadow {
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgb(0 0 0 / 0.28);
+  filter: blur(u(5));
+}
+.d-stage .l-send-turn {
+  z-index: 8;
+  stroke: $brand;
+  stroke-width: 7;
+}
+
+// ---- between the two screens
+.d-stage .l-send-edge {
+  z-index: 8;
+}
+// The phone answers once the card is near.
+.d-stage .s-o.l-send-edge--answer {
+  transition-delay: calc(var(--beat) * 0.35);
+}
+.d-stage .l-send-wave {
+  z-index: 9;
+
+  &::before,
+  &::after {
+    width: u(230);
+    height: u(230);
+    margin: u(-115);
+    border-width: u(4);
+    corner-shape: round;
+  }
+}
+.d-stage .l-send-wave.on::before {
+  animation: s-ring var(--beat) ease-out calc(var(--beat) * 0.25) both;
+}
+.d-stage .l-send-wave.on::after {
+  animation: s-ring var(--beat) ease-out calc(var(--beat) * 0.45) both;
+}
+.d-stage .l-send-wave--in.on::before {
+  animation-delay: calc(var(--beat) * 0.45);
+}
+.d-stage .l-send-wave--in.on::after {
+  animation-delay: calc(var(--beat) * 0.65);
+}
+
+// ---- the card
+.d-stage .l-send-card {
+  z-index: 40;
+  overflow: clip;
+  border-radius: u(12);
+  outline: u(2) solid $brand;
+  background: $app;
+  box-shadow: 0 u(4) u(8) rgb(0 0 0 / 0.3);
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    left: u(8);
+    bottom: u(7);
+    padding: u(2) u(8);
+    border-radius: u(7);
+    background: #13181b;
+    color: #eef1f2;
+    font: 600 u(12) var(--s-mono);
+    white-space: nowrap;
+    transition: opacity 0.3s;
+  }
+  &.up {
+    box-shadow: 0 u(26) u(40) rgb(0 0 0 / 0.6);
+  }
+  // Over the view it is the view: no edge of its own.
+  &.home {
+    outline-color: transparent;
+    box-shadow: none;
+
+    span {
+      opacity: 0;
+    }
+  }
+}
+.d-stage .l-send-trail {
+  z-index: 39;
+
+  i {
+    position: absolute;
+    border-radius: 50%;
+    corner-shape: round;
+    background: $brand;
+  }
+}
+@each $n, $size, $alpha, $late in (1, 28, 0.6, 0.08), (2, 20, 0.45, 0.16), (3, 13, 0.3, 0.24) {
+  .d-stage .l-send-trail--#{$n} i {
+    width: u($size);
+    height: u($size);
+    margin: u($size * -0.5);
+    opacity: $alpha;
+  }
+  .d-stage .s-o.l-send-trail--#{$n} {
+    transition-delay: calc(var(--beat) * #{$late});
+  }
+}
+.d-stage .l-send-hold {
+  z-index: 46;
+
+  svg {
+    position: absolute;
+    width: u(74);
+    height: u(74);
+    margin: u(-37);
+    rotate: -90deg;
+  }
+  circle {
+    stroke: $brand;
+    stroke-width: 6;
+    stroke-dasharray: 176;
+    stroke-dashoffset: 176;
+  }
+  &.on circle {
+    animation: l-send-fill calc(var(--beat) * 0.55) linear calc(var(--beat) * 0.6) forwards;
+  }
+}
+.d-stage .l-send-tap {
+  z-index: 45;
+
+  i {
+    position: absolute;
+    width: u(120);
+    height: u(120);
+    margin: u(-60);
+    border: u(4) solid $brand;
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.on i {
+    animation: s-ring calc(var(--beat) * 0.7) ease-out;
+  }
+  &.on i + i {
+    animation-delay: calc(var(--beat) * 0.2);
+  }
+}
+.d-stage .l-send-finger {
+  z-index: 50;
+
+  .s-pointer__touch {
+    width: u(38);
+    height: u(38);
+    margin: u(-19);
+    border-width: u(3);
+  }
+}
+
+@keyframes l-send-hum {
+  to {
+    opacity: 0.65;
+  }
+}
+@keyframes l-send-steam {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+@keyframes l-send-nudge {
+  to {
+    transform: translateX(u(4));
+  }
+}
+@keyframes l-send-flash {
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes l-send-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

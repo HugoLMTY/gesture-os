@@ -1,0 +1,591 @@
+// ApartScene.vue (the hidden day): every rule starts with `.d-stage` and uses the prefix `l-apart-`.
+@use 'lab-kit' as *;
+
+$steel: #45586c;
+$wood: #2b2320;
+$warm: #ffc66b;
+
+// ---- the night that is left
+.d-stage .l-apart-lamp {
+  .cone {
+    stroke: none;
+  }
+  .rod {
+    stroke: $steel;
+    stroke-width: 7;
+  }
+  .head,
+  .base {
+    fill: $steel;
+    stroke: none;
+  }
+}
+.d-stage .l-apart-mug svg {
+  width: 100%;
+  overflow: visible;
+
+  .cup {
+    fill: color-mix(in srgb, $brand 45%, $app);
+    stroke: none;
+  }
+  .handle {
+    stroke: color-mix(in srgb, $brand 45%, $app);
+    stroke-width: 7;
+  }
+  .coffee {
+    fill: #3a2618;
+    stroke: #6b4a30;
+  }
+}
+.d-stage .l-apart-note {
+  display: grid;
+  place-items: center;
+  border-radius: u(4);
+  background: $accent;
+  color: #14170a;
+  font: 650 u(13) var(--s-title);
+  white-space: nowrap;
+}
+.d-stage .l-apart-iron svg {
+  width: 100%;
+  overflow: visible;
+
+  .tip {
+    stroke: #c9d0d8;
+    stroke-width: 4;
+  }
+  .grip {
+    stroke: color-mix(in srgb, $accent 60%, $app);
+    stroke-width: 14;
+  }
+  .stand {
+    stroke: $steel;
+    stroke-width: 5;
+  }
+  .smoke {
+    stroke: rgb(230 244 250 / 0.3);
+    stroke-width: 3;
+    animation: l-apart-smoke 3.2s ease-in-out infinite;
+  }
+}
+.d-stage .l-apart-clock {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: u(4);
+  border: u(3) solid #222d3d;
+  border-radius: u(14);
+  background: #070b10;
+
+  b {
+    color: #ff8d7d;
+    font: 650 u(34) / 1 var(--s-mono);
+  }
+  i {
+    font-style: normal;
+    animation: l-apart-blink 1.2s steps(1) infinite;
+  }
+  span {
+    color: #99a4aa;
+    font: 500 u(12) var(--s-mono);
+    white-space: nowrap;
+  }
+}
+.d-stage .l-apart-bench {
+  border-top: u(8) solid #4a3a30;
+  background: $wood;
+}
+.d-stage .l-apart-stand {
+  background: #1b2126;
+  clip-path: polygon(34% 0, 66% 0, 68% 55%, 100% 72%, 100% 100%, 0 100%, 0 72%, 32% 55%);
+}
+.d-stage .l-apart-lens {
+  border: u(3) solid #39434a;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #0a0d10;
+
+  &.on {
+    background: #6fdc8c;
+    box-shadow: 0 0 u(12) u(2) rgb(111 220 140 / 0.6);
+  }
+}
+
+.d-stage .l-apart-mat {
+  border: u(2) solid #2c5a50;
+  border-radius: u(12);
+  background: #16322e;
+  box-shadow: inset 0 0 0 u(7) #16322e, inset 0 0 0 u(8) #2c5a50;
+}
+.d-stage .l-apart-driver {
+  overflow: visible;
+
+  rect {
+    fill: color-mix(in srgb, $accent 65%, $app);
+    stroke: none;
+  }
+  .shaft {
+    stroke: #c9d0d8;
+    stroke-width: 5;
+  }
+}
+.d-stage .l-apart-unused {
+  display: grid;
+  place-items: center;
+  border-radius: u(4);
+  background: #e6f4fa;
+  color: #0a0f1c;
+  font: 650 u(13) var(--s-title);
+  white-space: nowrap;
+}
+.d-stage .l-apart-spare {
+  stroke: #8d99a6;
+  stroke-width: 3;
+
+  circle {
+    fill: #c9d0d8;
+    stroke: none;
+  }
+}
+
+// ---- the dimension between the hands
+.d-stage .l-apart-cote {
+  color: $brand;
+
+  b {
+    position: absolute;
+    top: u(-13);
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: u(9);
+    height: u(27);
+    padding: 0 u(13);
+    border: u(1.5) solid $brand;
+    border-radius: u(14);
+    background: #10263a;
+    color: #e6f4fa;
+    font: 600 u(13) var(--s-title);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  em {
+    min-width: u(44);
+    color: $light;
+    font: 700 u(15) var(--s-mono);
+    font-style: normal;
+    text-align: right;
+  }
+}
+.d-stage .l-apart-cote__line {
+  position: absolute;
+  inset: 0 0 auto;
+  height: u(2);
+  background: $brand;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: u(-7);
+    width: u(2.5);
+    height: u(16);
+    background: $brand;
+  }
+  &::before {
+    left: 0;
+  }
+  &::after {
+    right: 0;
+  }
+}
+.d-stage .l-apart-cote__drop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-left: u(1.5) dashed color-mix(in srgb, $brand 65%, transparent);
+
+  &--end {
+    right: 0;
+    left: auto;
+  }
+}
+
+// ---- the turn
+.d-stage .l-apart-arc {
+  svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  path {
+    stroke-width: 6;
+  }
+  .rail {
+    stroke: rgb(111 168 255 / 0.22);
+  }
+  .head {
+    stroke: $brand;
+  }
+  .fill {
+    stroke: $light;
+    stroke-dasharray: 100 100;
+    stroke-dashoffset: 100;
+  }
+  &.on .fill {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
+  }
+  b {
+    position: absolute;
+    top: u(20);
+    left: 50%;
+    color: $light;
+    font: 700 u(17) var(--s-mono);
+    transform: translateX(-50%);
+  }
+}
+
+// ---- labels
+.d-stage .l-apart-leads {
+  g {
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  g.on {
+    opacity: 1;
+    // Once the part has left.
+    transition: opacity 0.3s calc(var(--beat) * 0.3);
+  }
+  line,
+  path {
+    stroke: $light;
+    stroke-width: 1.6;
+  }
+  circle {
+    fill: $light;
+    stroke: none;
+  }
+  .l-apart-dim.on {
+    transition-delay: calc(var(--beat) * 0.75);
+  }
+}
+.d-stage .l-apart-tag {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 1px solid $light;
+  border-radius: u(8);
+  background: #10263aee;
+  color: #e6f4fa;
+  font: 600 u(13.5) var(--s-title);
+  white-space: nowrap;
+  transition: background-color 0.3s, color 0.3s, border-color 0.3s;
+
+  &.on {
+    animation: l-apart-pop calc(var(--beat) * 0.5) $ease calc(var(--beat) * 0.3) backwards;
+  }
+  &.hot {
+    border-color: $brand;
+    background: $brand;
+    color: #04163a;
+  }
+}
+.d-stage .l-apart-mm {
+  display: grid;
+  place-items: center;
+  border-radius: u(6);
+  background: $light;
+  color: #04163a;
+  font: 700 u(14) var(--s-mono);
+}
+
+// ---- the echoes
+.d-stage .l-apart-echo {
+  i {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 50%;
+    corner-shape: round;
+  }
+}
+.d-stage .l-apart-echo__halo {
+  width: u(46);
+  height: u(46);
+  margin: u(-23);
+  background: color-mix(in srgb, $brand 28%, transparent);
+  animation: l-apart-breathe 2.4s ease-in-out infinite;
+}
+.d-stage .l-apart-echo__dot {
+  width: u(18);
+  height: u(18);
+  margin: u(-9);
+  border: u(3) solid #fff;
+  background: $brand;
+  transition: transform 0.3s;
+}
+.d-stage .l-apart-echo__ring {
+  width: u(36);
+  height: u(36);
+  margin: u(-18);
+  border: u(3) solid $brand;
+  opacity: 0;
+  transform: scale(1.9);
+  transition: transform calc(var(--beat) * 0.5), opacity 0.3s;
+}
+.d-stage .l-apart-echo__ripple {
+  width: u(100);
+  height: u(100);
+  margin: u(-50);
+  border: u(4) solid $brand;
+  opacity: 0;
+}
+.d-stage .l-apart-echo.pinch {
+  .l-apart-echo__dot {
+    transform: scale(0.8);
+  }
+  .l-apart-echo__ring {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-stage .l-apart-echo.ring .l-apart-echo__ripple {
+  animation: s-ring calc(var(--beat) * 0.8) ease-out calc(var(--beat) * 0.5);
+}
+.d-stage .l-apart-trail {
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: color-mix(in srgb, $brand 45%, transparent);
+    clip-path: polygon(0 42%, 100% 0, 100% 100%, 0 58%);
+    transform-origin: 100% 50%;
+    opacity: 0;
+  }
+  &.on i {
+    animation: l-apart-trail var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1) both;
+  }
+}
+
+// ---- the tablet and what reaches it
+.d-stage .l-apart-tablet {
+  outline-color: #313c46;
+  background: #111a2b;
+  color: #e6f4fa;
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: u(6);
+    height: u(58);
+    padding-top: u(10);
+    border-bottom: 1px solid #28405a;
+
+    em {
+      font: 600 u(14) var(--s-title);
+      font-style: normal;
+    }
+  }
+  ul {
+    display: grid;
+    gap: u(3);
+    margin: 0;
+    padding: u(6) u(7);
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: u(7);
+    height: u(30);
+    padding: 0 u(6);
+    border-radius: u(8);
+    color: #7f8ea0;
+    font: 600 u(13) var(--s-title);
+    white-space: nowrap;
+    transition: color 0.3s, background-color 0.3s;
+
+    em {
+      margin-left: auto;
+      font: 500 u(11.5) var(--s-mono);
+      font-style: normal;
+    }
+    span {
+      display: grid;
+      place-items: center;
+      width: u(16);
+      height: u(16);
+      border: u(1.5) solid #4b6079;
+      border-radius: u(5);
+      transition: background-color 0.25s, border-color 0.25s;
+    }
+    svg {
+      width: u(12);
+      height: u(12);
+      stroke: #04163a;
+      stroke-width: 3.6;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+  }
+  li.on {
+    color: #e6f4fa;
+
+    span {
+      border-color: $brand;
+      background: $brand;
+    }
+    svg {
+      opacity: 1;
+    }
+  }
+  li.new {
+    background: color-mix(in srgb, $brand 26%, transparent);
+  }
+  // It is ticked when the copy gets there.
+  li.new,
+  li.new span,
+  li.new svg {
+    transition-delay: calc(var(--beat) * 0.8);
+  }
+  p {
+    margin: 0 u(7);
+    padding: u(7) 0;
+    border-radius: u(8);
+    background: $light;
+    color: #04163a;
+    font: 700 u(11.5) var(--s-mono);
+    text-align: center;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(#{u(8)});
+    transition: opacity 0.25s, transform 0.3s;
+
+    &.on {
+      opacity: 1;
+      transform: none;
+      transition-delay: calc(var(--beat) * 0.7);
+    }
+  }
+}
+.d-stage .l-apart-count {
+  display: inline-block;
+  overflow: clip;
+  min-width: u(22);
+  text-align: right;
+
+  b {
+    display: block;
+    color: $light;
+    font: 700 u(32) / 1.15 var(--s-mono);
+    animation: l-apart-roll 0.35s $ease;
+  }
+}
+.d-stage .l-apart-edge {
+  z-index: 8;
+}
+.d-stage .l-apart-fly {
+  z-index: 45;
+
+  i {
+    position: absolute;
+    width: u(18);
+    height: u(18);
+    margin: u(-9);
+    border: u(3) solid #fff;
+    border-radius: u(5);
+    background: $brand;
+    opacity: 0;
+
+    // Seen only on the way.
+    &.on {
+      animation: l-apart-fly var(--beat) linear both;
+    }
+  }
+}
+.d-stage .l-apart-wave {
+  z-index: 44;
+
+  &::before,
+  &::after {
+    width: u(70);
+    height: u(70);
+    margin: u(-35);
+    border-width: u(3);
+    corner-shape: round;
+  }
+  &.on::before,
+  &.on::after {
+    animation: s-ring calc(var(--beat) * 0.6) ease-out calc(var(--beat) * 0.8);
+  }
+  &.on::after {
+    animation-delay: calc(var(--beat) * 0.95);
+  }
+}
+
+@keyframes l-apart-breathe {
+  50% {
+    transform: scale(1.2);
+    opacity: 0.6;
+  }
+}
+@keyframes l-apart-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes l-apart-smoke {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+}
+@keyframes l-apart-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes l-apart-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  70% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.6);
+    opacity: 0;
+  }
+}
+@keyframes l-apart-roll {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes l-apart-fly {
+  0%,
+  10% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}

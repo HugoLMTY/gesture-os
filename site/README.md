@@ -23,7 +23,9 @@ npm run dev
   another place, with a scene of their own: the first plays the moment's scene (`src/scenes/<Name>Scene.vue`), the others
   a scene loaded when chosen (`src/scenes/<hour>/`), and each scene has its sheet, `src/css/day-<name>.scss`. A scene
   exports its `score` (`beats`, `rest`, `pace`, `close`); the people file repeats it for a scene that is loaded later,
-  and `src/people/people.test.ts` checks the two agree. `src/jets/` (`/jets.html`, dev only) is where drafts are tried.
+  and `src/people/people.test.ts` checks the two agree.
+  In a wide and tall enough window (`src/css/day-frame.scss`) the scene sits in a framed panel, the people are tabs on
+  its top edge and the chosen one's line is at their right.
 - `src/scenes/`: one drawing per scene. A scene is a list of beats played in a loop (`src/stage/beats.ts`), and CSS does
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
 - `src/css/ground.scss`: the grounds, a dot or line grid over a light grain (noise in an inline SVG, gone when more

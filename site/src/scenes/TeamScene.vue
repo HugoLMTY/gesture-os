@@ -174,13 +174,13 @@ const screens = computed(() => {
   return [
     { id: 'wall' as const, x: 14, y: 12, w: 610, h: 420, view: [-5.7, 0] as Point, zoom: 1.17, depth: 'd-z1', finger: [0, 0] as Point, down: false, name: '', color: '' },
     device('lin', 646, 10, 340, 248, 38, linView.value, 1.03, linHolds.value),
-    device('sam', 770, 272, 196, 244, 38, samView.value, 1.1, is('there')),
+    device('sam', 770, 272, 196, 236, 38, samView.value, 1.1, is('there')),
   ]
 })
 
 const frames = computed(() => [
   { id: 'lin', icon: Tablet, color: 'var(--s-blue)', view: linView.value, size: [330, 204] as Point },
-  { id: 'sam', icon: Smartphone, color: 'var(--s-mint)', view: samView.value, size: [178, 187] as Point },
+  { id: 'sam', icon: Smartphone, color: 'var(--s-mint)', view: samView.value, size: [178, 180] as Point },
 ])
 
 // On its own screen a person is a finger: the others see a pointer.

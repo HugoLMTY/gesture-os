@@ -15,7 +15,7 @@ import Screen from './walls/Screen.vue'
 
 const link = linkScreens(locale.value)
 
-const FIRST = { en: 'Milk, bread, coffee. Send this to the kitchen.', fr: 'Lait, pain, café. Envoyez-moi à la cuisine.' }
+const FIRST = { en: 'We are out of milk and bread, can you let the kitchen know?', fr: 'Il n’y a plus de lait ni de pain, vous pouvez prévenir la cuisine ?' }
 const first = link.screens.living.notes.create({ text: FIRST[locale.value], at: NOTE_PLACE })!
 
 watch(locale, (now, before) => {

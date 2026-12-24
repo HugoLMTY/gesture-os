@@ -24,8 +24,8 @@
       <section id="examples" class="d-try c-examples">
         <h2>{{ fr ? 'Exemples à copier' : 'Examples to copy' }}</h2>
         <p>{{ fr
-          ? 'Deux petits écrans reliés, dans l’esprit du mur de HomeSku. Rangez les widgets, ouvrez une application, envoyez le post-it à l’autre écran. Chaque partie tient dans un petit fichier : copiez-le.'
-          : 'Two small screens, linked, in the spirit of HomeSku’s wall. Arrange the widgets, open an application, send the note to the other screen. Each part is a short file: copy it.' }}</p>
+          ? 'Voici deux petits écrans reliés, inspirés du mur de HomeSku. Vous pouvez y déplacer les widgets, ouvrir une application ou envoyer le post-it d’un écran à l’autre, et le code de chaque partie est assez court pour être repris dans votre projet.'
+          : 'Here are two small linked screens, inspired by HomeSku’s wall. You can move their widgets around, open an application or send the sticky note from one to the other, and the code of each part is short enough to reuse in your own project.' }}</p>
         <div class="c-live"><DemoBoundary :load="walls" /></div>
         <ul class="c-sources">
           <li v-for="s in SOURCES" :key="s.file">

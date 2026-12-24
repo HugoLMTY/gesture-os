@@ -17,7 +17,7 @@
       <a class="d-cta d-cta--quiet" :href="`${REPO}/blob/main/docs/community.md`" target="_blank" rel="noopener">{{ fr ? 'Le guide (en anglais)' : 'The guide' }}</a>
       <a class="d-cta d-cta--quiet" :href="`${REPO}/blob/main/docs/apps.md`" target="_blank" rel="noopener">{{ fr ? 'Le contrat d’une application (en anglais)' : 'The application contract' }}</a>
     </div>
-    <p class="c-next">{{ fr ? 'Publier un widget : pas encore possible.' : 'Publishing a widget is not possible yet.' }}</p>
+    <p class="c-next">{{ fr ? 'Pour l’instant, seules les applications peuvent être publiées. Les widgets viendront ensuite.' : 'Only applications can be published for now, and widgets will come later.' }}</p>
 
     <h3 id="show" class="c-show">{{ fr ? 'Montrez votre projet' : 'Show your project' }}</h3>
     <p>{{ fr ? 'Un projet construit avec GestureOS a sa fiche : un fichier JSON, relu avant d’être publié.' : 'A project built with GestureOS has its card: one JSON file, reviewed before it goes online.' }}</p>

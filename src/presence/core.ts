@@ -150,8 +150,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isRole = (v: unknown): v is Role => v === 'full' || v === 'comment' || v === 'observer'
 const jsonSize = (v: unknown): number => { try { const s = JSON.stringify(v); return typeof s === 'string' ? s.length : 0 } catch { return Infinity } }
 const idOf = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= PRESENCE_LIMITS.id
-const cssColor = (v: unknown): v is string => typeof v === 'string' && v.length <= PRESENCE_LIMITS.color && /^[#\w(),.%\s/-]+$/.test(v) && v.trim() !== ''
-const hashColor = (id: string): string => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return PALETTE[h % PALETTE.length] }
+/** True for a CSS colour worth writing in a style: short, and made of the characters of a colour only. */
+export const isCssColor = (v: unknown): v is string => typeof v === 'string' && v.length <= PRESENCE_LIMITS.color && /^[#\w(),.%\s/-]+$/.test(v) && v.trim() !== ''
+const cssColor = isCssColor
+/** The colour a screen gets when it says none: the same for one peer id everywhere. */
+export const peerColor = (id: string): string => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return PALETTE[h % PALETTE.length] }
+const hashColor = peerColor
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 /** Most recipients one transport message names (`MAX_RECIPIENTS`): a larger audience is sent in several messages. */
 const CHUNK = MAX_RECIPIENTS

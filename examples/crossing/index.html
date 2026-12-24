@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS cursor crossing demo (experimental)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: light dark; --bg: #f4f5f7; --card: #fff; --fg: #171b26; --muted: #606a80; --line: #d9dde6; --accent: #3d6be5; --ink: #fff }
+    @media (prefers-color-scheme: dark) { :root { --bg: #12161f; --card: #1a2030; --fg: #e8ecf4; --muted: #8d99b8; --line: #2c344a; --accent: #8fb4ff; --ink: #0a1730 } }
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: var(--fg); background: var(--bg); overflow: hidden; user-select: none }
+    header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 20px; min-height: 44px }
+    header span { color: var(--muted) }
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 20px 40px; align-content: start }
+    section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px }
+    h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em }
+    button { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 999px; min-height: 40px; padding: 0 18px }
+    /* :hover and :active do not follow a guest's synthetic events: mirror them with data-gos-air */
+    button:hover, button[data-gos-air] { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent) }
+    button:active, button[data-gos-air="down"] { background: var(--accent); color: var(--ink) }
+    input[type="range"] { width: 100%; accent-color: var(--accent) }
+    #pad { position: relative; height: 130px; border: 1px dashed var(--line); border-radius: 10px }
+    #box { position: absolute; left: 10px; top: 10px; width: 64px; height: 64px; border-radius: 14px; background: var(--accent); color: var(--ink); display: grid; place-items: center; touch-action: none }
+    #list { height: 130px; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 10px }
+    #list li { padding: 8px 12px; border-bottom: 1px solid var(--line) }
+    /* A drawn cursor must be invisible to the hit test, or the guest's pointer would hit its own picture. */
+    .guest { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 10; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%)) }
+    .guest svg { display: block }
+    .guest b { position: absolute; left: 14px; top: 20px; white-space: nowrap; font-size: 12px; font-weight: 600; color: #fff; padding: 2px 8px; border-radius: 999px }
+    #hint { position: fixed; z-index: 9; pointer-events: none; display: none; background: color-mix(in srgb, var(--accent) 25%, transparent) }
+    #hint.left, #hint.right { top: 0; bottom: 0; width: 8px }
+    #hint.top, #hint.bottom { left: 0; right: 0; height: 8px }
+    #hint.left { left: 0 } #hint.right { right: 0 } #hint.top { top: 0 } #hint.bottom { bottom: 0 }
+    #hint span { position: absolute; white-space: nowrap; background: var(--fg); color: var(--bg); padding: 3px 10px; border-radius: 999px; font-size: 12px }
+    #hint.right span { right: 14px; top: calc(var(--pos) * 100%) }
+    #hint.left span { left: 14px; top: calc(var(--pos) * 100%) }
+    #hint.top span { top: 14px; left: calc(var(--pos) * 100%) }
+    #hint.bottom span { bottom: 14px; left: calc(var(--pos) * 100%) }
+    #away { position: fixed; z-index: 9; left: 0; right: 0; bottom: 10px; margin: auto; width: max-content; max-width: 90%; pointer-events: none; display: none; background: var(--fg); color: var(--bg); padding: 6px 14px; border-radius: 999px }
+  </style>
+</head>
+<body>
+  <!-- Run `npm run build`, serve the repository root (e.g. `npx serve .`) and open /examples/crossing/ in two windows,
+       or with ?side=left in one and ?side=right in the other. -->
+  <header>
+    <strong id="me"></strong>
+    <button type="button" id="to-left">This screen is on the left</button>
+    <button type="button" id="to-right">This screen is on the right</button>
+    <span id="others">no other screen: open this page in a second window</span>
+  </header>
+  <main>
+    <section>
+      <h2>Buttons</h2>
+      <button type="button" id="one">One: <output>0</output></button>
+      <button type="button" id="two">Two: <output>0</output></button>
+    </section>
+    <section>
+      <h2>Range: <output id="level">20</output></h2>
+      <input type="range" id="range" min="0" max="100" value="20" aria-label="Level">
+    </section>
+    <section>
+      <h2>capturePointer: drag the box</h2>
+      <div id="pad"><div id="box">box</div></div>
+    </section>
+    <section>
+      <h2>Wheel</h2>
+      <ul id="list"></ul>
+    </section>
+  </main>
+  <div id="hint"><span></span></div>
+  <div id="away"></div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

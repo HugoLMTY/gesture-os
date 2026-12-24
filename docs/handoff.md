@@ -14,6 +14,11 @@
 
 ---
 
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/readme/screens-dark.webp">
+  <img src="media/readme/screens-light.webp" alt="A view crosses the edge of one screen to the next, two people see each other's cursors, and a transport links the screens" width="100%">
+</picture></p>
+
 `gesture-os/handoff` takes a view and sends it to another screen (a browser tab, a window, a device running the app),
 where it reappears as an exact copy. By default it is *moved*: the source closes it once the target confirmed. It can be
 *copied*: the source keeps it. The core is pure (no DOM, no network at import time); the link between screens is an

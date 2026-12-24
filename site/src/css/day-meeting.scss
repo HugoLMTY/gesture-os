@@ -1,0 +1,747 @@
+// 18:00, in a meeting (scenes/trip/MeetingScene.vue): a chart goes from the laptop to the wall screen by the edge, then back.
+// Every rule starts with `.d-stage` and uses the prefix `d-jme-`.
+@use 'beyond-mini' as *;
+
+// ---- the clock
+.d-stage .d-jme-clock {
+  stroke: var(--foreground);
+  filter: drop-shadow(0 u(8) u(10) rgb(0 0 0 / 0.18));
+
+  .d-jme-clock__face {
+    fill: var(--card);
+    stroke: #16191b;
+    stroke-width: 6;
+  }
+  .d-jme-clock__tick {
+    stroke-width: 3;
+    opacity: 0.55;
+  }
+  .d-jme-clock__min {
+    stroke-width: 4.5;
+  }
+  .d-jme-clock__hour {
+    stroke-width: 7.5;
+  }
+  .d-jme-clock__sec {
+    stroke: var(--s-coral);
+    stroke-width: 2;
+    transform-origin: 50px 50px;
+    animation: d-jme-turn 12s steps(60) infinite;
+  }
+  .d-jme-clock__pin {
+    fill: var(--s-coral);
+    stroke: none;
+  }
+}
+
+// ---- the screens
+.d-stage .d-jme-wall {
+  background: var(--card);
+}
+.d-stage .d-jme-laptop {
+  border-radius: u(14);
+  background: color-mix(in srgb, var(--s-frame) 45%, var(--card));
+}
+.body--dark .d-stage :is(.d-jme-wall, .d-jme-laptop, .d-jme-remote) {
+  box-shadow: 0 u(30) u(60) rgb(0 0 0 / 0.35);
+  outline-color: #737d86;
+}
+
+.d-stage .d-jme-agenda {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: u(10);
+  padding: 0 u(90);
+  transition: opacity 0.3s ease calc(var(--beat) * 0.2), transform var(--beat) $ease;
+
+  p {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: u(8);
+  }
+  b {
+    font: 650 u(32) / 1.2 var(--s-title);
+  }
+  em {
+    font: 600 u(22) var(--s-mono);
+    opacity: 0.55;
+  }
+  span {
+    display: flex;
+    align-items: center;
+    gap: u(16);
+    height: u(48);
+    padding: 0 u(16);
+    border-radius: u(12);
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    font: 600 u(23) / 1 var(--s-sans);
+  }
+  i {
+    display: grid;
+    place-items: center;
+    width: u(30);
+    height: u(30);
+    border: u(2.5) solid color-mix(in srgb, var(--foreground) 30%, transparent);
+    border-radius: 50%;
+    corner-shape: round;
+    font: 650 u(15) / 1 var(--s-sans);
+    font-style: normal;
+  }
+  svg {
+    width: u(18);
+    height: u(18);
+    stroke-width: 3.5;
+  }
+  .done {
+    opacity: 0.55;
+  }
+  .now {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+
+    i {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+      animation: d-jme-breathe 1.3s ease-in-out infinite alternate;
+    }
+  }
+}
+.d-stage .d-jme-agenda--off {
+  opacity: 0;
+  transform: scale(0.94);
+  transition-delay: calc(var(--beat) * 0.3), 0s;
+}
+
+.d-stage .d-jme-notes {
+  position: absolute;
+  top: u(14);
+  left: u(14);
+  display: grid;
+  gap: u(9);
+  width: u(142);
+
+  b {
+    font: 650 u(20) / 1.2 var(--s-title);
+  }
+  span {
+    display: flex;
+    align-items: center;
+    gap: u(9);
+    height: u(27);
+    padding: 0 u(6);
+    border-radius: u(8);
+    font: 600 u(15) / 1 var(--s-sans);
+  }
+  i {
+    display: grid;
+    place-items: center;
+    width: u(16);
+    height: u(16);
+    border: u(2) solid color-mix(in srgb, var(--foreground) 35%, transparent);
+    border-radius: u(5);
+  }
+  svg {
+    width: u(12);
+    height: u(12);
+    stroke-width: 4;
+  }
+  .done {
+    opacity: 0.55;
+  }
+  .now {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  // The caret of a note being written.
+  em {
+    width: u(2.5);
+    height: u(16);
+    margin-left: u(-5);
+    background: var(--primary);
+    animation: d-jme-caret 1s steps(2, jump-none) infinite alternate;
+  }
+}
+// Where the chart was: a dashed place, then what it says once the chart is on the wall.
+.d-stage .d-jme-slot {
+  position: absolute;
+  top: u(8);
+  left: u(170);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: u(9);
+  width: u(275);
+  height: u(148);
+  border: u(2.5) dashed color-mix(in srgb, var(--foreground) 28%, transparent);
+  border-radius: u(14);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+
+  > svg,
+  b,
+  span {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  > svg {
+    width: u(30);
+    height: u(30);
+    color: var(--primary);
+  }
+  b {
+    font: 650 u(17) / 1.2 var(--s-title);
+  }
+  span {
+    display: flex;
+    align-items: center;
+    gap: u(7);
+    height: u(34);
+    padding: 0 u(16);
+    border-radius: u(17);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 650 u(15) / 1 var(--s-sans);
+    transition: opacity 0.3s ease, transform 0.2s ease calc(var(--beat) * 0.5);
+
+    svg {
+      width: u(17);
+      height: u(17);
+      stroke-width: 2.4;
+    }
+  }
+  span.press {
+    transform: scale(0.9);
+  }
+}
+.d-stage .d-jme-slot--on {
+  opacity: 1;
+}
+.d-stage .d-jme-slot--gone {
+  > svg,
+  b,
+  span {
+    opacity: 1;
+    transition-delay: calc(var(--beat) * 0.6), calc(var(--beat) * 0.5);
+  }
+}
+
+.d-stage .d-jme-base {
+  border-radius: 0 0 u(16) u(16);
+  background: color-mix(in srgb, var(--foreground) 22%, var(--card));
+  box-shadow: 0 u(8) u(14) rgb(0 0 0 / 0.25);
+}
+.d-stage .d-jme-table {
+  border-radius: u(12);
+  background: color-mix(in srgb, var(--s-coral) 38%, #3b2a20);
+  box-shadow: inset 0 u(5) 0 rgb(255 255 255 / 0.16);
+}
+.d-stage .d-jme-mug {
+  b {
+    position: absolute;
+    inset: u(10) u(6) 0 0;
+    border-radius: u(4) u(4) u(10) u(10);
+    background: var(--s-mint);
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: u(5);
+      left: 100%;
+      width: u(8);
+      height: u(11);
+      border: u(3.5) solid var(--s-mint);
+      border-left: 0;
+      border-radius: 0 u(9) u(9) 0;
+    }
+  }
+  i {
+    position: absolute;
+    top: u(-10);
+    left: u(8);
+    width: u(3.5);
+    height: u(14);
+    border-radius: u(2);
+    background: var(--card);
+    animation: d-jme-steam 2.6s ease-in-out infinite;
+
+    & + i {
+      left: u(17);
+      animation-delay: -1.3s;
+    }
+  }
+}
+
+// ---- the tablet
+.d-stage .d-jme-remote {
+  border-radius: u(14);
+  background: var(--card);
+
+  > b {
+    position: absolute;
+    top: u(10);
+    left: u(13);
+    display: flex;
+    align-items: center;
+    gap: u(8);
+    font: 650 u(16) / 1.2 var(--s-title);
+
+    i {
+      width: u(9);
+      height: u(9);
+      border-radius: 50%;
+      corner-shape: round;
+      background: color-mix(in srgb, var(--foreground) 25%, transparent);
+      transition: background-color 0.3s ease;
+    }
+  }
+}
+// The wall has the chart: the tablet is linked to it.
+.d-stage .d-jme-remote--live > b i {
+  background: var(--s-mint);
+  animation: d-jme-breathe 0.9s ease-in-out infinite alternate;
+}
+.d-stage .d-jme-remote__bars {
+  position: absolute;
+  inset: u(34) u(10) u(6);
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: end;
+
+  span {
+    display: grid;
+    justify-items: center;
+    gap: u(3);
+  }
+  i {
+    width: u(17);
+    border-radius: u(4) u(4) 0 0;
+    background: color-mix(in srgb, var(--primary) 32%, var(--card));
+    transition: background-color 0.25s ease calc(var(--beat) * 0.35);
+  }
+  .on i {
+    background: var(--primary);
+  }
+  em {
+    font: 600 u(11) / 1.2 var(--s-sans);
+    font-style: normal;
+  }
+}
+
+// ---- the chart
+.d-stage .d-jme-card {
+  z-index: 30;
+  overflow: clip;
+  border-radius: u(12);
+  background: var(--card);
+  box-shadow: 0 u(3) u(10) rgb(0 0 0 / 0.16);
+  color: var(--card-foreground);
+}
+.d-stage .d-jme-card--up {
+  box-shadow: 0 u(30) u(44) rgb(0 0 0 / 0.36), 0 0 0 u(3) var(--primary);
+}
+.d-stage .d-jme-card--wall {
+  box-shadow: none;
+}
+.d-stage .d-jme-card--wall.d-jme-card--up {
+  box-shadow: 0 u(20) u(34) rgb(0 0 0 / 0.3), 0 0 0 u(2.5) var(--primary);
+}
+.d-stage .d-jme-card__head {
+  display: flex;
+  align-items: center;
+  gap: u(4);
+  height: u(36);
+  padding: 0 u(9) 0 u(7);
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+
+  svg {
+    width: u(16);
+    height: u(16);
+    opacity: 0.45;
+  }
+  b {
+    flex: 1;
+    font: 650 u(18) / 1.2 var(--s-title);
+  }
+  span {
+    padding: u(4) u(8);
+    border-radius: u(11);
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    font: 600 u(13) / 1.1 var(--s-sans);
+  }
+  span.on {
+    background: var(--foreground);
+    color: var(--background);
+  }
+}
+.d-stage .d-jme-plot {
+  position: absolute;
+  inset: u(36) u(14) u(5);
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: end;
+
+  // Two grid lines, at 20 and 40.
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    left: 0;
+    bottom: u(58);
+    border-top: 1px solid var(--s-line);
+  }
+  &::after {
+    bottom: u(98);
+  }
+  span {
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    gap: u(4);
+  }
+  i {
+    width: u(27);
+    border-radius: u(5) u(5) 0 0;
+    background: color-mix(in srgb, var(--primary) 34%, var(--card));
+    transition: background-color 0.3s ease;
+  }
+  em {
+    font: 600 u(13) / 1 var(--s-sans);
+    font-style: normal;
+    opacity: 0.7;
+  }
+  b {
+    padding: u(3) u(6);
+    border-radius: u(7);
+    background: var(--foreground);
+    color: var(--background);
+    font: 700 u(13) / 1.1 var(--s-sans);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(u(7)) scale(0.7);
+    transition: opacity 0.25s ease, transform 0.35s $ease;
+  }
+  .on {
+    i {
+      background: var(--primary);
+    }
+    b {
+      opacity: 1;
+      transform: none;
+    }
+    em {
+      opacity: 1;
+      font-weight: 800;
+    }
+  }
+}
+// The choice changes when the click lands, or when what the tap sent gets there.
+.d-stage .d-jme-plot--late :is(i, b, em) {
+  transition-delay: calc(var(--beat) * 0.8);
+}
+
+// ---- the edges and the rings
+.d-stage .d-jme-edge {
+  z-index: 8;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: u(6);
+    background: var(--primary);
+    box-shadow: 0 0 u(28) u(11) var(--primary);
+    animation: d-jme-glow 1.1s ease-in-out infinite alternate;
+  }
+}
+.d-stage .s-o.d-jme-edge--second {
+  transition-delay: calc(var(--beat) * 0.55);
+}
+.d-stage .s-o.d-jme-edge--off {
+  transition-delay: calc(var(--beat) * 0.7);
+}
+.d-stage .d-jme-wave,
+.d-stage .d-jme-tap {
+  z-index: 29;
+
+  i {
+    position: absolute;
+    border: u(4) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+}
+.d-stage .d-jme-wave i {
+  width: u(460);
+  height: u(460);
+  margin: u(-230);
+}
+.d-stage .d-jme-wave.on i {
+  animation: d-jme-ring calc(var(--beat) * 1.1) ease-out calc(var(--beat) * 0.2);
+}
+.d-stage .d-jme-wave.on i + i {
+  animation-delay: calc(var(--beat) * 0.45);
+}
+.d-stage .d-jme-wave--second.on i {
+  animation-delay: calc(var(--beat) * 0.4);
+}
+.d-stage .d-jme-wave--second.on i + i {
+  animation-delay: calc(var(--beat) * 0.65);
+}
+.d-stage .d-jme-flash {
+  z-index: 32;
+
+  i {
+    position: absolute;
+    inset: u(-10);
+    border: u(6) solid var(--primary);
+    border-radius: u(24);
+    opacity: 0;
+  }
+  &.on i {
+    animation: d-jme-flash calc(var(--beat) * 0.55) ease-out calc(var(--beat) * 0.85);
+  }
+}
+
+.d-stage .d-jme-tap {
+  z-index: 45;
+
+  i {
+    width: u(70);
+    height: u(70);
+    margin: u(-35);
+  }
+  &.on i {
+    animation: d-jme-ring calc(var(--beat) * 0.6) ease-out calc(var(--beat) * 0.55);
+  }
+  &.on i + i {
+    animation-delay: calc(var(--beat) * 0.75);
+  }
+}
+.d-stage .d-jme-tap--wall {
+  i {
+    width: u(150);
+    height: u(150);
+    margin: u(-75);
+  }
+  &.on i {
+    animation-delay: calc(var(--beat) * 0.85);
+  }
+  &.on i + i {
+    animation-delay: calc(var(--beat) * 1);
+  }
+}
+.d-stage .d-jme-dot {
+  z-index: 46;
+
+  i {
+    position: absolute;
+    width: u(24);
+    height: u(24);
+    margin: u(-12);
+    border: u(3) solid var(--primary-foreground);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+    box-shadow: 0 0 u(18) u(6) var(--primary);
+  }
+  &.on i {
+    animation: d-jme-gone 0.2s ease calc(var(--beat) * 0.95) forwards;
+  }
+}
+
+// ---- the colleagues
+.d-stage .d-jme-mate {
+  z-index: 34;
+  overflow: visible;
+  stroke: none !important;
+
+  path,
+  circle {
+    stroke: none;
+  }
+  .d-jme-mate__body {
+    fill: color-mix(in srgb, var(--s-blue) 38%, #141726);
+  }
+  .d-jme-mate__skin {
+    fill: #b9785a;
+  }
+  .d-jme-mate__hair {
+    fill: #221a2e;
+  }
+}
+.d-stage .d-jme-mate--1 {
+  .d-jme-mate__body {
+    fill: color-mix(in srgb, var(--s-coral) 62%, #2a1520);
+  }
+  .d-jme-mate__breath {
+    animation-delay: -1.7s;
+  }
+}
+.d-stage .d-jme-mate__breath {
+  transform-origin: 75px 160px;
+  animation: d-jme-sway 3.4s ease-in-out infinite alternate;
+}
+.d-stage .d-jme-mate__head {
+  transform-origin: 75px 90px;
+  transition: rotate 0.6s $ease calc(var(--beat) * 0.5), translate 0.6s $ease calc(var(--beat) * 0.5);
+}
+.d-stage .d-jme-mate--looking .d-jme-mate__head {
+  translate: 0 -9px;
+}
+.d-stage .d-jme-mate--looking.d-jme-mate--0 .d-jme-mate__head {
+  rotate: 13deg;
+}
+.d-stage .d-jme-mate--looking.d-jme-mate--1 .d-jme-mate__head {
+  rotate: -13deg;
+}
+
+.d-stage .d-jme-say {
+  z-index: 48;
+  padding: u(9) u(15);
+  border-radius: u(18) u(18) u(4);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 u(8) u(20) rgb(0 0 0 / 0.22);
+  font: 650 u(18) / 1.2 var(--s-title);
+  white-space: nowrap;
+}
+.d-stage .d-jme-finger {
+  z-index: 50;
+
+  .s-pointer__touch {
+    width: u(34);
+    height: u(34);
+    margin: u(-17);
+    border: u(3) solid var(--primary-foreground);
+    background: color-mix(in srgb, var(--s-coral) 80%, transparent);
+  }
+}
+.d-stage .d-jme-name {
+  z-index: 49;
+
+  span {
+    position: absolute;
+    top: u(22);
+    left: u(16);
+    padding: u(2) u(8);
+    border-radius: u(8);
+    background: var(--s-coral);
+    color: #fff;
+    font-size: u(13);
+  }
+}
+.d-stage .d-jme-mouse {
+  z-index: 55;
+
+  svg {
+    width: u(27);
+  }
+  .s-pointer__name {
+    top: u(21);
+    left: u(17);
+    font-size: u(14);
+  }
+}
+.d-stage .d-jme-hold {
+  z-index: 46;
+
+  svg {
+    position: absolute;
+    width: u(58);
+    height: u(58);
+    margin: u(-29);
+    rotate: -90deg;
+  }
+  circle {
+    stroke: var(--primary);
+    stroke-width: 7;
+    stroke-dasharray: 176;
+    stroke-dashoffset: 176;
+  }
+  &.on circle {
+    animation: d-jme-fill calc(var(--beat) * 0.45) linear calc(var(--beat) * 0.6) forwards;
+  }
+}
+
+@keyframes d-jme-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes d-jme-breathe {
+  from {
+    transform: scale(0.85);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}
+@keyframes d-jme-caret {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes d-jme-steam {
+  from {
+    opacity: 0;
+    transform: translateY(u(5));
+  }
+  45% {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(u(-12));
+  }
+}
+@keyframes d-jme-sway {
+  to {
+    transform: scale(1.018, 1.03);
+  }
+}
+@keyframes d-jme-glow {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes d-jme-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.1);
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes d-jme-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes d-jme-gone {
+  to {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+@keyframes d-jme-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

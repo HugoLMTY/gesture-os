@@ -2,7 +2,7 @@
 <template>
   <section id="day" class="d-day" :class="{ 'd-day--lab g-lines': lab, 'd-day--turn': turning }" tabindex="-1" :aria-label="lab ? (fr ? 'Une journée au labo' : 'A day in the lab') : (fr ? 'Une journée' : 'A day')">
     <DayRail :hours="(lab ? LAB : DAY).map((m) => m.hour)" />
-    <article v-for="(m, i) in lab ? LAB : DAY" :key="`${lab}-${i}`" class="d-moment" data-rise-group>
+    <article v-for="(m, i) in lab ? LAB : DAY" :id="`at-${m.hour.replace(':', '')}`" :key="`${lab}-${i}`" class="d-moment" tabindex="-1" data-rise-group>
       <div class="d-moment__text" data-rise-group>
         <!-- Always on its node of the rail: only what is under it rises. -->
         <p class="d-hour" data-rise-off>
@@ -32,7 +32,7 @@
         </div>
       </div>
       <Stage :scene="m.people?.[chosen[i] ?? 0]?.scene ?? m.scene"
-        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id"
+        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id" :pace="m.people?.[chosen[i] ?? 0]?.pace"
         :close="m.people?.[chosen[i] ?? 0]?.close ?? m.close" v-bind="stageOf(m)" />
     </article>
     <p v-if="!lab" class="d-honest">{{ fr

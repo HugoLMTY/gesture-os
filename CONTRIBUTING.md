@@ -69,7 +69,7 @@ The current version lives on `main`. Work for the coming minor version goes to t
 candidate.
 
 A release is a `version` bump: once a version that is not yet on npm is merged into `main`, the workflow publishes it,
-tags it and creates the GitHub release. The details are in [Publishing](README.md#publishing) in the README.
+tags it and creates the GitHub release. The details are in [Publishing](docs/publishing.md).
 
 ## Reporting a bug
 

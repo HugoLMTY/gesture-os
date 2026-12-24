@@ -1,0 +1,544 @@
+// The planetarium at 14:00 (scenes/class/PlanetScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jpl-`.
+@use 'beyond-mini' as *;
+
+$glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+
+// ---- the dome: a dark room in both themes
+.d-stage .d-jpl-dome {
+  overflow: visible;
+  stroke: none;
+
+  .d-jpl-sky {
+    fill: color-mix(in srgb, var(--s-blue) 20%, #0c1022);
+  }
+  .d-jpl-ribs {
+    stroke: rgb(255 255 255 / 0.07);
+    stroke-width: 2;
+  }
+  .d-jpl-rim {
+    stroke: color-mix(in srgb, var(--s-blue) 30%, #39415c);
+    stroke-width: 14;
+  }
+  .d-jpl-lamps {
+    stroke: rgb(255 255 255 / 0.55);
+    stroke-width: 3;
+    stroke-dasharray: 1 46;
+  }
+}
+.body--dark .d-stage .d-jpl-dome .d-jpl-rim {
+  stroke: color-mix(in srgb, var(--s-blue) 40%, #59627f);
+}
+.d-stage .d-jpl-stars {
+  transition: transform var(--beat) $glide;
+
+  circle {
+    fill: #fff;
+    opacity: 0.6;
+  }
+  .twinkle {
+    animation: d-jpl-twinkle 3.1s ease-in-out infinite;
+  }
+}
+@keyframes d-jpl-twinkle {
+  50% {
+    opacity: 0.12;
+  }
+}
+
+// ---- the system
+.d-stage .d-jpl-system {
+  overflow: visible;
+  stroke: none;
+
+  .d-jpl-move {
+    transition:
+      transform var(--beat) $glide,
+      opacity 0.4s ease;
+  }
+  circle,
+  ellipse {
+    transition:
+      opacity 0.3s,
+      stroke 0.3s;
+  }
+}
+.d-stage .d-jpl-orbits ellipse {
+  stroke: rgb(255 255 255 / 0.3);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+
+  &.on {
+    stroke: color-mix(in srgb, var(--s-blue) 45%, #fff);
+    stroke-width: 2.5;
+  }
+}
+// While one planet is close, the others step back.
+.d-stage .d-jpl-system--away {
+  .d-jpl-far,
+  .d-jpl-orbits {
+    opacity: 0.2;
+  }
+}
+.d-stage .d-jpl-sway {
+  animation: d-jpl-sway 4s ease-in-out infinite alternate;
+}
+@keyframes d-jpl-sway {
+  from {
+    transform: translate(calc(var(--dx) * -1), calc(var(--dy) * -1));
+  }
+  to {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+.d-stage .d-jpl-name {
+  fill: #fff;
+  stroke: color-mix(in srgb, var(--s-blue) 20%, #0c1022);
+  stroke-width: 4;
+  paint-order: stroke;
+  font: 600 15px var(--s-sans);
+  text-anchor: middle;
+  opacity: 0;
+  transition: opacity 0.15s;
+
+  &.on {
+    opacity: 1;
+    transition-delay: calc(var(--beat) * 0.55);
+  }
+}
+.d-stage .d-jpl-saturn .d-jpl-name {
+  font-size: 15px;
+}
+
+.d-stage .d-jpl-system {
+  .d-jpl-sun {
+    fill: color-mix(in srgb, var(--s-coral) 22%, #ffd45c);
+  }
+  .d-jpl-corona {
+    fill: rgb(255 204 90 / 0.2);
+    animation: d-jpl-corona 3.6s ease-in-out infinite;
+  }
+  .d-jpl-mercury {
+    fill: #bcb6ae;
+  }
+  .d-jpl-venus {
+    fill: color-mix(in srgb, var(--s-coral) 30%, #ffe2ae);
+  }
+  .d-jpl-earth {
+    fill: var(--s-blue);
+  }
+  .d-jpl-land {
+    fill: var(--s-mint);
+  }
+  .d-jpl-mars {
+    fill: var(--s-coral);
+  }
+  .d-jpl-jupiter {
+    fill: color-mix(in srgb, var(--s-coral) 28%, #f1d6b4);
+  }
+  .d-jpl-jbands {
+    stroke: color-mix(in srgb, var(--s-coral) 55%, #c49a78);
+    stroke-width: 3.4;
+  }
+  .d-jpl-eye {
+    fill: color-mix(in srgb, var(--s-coral), #000 12%);
+  }
+  .d-jpl-uranus {
+    fill: color-mix(in srgb, var(--s-mint) 45%, #c6f1ee);
+  }
+  .d-jpl-neptune {
+    fill: color-mix(in srgb, var(--s-blue) 70%, #8fc4ff);
+  }
+  .d-jpl-globe {
+    fill: #f2d391;
+  }
+}
+@keyframes d-jpl-corona {
+  50% {
+    transform: scale(1.18);
+  }
+}
+.d-stage .d-jpl-moon {
+  animation: d-jpl-turn 4s linear infinite;
+
+  circle {
+    fill: #dfe3ea;
+  }
+}
+@keyframes d-jpl-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.d-stage .d-jpl-band {
+  stroke: color-mix(in srgb, var(--s-coral) 30%, #e0b274);
+  stroke-width: 3.6;
+
+  &--dark {
+    stroke: color-mix(in srgb, var(--s-coral) 45%, #b98a58);
+    stroke-width: 4.4;
+  }
+}
+.d-stage .d-jpl-storm {
+  fill: #fff4d8;
+}
+.d-stage .d-jpl-night {
+  fill: rgb(30 14 40 / 0.3);
+}
+.d-stage .d-jpl-rings path {
+  fill: none;
+  stroke-linecap: butt;
+}
+.d-stage .d-jpl-rings--back {
+  opacity: 0.6;
+}
+.d-stage .d-jpl-ring-a {
+  stroke: #efdcae;
+  stroke-width: 4.6;
+}
+.d-stage .d-jpl-ring-b {
+  stroke: color-mix(in srgb, var(--s-coral) 30%, #d5b686);
+  stroke-width: 2.6;
+}
+.d-stage .d-jpl-hover {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-dasharray: 8 7;
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+    animation: d-jpl-turn 9s linear infinite;
+    transition-delay: calc(var(--beat) * 0.55);
+  }
+}
+.d-stage .d-jpl-return {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-dasharray: 2 10;
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  &.on {
+    opacity: 0.8;
+  }
+}
+
+// ---- words on the dome
+.d-stage .d-jpl-title {
+  display: flex;
+  justify-content: center;
+  color: #fff;
+  font: 650 u(24) / u(30) var(--s-title);
+  white-space: nowrap;
+
+  span {
+    display: grid;
+    justify-items: center;
+  }
+  b {
+    grid-area: 1 / 1;
+  }
+}
+.d-stage .d-jpl-swap-enter-active,
+.d-stage .d-jpl-swap-leave-active {
+  transition: opacity 0.18s;
+}
+// One word leaves before the next comes.
+.d-stage .d-jpl-swap-enter-active {
+  transition-delay: 0.18s;
+}
+.d-stage .d-jpl-swap-enter-from,
+.d-stage .d-jpl-swap-leave-to {
+  opacity: 0;
+}
+.d-stage .d-jpl-card {
+  z-index: 20;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: u(12);
+  padding: u(14) u(18);
+  border-radius: u(18);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 u(16) u(34) rgb(0 0 0 / 0.4);
+  transform-origin: 100% 50%;
+
+  h4 {
+    margin: 0;
+    font: 700 u(36) / 1 var(--s-title);
+  }
+  p {
+    display: flex;
+    align-items: center;
+    gap: u(10);
+    font: 550 u(18) / 1.22 var(--s-sans);
+  }
+  svg {
+    flex: none;
+    width: u(22);
+    height: u(22);
+    stroke: var(--primary);
+  }
+}
+.d-stage .d-jpl-card--in.s-o {
+  transition-delay: calc(var(--beat) * 0.3);
+}
+.d-stage .d-jpl-card__more {
+  opacity: 0;
+  transform: translateY(u(6));
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+}
+
+// ---- the spread
+.d-stage .d-jpl-band-svg,
+.d-stage .d-jpl-trail {
+  overflow: visible;
+}
+.d-stage .d-jpl-stretch {
+  stroke: color-mix(in srgb, var(--s-blue) 45%, #fff);
+  stroke-width: 3;
+  stroke-dasharray: 10 8;
+  transition: d var(--beat) $glide;
+  animation: d-jpl-flow 1.2s linear infinite;
+}
+@keyframes d-jpl-flow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+.d-stage .d-jpl-gauge {
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(8);
+  border-radius: u(17);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 650 u(19) / 1 var(--s-mono);
+  box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.35);
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke: currentColor;
+  }
+}
+.d-stage .d-jpl-trail path {
+  stroke: color-mix(in srgb, var(--s-blue) 45%, #fff);
+  stroke-width: 7;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.d-stage .d-jpl-trail.on path {
+  opacity: 0.85;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: d-jpl-draw var(--beat) $glide backwards;
+}
+.d-stage .d-jpl-trail.on .d-jpl-trail__head {
+  stroke-dasharray: none;
+  animation: d-jpl-appear var(--beat) ease backwards;
+}
+@keyframes d-jpl-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes d-jpl-appear {
+  0%,
+  70% {
+    opacity: 0;
+  }
+}
+
+// ---- the pinches
+.d-stage .d-jpl-pinch {
+  z-index: 62;
+
+  i,
+  span {
+    position: absolute;
+    box-sizing: border-box;
+    width: u(48);
+    height: u(48);
+    margin: u(-24);
+    border: u(4) solid color-mix(in srgb, var(--s-blue) 40%, #fff);
+    border-radius: 50%;
+    corner-shape: round;
+  }
+  i {
+    transition:
+      transform calc(var(--beat) * 0.5) $ease,
+      background-color 0.3s;
+  }
+  span {
+    border-width: u(3);
+    opacity: 0;
+  }
+  &--got i {
+    background: color-mix(in srgb, var(--primary) 55%, transparent);
+    transform: scale(0.55);
+    transition-delay: calc(var(--beat) * 0.5);
+  }
+  &--got span {
+    animation: d-jpl-pulse calc(var(--beat) * 1.1) ease-out calc(var(--beat) * 0.6);
+  }
+}
+@keyframes d-jpl-pulse {
+  from {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.d-stage .d-jpl-land-ring {
+  z-index: 8;
+
+  i {
+    position: absolute;
+    box-sizing: border-box;
+    width: u(110);
+    height: u(110);
+    margin: u(-55);
+    border: u(3) solid color-mix(in srgb, var(--s-blue) 40%, #fff);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.on i {
+    animation: d-jpl-pulse-in var(--beat) ease-out calc(var(--beat) * 0.75);
+
+    &:last-child {
+      animation-delay: calc(var(--beat) * 0.95);
+    }
+  }
+}
+@keyframes d-jpl-pulse-in {
+  from {
+    transform: scale(0.25);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.2);
+    opacity: 0;
+  }
+}
+
+// ---- the hands, lighter than the shared ones: the dome is as dark as they are
+.d-stage .d-jpl-hand {
+  .d-hand__palm {
+    fill: color-mix(in srgb, var(--s-blue) 22%, #67718a);
+  }
+  .d-hand__palm,
+  .d-hand__flesh {
+    stroke: color-mix(in srgb, var(--s-blue) 22%, #67718a);
+  }
+  svg {
+    animation: d-jpl-float 3.4s ease-in-out infinite;
+  }
+}
+.d-stage .d-jpl-hand--b svg {
+  animation-delay: -1.7s;
+}
+@keyframes d-jpl-float {
+  50% {
+    translate: 0 -2%;
+  }
+}
+
+// ---- the room
+.d-stage .d-jpl-seats {
+  z-index: 64;
+  overflow: visible;
+  stroke: none;
+
+  .d-jpl-seat {
+    fill: color-mix(in srgb, var(--s-blue) 12%, #171b2c);
+    stroke: rgb(255 255 255 / 0.2);
+    stroke-width: 2;
+  }
+  .d-jpl-head {
+    fill: #070914;
+    stroke: rgb(255 255 255 / 0.22);
+    stroke-width: 2;
+  }
+}
+.d-stage .d-jpl-cam {
+  z-index: 66;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(9);
+  border: u(2) solid rgb(255 255 255 / 0.25);
+  border-radius: u(16);
+  box-sizing: border-box;
+  background: #16191b;
+  color: #fff;
+  font: 600 u(16) / 1 var(--s-sans);
+  white-space: nowrap;
+
+  i {
+    box-sizing: border-box;
+    width: u(15);
+    height: u(15);
+    border: u(2) solid #fff;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-blue);
+  }
+  span {
+    opacity: 0.5;
+    transition: opacity 0.3s;
+
+    &.on {
+      opacity: 1;
+    }
+    &.on::after {
+      content: '';
+      display: inline-block;
+      width: u(8);
+      height: u(8);
+      margin-left: u(8);
+      border-radius: 50%;
+      corner-shape: round;
+      background: var(--s-mint);
+      animation: d-jpl-twinkle 2.2s ease-in-out infinite;
+    }
+  }
+}
+
+// A phone shows the band from 140 to 860: the few words are drawn larger.
+@media (max-width: 700px) {
+  .d-stage .d-jpl-name,
+  .d-stage .d-jpl-saturn .d-jpl-name {
+    font-size: 20px;
+  }
+  .d-stage .d-jpl-title {
+    font-size: u(30);
+  }
+  .d-stage .d-jpl-card p {
+    font-size: u(21);
+  }
+  .d-stage .d-jpl-gauge {
+    font-size: u(23);
+  }
+  .d-stage .d-jpl-cam {
+    font-size: u(20);
+  }
+}

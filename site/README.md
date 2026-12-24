@@ -2,7 +2,12 @@
 
 A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told as a day in
 five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
-ends with a block for developers. In French and in English. A ruler of time runs down the left of the day (`src/DayRail.vue`):
+ends with a block for developers. In French and in English. It says the same thing as the repository's README, in the
+same order: the promise over the title, the three subjects the library is written for (`src/Beyond.vue`: spatial
+computing, people together on one canvas, a view from one screen to the next, each with a small scene that plays in a
+loop at the head of its card (`src/stage/Mini.vue`, `src/scenes/beyond/`) and pointing at the hour of the day or the
+demo that shows it, and a line on what ships today), the projects that run on it before the code (`src/Built.vue`,
+the first four cards of the Community page). When the README's promise or order changes, change them here too. A ruler of time runs down the left of the day (`src/DayRail.vue`):
 a node at each moment's hour, and a marker that the scroll carries down the window with the time and that merges with
 each hour, stays on it while that hour is on screen, then springs back to its place.
 
@@ -13,12 +18,14 @@ npm run dev
 ```
 
 - `src/Page.vue` and `src/content.ts`: the texts.
-- The people of a moment (`people` in `src/content.ts`, styles in `src/css/people.scss`): buttons under its text, one per
-  person, with the gestures they would do. Choosing one gives the scene their beats, without remounting it; the scene
-  reads who it is with `useScene().who`; the action being played is marked, and pressing one goes to it. To add people to
-  a moment: its `people` (the first is chosen on load, and `beats` / `rest` of the moment are then the first one's), and
-  in its scene the beats they name. A scene must not rely on a beat of another person's loop: `is` and `span` are false for
-  a beat that is not in the loop playing.
+- The people of a moment (`people` in `src/content.ts`, one file per hour in `src/people/`, buttons styled in
+  `src/css/people.scss`): one button per person under its text. Each person is another use of the hour's block, in
+  another place, with a scene of their own: the first plays the moment's scene (`src/scenes/<Name>Scene.vue`), the others
+  a scene loaded when chosen (`src/scenes/<hour>/`), and each scene has its sheet, `src/css/day-<name>.scss`. A scene
+  exports its `score` (`beats`, `rest`, `pace`, `close`); the people file repeats it for a scene that is loaded later,
+  and `src/people/people.test.ts` checks the two agree.
+  In a wide and tall enough window (`src/css/day-frame.scss`) the scene sits in a framed panel, the people are tabs on
+  its top edge and the chosen one's line is at their right.
 - `src/scenes/`: one drawing per scene. A scene is a list of beats played in a loop (`src/stage/beats.ts`), and CSS does
   the motion between two beats. It stops off screen, on the pause button and with reduced motion.
 - `src/css/ground.scss`: the grounds, a dot or line grid over a light grain (noise in an inline SVG, gone when more
@@ -46,7 +53,8 @@ npm run dev
 - `src/community/projects/`: the cards of "Built with GestureOS", one JSON file per project and `order.json`, read at
   build by `skill/card/card.mjs`; the screens of their `images` go in `public/community/projects/`. A wrong card stops the build
   (`docs/community.md`, "Show your project").
-- `src/dev/`: the block for developers, with its install command and code sample.
+- `src/dev/`: the block for developers: the README's promise, its install command, its quick start (two handlers and a
+  priority), its links and its five families.
 - `docs/index.html` and `src/docs/`: the third page, `docs/`, the API reference. A page per entry point of the package and a
   page per export. What is read from the library's own sources (`../src`: signatures, parameters, members, events, the
   comments) is written to `src/generated/api.json` by `scripts/api.mjs` (`npm run api`, run by `dev`, `build` and

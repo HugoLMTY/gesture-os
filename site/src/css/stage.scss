@@ -59,6 +59,19 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
   left: 0;
   transition: transform 0.85s $ease, width 0.7s $ease, height 0.7s $ease, opacity 0.35s ease, background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
 }
+// A scene with a rhythm of its own (`pace`, stage/Take.vue): a move lasts `--beat` and settles without a bounce, then
+// the clock leaves a short rest. Two classes, so that it wins over `.s-pointer` and `.d-hand` whatever the order.
+.d-take--paced .s-o {
+  $glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+  transition:
+    transform var(--beat) $glide,
+    width var(--beat) $glide,
+    height var(--beat) $glide,
+    opacity 0.35s ease,
+    background-color 0.3s,
+    border-color 0.3s,
+    box-shadow 0.3s;
+}
 .s-win,
 .s-tile {
   overflow: clip;
@@ -414,7 +427,10 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 
 // ---- hands
 
-.s-stage--still * {
+// The pseudo-elements too: `*` does not reach them, and the rings of `.s-wave` are drawn with them.
+.s-stage--still *,
+.s-stage--still *::before,
+.s-stage--still *::after {
   animation: none !important;
   transition: none !important;
 }

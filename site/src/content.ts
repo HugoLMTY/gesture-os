@@ -30,6 +30,8 @@ export interface Person {
   close?: boolean
   beats: string[]
   rest: string
+  /** How long a move of their scene lasts, in ms, when it has a rhythm of its own (`Stage`). */
+  pace?: number
 }
 
 export interface Moment {

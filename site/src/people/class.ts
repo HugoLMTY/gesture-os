@@ -1,5 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
+import { score } from '../scenes/ClassScene.vue'
 
 /** 14:00, two bare hands on an object in space: a model in class, a sky under a dome, an armchair in a shop. */
 export const CLASS: [Person, ...Person[]] = [
@@ -9,8 +10,8 @@ export const CLASS: [Person, ...Person[]] = [
     place: { en: 'in class', fr: 'en classe' },
     how: { en: 'at the model, both hands', fr: 'devant la maquette, à deux mains' },
     input: 'hand',
-    beats: ['whole', 'spread', 'show', 'pick', 'turn'],
-    rest: 'show',
+    // The moment's own scene.
+    ...score,
   },
   {
     id: 'lou',
@@ -19,8 +20,11 @@ export const CLASS: [Person, ...Person[]] = [
     how: { en: 'under the dome, both hands', fr: 'sous le dôme, à deux mains' },
     input: 'hand',
     scene: defineAsyncComponent(() => import('../scenes/class/PlanetScene.vue')),
-    beats: ['sky', 'dive', 'near', 'pick', 'read'],
-    rest: 'pick',
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['sky', 'grip', 'spread', 'dive', 'reach', 'pinch', 'near', 'turn', 'back', 'close'],
+    rest: 'turn',
+    pace: 950,
+    close: true,
   },
   {
     id: 'come',
@@ -29,7 +33,10 @@ export const CLASS: [Person, ...Person[]] = [
     how: { en: 'at the aisle screen, one hand', fr: 'devant l’écran du rayon, d’une main' },
     input: 'hand',
     scene: defineAsyncComponent(() => import('../scenes/class/ShopScene.vue')),
-    beats: ['look', 'turn', 'around', 'pick', 'new'],
-    rest: 'pick',
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['hello', 'turn', 'around', 'reach', 'pinch', 'drag', 'dye', 'grab', 'look', 'drop', 'away'],
+    rest: 'look',
+    pace: 950,
+    close: true,
   },
 ]

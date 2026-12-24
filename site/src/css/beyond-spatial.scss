@@ -1,0 +1,479 @@
+// The small scene of the card « Spatial computing » (scenes/beyond/SpatialScene.vue). Classes start with `d-bs-`.
+@use 'beyond-mini' as *;
+
+// ---- the two screens
+.d-mini .d-bs-screen {
+  box-sizing: border-box;
+  border: u(4) solid #16191b;
+  border-radius: u(10);
+  background: color-mix(in srgb, var(--foreground) 5%, var(--card));
+  box-shadow: 0 u(10) u(22) rgb(0 0 0 / 0.16);
+
+  &--next {
+    z-index: 2;
+    box-shadow: 0 u(14) u(26) rgb(0 0 0 / 0.24);
+  }
+  // What receives the window answers with a ring around it.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: u(-7);
+    border: u(2) solid var(--primary);
+    border-radius: u(14);
+    opacity: 0;
+    transform: scale(1.06);
+    transition: opacity 0.4s, transform 0.5s $ease;
+  }
+  &--got::after {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.65);
+  }
+}
+.d-mini .d-bs-still {
+  position: absolute;
+  display: grid;
+  align-content: start;
+  gap: u(5);
+  box-sizing: border-box;
+  padding: u(7);
+  border: 1px solid var(--s-line);
+  border-radius: u(7);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+
+  i,
+  .d-bs-meter {
+    height: u(4);
+    border-radius: u(2);
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  }
+  &--a {
+    top: u(9);
+    left: u(9);
+    width: u(48);
+    height: u(36);
+  }
+  &--b {
+    right: u(9);
+    bottom: u(8);
+    width: u(58);
+    height: u(36);
+  }
+}
+.d-mini .d-bs-meter {
+  overflow: clip;
+
+  b {
+    display: block;
+    height: 100%;
+    background: color-mix(in srgb, var(--s-mint) 70%, transparent);
+    transform-origin: 0 50%;
+    animation: d-bs-fill 4.2s ease-in-out infinite alternate;
+  }
+}
+// Its place on the wall, while it is away: `left` and `top` are inside the wall's frame.
+.d-mini .d-bs-slot {
+  position: absolute;
+  top: u(20);
+  left: u(70);
+  width: u(88);
+  height: u(60);
+  box-sizing: border-box;
+  border: u(1.2) dashed color-mix(in srgb, var(--foreground) 28%, transparent);
+  border-radius: u(8);
+  opacity: 0;
+  transition: opacity 0.4s;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-mini .d-bs-live {
+  position: absolute;
+  top: u(5);
+  right: u(6);
+  width: u(5);
+  height: u(5);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--s-mint);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: round;
+    background: inherit;
+    animation: d-bs-beat 2.2s ease-out infinite;
+  }
+}
+.d-mini .d-bs-rows {
+  position: absolute;
+  bottom: u(8);
+  left: u(8);
+  display: grid;
+  gap: u(5);
+  width: u(70);
+
+  i {
+    height: u(4);
+    border-radius: u(2);
+    background: color-mix(in srgb, var(--foreground) 11%, transparent);
+  }
+}
+
+// ---- the crossing
+.d-mini .d-bs-glow {
+  z-index: 3;
+  border-radius: u(3);
+  background: var(--primary);
+  box-shadow: 0 0 u(10) u(3) color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.d-mini .d-bs-ring {
+  z-index: 70;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    width: u(50);
+    height: u(50);
+    margin: u(-25);
+    box-sizing: border-box;
+    border: u(2) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  // Each one starts when the thing gets there.
+  &.on::before,
+  &.on::after {
+    animation: s-ring calc(var(--beat) * 0.7) calc(var(--beat) * var(--at, 0.3)) ease-out;
+  }
+  &.on::after {
+    animation-delay: calc(var(--beat) * (var(--at, 0.3) + 0.15));
+  }
+  &.late {
+    --at: 0.45;
+  }
+  &--pinch,
+  &--key {
+    --at: 0.35;
+  }
+  &--pinch::before,
+  &--pinch::after {
+    width: u(40);
+    height: u(40);
+    margin: u(-20);
+  }
+  &--key::before,
+  &--key::after {
+    width: u(32);
+    height: u(32);
+    margin: u(-16);
+    border-color: var(--s-violet);
+  }
+}
+
+// The window grows once the key is down.
+.d-mini .s-o.d-bs-win--press {
+  transition-duration: calc(var(--beat) * 0.7);
+  transition-delay: calc(var(--beat) * 0.3);
+}
+
+// ---- the window that travels
+.d-mini .d-bs-win {
+  z-index: 10;
+
+  &__box {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    overflow: clip;
+    box-sizing: border-box;
+    border: 1px solid var(--s-line);
+    border-radius: u(8);
+    background: var(--card);
+    box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.14);
+    transition: box-shadow 0.35s, translate 0.45s $ease;
+  }
+  &--up &__box {
+    box-shadow: 0 u(18) u(24) rgb(0 0 0 / 0.32);
+    translate: 0 u(-3);
+  }
+  // It squashes once when it arrives.
+  &--land &__box {
+    transform-origin: 50% 100%;
+    animation: d-bs-bounce calc(var(--beat) * 0.4) calc(var(--beat) * 0.82) ease-out;
+  }
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: u(4);
+    height: u(12);
+    padding: 0 u(6);
+    border-bottom: 1px solid var(--s-line);
+
+    i {
+      width: u(5);
+      height: u(5);
+      border-radius: 50%;
+      corner-shape: round;
+      background: var(--s-coral);
+    }
+    b {
+      width: 44%;
+      height: u(3.5);
+      border-radius: u(2);
+      background: color-mix(in srgb, var(--foreground) 30%, transparent);
+    }
+  }
+  &__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: color-mix(in srgb, var(--s-blue) 20%, var(--card));
+      stroke: none;
+    }
+    .sun {
+      fill: var(--s-coral);
+    }
+    .far {
+      fill: color-mix(in srgb, var(--s-mint) 65%, var(--card));
+    }
+    .near {
+      fill: var(--s-mint);
+    }
+  }
+}
+.d-mini .d-bs-toggle {
+  position: absolute;
+  right: u(5);
+  bottom: u(5);
+  width: u(24);
+  height: u(13);
+  border: u(1.5) solid var(--card);
+  border-radius: u(8);
+  background: #8a9297;
+  transition: background-color 0.3s;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: u(1.5);
+    left: u(1.5);
+    width: u(10);
+    height: u(10);
+    border-radius: 50%;
+    corner-shape: round;
+    background: #fff;
+    transition: transform 0.35s $ease;
+  }
+  &.on {
+    background: var(--s-violet);
+    transition-delay: calc(var(--beat) * 0.35);
+
+    &::after {
+      transform: translateX(u(11));
+      transition-delay: calc(var(--beat) * 0.35);
+    }
+  }
+}
+// The hand hovers it (primary), then the gamepad focuses it (violet).
+.d-mini .d-bs-hover,
+.d-mini .d-bs-focus {
+  position: absolute;
+  inset: u(-5);
+  border: u(2.2) solid var(--primary);
+  border-radius: u(12);
+  opacity: 0;
+  transform: scale(1.3);
+  transition: opacity 0.25s, transform 0.45s $ease;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-mini .d-bs-focus {
+  inset: u(-3.5);
+  border-color: var(--s-violet);
+  box-shadow: 0 0 0 u(2.5) color-mix(in srgb, var(--s-violet) 28%, transparent);
+
+  &.on {
+    transition-delay: calc(var(--beat) * 0.45);
+  }
+}
+// Speed lines behind it while it flies.
+.d-mini .d-bs-trail {
+  position: absolute;
+  top: 20%;
+  width: u(30);
+  height: 60%;
+  opacity: 0;
+  transition: opacity 0.3s;
+  border-top: u(2) solid var(--primary);
+  border-bottom: u(2) solid var(--primary);
+  border-radius: u(2);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 140%;
+    height: u(2);
+    margin-top: u(-1);
+    border-radius: u(2);
+    background: var(--primary);
+  }
+  &.left {
+    right: calc(100% + #{u(6)});
+
+    &::after {
+      right: 0;
+    }
+  }
+  &.right {
+    left: calc(100% + #{u(6)});
+
+    &::after {
+      left: 0;
+    }
+  }
+  &.on {
+    opacity: 0.55;
+  }
+}
+
+// ---- the hand
+.d-mini .d-bs-hand {
+  svg {
+    filter: drop-shadow(0 u(6) u(7) rgb(0 0 0 / 0.3));
+    transition: opacity 0.4s;
+    animation: d-bs-breathe 3.1s ease-in-out infinite;
+  }
+  .d-hand__bone {
+    stroke-width: 4;
+  }
+  &--idle svg {
+    opacity: 0.55;
+  }
+}
+
+// ---- the gamepad
+.d-mini .d-bs-pad {
+  z-index: 65;
+
+  &__float {
+    animation: d-bs-breathe 2.6s -1.2s ease-in-out infinite;
+  }
+  svg {
+    width: 100%;
+    overflow: visible;
+    stroke: none;
+  }
+  .body {
+    fill: #262c30;
+    stroke: rgb(255 255 255 / 0.22);
+    stroke-width: 1;
+    filter: drop-shadow(0 u(6) u(6) rgb(0 0 0 / 0.3));
+  }
+  .cross,
+  .key {
+    fill: #8d969c;
+  }
+  .well {
+    fill: #101315;
+  }
+  .stick {
+    fill: #c3cacf;
+    transition: transform 0.3s $ease;
+
+    &.left {
+      fill: var(--s-violet);
+      transform: translateX(-5px);
+    }
+  }
+  .key--a {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.2s, fill 0.2s;
+
+    &.down {
+      fill: var(--s-violet);
+      stroke: #fff;
+      stroke-width: 1.2;
+      transform: scale(0.82);
+      transition-delay: calc(var(--beat) * 0.35);
+    }
+  }
+  .flick {
+    fill: none;
+    stroke: var(--s-violet);
+    stroke-width: 1.8;
+    opacity: 0;
+
+    &.on {
+      opacity: 1;
+    }
+  }
+}
+
+// ---- dark theme: the screens, the hand and the gamepad are lifted off the dark ground
+body.body--dark .d-mini {
+  .d-bs-screen {
+    border-color: var(--border);
+  }
+  .d-bs-hand .d-hand__palm {
+    fill: var(--border);
+  }
+  .d-bs-hand .d-hand__palm,
+  .d-bs-hand .d-hand__flesh {
+    stroke: var(--border);
+  }
+  .d-bs-pad .body {
+    fill: var(--border);
+  }
+}
+
+@keyframes d-bs-fill {
+  from {
+    transform: scaleX(0.15);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes d-bs-beat {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  70%,
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+@keyframes d-bs-breathe {
+  50% {
+    transform: translateY(-2.5%);
+  }
+}
+@keyframes d-bs-bounce {
+  35% {
+    transform: scale(1.09, 0.9);
+  }
+  65% {
+    transform: scale(0.96, 1.05);
+  }
+}

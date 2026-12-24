@@ -1,7 +1,7 @@
 // The people of 18:00: three uses of the same block, handing over what is held on one screen to the screen next to it.
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
-import TripScene from '../scenes/TripScene.vue'
+import TripScene, { score } from '../scenes/TripScene.vue'
 
 export const TRIP: [Person, ...Person[]] = [
   {
@@ -11,8 +11,7 @@ export const TRIP: [Person, ...Person[]] = [
     how: { en: 'from tablet to phone, with a finger', fr: 'de la tablette au téléphone, au doigt' },
     input: 'touch',
     scene: TripScene,
-    beats: ['plan', 'grab', 'carry', 'cross', 'arrive', 'go'],
-    rest: 'carry',
+    ...score,
   },
   {
     id: 'nour',
@@ -21,8 +20,10 @@ export const TRIP: [Person, ...Person[]] = [
     how: { en: 'from phone to computer, with a finger', fr: 'du téléphone à l’ordinateur, au doigt' },
     input: 'touch',
     scene: defineAsyncComponent(() => import('../scenes/trip/StudioScene.vue')),
-    beats: ['pick', 'grab', 'cross', 'land', 'placed'],
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['roll', 'tone', 'press', 'lift', 'drag', 'cross', 'land', 'reframe', 'kept', 'next'],
     rest: 'cross',
+    pace: 950,
   },
   {
     id: 'paco',
@@ -31,7 +32,9 @@ export const TRIP: [Person, ...Person[]] = [
     how: { en: 'from laptop to wall screen, with a mouse', fr: 'de l’ordinateur à l’écran du mur, à la souris' },
     input: 'mouse',
     scene: defineAsyncComponent(() => import('../scenes/trip/MeetingScene.vue')),
-    beats: ['notes', 'grab', 'push', 'cross', 'show', 'talk'],
+    // As the scene's `score` (people.test.ts checks it).
+    beats: ['pick', 'grab', 'drag', 'cross', 'land', 'ask', 'tap', 'answer', 'recall', 'down'],
     rest: 'cross',
+    pace: 950,
   },
 ]

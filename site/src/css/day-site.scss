@@ -1,0 +1,873 @@
+// Théo on the building site at 10:00 (scenes/team/SiteScene.vue). Every rule starts with `.d-stage`, classes with `d-jsi-`.
+@use 'beyond-mini' as *;
+
+// ---- the two screens
+.d-stage .d-jsi-dev {
+  border-radius: u(18);
+  outline: u(7) solid #16191b;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 u(22) u(44) rgb(0 0 0 / 0.28);
+}
+.d-stage .d-jsi-dev--phone {
+  border-radius: u(30);
+}
+.d-stage .d-jsi-head {
+  display: flex;
+  align-items: center;
+  gap: u(9);
+  box-sizing: border-box;
+  height: u(38);
+  padding: 0 u(10) 0 u(14);
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+
+  b {
+    font: 650 u(16) var(--s-title);
+  }
+}
+.d-stage .d-jsi-dev--phone .d-jsi-head {
+  height: u(52);
+  padding: u(6) u(14) 0 u(20);
+
+  b {
+    font-size: u(19);
+  }
+}
+.d-stage .d-jsi-crew {
+  display: flex;
+  gap: u(9);
+  margin-left: auto;
+}
+.d-stage .d-jsi-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: u(25);
+  height: u(25);
+  border-radius: 50%;
+  corner-shape: round;
+  color: #fff;
+  font: 700 u(13) var(--s-title);
+
+  &.theo {
+    background: var(--s-coral);
+  }
+  &.maud {
+    background: var(--s-violet);
+  }
+  // Live.
+  i {
+    position: absolute;
+    right: u(-3);
+    bottom: u(-3);
+    width: u(9);
+    height: u(9);
+    border: u(2) solid var(--card);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-mint);
+    animation: d-jsi-live 2.2s ease-in-out infinite;
+  }
+  &.maud i {
+    animation-delay: -1.1s;
+  }
+}
+.d-stage .d-jsi-follows {
+  display: flex;
+  align-items: center;
+  gap: u(5);
+  padding: u(3) u(9);
+  border: u(1.5) solid var(--s-coral);
+  border-radius: u(12);
+  background: color-mix(in srgb, var(--s-coral) 16%, var(--card));
+  font-size: u(13);
+  font-weight: 650;
+  opacity: 0;
+  transform: translateY(u(-6));
+  transition: opacity 0.3s, transform 0.3s $ease;
+
+  svg {
+    width: u(16);
+    height: u(16);
+  }
+  &.on {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-stage .d-jsi-view {
+  position: absolute;
+  inset: u(38) 0 0;
+  overflow: clip;
+  border-radius: 0 0 u(18) u(18);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+}
+.d-stage .d-jsi-dev--phone .d-jsi-view {
+  top: u(52);
+  height: u(318);
+  bottom: auto;
+  border-radius: 0;
+}
+
+// ---- the plan
+.d-stage .d-jsi-world {
+  transform-origin: 0 0;
+}
+.d-stage .d-jsi-flat svg {
+  position: absolute;
+  inset: 0;
+  width: u(400);
+  height: u(320);
+  overflow: visible;
+  stroke-linecap: square;
+
+  .wall {
+    stroke: var(--card-foreground);
+    stroke-width: 8;
+  }
+  .thing {
+    stroke: color-mix(in srgb, var(--card-foreground) 32%, transparent);
+    stroke-width: 2;
+  }
+  .door {
+    stroke: color-mix(in srgb, var(--card-foreground) 40%, transparent);
+    stroke-width: 1.8;
+    stroke-dasharray: 5 5;
+    stroke-linecap: butt;
+  }
+  .window {
+    stroke: color-mix(in srgb, var(--s-blue) 55%, var(--card));
+    stroke-width: 5;
+    stroke-linecap: butt;
+  }
+}
+.d-stage .d-jsi-bath {
+  background: color-mix(in srgb, var(--s-blue) 17%, transparent);
+}
+.d-stage .d-jsi-room,
+.d-stage .d-jsi-area {
+  position: absolute;
+  top: calc(var(--u) * var(--y));
+  left: calc(var(--u) * var(--x));
+  translate: -50% -50%;
+  font: 650 u(19) var(--s-title);
+  white-space: nowrap;
+}
+.d-stage .d-jsi-area {
+  color: color-mix(in srgb, var(--card-foreground) 68%, transparent);
+  font: 600 u(15) var(--s-mono);
+  font-style: normal;
+}
+// Two values in one cell: the second takes the place of the first.
+.d-stage .d-jsi-flip {
+  display: grid;
+  justify-items: center;
+
+  i {
+    grid-area: 1 / 1;
+    font-style: normal;
+    transition: opacity 0.15s calc(var(--beat) * 0.35), transform 0.3s $ease calc(var(--beat) * 0.35);
+  }
+  i + i {
+    transition-delay: calc(var(--beat) * 0.45);
+    opacity: 0;
+    transform: translateY(u(9));
+  }
+  &.on i {
+    opacity: 0;
+    transform: translateY(u(-9));
+  }
+  &.on i + i {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-stage .d-jsi-dim {
+  border-top: u(2) solid var(--card-foreground);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: u(-8);
+    left: 0;
+    height: u(14);
+    border-left: u(2) solid var(--card-foreground);
+  }
+  &::after {
+    right: 0;
+    left: auto;
+  }
+}
+.d-stage .d-jsi-cote {
+  display: grid;
+  place-items: center;
+  border: u(1.5) solid var(--card-foreground);
+  border-radius: u(14);
+  background: var(--card);
+  font: 700 u(16) var(--s-mono);
+  white-space: nowrap;
+
+  &.changed {
+    border-color: var(--s-violet);
+    background: var(--s-violet);
+    color: #fff;
+  }
+}
+.d-stage .d-jsi-part {
+  z-index: 3;
+  border-radius: u(3);
+  background: var(--card-foreground);
+
+  &.theo {
+    background: var(--s-coral);
+    box-shadow: 0 0 0 u(5) color-mix(in srgb, var(--s-coral) 34%, transparent);
+    transition-delay: calc(var(--beat) * 0.3);
+  }
+  &.maud {
+    background: var(--s-violet);
+    box-shadow: 0 0 0 u(5) color-mix(in srgb, var(--s-violet) 34%, transparent);
+  }
+  &.ok {
+    background: var(--s-mint);
+  }
+  // The handle under the pointer.
+  span {
+    position: absolute;
+    top: u(8);
+    left: u(-12);
+    display: grid;
+    place-items: center;
+    width: u(36);
+    height: u(28);
+    border-radius: u(9);
+    background: var(--s-violet);
+    color: #fff;
+    opacity: 0;
+    transform: scale(0.3);
+    transition: opacity 0.2s, transform 0.3s $ease;
+
+    svg {
+      width: u(24);
+      height: u(24);
+      stroke-width: 2.4;
+    }
+  }
+  &.maud span {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+}
+
+// ---- the mark, the tick, the pointer
+.d-stage .d-jsi-pin {
+  z-index: 8;
+}
+// Théo's mark shows once the hold is complete, a moment after the beat starts on the phone and on the desk alike.
+.d-stage .d-jsi-pop {
+  opacity: 0;
+  transform: translateY(u(10)) scale(0.4);
+  transform-origin: 0 0;
+  transition: opacity 0.2s, transform 0.35s $ease;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+  }
+  > i {
+    position: absolute;
+    box-sizing: border-box;
+    width: u(30);
+    height: u(30);
+    margin: u(-15);
+    border: u(4) solid #fff;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-coral);
+    box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.3);
+    animation: d-jsi-beat 2s ease-in-out infinite;
+  }
+  span {
+    position: absolute;
+    right: u(9);
+    bottom: u(15);
+    padding: u(5) u(12);
+    border-radius: u(14) u(14) u(3);
+    background: var(--s-coral);
+    color: #fff;
+    font: 700 u(17) var(--s-sans);
+    white-space: nowrap;
+    box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.22);
+  }
+}
+.d-stage .d-jsi-tick {
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  border: u(3) solid #fff;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--s-mint);
+  color: #fff;
+  box-shadow: 0 u(5) u(12) rgb(0 0 0 / 0.3);
+
+  svg {
+    width: u(24);
+    height: u(24);
+    stroke-width: 3.4;
+  }
+}
+.d-stage .d-jsi-ring,
+.d-stage .d-jsi-tap {
+  z-index: 7;
+
+  b {
+    position: absolute;
+    box-sizing: border-box;
+    width: u(110);
+    height: u(110);
+    margin: u(-55);
+    border: u(4) solid var(--s-coral);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.ok b {
+    border-color: var(--s-mint);
+  }
+  &.on b {
+    animation: s-ring calc(var(--beat) * 0.85) ease-out;
+  }
+  &.on b + b {
+    animation-delay: calc(var(--beat) * 0.3);
+  }
+}
+.d-stage .d-jsi-cur {
+  z-index: 20;
+
+  svg {
+    width: u(23);
+    height: u(25);
+    fill: var(--s-violet);
+    stroke: var(--card);
+    stroke-width: 1.8;
+    transform-origin: 0 0;
+    transition: transform 0.2s;
+  }
+  span {
+    position: absolute;
+    top: u(21);
+    left: u(15);
+    padding: u(2) u(9);
+    border-radius: u(10);
+    background: var(--s-violet);
+    color: #fff;
+    font-size: u(15);
+    font-weight: 650;
+  }
+  &.down svg {
+    transform: scale(0.78);
+  }
+}
+.d-stage .d-jsi-drift {
+  animation: d-jsi-drift 3.1s ease-in-out infinite;
+}
+.d-stage .d-jsi-toast {
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: u(7);
+  padding: u(6) u(13) u(6) u(9);
+  border-radius: u(18);
+  background: var(--s-mint);
+  color: #fff;
+  font-size: u(15);
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.22);
+
+  svg {
+    width: u(19);
+    height: u(19);
+    stroke-width: 3;
+  }
+}
+// The swipe lands on the next flat: it goes back in place with nothing seen.
+.d-stage .d-jsi-world .d-jsi-flat.d-jsi-snap,
+.d-stage .d-jsi-world .d-jsi-flat.d-jsi-snap * {
+  transition: none;
+}
+
+// ---- the sheet of the phone
+.d-stage .d-jsi-sheet {
+  z-index: 4;
+  display: grid;
+  align-content: center;
+  gap: u(9);
+  box-sizing: border-box;
+  padding: u(10) u(14) u(14) u(46);
+  border-top: 1px solid var(--s-line);
+  border-radius: 0 0 u(30) u(30);
+  background: var(--card);
+  color: var(--card-foreground);
+
+  p {
+    display: grid;
+    gap: u(1);
+    white-space: nowrap;
+  }
+  b {
+    font: 650 u(16) var(--s-title);
+  }
+}
+.d-stage .d-jsi-state {
+  font-size: u(14);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--card-foreground) 68%, transparent);
+
+  &.maud {
+    color: color-mix(in srgb, var(--s-violet) 70%, var(--card-foreground));
+  }
+  &.ok {
+    color: color-mix(in srgb, var(--s-mint) 65%, var(--card-foreground));
+  }
+}
+.d-stage .d-jsi-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(8);
+  height: u(44);
+  border-radius: u(22);
+  background: var(--muted);
+  font-size: u(17);
+  font-weight: 700;
+  transition: background-color 0.3s, color 0.3s, transform 0.2s;
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke-width: 3;
+  }
+  &.ready {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  &.down {
+    transform: scale(0.94);
+    transition-delay: calc(var(--beat) * 0.7);
+  }
+  &.done {
+    background: var(--s-mint);
+    color: #fff;
+  }
+}
+
+// ---- from one screen to the other
+.d-stage .d-jsi-edge {
+  z-index: 6;
+
+  i {
+    display: block;
+    height: 100%;
+    box-shadow: 0 0 u(22) u(7) var(--primary);
+    animation: d-jsi-glow 0.7s ease-in-out infinite alternate;
+  }
+}
+.d-stage .d-jsi-wave {
+  z-index: 3;
+
+  i {
+    position: absolute;
+    width: u(190);
+    height: u(190);
+    margin: u(-95);
+    border: u(4) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  // From the phone to the desk on `on`, from the desk to the phone on `back`.
+  &.on i,
+  &.back.in i {
+    animation: s-ring calc(var(--beat) * 0.9) ease-out;
+  }
+  &.on i + i,
+  &.back.in i + i {
+    animation-delay: calc(var(--beat) * 0.2);
+  }
+  &.in.on i,
+  &.back:not(.in) i {
+    animation: s-ring calc(var(--beat) * 0.9) ease-out calc(var(--beat) * 0.3);
+  }
+  &.in.on i + i,
+  &.back:not(.in) i + i {
+    animation-delay: calc(var(--beat) * 0.5);
+  }
+}
+
+// ---- the thumb, the glove
+.d-stage .d-jsi-thumb {
+  z-index: 40;
+  transform-origin: u(4) 50%;
+  filter: drop-shadow(u(6) u(9) u(7) rgb(0 0 0 / 0.28));
+
+  i {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: u(2.5) solid #16191b;
+    border-radius: u(20);
+    corner-shape: round;
+    background: color-mix(in srgb, var(--foreground) 40%, var(--s-frame));
+    transition: transform 0.25s;
+  }
+  // A seam, and the cuff of the thumb.
+  i::after {
+    content: '';
+    position: absolute;
+    inset: u(8) u(18) u(8) u(40);
+    border-block: u(1.5) dashed color-mix(in srgb, #16191b 55%, transparent);
+  }
+  // The coral grip pad, which the screen reads.
+  b {
+    position: absolute;
+    top: u(3);
+    left: u(3);
+    width: u(36);
+    height: u(34);
+    border-radius: u(17) u(9) u(9) u(17);
+    corner-shape: round;
+    background: var(--s-coral);
+    transition: transform 0.25s;
+  }
+  &.down i,
+  &.down b {
+    transform: scale(0.93);
+    transition-delay: calc(var(--beat) * 0.7);
+  }
+}
+.d-stage .d-jsi-glove {
+  overflow: visible;
+
+  path {
+    stroke: #16191b;
+    stroke-width: 2.5;
+  }
+  .palm {
+    fill: color-mix(in srgb, var(--foreground) 40%, var(--s-frame));
+  }
+  .sleeve {
+    fill: color-mix(in srgb, var(--s-blue) 45%, #16191b);
+  }
+  .stripe {
+    stroke: color-mix(in srgb, var(--s-mint) 40%, #fff);
+    stroke-width: 9;
+  }
+}
+.d-stage .d-jsi-hold {
+  z-index: 41;
+
+  svg {
+    width: u(92);
+    height: u(92);
+    margin: u(-46);
+    transform: rotate(-90deg);
+  }
+  circle {
+    stroke: var(--s-coral);
+    stroke-width: 6;
+    stroke-dasharray: 176;
+    stroke-dashoffset: 176;
+  }
+  &.on circle {
+    animation: d-jsi-fill calc(var(--beat) * 0.6) calc(var(--beat) * 0.55) linear forwards;
+  }
+}
+.d-stage .d-jsi-tap {
+  z-index: 41;
+
+  b {
+    border-color: var(--primary);
+  }
+  &.on b {
+    animation-delay: calc(var(--beat) * 0.75);
+  }
+  &.on b + b {
+    animation-delay: calc(var(--beat) * 0.95);
+  }
+}
+// Dots that lag behind the thumb during the swipe.
+.d-stage .d-jsi-trail {
+  z-index: 39;
+
+  i {
+    position: absolute;
+    width: u(30);
+    height: u(30);
+    margin: u(-15);
+    border-radius: 50%;
+    corner-shape: round;
+    background: color-mix(in srgb, var(--s-coral) 55%, transparent);
+  }
+}
+.d-stage .s-o.d-jsi-trail--1 {
+  transition-delay: calc(var(--beat) * 0.08);
+}
+.d-stage .s-o.d-jsi-trail--2 {
+  transition-delay: calc(var(--beat) * 0.16);
+
+  i {
+    scale: 0.75;
+  }
+}
+.d-stage .s-o.d-jsi-trail--3 {
+  transition-delay: calc(var(--beat) * 0.24);
+
+  i {
+    scale: 0.5;
+  }
+}
+
+// ---- the site
+.d-stage .d-jsi-crane .mast {
+  stroke: color-mix(in srgb, var(--foreground) 24%, transparent);
+  stroke-width: 3;
+}
+.d-stage .d-jsi-block {
+  box-sizing: border-box;
+  border: u(2) solid color-mix(in srgb, var(--foreground) 34%, var(--s-frame));
+  border-radius: u(3);
+  background: color-mix(in srgb, var(--foreground) 17%, var(--s-frame));
+}
+.d-stage .d-jsi-swing {
+  position: relative;
+  height: 100%;
+  transform-origin: 50% 0;
+  animation: d-jsi-swing 3.8s ease-in-out infinite;
+
+  &.calm {
+    animation: none;
+  }
+  .rope {
+    position: absolute;
+    top: 0;
+    bottom: u(45);
+    left: u(36);
+    border-left: u(2) solid color-mix(in srgb, var(--foreground) 50%, transparent);
+  }
+  .hook {
+    position: absolute;
+    bottom: u(31);
+    left: u(14);
+    width: u(46);
+    height: u(14);
+    box-sizing: border-box;
+    border: u(2) solid color-mix(in srgb, var(--foreground) 50%, transparent);
+    border-bottom: 0;
+    border-radius: u(24) u(24) 0 0;
+  }
+  .d-jsi-block {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: u(73);
+    height: u(31);
+  }
+}
+.d-stage .d-jsi-hat {
+  fill: var(--s-coral);
+
+  path,
+  rect {
+    stroke: color-mix(in srgb, var(--s-coral) 45%, #16191b);
+    stroke-width: 3;
+  }
+  .rib {
+    fill: color-mix(in srgb, var(--s-coral) 60%, #fff);
+  }
+}
+
+// ---- the office
+.d-stage .d-jsi-halo {
+  border-radius: 50%;
+  corner-shape: round;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--s-coral) 34%, transparent), transparent);
+}
+.d-stage .d-jsi-lamp {
+  overflow: visible;
+
+  .arm {
+    stroke: color-mix(in srgb, var(--foreground) 55%, var(--s-frame));
+    stroke-width: 7;
+  }
+  .solid {
+    fill: var(--s-violet);
+    stroke: none;
+  }
+}
+.d-stage .d-jsi-rolls i {
+  position: absolute;
+  box-sizing: border-box;
+  bottom: 0;
+  left: 0;
+  width: u(76);
+  height: u(13);
+  border: u(2) solid color-mix(in srgb, var(--foreground) 45%, transparent);
+  border-radius: u(7);
+  background: var(--card);
+
+  & + i {
+    bottom: u(12);
+    left: u(8);
+    width: u(64);
+  }
+  & + i + i {
+    bottom: u(24);
+    left: u(18);
+    width: u(46);
+  }
+}
+.d-stage .d-jsi-desk {
+  overflow: visible;
+
+  .stand {
+    fill: color-mix(in srgb, var(--foreground) 55%, #16191b);
+    stroke: none;
+  }
+  .leg {
+    stroke: color-mix(in srgb, var(--foreground) 30%, var(--s-frame));
+    stroke-width: 9;
+  }
+  .top {
+    fill: color-mix(in srgb, var(--foreground) 26%, var(--s-frame));
+    stroke: none;
+  }
+}
+.d-stage .d-jsi-mug {
+  box-sizing: border-box;
+  border-radius: u(4) u(4) u(10) u(10);
+  background: var(--s-violet);
+
+  // Steam.
+  i {
+    position: absolute;
+    bottom: u(36);
+    left: u(7);
+    width: u(4);
+    height: u(13);
+    border-radius: u(2);
+    background: color-mix(in srgb, var(--foreground) 30%, transparent);
+    animation: d-jsi-steam 2.8s ease-in-out infinite;
+  }
+  i + i {
+    left: u(17);
+    animation-delay: -1.4s;
+  }
+}
+.d-stage .d-jsi-keys {
+  border-radius: u(4);
+  background: var(--card);
+  box-shadow: inset 0 0 0 u(2) color-mix(in srgb, var(--foreground) 45%, transparent);
+}
+.d-stage .d-jsi-mouse {
+  box-sizing: border-box;
+  overflow: clip;
+  border: u(2.5) solid var(--foreground);
+  border-radius: u(15);
+  corner-shape: round;
+  background: var(--card);
+  box-shadow: 0 u(7) u(12) rgb(0 0 0 / 0.22);
+
+  b {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 50%;
+    height: u(17);
+    border-right: u(2) solid var(--foreground);
+    border-bottom: u(2) solid var(--foreground);
+  }
+  i {
+    position: absolute;
+    top: u(5);
+    left: calc(50% - #{u(2.5)});
+    width: u(5);
+    height: u(9);
+    border-radius: u(3);
+    background: var(--foreground);
+  }
+  &.down b {
+    background: var(--s-violet);
+  }
+}
+.d-stage .d-jsi-place {
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: u(7);
+  padding: u(4) u(12);
+  border-radius: u(16);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 u(5) u(12) rgb(0 0 0 / 0.16);
+  font: 650 u(16) var(--s-title);
+  white-space: nowrap;
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke-width: 2;
+  }
+}
+
+@keyframes d-jsi-live {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.7);
+  }
+}
+@keyframes d-jsi-beat {
+  50% {
+    transform: scale(1.14);
+  }
+}
+@keyframes d-jsi-drift {
+  50% {
+    transform: translate(calc(var(--u) * 4), calc(var(--u) * -3));
+  }
+}
+@keyframes d-jsi-glow {
+  from {
+    opacity: 0.6;
+  }
+}
+@keyframes d-jsi-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes d-jsi-swing {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+@keyframes d-jsi-steam {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 6));
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * -10));
+  }
+}

@@ -1,0 +1,794 @@
+// 18:00, Nour (scenes/trip/StudioScene.vue): a portrait goes from the phone to the page on the computer. Every rule starts with
+// `.d-stage` and uses the prefix `d-jst-`.
+@use 'beyond-mini' as *;
+
+$glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+
+.d-stage .d-jst-defs {
+  position: absolute;
+}
+// Flat drawings keep their own fills: `.s-stage svg` would outline them.
+.d-stage svg.d-jst-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: none;
+  transition: filter 0.35s ease, transform var(--beat) $glide;
+}
+
+// ---- the desk
+.d-stage .d-jst-desk {
+  border-radius: u(20);
+  background: color-mix(in srgb, color-mix(in srgb, var(--s-coral) 62%, var(--s-mint)) 68%, var(--s-frame));
+  box-shadow: inset 0 u(-12) 0 rgb(0 0 0 / 0.12), 0 u(18) u(30) rgb(0 0 0 / 0.16);
+}
+.d-stage .d-jst-camera {
+  z-index: 2;
+
+  i {
+    position: absolute;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    inset: u(12) 0 0;
+    border-radius: u(10);
+    background: color-mix(in srgb, var(--s-blue) 22%, #000);
+    box-shadow: 0 u(8) u(14) rgb(0 0 0 / 0.3);
+  }
+}
+.d-stage .d-jst-camera__top {
+  top: u(3);
+  left: u(17);
+  width: u(28);
+  height: u(12);
+  border-radius: u(5) u(5) 0 0;
+  background: color-mix(in srgb, var(--s-blue) 22%, #000);
+}
+.d-stage .d-jst-camera__lens {
+  top: u(20);
+  left: u(18);
+  width: u(30);
+  height: u(30);
+  border: u(5) solid color-mix(in srgb, #fff 44%, #000);
+  border-radius: 50%;
+  corner-shape: round;
+  background: #000;
+  box-sizing: border-box;
+}
+.d-stage .d-jst-camera__led {
+  top: u(19);
+  left: u(8);
+  width: u(7);
+  height: u(7);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--s-mint);
+  animation: d-jst-blink 2.2s ease-in-out infinite alternate;
+}
+
+// ---- the computer
+.d-stage .d-jst-base {
+  z-index: 2;
+
+  i {
+    position: absolute;
+    inset: 0;
+    border-radius: u(4) u(4) u(22) u(22);
+    background: color-mix(in srgb, var(--foreground) 26%, var(--card));
+    box-shadow: 0 u(14) u(22) rgb(0 0 0 / 0.24);
+  }
+  i::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: u(110);
+    height: u(9);
+    margin-left: u(-55);
+    border-radius: 0 0 u(9) u(9);
+    background: rgb(0 0 0 / 0.16);
+  }
+}
+.body--dark .d-stage :is(.d-jst-screen, .d-jst-phone) {
+  box-shadow: 0 0 0 u(9) #737d86, 0 u(30) u(60) rgb(0 0 0 / 0.3);
+}
+.d-stage .d-jst-screen {
+  z-index: 3;
+  background: color-mix(in srgb, var(--foreground) 9%, var(--card));
+}
+.d-stage .d-jst-appbar {
+  display: flex;
+  align-items: center;
+  gap: u(12);
+  height: u(46);
+  padding: 0 u(18);
+  border-bottom: 1px solid var(--s-line);
+  background: var(--card);
+  white-space: nowrap;
+
+  b {
+    flex: 1;
+    font: 650 u(18) / 1.2 var(--s-title);
+  }
+  svg {
+    width: u(22);
+    height: u(22);
+    stroke-width: 2;
+  }
+}
+.d-stage .d-jst-done {
+  display: flex;
+  align-items: center;
+  gap: u(6);
+  padding: u(5) u(12);
+  border-radius: u(16);
+  background: color-mix(in srgb, var(--s-mint) 24%, var(--card));
+  font-size: u(14);
+  font-weight: 650;
+  opacity: 0;
+  transform: translateY(u(10));
+  transition: opacity 0.3s ease, transform 0.4s $ease;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.4);
+  }
+}
+.d-stage .d-jst-count {
+  display: flex;
+  align-items: center;
+  gap: u(7);
+  padding: u(5) u(11);
+  border-radius: u(10);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  font: 650 u(18) / 1.2 var(--s-title);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.3s ease, color 0.3s ease;
+
+  b {
+    flex: none;
+  }
+}
+.d-stage .d-jst-count--full {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  transition-delay: calc(var(--beat) * 0.85);
+}
+.d-stage .d-jst-flip {
+  display: inline-grid;
+  overflow: clip;
+
+  b {
+    grid-area: 1 / 1;
+    transition: transform 0.4s $ease, opacity 0.3s ease;
+  }
+  b:last-child {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+.d-stage .d-jst-count--full .d-jst-flip b {
+  transition-delay: calc(var(--beat) * 0.85);
+
+  &:first-child {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  &:last-child {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+// ---- the page
+.d-stage .d-jst-window {
+  z-index: 4;
+  overflow: clip;
+}
+.d-stage .d-jst-window--blank {
+  z-index: 24;
+}
+.d-stage .d-jst-page {
+  position: absolute;
+  inset: 0;
+  background: var(--card);
+  box-shadow: 0 u(3) u(10) rgb(0 0 0 / 0.14);
+}
+.d-stage .d-jst-window--blank .d-jst-page {
+  box-shadow: u(-14) 0 u(26) rgb(0 0 0 / 0.2);
+  opacity: 0;
+  transform: translateX(105%);
+}
+.d-stage .d-jst-window--blank .d-jst-page--in {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: transform var(--beat) $glide;
+}
+// The loop starts again: everything goes back at once, under a page that looks the same.
+.d-stage .d-jst-page--reset.d-jst-page *,
+.d-stage .s-o.d-jst-card--reset,
+.d-stage .d-jst-card--reset *,
+.d-stage .s-o.d-jst-mouse--reset {
+  transition: none;
+}
+.d-stage .d-jst-title {
+  position: absolute;
+  top: u(13);
+  left: u(24);
+  font: 700 u(33) / 1.2 var(--s-title);
+  white-space: nowrap;
+}
+.d-stage .d-jst-rule {
+  position: absolute;
+  top: u(58);
+  left: u(24);
+  width: u(496);
+  height: u(3);
+  background: var(--foreground);
+}
+.d-stage .d-jst-frame {
+  position: absolute;
+  top: u(70);
+  left: u(24);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: u(8);
+  width: u(220);
+  height: u(248);
+  box-sizing: border-box;
+  border: u(3) dashed color-mix(in srgb, var(--foreground) 42%, transparent);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  font-size: u(16);
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+
+  svg {
+    width: u(46);
+    height: u(46);
+  }
+}
+.d-stage .d-jst-page--wait .d-jst-frame {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+  transition-delay: calc(var(--beat) * 0.5);
+
+  svg {
+    animation: d-jst-breathe 0.9s ease-in-out infinite alternate;
+  }
+}
+.d-stage .d-jst-caption {
+  position: absolute;
+  top: u(322);
+  left: u(24);
+  display: grid;
+  width: u(220);
+  font-size: u(14);
+  line-height: 1.3;
+  white-space: nowrap;
+
+  > span {
+    grid-area: 1 / 1;
+    transition: opacity 0.25s ease, clip-path 0.5s ease;
+  }
+}
+.d-stage .d-jst-caption__empty {
+  opacity: 0.45;
+}
+.d-stage .d-jst-caption__full {
+  display: flex;
+  align-items: center;
+  gap: u(3);
+  clip-path: inset(0 100% 0 0);
+
+  i {
+    width: u(2);
+    height: u(16);
+    background: var(--primary);
+    animation: d-jst-caret 1s steps(2, jump-none) infinite;
+  }
+}
+.d-stage .d-jst-page--full {
+  .d-jst-caption__empty {
+    opacity: 0;
+  }
+  .d-jst-caption__full {
+    clip-path: inset(0);
+    transition-delay: calc(var(--beat) * 0.9);
+  }
+}
+.d-stage svg.d-jst-small {
+  position: absolute;
+  left: u(260);
+  width: u(124);
+  height: u(104);
+}
+.d-stage svg.d-jst-small--a {
+  top: u(70);
+}
+.d-stage svg.d-jst-small--b {
+  top: u(226);
+  left: u(398);
+  width: u(122);
+  height: u(108);
+}
+.d-stage .d-jst-col {
+  position: absolute;
+  display: grid;
+  align-content: start;
+  gap: u(9);
+  width: u(122);
+
+  i {
+    display: block;
+    height: u(5);
+    border-radius: u(2);
+    background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  }
+}
+.d-stage .d-jst-col--a {
+  top: u(186);
+  left: u(261);
+  width: u(123);
+}
+.d-stage .d-jst-col--b {
+  top: u(71);
+  left: u(398);
+
+  p {
+    display: grid;
+    grid-template-columns: u(30) 1fr;
+    gap: u(9) u(6);
+
+    span {
+      grid-row: span 3;
+      font: 700 u(40) / 0.9 var(--s-title);
+    }
+  }
+}
+
+// ---- the phone
+.d-stage .d-jst-phone {
+  z-index: 5;
+  border-radius: u(32);
+  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+}
+.d-stage .d-jst-head {
+  position: absolute;
+  top: u(14);
+  right: u(14);
+  left: u(14);
+  display: grid;
+  gap: u(2);
+  white-space: nowrap;
+
+  b {
+    font: 700 u(21) / 1.2 var(--s-title);
+  }
+  span {
+    font-size: u(13);
+    opacity: 0.65;
+  }
+}
+.d-stage .d-jst-thumb {
+  position: absolute;
+  width: u(80);
+  height: u(100);
+  border-radius: u(10);
+
+  > svg.d-jst-photo {
+    border-radius: inherit;
+    overflow: hidden;
+    transition: opacity 0.3s ease, filter 0.35s ease;
+  }
+}
+.d-stage .d-jst-thumb--chosen {
+  outline: u(3) solid var(--primary);
+  outline-offset: u(2);
+  transition: outline-color 0.3s ease;
+}
+.d-stage .d-jst-thumb--mono > svg.d-jst-photo {
+  filter: grayscale(1) contrast(1.04);
+  transition-delay: calc(var(--beat) * 0.45);
+}
+.d-stage .d-jst-pill {
+  position: absolute;
+  top: u(5);
+  left: u(5);
+  padding: u(3) u(7);
+  border-radius: u(9);
+  background: #000;
+  color: #fff;
+  font-size: u(12);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.2s ease, transform 0.35s $ease;
+}
+.d-stage :is(.d-jst-thumb--mono, .d-jst-card--mono) .d-jst-pill {
+  opacity: 1;
+  transform: none;
+  transition-delay: calc(var(--beat) * 0.45);
+}
+// Its place stays marked while it is on the computer.
+.d-stage .d-jst-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: u(2.5) dashed var(--primary);
+  border-radius: inherit;
+  color: var(--primary);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+
+  svg {
+    width: u(30);
+    height: u(30);
+    stroke-width: 2;
+  }
+}
+.d-stage .d-jst-thumb--away {
+  outline-color: transparent;
+
+  > svg.d-jst-photo {
+    opacity: 0.16;
+  }
+  > .d-jst-pill {
+    opacity: 0;
+    transition-delay: 0s;
+  }
+  .d-jst-mark {
+    opacity: 1;
+    transition-delay: calc(var(--beat) * 0.3);
+  }
+}
+.d-stage .d-jst-tones {
+  position: absolute;
+  top: u(398);
+  left: u(12);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: u(246);
+  height: u(50);
+  border-radius: u(25);
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+
+  i {
+    position: absolute;
+    top: u(4);
+    left: u(4);
+    width: u(119);
+    height: u(42);
+    border-radius: u(21);
+    background: var(--card);
+    box-shadow: 0 u(2) u(7) rgb(0 0 0 / 0.2);
+    transition: transform 0.4s $ease;
+  }
+  span {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: u(7);
+    font-size: u(16);
+    font-weight: 650;
+  }
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke-width: 2;
+  }
+}
+.d-stage .d-jst-tones--mono i {
+  transform: translateX(u(119));
+  transition-delay: calc(var(--beat) * 0.35);
+}
+.d-stage .d-jst-homebar {
+  position: absolute;
+  bottom: u(12);
+  left: u(88);
+  width: u(94);
+  height: u(5);
+  border-radius: u(3);
+  background: color-mix(in srgb, var(--foreground) 45%, transparent);
+}
+
+// ---- the photo in hand
+.d-stage .d-jst-card {
+  z-index: 20;
+  border-radius: u(10);
+
+  .d-jst-pill {
+    top: u(8);
+    left: u(8);
+  }
+}
+.d-stage .d-jst-card__clip {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: inherit;
+}
+.d-stage .d-jst-card--mono svg.d-jst-photo {
+  filter: grayscale(1) contrast(1.04);
+}
+.d-stage .d-jst-card--held {
+  outline: u(3) solid var(--primary);
+}
+.d-stage .d-jst-card--up {
+  outline: u(3) solid var(--primary);
+  box-shadow: 0 u(30) u(46) rgb(0 0 0 / 0.42);
+}
+.d-stage .d-jst-card--set {
+  border-radius: 0;
+}
+// Set down off centre: the mouse brings the face back.
+.d-stage .d-jst-card--set svg.d-jst-photo {
+  transform: translate(u(30), u(-22)) scale(1.3);
+}
+.d-stage .d-jst-card--set.d-jst-card--moved svg.d-jst-photo {
+  transform: translate(0, u(8)) scale(1.16);
+}
+.d-stage .d-jst-thirds {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    border: solid rgb(255 255 255 / 0.85);
+  }
+  &::before {
+    inset: 0 33.33%;
+    border-width: 0 1px;
+  }
+  &::after {
+    inset: 33.33% 0;
+    border-width: 1px 0;
+  }
+}
+.d-stage .d-jst-handle {
+  position: absolute;
+  width: u(12);
+  height: u(12);
+  box-sizing: border-box;
+  border: u(3) solid var(--primary);
+  border-radius: u(3);
+  background: #fff;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.d-stage .d-jst-handle--tl {
+  top: u(-6);
+  left: u(-6);
+}
+.d-stage .d-jst-handle--tr {
+  top: u(-6);
+  right: u(-6);
+}
+.d-stage .d-jst-handle--bl {
+  bottom: u(-6);
+  left: u(-6);
+}
+.d-stage .d-jst-handle--br {
+  right: u(-6);
+  bottom: u(-6);
+}
+.d-stage .d-jst-card--editing {
+  outline: u(2.5) solid var(--primary);
+
+  .d-jst-thirds,
+  .d-jst-handle {
+    opacity: 1;
+  }
+}
+
+// ---- the edges and the rings
+.d-stage .d-jst-edge {
+  z-index: 10;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: u(6);
+    background: var(--primary);
+    box-shadow: 0 0 u(26) u(10) var(--primary);
+    animation: d-jst-glow 1.1s ease-in-out infinite alternate;
+  }
+}
+// The computer answers once the photo is near; both go out once it is set down.
+.d-stage .s-o.d-jst-edge--answer {
+  transition-delay: calc(var(--beat) * 0.55);
+}
+.d-stage .s-o.d-jst-edge--off {
+  transition-delay: calc(var(--beat) * 0.75);
+}
+.d-stage .d-jst-wave,
+.d-stage .d-jst-tap {
+  z-index: 11;
+
+  i {
+    position: absolute;
+    border: u(4) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+}
+.d-stage .d-jst-wave i {
+  width: u(260);
+  height: u(260);
+  margin: u(-130);
+}
+.d-stage .d-jst-wave.on i {
+  animation: d-jst-ring calc(var(--beat) * 1.1) ease-out calc(var(--beat) * 0.15);
+}
+.d-stage .d-jst-wave.on i + i {
+  animation-delay: calc(var(--beat) * 0.4);
+}
+.d-stage .d-jst-wave--in.on i {
+  animation-delay: calc(var(--beat) * 0.55);
+}
+.d-stage .d-jst-wave--in.on i + i {
+  animation-delay: calc(var(--beat) * 0.8);
+}
+.d-stage .d-jst-tap {
+  z-index: 45;
+
+  i {
+    width: u(110);
+    height: u(110);
+    margin: u(-55);
+  }
+}
+.d-stage .d-jst-tap.on i {
+  animation: d-jst-ring calc(var(--beat) * 0.7) ease-out calc(var(--beat) * 0.35);
+}
+.d-stage .d-jst-tap.on i + i {
+  animation-delay: calc(var(--beat) * 0.55);
+}
+.d-stage .d-jst-flash {
+  z-index: 22;
+
+  i {
+    position: absolute;
+    inset: u(-6);
+    border: u(6) solid var(--primary);
+    border-radius: u(12);
+    opacity: 0;
+  }
+  &.on i {
+    animation: d-jst-flash calc(var(--beat) * 0.55) ease-out calc(var(--beat) * 0.9);
+  }
+}
+.d-stage .d-jst-trail {
+  z-index: 12;
+
+  i {
+    position: absolute;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+  }
+}
+@each $n, $size, $alpha, $late in (1, 30, 0.6, 0.1), (2, 22, 0.45, 0.2), (3, 14, 0.3, 0.3) {
+  .d-stage .d-jst-trail--#{$n} i {
+    width: u($size);
+    height: u($size);
+    margin: u($size * -0.5);
+    opacity: $alpha;
+  }
+  .d-stage .s-o.d-jst-trail--#{$n} {
+    transition-delay: calc(var(--beat) * #{$late});
+  }
+}
+
+// ---- the finger and the mouse
+.d-stage .d-jst-finger {
+  z-index: 50;
+
+  .s-pointer__touch {
+    width: u(40);
+    height: u(40);
+    margin: u(-20);
+    border-width: u(3);
+  }
+}
+.d-stage .d-jst-mouse {
+  z-index: 50;
+
+  svg {
+    width: u(30);
+  }
+  .s-pointer__name {
+    top: u(28);
+    left: u(20);
+    font-size: u(15);
+    font-weight: 650;
+  }
+}
+.d-stage .d-jst-hold {
+  z-index: 46;
+
+  svg {
+    position: absolute;
+    width: u(74);
+    height: u(74);
+    margin: u(-37);
+    rotate: -90deg;
+  }
+  circle {
+    stroke: var(--primary);
+    stroke-width: 6;
+    stroke-dasharray: 176;
+    stroke-dashoffset: 176;
+  }
+  &.on circle {
+    animation: d-jst-fill calc(var(--beat) * 0.55) linear calc(var(--beat) * 0.65) forwards;
+  }
+}
+
+@keyframes d-jst-blink {
+  to {
+    opacity: 0.25;
+  }
+}
+@keyframes d-jst-breathe {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: scale(1.14);
+  }
+}
+@keyframes d-jst-caret {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes d-jst-glow {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes d-jst-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.1);
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes d-jst-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.09);
+  }
+}
+@keyframes d-jst-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

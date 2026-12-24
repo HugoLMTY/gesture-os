@@ -97,18 +97,19 @@ function write(item: Item, name: Name, value: number) {
 /**
  * The blocks of the page: the children of each section and of the footer, and in place of a child marked
  * `data-rise-group`, its own children. So a block added to a section rises too. One marked `data-rise-off` stays in its
- * place.
+ * place. In a group whose style sheet sets `--rise-one: 1` (day-frame.scss), the blocks move as one piece: each comes
+ * with the first of them, which they are listed with.
  */
 function findBlocks() {
-  const found: HTMLElement[] = []
-  const open = (parent: Element) => {
+  const found: [el: HTMLElement, piece: Element | undefined][] = []
+  const open = (parent: Element, piece?: Element) => {
     for (const el of parent.children) {
       if (!(el instanceof HTMLElement) || el.hasAttribute('data-rise-off')) continue
-      if (el.hasAttribute('data-rise-group')) open(el)
-      else found.push(el)
+      if (!el.hasAttribute('data-rise-group')) found.push([el, piece])
+      else open(el, piece ?? (getComputedStyle(el).getPropertyValue('--rise-one').trim() === '1' ? el : undefined))
     }
   }
-  page?.querySelectorAll(':scope > main > section, :scope > footer').forEach(open)
+  page?.querySelectorAll(':scope > main > section, :scope > footer').forEach((section) => open(section))
   return found
 }
 
@@ -117,7 +118,8 @@ function measureBlocks(viewport: number) {
   const narrow = document.documentElement.clientWidth <= 700
   const next = new Map<HTMLElement, Block>()
   let row: { parent: Element | null; top: number; column: number } | undefined
-  for (const el of findBlocks()) {
+  const pieces = new Map<Element, Block>()
+  for (const [el, piece] of findBlocks()) {
     // Not shown, or out of the flow (a text for screen readers).
     if (!el.offsetParent || getComputedStyle(el).position === 'absolute') continue
     let top = 0
@@ -126,13 +128,18 @@ function measureBlocks(viewport: number) {
     const column: number = row && row.parent === el.parentElement && row.top === top ? row.column + 1 : 0
     row = { parent: el.parentElement, top, column }
     const known = blocks.get(el)
-    next.set(el, {
+    const first = piece && pieces.get(piece)
+    const block = {
       top,
       lead: (LEAD[role] + CARD_LEAD * column) * viewport,
       distance: DISTANCE[role][narrow ? 1 : 0] * (1 + CARD_DISTANCE * column),
       value: known?.value ?? 0,
       fresh: known?.fresh ?? true,
-    })
+    }
+    // The same way at the same time as the first of its piece.
+    if (first) Object.assign(block, first)
+    else if (piece) pieces.set(piece, block)
+    next.set(el, block)
   }
   for (const el of blocks.keys()) if (!next.has(el)) rest(el)
   blocks = next

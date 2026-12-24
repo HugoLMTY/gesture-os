@@ -1,7 +1,7 @@
 <!-- One mounted scene of a stage, with its own clock: during a cross-fade two of them play side by side. A moment whose
      people all share its scene gets no wrapper. -->
 <template>
-  <div v-if="layered" ref="box" class="d-take" :class="{ 'd-take--wide': !close }">
+  <div v-if="layered" ref="box" class="d-take" :class="{ 'd-take--wide': !close, 'd-take--paced': pace }" :style="pace ? { '--beat': `${pace}ms` } : undefined">
     <component :is="scene" />
   </div>
   <component :is="scene" v-else />
@@ -9,7 +9,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, provide, ref, toRef, watch, type Component } from 'vue'
-import { CLOCK, paused, useBeats, WHO } from './beats'
+import { CLOCK, paused, REST, useBeats, WHO } from './beats'
 
 /** How long a scene takes to give way to another, in ms. */
 const FADE = 260
@@ -20,6 +20,8 @@ const props = defineProps<{
   rest: string
   who?: string
   close: boolean
+  /** How long its moves last, in ms: it then rests `REST` after each, and its box says `--beat` (stage.scss). */
+  pace?: number
   layered: boolean
   /** The stage's element: what tells whether the scene is on screen. */
   stage: () => HTMLElement | undefined
@@ -31,7 +33,7 @@ const props = defineProps<{
 const emit = defineEmits<{ gone: [] }>()
 const box = ref<HTMLElement>()
 const { clock, go } = useBeats(
-  { get beats() { return props.beats }, get rest() { return props.rest }, get frozen() { return props.leaving > 0 } },
+  { get beats() { return props.beats }, get rest() { return props.rest }, get frozen() { return props.leaving > 0 }, get pace() { return props.pace ? props.pace + REST : undefined } },
   toRef(() => props.stage()),
 )
 provide(CLOCK, clock)

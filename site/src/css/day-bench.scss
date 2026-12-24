@@ -1,0 +1,828 @@
+// The workbench at 07:30 (scenes/kitchen/BenchScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jbe-`.
+@use 'beyond-mini' as *;
+
+$pcb: color-mix(in srgb, var(--s-mint) 62%, #0d2b30);
+$gold: #e8b85a;
+$skin: color-mix(in srgb, var(--s-coral) 40%, #ffe2c4);
+$wood: color-mix(in srgb, var(--s-coral) 30%, var(--s-frame));
+$mat: color-mix(in srgb, var(--s-blue) 34%, var(--s-frame));
+
+// ---- shared by the screens and the real board
+.d-stage .d-jbe-screen,
+.d-stage .d-jbe-tablet,
+.d-stage .d-jbe-phone {
+  background: var(--card);
+  color: var(--card-foreground);
+
+  > svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+}
+.d-stage svg {
+  text {
+    fill: currentColor;
+    stroke: none;
+    font-family: var(--s-sans);
+  }
+  .d-jbe-title {
+    font: 650 17px var(--s-title);
+
+    &--s {
+      font-size: 15px;
+    }
+  }
+  .d-jbe-note {
+    fill: var(--muted-foreground);
+    font: 600 11.5px var(--s-mono);
+  }
+  .d-jbe-pcb {
+    fill: $pcb;
+    stroke: none;
+  }
+  .d-jbe-metal {
+    fill: color-mix(in srgb, var(--foreground) 36%, #c9d0d4);
+    stroke: none;
+  }
+  .d-jbe-ic {
+    fill: #16191b;
+    stroke: color-mix(in srgb, #fff 40%, transparent);
+    stroke-width: 1.5;
+  }
+  .d-jbe-pads {
+    stroke: $gold;
+    stroke-width: 6;
+    stroke-dasharray: 0.1 14;
+  }
+  .d-jbe-plate {
+    fill: color-mix(in srgb, var(--foreground) 5%, var(--card));
+    stroke: var(--s-line);
+    stroke-width: 1.5;
+  }
+  .d-jbe-hole {
+    fill: color-mix(in srgb, var(--foreground) 24%, transparent);
+    stroke: none;
+  }
+  .d-jbe-lead {
+    stroke: color-mix(in srgb, var(--foreground) 55%, #9aa4aa);
+    stroke-width: 3;
+  }
+  .d-jbe-res {
+    fill: color-mix(in srgb, $gold 55%, #fff);
+    stroke: none;
+  }
+  .d-jbe-band {
+    stroke: #8a3b22;
+    stroke-width: 4;
+    stroke-linecap: butt;
+  }
+  .d-jbe-dome {
+    fill: color-mix(in srgb, var(--s-coral) 52%, var(--card));
+    stroke: color-mix(in srgb, var(--s-coral) 75%, #000);
+    stroke-width: 2;
+    transition: fill 0.25s;
+  }
+  .d-jbe-rim {
+    stroke: color-mix(in srgb, var(--s-coral) 75%, #000);
+    stroke-width: 4;
+  }
+  .d-jbe-rays {
+    stroke: var(--s-coral);
+    stroke-width: 3.5;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+}
+
+// ---- the big screen
+.d-stage .d-jbe-screen {
+  .d-jbe-rail {
+    stroke-width: 3;
+
+    &--plus {
+      stroke: var(--s-coral);
+    }
+    &--minus {
+      stroke: var(--s-blue);
+    }
+  }
+  .d-jbe-wire {
+    stroke-width: 6;
+
+    &--0 {
+      stroke: var(--s-coral);
+    }
+    &--1 {
+      stroke: var(--s-mint);
+    }
+    &--2 {
+      stroke: color-mix(in srgb, var(--foreground) 78%, var(--card));
+    }
+  }
+  .d-jbe-silk {
+    fill: #fff;
+    font: 600 11px var(--s-mono);
+  }
+  .d-jbe-pin {
+    fill: $gold;
+    stroke: none;
+
+    &.on {
+      fill: #fff;
+      stroke: var(--primary);
+      stroke-width: 4;
+    }
+  }
+  .d-jbe-slot {
+    transition: opacity 0.25s calc(var(--beat) * 0.7);
+
+    rect {
+      fill: color-mix(in srgb, var(--primary) 8%, transparent);
+      stroke: var(--primary);
+      stroke-width: 2.5;
+      stroke-dasharray: 7 6;
+      transition: fill 0.3s calc(var(--beat) * 0.5);
+    }
+    text {
+      fill: var(--primary);
+      font: 700 13px var(--s-mono);
+    }
+    &.aim rect {
+      fill: color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+    &.off {
+      opacity: 0;
+    }
+  }
+  .d-jbe-chip {
+    rect {
+      fill: color-mix(in srgb, var(--foreground) 7%, transparent);
+      stroke: none;
+    }
+    circle {
+      fill: color-mix(in srgb, var(--foreground) 35%, transparent);
+      stroke: none;
+    }
+    text {
+      font: 600 12.5px var(--s-mono);
+    }
+    &.on rect {
+      fill: color-mix(in srgb, var(--s-mint) 22%, transparent);
+    }
+    &.on circle {
+      fill: var(--s-mint);
+      animation: d-jbe-blink 1.2s ease-in-out infinite;
+    }
+  }
+  .d-jbe-bin {
+    fill: color-mix(in srgb, var(--foreground) 6%, transparent);
+    stroke: none;
+  }
+  .d-jbe-cell rect {
+    fill: var(--card);
+    stroke: var(--s-line);
+    stroke-width: 1.5;
+    transition: stroke 0.2s calc(var(--beat) * 0.6), fill 0.2s calc(var(--beat) * 0.6);
+  }
+  .d-jbe-cell.on rect {
+    fill: color-mix(in srgb, var(--primary) 14%, var(--card));
+    stroke: var(--primary);
+    stroke-width: 3;
+  }
+  .d-jbe-empty {
+    opacity: 0;
+    transition: opacity 0.3s;
+
+    &.on {
+      opacity: 1;
+    }
+  }
+  .d-jbe-cap {
+    fill: var(--s-blue);
+    stroke: #fff;
+    stroke-width: 2;
+  }
+  .d-jbe-elco {
+    fill: var(--s-violet);
+    stroke: none;
+  }
+  .d-jbe-elco__stripe {
+    stroke: #fff;
+    stroke-width: 4;
+  }
+  .d-jbe-run {
+    rect {
+      fill: var(--primary);
+      stroke: none;
+      transition: fill 0.25s;
+    }
+    .d-jbe-run__icon {
+      fill: var(--primary-foreground);
+      stroke: none;
+    }
+    text {
+      fill: var(--primary-foreground);
+      font: 650 17px var(--s-title);
+    }
+    &.held rect {
+      fill: color-mix(in srgb, var(--primary) 76%, var(--foreground));
+    }
+    &.on rect {
+      fill: color-mix(in srgb, var(--foreground) 82%, var(--card));
+    }
+    &.on text,
+    &.on .d-jbe-run__icon {
+      fill: var(--card);
+    }
+  }
+}
+
+// The current: white dashes running along the wires.
+.d-stage .d-jbe-flow {
+  opacity: 0;
+
+  path {
+    stroke: #fff;
+    stroke-width: 2.6;
+    stroke-dasharray: 3 13;
+  }
+  &.on {
+    opacity: 1;
+    transition: opacity 0.2s calc(var(--beat) * 0.2);
+
+    path {
+      animation: d-jbe-flow 0.6s linear infinite;
+    }
+  }
+  &--s path {
+    stroke: var(--s-coral);
+    stroke-width: 4.5;
+  }
+}
+
+// ---- the diagram
+.d-stage .d-jbe-tablet {
+  .d-jbe-line {
+    stroke: currentColor;
+    stroke-width: 2.4;
+  }
+  .d-jbe-mcu {
+    fill: color-mix(in srgb, var(--s-mint) 22%, transparent);
+  }
+  .d-jbe-hollow {
+    fill: color-mix(in srgb, var(--primary) 8%, transparent);
+    stroke: var(--primary);
+    stroke-width: 2;
+    stroke-dasharray: 5 4;
+    transition: opacity 0.25s calc(var(--beat) * 0.6);
+  }
+  .d-jbe-sym path {
+    stroke: var(--primary);
+    stroke-width: 2.8;
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.05;
+    transition: stroke-dashoffset calc(var(--beat) * 0.4), stroke 0.25s;
+  }
+  .d-jbe-shine {
+    fill: color-mix(in srgb, var(--s-coral) 45%, transparent);
+    stroke: none;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .placed {
+    .d-jbe-hollow {
+      opacity: 0;
+    }
+    .d-jbe-sym path {
+      stroke-dashoffset: 0;
+    }
+    // Drawn once the twin has landed, stroke after stroke.
+    .d-jbe-sym path:nth-child(1) {
+      transition-delay: calc(var(--beat) * 0.65);
+    }
+    .d-jbe-sym path:nth-child(2) {
+      transition-delay: calc(var(--beat) * 0.85);
+    }
+    .d-jbe-sym path:nth-child(3) {
+      transition-delay: calc(var(--beat) * 1.05);
+    }
+  }
+  .running {
+    .d-jbe-shine {
+      opacity: 1;
+      transition-delay: calc(var(--beat) * 0.3);
+    }
+    .d-jbe-sym path {
+      stroke: var(--s-coral);
+      transition-delay: 0s;
+    }
+  }
+}
+
+// ---- the panel
+.d-stage .d-jbe-phone {
+  .d-jbe-row {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.25s, transform 0.3s;
+
+    rect {
+      fill: color-mix(in srgb, var(--foreground) 7%, transparent);
+      stroke: none;
+    }
+    circle {
+      fill: var(--s-coral);
+      stroke: none;
+    }
+    text {
+      font: 600 11px var(--s-mono);
+    }
+    &.on {
+      opacity: 1;
+      transform: none;
+      transition-delay: calc(var(--beat) * 0.75);
+    }
+  }
+  .d-jbe-volt {
+    font: 650 27px var(--s-mono);
+  }
+  .d-jbe-axis {
+    stroke: var(--s-line);
+    stroke-width: 2;
+  }
+  .d-jbe-trace {
+    stroke: var(--s-coral);
+    stroke-width: 3;
+    stroke-dasharray: 100 200;
+    stroke-dashoffset: 101;
+    opacity: 0;
+    transition: stroke-dashoffset var(--beat) linear, opacity 0.25s;
+  }
+  .running .d-jbe-trace {
+    opacity: 1;
+    stroke-dashoffset: 52;
+  }
+  .running .d-jbe-trace.far {
+    stroke-dashoffset: 0;
+  }
+  .running .d-jbe-volt {
+    fill: var(--s-coral);
+  }
+  .d-jbe-btn {
+    transform-origin: 59px 195px;
+    transition: transform 0.25s calc(var(--beat) * 0.2);
+
+    rect {
+      fill: var(--primary);
+      stroke: none;
+    }
+    text {
+      fill: var(--primary-foreground);
+      font: 650 15px var(--s-title);
+    }
+    &.down {
+      transform: scale(0.9);
+    }
+  }
+  .running .d-jbe-btn rect {
+    fill: color-mix(in srgb, var(--foreground) 82%, var(--card));
+  }
+  .running .d-jbe-btn text {
+    fill: var(--card);
+  }
+}
+
+// ---- the LED that moves
+.d-stage .d-jbe-led {
+  z-index: 50;
+  overflow: visible;
+  filter: drop-shadow(0 u(2) u(2) rgb(0 0 0 / 0.18));
+
+  // The shadow grows with the lift.
+  &.up {
+    filter: drop-shadow(0 u(16) u(8) rgb(0 0 0 / 0.3));
+  }
+  .d-jbe-led__halo {
+    fill: color-mix(in srgb, var(--s-coral) 45%, transparent);
+    stroke: none;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  &.lit {
+    .d-jbe-dome {
+      fill: var(--s-coral);
+    }
+    .d-jbe-rays {
+      opacity: 1;
+    }
+    .d-jbe-led__halo {
+      opacity: 1;
+      animation: d-jbe-glow 2s ease-in-out infinite;
+    }
+  }
+}
+
+// ---- the echo of the hand
+.d-stage .d-jbe-echo {
+  z-index: 52;
+
+  > i,
+  > svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+}
+.d-stage .d-jbe-echo__halo {
+  width: u(58);
+  height: u(58);
+  margin: u(-29);
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  animation: d-jbe-breathe 2.4s ease-in-out infinite;
+}
+.d-stage .d-jbe-dot {
+  width: u(20);
+  height: u(20);
+  margin: u(-10);
+  border: u(3) solid var(--primary-foreground);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--primary);
+  transition: transform 0.3s;
+}
+.d-stage .d-jbe-echo.pinch .d-jbe-dot {
+  transform: scale(0.7);
+}
+.d-stage .d-jbe-echo > svg {
+  width: u(76);
+  height: u(76);
+  margin: u(-38);
+  stroke-width: 9;
+  opacity: 0;
+  transition: opacity 0.2s;
+
+  circle {
+    stroke: var(--primary);
+    stroke-dasharray: 0 100;
+    transform: rotate(-90deg);
+  }
+  &.on {
+    opacity: 1;
+
+    circle {
+      stroke-dasharray: 100 0;
+      transition: stroke-dasharray var(--beat) linear;
+    }
+  }
+}
+.d-stage .d-jbe-ripple {
+  width: u(100);
+  height: u(100);
+  margin: u(-50);
+  border: u(4) solid var(--primary);
+  border-radius: 50%;
+  corner-shape: round;
+  opacity: 0;
+
+  &.on {
+    animation: s-ring calc(var(--beat) * 0.6) ease-out calc(var(--beat) * 0.55);
+  }
+}
+.d-stage .d-jbe-trail {
+  z-index: 49;
+
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: u(10);
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+    clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%);
+    transform-origin: 0 50%;
+  }
+  &.on i {
+    animation: d-jbe-trail var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1) both;
+  }
+}
+// The sweep goes left: thin end on the right, where it came from.
+.d-stage .d-jbe-trail--back i {
+  clip-path: polygon(0 0, 100% 45%, 100% 55%, 0 100%);
+  transform-origin: 100% 50%;
+}
+
+// ---- between the screens
+.d-stage .d-jbe-edge {
+  z-index: 8;
+}
+.d-stage .d-jbe-wave {
+  z-index: 7;
+
+  &::before,
+  &::after {
+    width: u(130);
+    height: u(130);
+    margin: u(-65);
+    border-width: u(4);
+    corner-shape: round;
+  }
+}
+.d-stage .d-jbe-spark {
+  z-index: 48;
+
+  span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: u(4) solid var(--primary-foreground);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+    box-shadow: 0 0 u(16) u(5) var(--primary);
+    opacity: 0;
+
+    &.on {
+      animation: d-jbe-spark var(--beat) linear both;
+    }
+  }
+}
+
+// ---- the camera
+.d-stage .d-jbe-lens {
+  z-index: 5;
+  border: u(3) solid #3a4145;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #16191b;
+
+  &.on {
+    background: var(--s-mint);
+  }
+}
+
+// ---- the workshop
+.d-stage .d-jbe-drawers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: u(5);
+  padding: u(7);
+  border-radius: u(10);
+  background: $wood;
+  box-shadow: 0 u(10) u(20) rgb(0 0 0 / 0.16);
+
+  i {
+    position: relative;
+    border-radius: u(5);
+    background: color-mix(in srgb, var(--card) 75%, transparent);
+
+    em {
+      position: absolute;
+      left: u(5);
+      right: u(5);
+      bottom: u(8);
+      height: u(14);
+      border-radius: u(4);
+      opacity: 0.75;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      left: 30%;
+      right: 30%;
+      top: u(9);
+      height: u(5);
+      border-radius: u(3);
+      background: color-mix(in srgb, var(--foreground) 35%, transparent);
+    }
+  }
+}
+.d-stage .d-jbe-foot {
+  background: color-mix(in srgb, var(--foreground) 62%, var(--s-frame));
+  clip-path: polygon(36% 0, 64% 0, 68% 82%, 100% 90%, 100% 100%, 0 100%, 0 90%, 32% 82%);
+}
+.d-stage .d-jbe-bench {
+  border-top: u(9) solid color-mix(in srgb, $wood 65%, var(--foreground));
+  border-radius: u(8);
+  background: $mat;
+}
+.d-stage .d-jbe-cable {
+  overflow: visible;
+
+  path {
+    stroke: #16191b;
+    stroke-width: 5;
+  }
+  .d-jbe-pulse {
+    stroke: var(--primary);
+    stroke-width: 7;
+    stroke-dasharray: 22 200;
+    stroke-dashoffset: 22;
+    opacity: 0;
+
+    &.on {
+      animation: d-jbe-pulse calc(var(--beat) * 0.5) ease-in;
+    }
+  }
+}
+.d-stage .d-jbe-real {
+  overflow: visible;
+  filter: drop-shadow(0 u(6) u(5) rgb(0 0 0 / 0.25));
+
+  .d-jbe-jump {
+    stroke: var(--s-coral);
+    stroke-width: 4;
+
+    &--gnd {
+      stroke: #16191b;
+    }
+  }
+}
+.d-stage .d-jbe-reled {
+  z-index: 3;
+  overflow: visible;
+
+  &.on {
+    .d-jbe-dome {
+      fill: var(--s-coral);
+    }
+    .d-jbe-rays {
+      opacity: 1;
+    }
+  }
+}
+// The light of the real LED on the mat.
+.d-stage .d-jbe-halo {
+  z-index: 2;
+  border-radius: 50%;
+  corner-shape: round;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--s-coral) 80%, transparent), transparent);
+  transition-delay: calc(var(--beat) * 0.35);
+}
+.d-stage .d-jbe-bits {
+  overflow: visible;
+
+  .d-jbe-spool {
+    fill: color-mix(in srgb, var(--foreground) 30%, #c9d0d4);
+    stroke: none;
+  }
+  .d-jbe-spool__core {
+    fill: var(--s-blue);
+    stroke: none;
+  }
+}
+
+// ---- the iron
+.d-stage .d-jbe-iron {
+  z-index: 45;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  // Held just off the joint, and set back on it while the other hand rests.
+  .d-jbe-iron__move {
+    transform: translate(-9px, -9px);
+    transition: transform var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
+  }
+  .work .d-jbe-iron__move {
+    transform: translate(4px, 2px);
+  }
+  .d-jbe-joint {
+    rect {
+      fill: $pcb;
+      stroke: none;
+    }
+    path {
+      stroke: $gold;
+      stroke-width: 7;
+      stroke-dasharray: 0.1 13;
+    }
+  }
+  .d-jbe-cord {
+    stroke: #16191b;
+    stroke-width: 6;
+  }
+  .d-jbe-sleeve {
+    fill: var(--s-violet);
+    stroke: none;
+  }
+  .d-jbe-grip {
+    stroke: var(--s-blue);
+    stroke-width: 24;
+  }
+  .d-jbe-barrel {
+    stroke: color-mix(in srgb, var(--foreground) 30%, #aab3b8);
+    stroke-width: 11;
+  }
+  .d-jbe-tip {
+    stroke: color-mix(in srgb, var(--s-coral) 55%, #7a828a);
+    stroke-width: 6;
+  }
+  .d-jbe-hot {
+    fill: color-mix(in srgb, var(--s-coral) 55%, transparent);
+    stroke: none;
+    transform-origin: 244px 139px;
+    animation: d-jbe-breathe 2s ease-in-out infinite;
+  }
+  .d-jbe-skin {
+    fill: $skin;
+    stroke: color-mix(in srgb, $skin 60%, #7a3320);
+    stroke-width: 2;
+  }
+  .d-jbe-knuckle {
+    stroke: color-mix(in srgb, $skin 60%, #7a3320);
+    stroke-width: 2.5;
+  }
+  .d-jbe-smoke path {
+    stroke: color-mix(in srgb, var(--foreground) 36%, transparent);
+    stroke-width: 4;
+    opacity: 0;
+    animation: d-jbe-smoke 2.8s ease-out infinite;
+
+    &:nth-child(2) {
+      animation-delay: -1.4s;
+    }
+  }
+  .d-jbe-spatter path {
+    stroke: $gold;
+    stroke-width: 3.5;
+    opacity: 0;
+  }
+  .work .d-jbe-spatter path {
+    animation: d-jbe-blink calc(var(--beat) * 0.3) ease-in-out calc(var(--beat) * 0.9) 1;
+    opacity: 0;
+  }
+}
+
+@keyframes d-jbe-blink {
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes d-jbe-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+@keyframes d-jbe-glow {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes d-jbe-breathe {
+  50% {
+    transform: scale(1.2);
+    opacity: 0.6;
+  }
+}
+@keyframes d-jbe-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  65% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.55);
+    opacity: 0;
+  }
+}
+@keyframes d-jbe-spark {
+  0%,
+  65% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+@keyframes d-jbe-pulse {
+  from {
+    stroke-dashoffset: 22;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -100;
+    opacity: 1;
+  }
+}
+@keyframes d-jbe-smoke {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+}

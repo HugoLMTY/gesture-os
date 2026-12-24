@@ -2,7 +2,7 @@
 <template>
   <div ref="root" v-parallax="'stage'" class="d-stage" :class="{ 'd-stage--close': room || close }" aria-hidden="true">
     <div class="s-stage" :class="{ 's-stage--still': still }">
-      <Take v-for="t in takes" :key="t.key" :ref="(el) => keep(t.key, el)" v-bind="t.shown" :layered="!!layered" :stage="element"
+      <Take v-for="t in takes" :key="t.key" :ref="(el) => keep(t.key, el)" v-bind="t.shown" :layered="!!layered || !!pace" :stage="element"
         @gone="drop(t.key)" />
     </div>
   </div>
@@ -21,6 +21,8 @@ const props = defineProps<{
   rest: string
   close?: boolean
   who?: string
+  /** How long the scene's moves last, in ms, when it has a rhythm of its own. */
+  pace?: number
   /** The scene can change: each one is then drawn in a box of its own. */
   layered?: boolean
   /** One of the scenes is `close`: the stage keeps the height it takes, so that a change moves nothing. */
@@ -31,7 +33,7 @@ const props = defineProps<{
 const root = ref<HTMLElement>()
 const element = () => root.value
 
-const shot = () => ({ scene: props.scene, beats: props.beats, rest: props.rest, who: props.who, close: !!props.close })
+const shot = () => ({ scene: props.scene, beats: props.beats, rest: props.rest, who: props.who, close: !!props.close, pace: props.pace })
 type Shown = ReturnType<typeof shot> & { enter: boolean; leaving: number }
 // The last one is current; before it, at most the one that is fading.
 const takes = shallowRef<{ key: number; shown: Shown }[]>([{ key: 0, shown: { ...shot(), enter: false, leaving: 0 } }])
@@ -45,7 +47,7 @@ function keep(key: number, el: unknown) {
 
 let change = 0
 watch(
-  () => [props.scene, props.beats, props.rest, props.who, props.close],
+  () => [props.scene, props.beats, props.rest, props.who, props.close, props.pace],
   async () => {
     const mine = ++change
     const next = shot()

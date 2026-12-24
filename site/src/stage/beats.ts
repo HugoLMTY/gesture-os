@@ -40,6 +40,8 @@ export const stopped = computed(() => still.value || paused.value)
 export { still }
 
 const BEAT = 1500
+/** For a scene that gives the length of its moves (`pace`): how long it rests after each one, in ms. */
+export const REST = 200
 /** A component with a single beat stays a little longer, the time to read its name. */
 const ALONE = 2100
 

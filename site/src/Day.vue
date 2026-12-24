@@ -32,7 +32,7 @@
         </div>
       </div>
       <Stage :scene="m.people?.[chosen[i] ?? 0]?.scene ?? m.scene"
-        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id"
+        :beats="(m.people?.[chosen[i] ?? 0] ?? m).beats" :rest="(m.people?.[chosen[i] ?? 0] ?? m).rest" :who="m.people?.[chosen[i] ?? 0]?.id" :pace="m.people?.[chosen[i] ?? 0]?.pace"
         :close="m.people?.[chosen[i] ?? 0]?.close ?? m.close" v-bind="stageOf(m)" />
     </article>
     <p v-if="!lab" class="d-honest">{{ fr

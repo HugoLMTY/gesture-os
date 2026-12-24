@@ -1,0 +1,707 @@
+// 18:00, the draft: a trip goes from the tablet to the phone by the edge of the screen. Every rule starts with
+// `.d-stage` and uses the prefix `d-jtr-`.
+@use '../css/beyond-mini' as *;
+
+// ---- the clock
+.d-stage .d-jtr-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: u(14);
+  padding: 0 u(22);
+  border: 1px solid var(--s-line);
+  border-radius: u(28);
+  background: var(--card);
+  box-shadow: 0 u(8) u(20) rgb(0 0 0 / 0.14);
+  color: var(--card-foreground);
+  font: 650 u(20) / 1 var(--s-title);
+  white-space: nowrap;
+
+  svg {
+    width: u(24);
+    height: u(24);
+    stroke-width: 2;
+  }
+}
+.d-stage .d-jtr-clock__now,
+.d-stage .d-jtr-clock__train {
+  display: flex;
+  align-items: center;
+  gap: u(9);
+}
+.d-stage .d-jtr-clock__now {
+  font-size: u(27);
+  font-variant-numeric: tabular-nums;
+}
+.d-stage .d-jtr-clock__left {
+  display: flex;
+  gap: u(3);
+
+  i {
+    width: u(7);
+    height: u(20);
+    border-radius: u(3);
+    background: var(--s-coral);
+    transition: opacity 0.4s ease, transform 0.4s $ease;
+  }
+  i.gone {
+    opacity: 0.22;
+    transform: scaleY(0.45);
+  }
+  // The minute that runs.
+  i:nth-child(9) {
+    animation: d-jtr-blink 2s ease-in-out infinite alternate;
+  }
+}
+.d-stage .d-jtr-clock--late .d-jtr-clock__now {
+  color: var(--s-coral);
+}
+
+// Two values in one place: the second slides over the first.
+.d-stage .d-jtr-flip {
+  display: inline-grid;
+  overflow: clip;
+
+  b {
+    grid-area: 1 / 1;
+    font-weight: inherit;
+    transition: transform 0.4s $ease, opacity 0.3s ease;
+  }
+  b:last-child {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+.d-stage .d-jtr-clock--late .d-jtr-flip b:first-child,
+.d-stage .d-jtr-view--ticked .d-jtr-count b:first-child {
+  opacity: 0;
+  transform: translateY(-100%);
+}
+.d-stage .d-jtr-clock--late .d-jtr-flip b:last-child,
+.d-stage .d-jtr-view--ticked .d-jtr-count b:last-child {
+  opacity: 1;
+  transform: none;
+}
+
+// ---- the devices
+.d-stage .d-jtr-tablet {
+  z-index: 1;
+  border-radius: u(22);
+}
+.d-stage .d-jtr-phone {
+  z-index: 3;
+  border-radius: u(30);
+  background: color-mix(in srgb, var(--foreground) 16%, var(--card));
+}
+.body--dark .d-stage :is(.d-jtr-tablet, .d-jtr-phone) {
+  box-shadow: 0 0 0 u(9) #737d86, 0 u(30) u(60) rgb(0 0 0 / 0.3);
+}
+.d-stage .d-jtr-phone--awake {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+}
+.d-stage .d-jtr-sleep,
+.d-stage .d-jtr-slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: u(12);
+  transition: opacity 0.3s ease;
+}
+.d-stage .d-jtr-sleep {
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  font-size: u(22);
+
+  svg {
+    width: u(44);
+    height: u(44);
+    animation: d-jtr-breathe 2.6s ease-in-out infinite alternate;
+  }
+}
+// Awake: it waits for the view, with room for it.
+.d-stage .d-jtr-slot {
+  inset: u(16);
+  border: u(3) dashed var(--primary);
+  border-radius: u(18);
+  color: var(--primary);
+  opacity: 0;
+
+  svg {
+    width: u(52);
+    height: u(52);
+    animation: d-jtr-breathe 1.4s ease-in-out infinite alternate;
+  }
+}
+.d-stage .d-jtr-phone--awake {
+  .d-jtr-sleep {
+    opacity: 0;
+  }
+  // After the night has left.
+  .d-jtr-slot {
+    opacity: 1;
+    transition-delay: 0.3s;
+  }
+}
+
+// ---- the view: two layouts of one thing, and every part glides from one to the other
+.d-stage .d-jtr-view {
+  overflow: clip;
+  border-radius: u(14);
+  background: var(--card);
+  box-shadow: 0 u(2) u(6) rgb(0 0 0 / 0.12);
+  color: var(--card-foreground);
+}
+.d-stage .d-jtr-view--stays {
+  z-index: 2;
+}
+.d-stage .d-jtr-view--taken {
+  z-index: 10;
+}
+.d-stage .d-jtr-view--faded {
+  opacity: 0.3 !important;
+}
+.d-stage .d-jtr-view--up {
+  border-radius: u(20);
+  box-shadow: 0 u(30) u(48) rgb(0 0 0 / 0.36), 0 0 0 u(3) var(--primary);
+}
+.d-stage .d-jtr-view--taken.d-jtr-view--tall:not(.d-jtr-view--up) {
+  border-radius: u(30);
+}
+.d-stage :is(.d-jtr-bar, .d-jtr-map, .d-jtr-list) {
+  position: absolute;
+  // The same curve as the box around them (stage.scss).
+  $glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+  transition:
+    top var(--beat) $glide,
+    left var(--beat) $glide,
+    width var(--beat) $glide,
+    height var(--beat) $glide;
+}
+.d-stage .d-jtr-bar {
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: u(56);
+  padding: 0 u(20);
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+
+  b {
+    font: 650 u(23) / 1.2 var(--s-title);
+  }
+  svg {
+    flex: none;
+    width: u(30);
+    height: u(30);
+    color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  }
+}
+.d-stage .d-jtr-map {
+  top: u(56);
+  left: 0;
+  width: u(306);
+  height: u(308);
+  overflow: clip;
+  background: color-mix(in srgb, var(--s-frame) 70%, var(--card));
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+  path {
+    stroke: none;
+  }
+  .d-jtr-map__park {
+    fill: color-mix(in srgb, var(--s-mint) 40%, var(--card));
+  }
+  .d-jtr-map__water {
+    fill: color-mix(in srgb, var(--s-blue) 45%, var(--card));
+  }
+  .d-jtr-map__street {
+    fill: none;
+    stroke: var(--card);
+    stroke-width: u(9);
+    vector-effect: non-scaling-stroke;
+  }
+  .d-jtr-map__route {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: u(7);
+    vector-effect: non-scaling-stroke;
+  }
+}
+.d-stage .d-jtr-stop {
+  position: absolute;
+
+  i {
+    position: absolute;
+    width: u(18);
+    height: u(18);
+    margin: u(-9);
+    border: u(4) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--card);
+  }
+  b {
+    position: absolute;
+    top: u(11);
+    left: 0;
+    padding: u(2) u(7);
+    border-radius: u(7);
+    background: var(--card);
+    box-shadow: 0 u(2) u(6) rgb(0 0 0 / 0.16);
+    font-size: u(16);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+}
+// Home: where the person is now.
+.d-stage .d-jtr-stop:first-of-type::before {
+  content: '';
+  position: absolute;
+  width: u(18);
+  height: u(18);
+  margin: u(-9);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--primary);
+  animation: d-jtr-live 2.2s ease-out infinite;
+}
+.d-stage .d-jtr-list {
+  // Its own ground: it slides over the map while the view changes shape.
+  background: var(--card);
+  top: u(56);
+  left: u(306);
+  width: u(260);
+  height: u(308);
+}
+.d-stage .d-jtr-head {
+  display: flex;
+  align-items: center;
+  gap: u(12);
+  height: u(52);
+  padding: 0 u(16);
+  font: 650 u(19) / 1.2 var(--s-title);
+}
+.d-stage .d-jtr-gauge {
+  flex: 1;
+  height: u(9);
+  overflow: clip;
+  border-radius: u(5);
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--primary);
+    transform: scaleX(0.5);
+    transform-origin: 0 50%;
+    transition: transform 0.4s $ease;
+  }
+}
+.d-stage .d-jtr-row {
+  display: flex;
+  align-items: center;
+  gap: u(12);
+  height: u(62);
+  margin: 0 u(8);
+  padding: 0 u(9);
+  border-radius: u(12);
+  transition:
+    height var(--beat) ease-in-out,
+    background-color 0.3s ease;
+
+  b {
+    flex: 1;
+    font-size: u(22);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  > svg {
+    width: u(25);
+    height: u(25);
+    opacity: 0.6;
+  }
+}
+.d-stage .d-jtr-box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: u(30);
+  height: u(30);
+  border: u(3) solid color-mix(in srgb, var(--foreground) 45%, transparent);
+  border-radius: u(9);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+
+  svg {
+    width: u(22);
+    height: u(22);
+    stroke-width: 3.5;
+    color: var(--primary-foreground);
+    opacity: 0;
+    transform: scale(0.2);
+    transition: opacity 0.2s ease, transform 0.35s $ease;
+  }
+}
+// Ticked: the two first ones, on both screens. The third one only on the phone, when the finger gets there.
+.d-stage :is(.d-jtr-row--0, .d-jtr-row--1) .d-jtr-box,
+.d-stage .d-jtr-view--ticked .d-jtr-row--2 .d-jtr-box {
+  border-color: var(--primary);
+  background: var(--primary);
+
+  svg {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-stage :is(.d-jtr-row--0, .d-jtr-row--1) b {
+  opacity: 0.6;
+}
+// The one in hand.
+.d-stage .d-jtr-view:not(.d-jtr-view--next) .d-jtr-row--2,
+.d-stage .d-jtr-view--next .d-jtr-row--3 {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.d-stage .d-jtr-view:not(.d-jtr-view--ticked) .d-jtr-row--2 .d-jtr-box,
+.d-stage .d-jtr-view--next .d-jtr-row--3 .d-jtr-box {
+  border-color: var(--primary);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: u(-7);
+    border: u(2.5) solid var(--primary);
+    border-radius: u(13);
+    animation: d-jtr-live-box 1.8s ease-out infinite;
+  }
+}
+.d-stage .d-jtr-view--ticked {
+  .d-jtr-row--2 .d-jtr-box,
+  .d-jtr-row--2 .d-jtr-box svg,
+  .d-jtr-count b,
+  .d-jtr-gauge i {
+    transition-delay: calc(var(--beat) * 0.85);
+  }
+  .d-jtr-gauge i {
+    transform: scaleX(0.75);
+  }
+}
+
+// The shape of the phone: the map on top, the list under it.
+.d-stage .d-jtr-view--tall {
+  .d-jtr-bar {
+    height: u(72);
+    padding: u(12) u(14) 0 u(16);
+
+    b {
+      font-size: u(21);
+    }
+    svg {
+      display: none;
+    }
+  }
+  .d-jtr-map {
+    top: u(72);
+    width: u(264);
+    height: u(156);
+  }
+  .d-jtr-list {
+    top: u(228);
+    left: 0;
+    width: u(264);
+    height: u(252);
+  }
+  .d-jtr-head {
+    height: u(44);
+  }
+  .d-jtr-row {
+    height: u(50);
+  }
+}
+
+// ---- what has left
+.d-stage .d-jtr-gone {
+  z-index: 12;
+
+  span {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: u(12);
+    padding: u(14) u(24);
+    border-radius: u(30);
+    background: var(--foreground);
+    color: var(--background);
+    box-shadow: 0 u(10) u(24) rgb(0 0 0 / 0.25);
+    font: 650 u(23) / 1.2 var(--s-title);
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+  }
+  svg {
+    width: u(30);
+    height: u(30);
+    stroke-width: 2;
+    animation: d-jtr-nudge 1.8s ease-in-out infinite alternate;
+  }
+}
+.d-stage .s-o.d-jtr-gone--in {
+  transition-delay: calc(var(--beat) * 0.6);
+}
+
+// ---- the edges and the rings
+// Under what travels, so that the view stays readable as it goes through.
+.d-stage .d-jtr-edge {
+  z-index: 8;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: u(6);
+    background: var(--primary);
+    box-shadow: 0 0 u(30) u(12) var(--primary);
+    animation: d-jtr-glow 1.1s ease-in-out infinite alternate;
+  }
+}
+// The phone answers once the view is near; both go out once it is set down.
+.d-stage .s-o.d-jtr-edge--answer {
+  transition-delay: calc(var(--beat) * 0.55);
+}
+.d-stage .s-o.d-jtr-edge--off {
+  transition-delay: calc(var(--beat) * 0.75);
+}
+.d-stage .d-jtr-wave,
+.d-stage .d-jtr-tap {
+  z-index: 9;
+
+  i {
+    position: absolute;
+    border: u(4) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+}
+.d-stage .d-jtr-wave i {
+  width: u(300);
+  height: u(300);
+  margin: u(-150);
+}
+.d-stage .d-jtr-wave.on i {
+  animation: d-jtr-ring calc(var(--beat) * 1.1) ease-out calc(var(--beat) * 0.1);
+}
+.d-stage .d-jtr-wave.on i + i {
+  animation-delay: calc(var(--beat) * 0.4);
+}
+.d-stage .d-jtr-wave--in.on i {
+  animation-delay: calc(var(--beat) * 0.35);
+}
+.d-stage .d-jtr-wave--in.on i + i {
+  animation-delay: calc(var(--beat) * 0.65);
+}
+.d-stage .d-jtr-tap {
+  z-index: 45;
+
+  i {
+    width: u(110);
+    height: u(110);
+    margin: u(-55);
+  }
+}
+.d-stage .d-jtr-tap.on i {
+  animation: d-jtr-ring calc(var(--beat) * 0.7) ease-out;
+}
+.d-stage .d-jtr-tap.on i + i {
+  animation-delay: calc(var(--beat) * 0.2);
+}
+.d-stage .d-jtr-tap--late.on i {
+  animation-delay: calc(var(--beat) * 0.82);
+}
+.d-stage .d-jtr-tap--late.on i + i {
+  animation-delay: calc(var(--beat) * 0.98);
+}
+.d-stage .d-jtr-flash {
+  z-index: 21;
+
+  i {
+    position: absolute;
+    inset: u(-12);
+    border: u(6) solid var(--primary);
+    border-radius: u(40);
+    opacity: 0;
+  }
+  &.on i {
+    animation: d-jtr-flash calc(var(--beat) * 0.6) ease-out calc(var(--beat) * 0.85);
+  }
+}
+
+// ---- the finger
+.d-stage .d-jtr-finger {
+  z-index: 50;
+
+  .s-pointer__touch {
+    width: u(40);
+    height: u(40);
+    margin: u(-20);
+    border-width: u(3);
+  }
+}
+// It presses, or lets go, when it gets there.
+.d-stage .d-jtr-finger--late .s-pointer__touch {
+  transition-delay: calc(var(--beat) * 0.8);
+}
+.d-stage .d-jtr-trail {
+  z-index: 40;
+
+  i {
+    position: absolute;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+  }
+}
+@each $n, $size, $alpha, $late in (1, 30, 0.6, 0.08), (2, 22, 0.45, 0.16), (3, 14, 0.3, 0.24) {
+  .d-stage .d-jtr-trail--#{$n} i {
+    width: u($size);
+    height: u($size);
+    margin: u($size * -0.5);
+    opacity: $alpha;
+  }
+  .d-stage .s-o.d-jtr-trail--#{$n} {
+    transition-delay: calc(var(--beat) * #{$late});
+  }
+}
+.d-stage .d-jtr-hold {
+  z-index: 46;
+
+  svg {
+    position: absolute;
+    width: u(70);
+    height: u(70);
+    margin: u(-35);
+    rotate: -90deg;
+  }
+  circle {
+    stroke: var(--primary);
+    stroke-width: 6;
+    stroke-dasharray: 176;
+    stroke-dashoffset: 176;
+  }
+  &.on circle {
+    animation: d-jtr-fill calc(var(--beat) * 0.6) linear calc(var(--beat) * 0.6) forwards;
+  }
+}
+// ---- the pocket
+.d-stage .d-jtr-pocket {
+  z-index: 55;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: u(14) u(14) u(60) u(60);
+    background: color-mix(in srgb, var(--s-blue) 55%, #000);
+    box-shadow: 0 u(-10) u(26) rgb(0 0 0 / 0.26);
+  }
+  // Its stitching.
+  i {
+    position: absolute;
+    inset: u(13);
+    border: u(3) dashed color-mix(in srgb, var(--primary-foreground) 55%, transparent);
+    border-radius: u(6) u(6) u(48) u(48);
+  }
+  // The two rivets of its opening.
+  &::after {
+    content: '';
+    position: absolute;
+    top: u(26);
+    left: u(26);
+    width: u(12);
+    height: u(12);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--card);
+    box-shadow: u(280) 0 0 var(--card);
+  }
+}
+
+@keyframes d-jtr-blink {
+  to {
+    opacity: 0.4;
+  }
+}
+@keyframes d-jtr-breathe {
+  from {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+@keyframes d-jtr-live {
+  from {
+    opacity: 0.7;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+@keyframes d-jtr-live-box {
+  from {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes d-jtr-nudge {
+  to {
+    transform: translateX(u(5));
+  }
+}
+@keyframes d-jtr-glow {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes d-jtr-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.1);
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes d-jtr-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+@keyframes d-jtr-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}

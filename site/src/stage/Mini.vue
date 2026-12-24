@@ -8,13 +8,12 @@
 
 <script setup lang="ts">
 import { provide, ref, type Component } from 'vue'
-import { CLOCK, paused, still, useBeats } from './beats'
+import { CLOCK, paused, REST, still, useBeats } from './beats'
 import { vParallax } from './motion'
 
 // A move lasts `MOVE` (`--beat`: beyond.scss and the scenes' own sheets time everything on it), then the scene rests
 // for `REST` before the next beat. A stage rests longer: 0.85 s of move in a beat of 1.5 s.
 const MOVE = 1050
-const REST = 200
 
 const props = defineProps<{ scene: Component; beats: string[]; rest: string }>()
 const root = ref<HTMLElement>()

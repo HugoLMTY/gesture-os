@@ -1,0 +1,663 @@
+// Draft of the scene: every rule starts with `.d-stage` and uses the prefix `d-jlv-`. The moment is a night one in both
+// themes, so the tokens are the dark ones. The only colour of its own is that of a lit bulb.
+@use '../css/beyond-mini' as *;
+
+$bulb: rgb(255 196 107);
+
+// ---- the light of the rooms
+.d-stage .d-jlv-halo {
+  border-radius: 50%;
+  corner-shape: round;
+  background: radial-gradient(closest-side, rgb(255 196 107 / 0.42), transparent);
+
+  &--lamp {
+    background: none;
+
+    i {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(closest-side, rgb(255 196 107 / 0.6), transparent);
+      transition: opacity var(--beat) calc(var(--beat) * 0.2);
+    }
+  }
+}
+.d-stage .s-o.d-jlv-halo {
+  transition: transform var(--beat) calc(var(--beat) * 0.2), opacity calc(var(--beat) * 0.6) calc(var(--beat) * 0.35);
+}
+
+// The door of the kitchen.
+.d-stage .d-jlv-door {
+  overflow: clip;
+  box-sizing: border-box;
+  border: u(6) solid color-mix(in srgb, var(--foreground) 14%, var(--muted));
+  border-bottom: 0;
+  border-radius: u(5) u(5) 0 0;
+  background: #0b0d10;
+
+  span {
+    position: absolute;
+    transition: background-color calc(var(--beat) * 0.4) calc(var(--beat) * 0.35);
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: u(2);
+    height: u(46);
+    margin-left: u(-1);
+    background: var(--muted);
+    z-index: 1;
+  }
+  &__bulb {
+    top: u(44);
+    left: u(13);
+    width: u(28);
+    height: u(16);
+    border-radius: u(14) u(14) u(3) u(3);
+    background: var(--muted);
+  }
+  &__shelf {
+    top: u(124);
+    left: u(6);
+    width: u(42);
+    height: u(5);
+    background: #20262b;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 100%;
+      left: u(6);
+      width: u(11);
+      height: u(20);
+      border-radius: u(3) u(3) 0 0;
+      background: inherit;
+    }
+    &::after {
+      left: u(24);
+      height: u(13);
+    }
+  }
+  &__counter {
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: u(150);
+    background: #171b1f;
+    border-top: u(8) solid #262d32;
+  }
+  transition: background-color calc(var(--beat) * 0.4) calc(var(--beat) * 0.35);
+
+  &.on {
+    background: color-mix(in srgb, $bulb 82%, #3a2410);
+
+    .d-jlv-door__bulb {
+      background: #fff3da;
+      box-shadow: 0 u(6) u(20) u(8) #fff3da;
+    }
+    .d-jlv-door__shelf {
+      background: #8a5a2c;
+    }
+    .d-jlv-door__counter {
+      background: #6d4522;
+    }
+  }
+}
+.d-stage .s-o.d-jlv-door {
+  transition: background-color calc(var(--beat) * 0.4) calc(var(--beat) * 0.35);
+}
+
+// The floor lamp of the living room.
+.d-stage svg.d-jlv-lamp {
+  overflow: visible;
+  stroke: none;
+
+  .pole {
+    stroke: color-mix(in srgb, var(--foreground) 34%, var(--muted));
+    stroke-width: 5;
+  }
+  .shade {
+    fill: #4a4038;
+  }
+  .light {
+    fill: #ffdc9c;
+    transition: opacity var(--beat) calc(var(--beat) * 0.2);
+  }
+}
+
+// ---- the screen
+.d-stage .d-jlv-screen {
+  overflow: clip;
+  border-radius: u(16);
+  outline: u(8) solid #07080a;
+  background: var(--s-frame);
+  box-shadow: 0 0 0 u(9.5) var(--s-line), 0 u(26) u(50) rgb(0 0 0 / 0.34);
+
+  &.cinema {
+    box-shadow: 0 0 0 u(9.5) var(--s-line), 0 0 u(70) u(16) color-mix(in srgb, var(--s-violet) 55%, transparent);
+  }
+}
+.d-stage .s-o.d-jlv-screen {
+  transition: box-shadow var(--beat) calc(var(--beat) * 0.3);
+}
+.d-stage .d-jlv-tile {
+  box-sizing: border-box;
+  border-radius: u(18);
+  background: var(--muted);
+  color: var(--foreground);
+
+  b {
+    font: 700 u(23) / 1.1 var(--s-title);
+  }
+  small {
+    font: 500 u(16) / 1.2 var(--s-sans);
+    opacity: 0.8;
+  }
+}
+.d-stage .s-o.d-jlv-tile {
+  transition:
+    transform calc(var(--beat) * 0.6) calc(var(--beat) * 0.35),
+    opacity calc(var(--beat) * 0.4),
+    background-color calc(var(--beat) * 0.3) calc(var(--beat) * 0.35),
+    color calc(var(--beat) * 0.3) calc(var(--beat) * 0.35);
+}
+.d-stage .d-jlv-clock {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: u(8);
+
+  b {
+    height: u(58);
+    overflow: clip;
+    font: 700 u(58) / u(58) var(--s-title);
+    font-variant-numeric: tabular-nums;
+  }
+}
+// Two times in a window one line high.
+.d-stage :is(.d-jlv-clock, .d-jlv-hud) b {
+  span {
+    display: block;
+    transition: translate 0.5s $ease;
+  }
+  i {
+    display: block;
+    font-style: normal;
+  }
+}
+.d-stage :is(.d-jlv-kitchen, .d-jlv-salon) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: u(5);
+  padding: u(14) u(15);
+
+  .d-jlv-icon {
+    position: relative;
+    width: u(46);
+    height: u(46);
+    margin-bottom: auto;
+
+    svg {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      stroke-width: 1.8;
+    }
+  }
+}
+.d-stage .d-jlv-kitchen {
+  .d-jlv-icon svg {
+    transition: opacity calc(var(--beat) * 0.2) calc(var(--beat) * 0.35);
+  }
+  .d-jlv-icon .on {
+    opacity: 0;
+  }
+  &.lit {
+    background: $bulb;
+    color: #2a1a05;
+
+    .d-jlv-icon .on {
+      opacity: 1;
+    }
+    .d-jlv-icon .off {
+      opacity: 0;
+    }
+  }
+}
+.d-stage .d-jlv-state {
+  display: grid;
+
+  span {
+    grid-area: 1 / 1;
+    transition: opacity calc(var(--beat) * 0.2) calc(var(--beat) * 0.35);
+  }
+  .on {
+    opacity: 0;
+  }
+}
+.d-stage .lit .d-jlv-state {
+  .on {
+    opacity: 1;
+  }
+  .off {
+    opacity: 0;
+  }
+}
+.d-stage .d-jlv-salon {
+  .d-jlv-icon {
+    color: #ffdc9c;
+  }
+  small {
+    position: absolute;
+    top: u(16);
+    right: u(14);
+    font: 700 u(24) / 1 var(--s-title);
+    opacity: 1;
+  }
+}
+.d-stage .d-jlv-level {
+  display: flex;
+  gap: u(3);
+  align-self: stretch;
+  height: u(14);
+  margin-top: u(3);
+
+  i {
+    flex: 1;
+    border-radius: u(3);
+    background: color-mix(in srgb, var(--foreground) 16%, transparent);
+    transition: background-color 0.2s;
+
+    &.on {
+      background: $bulb;
+    }
+  }
+}
+.d-stage .d-jlv-movie {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: u(7);
+  padding-left: u(322);
+
+  b {
+    font-size: u(26);
+  }
+}
+.d-stage .d-jlv-film {
+  overflow: clip;
+  border-radius: u(18);
+}
+.d-stage .s-o.d-jlv-film {
+  transition:
+    transform calc(var(--beat) * 0.75) calc(var(--beat) * 0.25) cubic-bezier(0.4, 0.1, 0.25, 1),
+    width calc(var(--beat) * 0.75) calc(var(--beat) * 0.25) cubic-bezier(0.4, 0.1, 0.25, 1),
+    height calc(var(--beat) * 0.75) calc(var(--beat) * 0.25) cubic-bezier(0.4, 0.1, 0.25, 1);
+}
+.d-stage svg.d-jlv-art {
+  width: 100%;
+  height: 100%;
+  stroke: none;
+
+  .sky {
+    fill: color-mix(in srgb, var(--s-violet) 58%, #171231);
+  }
+  .moon {
+    fill: #fff0c9;
+  }
+  .stars {
+    fill: #fff;
+    animation: d-jlv-twinkle 2.8s ease-in-out infinite alternate;
+  }
+  .far {
+    fill: color-mix(in srgb, var(--s-blue) 52%, #14142b);
+  }
+  .near {
+    fill: #14142b;
+  }
+  .bag,
+  .basket {
+    fill: var(--s-coral);
+  }
+  .stripe {
+    fill: #ffdc9c;
+  }
+  .rope {
+    stroke: #fff0c9;
+    stroke-width: 1.2;
+  }
+  .travel {
+    transition: transform calc(var(--beat) + 200ms) ease-in-out;
+
+    &.on {
+      transform: translate(62px, -16px);
+    }
+  }
+  .balloon {
+    animation: d-jlv-bob 2.6s ease-in-out infinite alternate;
+  }
+}
+.d-stage .d-jlv-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: u(56);
+  height: u(56);
+  margin: u(-28);
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  transition: opacity 0.3s, scale calc(var(--beat) * 0.5);
+
+  svg {
+    width: u(26);
+    height: u(26);
+    fill: currentColor;
+  }
+}
+.d-stage .playing .d-jlv-play {
+  opacity: 0;
+  scale: 2;
+}
+.d-stage .d-jlv-hud {
+  position: absolute;
+  inset: auto u(18) u(14);
+  display: flex;
+  align-items: center;
+  gap: u(14);
+  padding: u(10) u(16);
+  border-radius: u(12);
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  opacity: 0;
+  translate: 0 u(12);
+  transition: opacity 0.25s, translate 0.35s;
+
+  .d-jlv-hud__icon {
+    width: u(20);
+    height: u(20);
+    fill: currentColor;
+  }
+  b {
+    height: u(22);
+    overflow: clip;
+    font: 700 u(20) / u(22) var(--s-title);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.d-stage .playing .d-jlv-hud {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: calc(var(--beat) * 0.85);
+}
+.d-stage .d-jlv-bar {
+  flex: 1;
+  height: u(7);
+  border-radius: u(4);
+  background: rgb(255 255 255 / 0.28);
+
+  i {
+    display: block;
+    width: 6%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+    transition: width calc(var(--beat) + 200ms) linear;
+
+    &.run {
+      width: 22%;
+    }
+    &.far {
+      width: 41%;
+    }
+  }
+}
+
+// ---- the focus, and what the button does
+.d-stage .d-jlv-focus {
+  box-sizing: border-box;
+  border: u(5) solid var(--primary);
+  border-radius: u(24);
+  box-shadow: 0 0 u(18) color-mix(in srgb, var(--primary) 65%, transparent);
+}
+// The stick moves first, the ring follows.
+.d-stage .d-take--paced .s-o.d-jlv-focus {
+  $glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+  transition:
+    transform calc(var(--beat) * 0.75) calc(var(--beat) * 0.2) $glide,
+    width calc(var(--beat) * 0.75) calc(var(--beat) * 0.2) $glide,
+    height calc(var(--beat) * 0.75) calc(var(--beat) * 0.2) $glide,
+    opacity 0.25s;
+}
+.d-stage .d-jlv-hit {
+  position: absolute;
+  box-sizing: border-box;
+  border: u(5) solid var(--foreground);
+  border-radius: u(20);
+  opacity: 0;
+  animation: d-jlv-hit calc(var(--beat) * 0.7) calc(var(--beat) * 0.3) ease-out;
+}
+
+// ---- the room
+.d-stage .d-jlv-cast {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--s-violet) 46%, transparent), transparent);
+}
+.d-stage .s-o.d-jlv-cast {
+  transition: opacity var(--beat) calc(var(--beat) * 0.4);
+}
+.d-stage svg.d-jlv-sofa {
+  overflow: visible;
+  fill: color-mix(in srgb, var(--foreground) var(--lit), #1c2138);
+  stroke: none;
+  transition: fill var(--beat);
+
+  .edge,
+  .rim {
+    fill: none;
+    stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
+    stroke-width: 3;
+  }
+  .rim {
+    stroke: color-mix(in srgb, var(--s-violet) 75%, #fff);
+    stroke-width: 4;
+    opacity: 0;
+    transition: opacity var(--beat) calc(var(--beat) * 0.4);
+
+    &.on {
+      opacity: 1;
+    }
+  }
+}
+
+// ---- the gamepad and the hands
+.d-stage .d-jlv-pad {
+  z-index: 20;
+
+  &__float {
+    animation: d-jlv-breathe 3.4s ease-in-out infinite;
+  }
+  svg {
+    width: 100%;
+    overflow: visible;
+    stroke: none;
+  }
+  .body {
+    fill: #dfe3e8;
+    filter: drop-shadow(0 u(10) u(10) rgb(0 0 0 / 0.4));
+  }
+  .shoulder,
+  .menu {
+    fill: #9aa3ad;
+  }
+  .menu {
+    stroke: #6b747e;
+    stroke-width: 6;
+  }
+  .well {
+    fill: #aab2bb;
+  }
+  .cap,
+  .cap2,
+  .cross,
+  .keys circle {
+    fill: #343b44;
+  }
+  .dimple {
+    fill: #252b32;
+  }
+  .cap {
+    transition: transform calc(var(--beat) * 0.3) $ease;
+
+    circle:first-child {
+      transition: fill 0.2s;
+    }
+    &.up {
+      transform: translate(0, -10px);
+    }
+    &.right {
+      transform: translate(10px, 0);
+    }
+    &.down {
+      transform: translate(0, 10px);
+    }
+    &.up circle:first-child,
+    &.right circle:first-child,
+    &.down circle:first-child {
+      fill: var(--primary);
+    }
+  }
+  .chevron {
+    fill: none;
+    stroke: #2f6fe0;
+    stroke-width: 7;
+    opacity: 0;
+    transition: opacity 0.2s;
+
+    &.on {
+      opacity: 1;
+      animation: d-jlv-nudge-fade calc(var(--beat) * 0.5) 2 alternate;
+    }
+  }
+  .arm {
+    fill: transparent;
+
+    &.on {
+      fill: var(--primary);
+      transform-box: fill-box;
+      animation: d-jlv-dip calc(var(--beat) * 0.45) calc(var(--beat) * 0.05) ease-out;
+    }
+  }
+  .key {
+    transform-box: fill-box;
+    transform-origin: center;
+
+    text {
+      fill: #fff;
+      font: 700 u(15) var(--s-title);
+      font-size: 15px;
+      text-anchor: middle;
+    }
+    &.on {
+      animation: d-jlv-press calc(var(--beat) * 0.5) calc(var(--beat) * 0.05) ease-out;
+
+      circle {
+        fill: var(--primary);
+        stroke: #2f6fe0;
+        stroke-width: 3;
+      }
+      text {
+        fill: var(--primary-foreground);
+      }
+    }
+  }
+  .thumb {
+    opacity: 0.86;
+    transition: transform calc(var(--beat) * 0.35) $ease;
+
+    path {
+      fill: none;
+      stroke: color-mix(in srgb, var(--s-coral) 36%, #f3d9c4);
+      stroke-width: 23;
+      stroke-linecap: round;
+    }
+  }
+  .palm {
+    fill: color-mix(in srgb, var(--s-coral) 36%, #f3d9c4);
+  }
+  .sleeve {
+    fill: none;
+    stroke: var(--s-coral);
+    stroke-width: 54;
+    stroke-linecap: round;
+  }
+  .ripple {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 4;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: d-jlv-ripple calc(var(--beat) * 0.8) calc(var(--beat) * 0.1) ease-out;
+  }
+}
+
+@keyframes d-jlv-twinkle {
+  to {
+    opacity: 0.35;
+  }
+}
+@keyframes d-jlv-bob {
+  from {
+    transform: translateY(3px);
+  }
+  to {
+    transform: translateY(-4px);
+  }
+}
+@keyframes d-jlv-breathe {
+  50% {
+    transform: translateY(-1.8%);
+  }
+}
+@keyframes d-jlv-hit {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.16, 1.2);
+  }
+}
+@keyframes d-jlv-press {
+  45% {
+    transform: scale(0.72);
+  }
+}
+@keyframes d-jlv-dip {
+  45% {
+    transform: translateY(5px);
+  }
+}
+@keyframes d-jlv-nudge-fade {
+  from {
+    opacity: 0.35;
+  }
+}
+@keyframes d-jlv-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}

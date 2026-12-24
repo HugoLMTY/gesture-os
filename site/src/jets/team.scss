@@ -1,0 +1,510 @@
+// The team's board at 10:00 (jets/TeamJet.vue). Classes start with `d-jtm-`.
+@use '../css/beyond-mini' as *;
+
+// ---- the three screens
+.d-stage .d-jtm-dev {
+  border-radius: u(18);
+  outline: u(7) solid #16191b;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 u(22) u(44) rgb(0 0 0 / 0.26);
+}
+.d-stage .d-jtm-dev--sam {
+  border-radius: u(26);
+  outline-width: u(8);
+}
+.d-stage .d-jtm-head {
+  display: flex;
+  align-items: center;
+  gap: u(8);
+  box-sizing: border-box;
+  height: u(38);
+  padding: 0 u(10);
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+
+  b {
+    font: 650 u(17) var(--s-title);
+  }
+}
+.d-stage .d-jtm-dev--wall .d-jtm-head {
+  justify-content: space-between;
+  height: u(55);
+  padding: 0 u(18);
+
+  .d-jtm-title {
+    font-size: u(24);
+  }
+}
+.d-stage .d-jtm-crew {
+  display: flex;
+  gap: u(12);
+}
+.d-stage .d-jtm-face {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: u(25);
+  height: u(25);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--c);
+  color: #fff;
+  font: 700 u(14) var(--s-title);
+
+  // Live.
+  i {
+    position: absolute;
+    right: u(-3);
+    bottom: u(-3);
+    width: u(9);
+    height: u(9);
+    border: u(2) solid var(--card);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-mint);
+    animation: d-jtm-live 2.2s ease-in-out infinite;
+  }
+}
+.d-stage .d-jtm-dev--wall .d-jtm-face {
+  width: u(34);
+  height: u(34);
+  font-size: u(17);
+
+  i {
+    width: u(11);
+    height: u(11);
+  }
+}
+.d-stage .d-jtm-crew .d-jtm-face:nth-child(2) i {
+  animation-delay: -0.7s;
+}
+.d-stage .d-jtm-crew .d-jtm-face:nth-child(3) i {
+  animation-delay: -1.4s;
+}
+.d-stage .d-jtm-follows {
+  margin-left: auto;
+  padding: u(3) u(8);
+  border: u(1.5) solid var(--s-coral);
+  border-radius: u(12);
+  background: color-mix(in srgb, var(--s-coral) 16%, var(--card));
+  font-size: u(14);
+  font-weight: 650;
+  opacity: 0;
+  transform: translateY(u(-6));
+  transition: opacity 0.3s, transform 0.3s $ease;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-stage .d-jtm-view {
+  position: absolute;
+  inset: u(38) 0 0;
+  overflow: clip;
+  border-radius: 0 0 u(18) u(18);
+}
+.d-stage .d-jtm-dev--wall .d-jtm-view {
+  top: u(55);
+}
+.d-stage .d-jtm-dev--sam .d-jtm-view {
+  border-radius: 0 0 u(26) u(26);
+}
+
+// ---- the board
+.d-stage .d-jtm-world {
+  transform-origin: 0 0;
+}
+.d-stage .d-jtm-col {
+  box-sizing: border-box;
+  border-radius: u(10);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+
+  b {
+    position: absolute;
+    top: u(7);
+    left: u(10);
+    font: 650 u(16) var(--s-title);
+    white-space: nowrap;
+  }
+  em {
+    position: absolute;
+    top: u(8);
+    right: u(10);
+    font: 600 u(14) var(--s-mono);
+    color: color-mix(in srgb, var(--foreground) 60%, transparent);
+  }
+}
+.d-stage .d-jtm-card {
+  display: flex;
+  align-items: center;
+  gap: u(9);
+  box-sizing: border-box;
+  padding: 0 u(12);
+  border: 1px solid var(--s-line);
+  border-radius: u(9);
+  background: var(--card);
+  box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.12);
+  font: 600 u(18) var(--s-sans);
+  white-space: nowrap;
+
+  i {
+    flex: none;
+    width: u(12);
+    height: u(12);
+    border-radius: 50%;
+    corner-shape: round;
+  }
+  u {
+    position: absolute;
+    right: u(10);
+    display: grid;
+    place-items: center;
+    width: u(30);
+    height: u(30);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-mint);
+    color: #fff;
+    text-decoration: none;
+    opacity: 0;
+    transform: scale(0.2);
+    transition: opacity 0.2s, transform 0.3s $ease;
+
+    svg {
+      width: u(18);
+      height: u(18);
+    }
+    &.on {
+      opacity: 1;
+      transform: none;
+      transition-delay: calc(var(--beat) * 0.55);
+    }
+  }
+  &.hot {
+    border-color: var(--s-coral);
+    box-shadow: 0 0 0 u(2.5) var(--s-coral), 0 u(4) u(10) rgb(0 0 0 / 0.14);
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+  &.held {
+    z-index: 5;
+    border-color: var(--by);
+    box-shadow: 0 0 0 u(2.5) var(--by), 0 u(18) u(24) rgb(0 0 0 / 0.3);
+  }
+}
+.d-stage .d-jtm-card[data-id='mockup'] {
+  z-index: 6;
+}
+
+// Where Lin and Sam look.
+.d-stage .d-jtm-frame {
+  z-index: 8;
+  box-sizing: border-box;
+  border: u(2.5) solid var(--c);
+  border-radius: u(10);
+
+  span {
+    position: absolute;
+    right: u(-2);
+    bottom: u(-2);
+    display: grid;
+    place-items: center;
+    width: u(27);
+    height: u(24);
+    border-radius: u(9) 0 u(9) 0;
+    background: var(--c);
+    color: #fff;
+
+    svg {
+      width: u(17);
+      height: u(17);
+      stroke-width: 2.2;
+    }
+  }
+}
+
+// ---- pointers, rings, words
+.d-stage .d-jtm-cur {
+  z-index: 20;
+
+  svg {
+    width: u(19);
+    height: u(21);
+    fill: var(--c);
+    stroke: var(--card);
+    transform-origin: 0 0;
+    transition: transform 0.2s;
+  }
+  span {
+    position: absolute;
+    top: u(17);
+    left: u(13);
+    padding: u(1) u(8);
+    border-radius: u(9);
+    background: var(--c);
+    color: #fff;
+    font-size: u(13);
+    font-weight: 650;
+  }
+  &.down svg {
+    transform: scale(0.78);
+  }
+}
+.d-stage .d-jtm-cur--ada {
+  z-index: 21;
+
+  svg {
+    width: u(26);
+    height: u(29);
+  }
+  span {
+    top: u(24);
+    left: u(17);
+    font-size: u(15);
+  }
+}
+// Sam's name goes above the pointer at the tap, clear of Ada's.
+.d-stage .d-jtm-cur--sam.down span {
+  top: u(-18);
+}
+.d-stage .d-jtm-drift--ada {
+  animation: d-jtm-drift 3.1s ease-in-out infinite;
+}
+.d-stage .d-jtm-drift--lin {
+  animation: d-jtm-drift-b 3.7s -1.3s ease-in-out infinite;
+}
+.d-stage .d-jtm-drift--sam {
+  animation: d-jtm-drift 2.6s -0.9s ease-in-out infinite;
+}
+.d-stage .d-jtm-ring {
+  z-index: 18;
+
+  b {
+    position: absolute;
+    box-sizing: border-box;
+    width: u(76);
+    height: u(76);
+    margin: u(-38);
+    border: u(3.5) solid var(--c);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.on b {
+    animation: s-ring calc(var(--beat) * 0.8) calc(var(--beat) * 0.55) ease-out;
+
+    & + b {
+      animation-delay: calc(var(--beat) * 0.75);
+    }
+  }
+  &.on.loop b {
+    animation-iteration-count: infinite;
+  }
+}
+.d-stage .d-jtm-say {
+  z-index: 25;
+  padding: u(4) u(12);
+  border-radius: u(13) u(13) u(13) u(3);
+  background: var(--s-coral);
+  color: #fff;
+  font: 700 u(19) var(--s-sans);
+  white-space: nowrap;
+  box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.22);
+  transform-origin: 0 100%;
+}
+.d-stage .d-jtm-say--lin {
+  border-radius: u(13) u(13) u(3);
+  background: var(--s-blue);
+  transform-origin: 100% 100%;
+}
+.d-stage .d-jtm-off {
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: u(2);
+  padding: u(5) u(12) u(5) u(6);
+  border-radius: u(16);
+  background: var(--s-coral);
+  color: #fff;
+  font-size: u(15);
+  font-weight: 700;
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke-width: 3;
+
+    &.sam {
+      rotate: 40deg;
+    }
+    animation: d-jtm-nudge 0.8s ease-in-out infinite;
+  }
+}
+
+// ---- the finger and the thumb
+.d-stage .d-jtm-hand {
+  z-index: 40;
+}
+.d-stage .d-jtm-touch {
+  position: absolute;
+  box-sizing: border-box;
+  width: u(40);
+  height: u(40);
+  margin: u(-20);
+  border: u(3) solid var(--c);
+  border-radius: 50%;
+  corner-shape: round;
+  opacity: 0;
+  transform: scale(1.7);
+  transition: opacity 0.25s, transform 0.3s $ease;
+
+  .down & {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--beat) * 0.5);
+  }
+}
+.d-stage .d-jtm-finger {
+  position: absolute;
+  top: u(-7);
+  left: u(-15);
+  box-sizing: border-box;
+  width: u(30);
+  height: u(96);
+  border: u(2.5) solid var(--c);
+  border-radius: u(15);
+  corner-shape: round;
+  background: color-mix(in srgb, var(--c) 38%, var(--card));
+  box-shadow: u(8) u(10) u(16) rgb(0 0 0 / 0.22);
+  opacity: 0.94;
+  transform-origin: u(15) u(7);
+  transform: rotate(-24deg) translateY(u(5));
+  transition: transform 0.25s, box-shadow 0.25s;
+
+  // A knuckle.
+  u {
+    position: absolute;
+    bottom: u(30);
+    left: 18%;
+    width: 64%;
+    border-top: u(2) solid var(--c);
+  }
+  // The nail.
+  b {
+    position: absolute;
+    top: u(5);
+    left: u(6);
+    width: u(13);
+    height: u(18);
+    border-radius: u(7);
+    corner-shape: round;
+    background: color-mix(in srgb, var(--card) 75%, var(--c));
+  }
+  .down & {
+    box-shadow: u(3) u(4) u(7) rgb(0 0 0 / 0.22);
+    transform: rotate(-24deg);
+  }
+}
+.d-stage .d-jtm-hand--sam .d-jtm-finger {
+  left: u(-19);
+  width: u(38);
+  height: u(90);
+  border-radius: u(19);
+  transform-origin: u(19) u(7);
+  transform: rotate(-42deg) translateY(u(5));
+
+  b {
+    left: u(9);
+    width: u(16);
+    height: u(20);
+  }
+}
+.d-stage .d-jtm-hand--sam.down .d-jtm-finger {
+  transform: rotate(-42deg);
+}
+
+// ---- the office and the home
+.d-stage .d-jtm-desk {
+  border-radius: u(5);
+  background: color-mix(in srgb, var(--foreground) 26%, var(--s-frame));
+}
+.d-stage .d-jtm-place {
+  display: flex;
+  align-items: center;
+  gap: u(7);
+  font: 650 u(18) var(--s-title);
+  white-space: nowrap;
+
+  svg {
+    width: u(22);
+    height: u(22);
+    stroke-width: 2;
+  }
+}
+// Stacked, in the narrow gap left of the phone.
+.d-stage .d-jtm-place--home {
+  flex-direction: column;
+  gap: u(4);
+
+  svg {
+    width: u(32);
+    height: u(32);
+  }
+}
+.d-stage .d-jtm-mouse {
+  box-sizing: border-box;
+  overflow: clip;
+  border: u(2.5) solid var(--foreground);
+  border-radius: u(19);
+  corner-shape: round;
+  background: var(--card);
+  box-shadow: 0 u(8) u(14) rgb(0 0 0 / 0.22);
+
+  // The left button, and the wheel.
+  b {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 50%;
+    height: u(22);
+    border-right: u(2) solid var(--foreground);
+    border-bottom: u(2) solid var(--foreground);
+    transition: background-color 0.2s;
+  }
+  i {
+    position: absolute;
+    top: u(7);
+    left: calc(50% - #{u(3)});
+    width: u(6);
+    height: u(12);
+    border-radius: u(3);
+    background: var(--foreground);
+  }
+  &.down b {
+    background: var(--s-coral);
+  }
+}
+
+@keyframes d-jtm-live {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.7);
+  }
+}
+@keyframes d-jtm-drift {
+  50% {
+    transform: translate(calc(var(--u) * 4), calc(var(--u) * -3));
+  }
+}
+@keyframes d-jtm-drift-b {
+  50% {
+    transform: translate(calc(var(--u) * -4), calc(var(--u) * -2.5));
+  }
+}
+@keyframes d-jtm-nudge {
+  50% {
+    transform: translateY(calc(var(--u) * 4));
+  }
+}

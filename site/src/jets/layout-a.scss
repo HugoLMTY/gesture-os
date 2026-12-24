@@ -1,0 +1,104 @@
+// Draft A of the layout of an hour: every rule starts with `.jet-a`.
+// A spread: the hour and its title on the left, the text and the people on the right, the scene right under both. The
+// people are tabs standing on a hairline: what they choose is below it. Header and scene are sized to fit one window.
+@media (min-width: 1000px) {
+  .jet-a .d-day:not(.d-day--lab) {
+    // The last scene's hands reach below it, and the blocks are tighter than they were.
+    .d-honest {
+      padding-top: 90px;
+    }
+
+    .d-moment {
+      // Both as wide as the scene, which gives up width before it gives up its place in the window.
+      --a-width: clamp(840px, calc((100vh - 296px) * 1000 / 520), 1240px);
+      gap: 20px;
+      min-height: min(100vh, 1000px);
+      padding-block: 40px;
+    }
+
+    .d-moment__text,
+    .d-stage {
+      max-width: var(--a-width);
+    }
+
+    .d-moment__text {
+      // For the hairline, which starts under one column and crosses both.
+      container-type: inline-size;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: repeat(3, auto);
+      column-gap: clamp(32px, 3.2vw, 48px);
+      align-content: start;
+    }
+
+    .d-hour {
+      grid-area: 1 / 1;
+      align-self: start;
+    }
+
+    // The first line of the text starts level with the first line of the title.
+    .d-moment__text h2 {
+      grid-area: 2 / 1 / span 2;
+      align-self: start;
+      margin-bottom: 14px;
+      font-size: clamp(36px, 3.75vw, 54px);
+    }
+
+    .d-moment__text > h2 + p {
+      grid-area: 2 / 2;
+      max-width: 34em;
+      margin: 4px 0 0;
+      font-size: clamp(17px, 1.45vw, 19px);
+      line-height: 1.55;
+    }
+
+    .d-people {
+      grid-area: 3 / 2;
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+      margin-top: 12px;
+    }
+
+    // The line first, the tabs last: nothing stands between the choice and what it changes.
+    .d-people__does {
+      order: 1;
+      margin: 0 0 12px;
+    }
+
+    .d-people__who {
+      order: 2;
+      position: relative;
+      flex-wrap: nowrap;
+      gap: 4px;
+
+      // The hairline: it rises with the tabs that stand on it.
+      &::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 100cqw;
+        height: 1px;
+        background: color-mix(in srgb, currentColor 28%, transparent);
+        pointer-events: none;
+      }
+
+      button {
+        min-height: 52px;
+        padding: 2px 14px 2px 12px;
+        border-width: 0;
+        border-radius: calc(var(--k-radius, 18px) * 8 / 9) calc(var(--k-radius, 18px) * 8 / 9) 0 0;
+        background: color-mix(in srgb, currentColor 7%, transparent);
+      }
+      button[aria-pressed='true'] {
+        background: var(--primary);
+      }
+      @media (hover: hover) {
+        button[aria-pressed='false']:hover {
+          background: color-mix(in srgb, currentColor 14%, transparent);
+        }
+      }
+    }
+  }
+}

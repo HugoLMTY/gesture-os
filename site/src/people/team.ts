@@ -1,5 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
+import { score } from '../scenes/TeamScene.vue'
 
 /** 10:00: live pointers and a word next to them, for three jobs. Ada plays the moment's own scene. */
 export const TEAM: [Person, ...Person[]] = [
@@ -9,8 +10,8 @@ export const TEAM: [Person, ...Person[]] = [
     place: { en: 'with the team', fr: 'en équipe' },
     how: { en: 'at the desk, the others remote', fr: 'au bureau, les autres à distance' },
     input: 'mouse',
-    beats: ['meet', 'point', 'ping', 'talk'],
-    rest: 'ping',
+    // The moment's own scene.
+    ...score,
   },
   {
     id: 'jade',

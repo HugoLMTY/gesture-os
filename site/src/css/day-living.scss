@@ -1,6 +1,6 @@
-// Draft of the scene: every rule starts with `.d-stage` and uses the prefix `d-jlv-`. The moment is a night one in both
+// The living room at 21:00 (scenes/LivingScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jlv-`. The moment is a night one in both
 // themes, so the tokens are the dark ones. The only colour of its own is that of a lit bulb.
-@use '../css/beyond-mini' as *;
+@use 'beyond-mini' as *;
 
 $bulb: rgb(255 196 107);
 

@@ -1,5 +1,5 @@
-// Draft of the scene: every rule starts with `.d-stage` and uses the prefix `d-jkm-`.
-@use '../css/beyond-mini' as *;
+// The kitchen at 07:30 (scenes/KitchenScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jkm-`.
+@use 'beyond-mini' as *;
 
 $flour: color-mix(in srgb, #fff 90%, var(--s-coral));
 $dough: color-mix(in srgb, #fff 72%, #e8a44a);

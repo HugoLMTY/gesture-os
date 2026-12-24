@@ -1,6 +1,7 @@
 // 07:30: bare hands, read by a camera, for a screen that cannot be touched. Three jobs, three places.
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
+import { score } from '../scenes/KitchenScene.vue'
 
 export const KITCHEN: [Person, ...Person[]] = [
   {
@@ -10,8 +11,7 @@ export const KITCHEN: [Person, ...Person[]] = [
     how: { en: 'both hands in the dough', fr: 'les deux mains dans la pâte' },
     input: 'hand',
     // The moment's own scene.
-    beats: ['open', 'flick', 'ready', 'flick2', 'timer', 'run'],
-    rest: 'run',
+    ...score,
   },
   {
     id: 'malo',

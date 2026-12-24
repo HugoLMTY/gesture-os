@@ -1,7 +1,7 @@
 // The people of 18:00: three uses of the same block, handing over what is held on one screen to the screen next to it.
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
-import TripScene from '../scenes/TripScene.vue'
+import TripScene, { score } from '../scenes/TripScene.vue'
 
 export const TRIP: [Person, ...Person[]] = [
   {
@@ -11,8 +11,7 @@ export const TRIP: [Person, ...Person[]] = [
     how: { en: 'from tablet to phone, with a finger', fr: 'de la tablette au téléphone, au doigt' },
     input: 'touch',
     scene: TripScene,
-    beats: ['plan', 'grab', 'carry', 'cross', 'arrive', 'go'],
-    rest: 'carry',
+    ...score,
   },
   {
     id: 'nour',

@@ -1,6 +1,6 @@
-// 18:00, the draft: a trip goes from the tablet to the phone by the edge of the screen. Every rule starts with
+// 18:00 (scenes/TripScene.vue): a trip goes from the tablet to the phone by the edge of the screen. Every rule starts with
 // `.d-stage` and uses the prefix `d-jtr-`.
-@use '../css/beyond-mini' as *;
+@use 'beyond-mini' as *;
 
 // ---- the clock
 .d-stage .d-jtr-clock {

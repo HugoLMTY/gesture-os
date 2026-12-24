@@ -1,6 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
-import LivingScene from '../scenes/LivingScene.vue'
+import LivingScene, { score } from '../scenes/LivingScene.vue'
 
 /** 21:00: one large screen driven with a gamepad, in three places. */
 export const LIVING: [Person, ...Person[]] = [
@@ -11,8 +11,7 @@ export const LIVING: [Person, ...Person[]] = [
     how: { en: 'gamepad in hand', fr: 'la manette dans les mains' },
     input: 'gamepad',
     scene: LivingScene,
-    beats: ['home', 'right', 'aim', 'lamp', 'choose', 'film', 'watch'],
-    rest: 'aim',
+    ...score,
   },
   {
     id: 'zoe',

@@ -1,0 +1,116 @@
+// Jet C: the scene behind glass, the people as tabs on the top edge of its frame.
+@media (min-width: 900px) and (min-height: 560px) {
+  .jet-c .d-day:not(.d-day--lab) {
+    .d-moment {
+      // As wide as the window's height allows: title, tabs and frame are seen together.
+      --jc-width: min(1240px, max(820px, (100svh - 268px) * 1000 / 520));
+      --jc-radius: calc(var(--k-radius, 18px) * 14 / 9);
+      --jc-edge: color-mix(in srgb, var(--foreground) 18%, transparent);
+      --jc-panel: color-mix(in srgb, var(--card) 62%, transparent);
+      gap: 0;
+      padding-block: 24px;
+    }
+    .d-moment__text {
+      max-width: var(--jc-width);
+
+      h2 {
+        max-width: none;
+        font-size: clamp(30px, 3.2vw, 46px);
+      }
+      > h2 + p {
+        max-width: 760px;
+        margin-top: 8px;
+        font-size: 17px;
+        line-height: 1.5;
+      }
+    }
+    .d-hour {
+      margin-bottom: 8px;
+    }
+
+    // ---- the tab row: tabs on the left, the caption of the frame on the right
+    .d-people {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: end;
+      column-gap: 24px;
+      max-width: none;
+      margin-top: 14px;
+    }
+    .d-people__who {
+      // Above the frame, over its top line.
+      position: relative;
+      z-index: 2;
+      flex-wrap: nowrap;
+      align-items: flex-end;
+      gap: 4px;
+      margin-bottom: -1px;
+      padding-left: var(--jc-radius);
+
+      button {
+        min-height: 44px;
+        padding: 0 18px 0 16px;
+        border: 1px solid var(--jc-edge);
+        border-bottom: 0;
+        border-radius: 14px 14px 0 0;
+        background: color-mix(in srgb, var(--card) 22%, transparent);
+        color: color-mix(in srgb, currentColor 88%, transparent);
+        white-space: nowrap;
+        transition: min-height 0.2s ease, background-color 0.2s, color 0.2s;
+      }
+      // The chosen tab is a piece of the frame: same ground, no line between them.
+      button[aria-pressed='true'] {
+        min-height: 54px;
+        border-color: var(--jc-edge);
+        background: var(--jc-panel);
+        box-shadow: inset 0 3px 0 var(--primary);
+        color: inherit;
+      }
+      @media (hover: hover) {
+        button[aria-pressed='false']:hover {
+          border-color: var(--jc-edge);
+          background: color-mix(in srgb, var(--card) 44%, transparent);
+          color: inherit;
+        }
+      }
+      button:focus-visible {
+        outline-offset: -5px;
+      }
+    }
+    .d-people__does {
+      align-items: end;
+      justify-items: end;
+      margin: 0;
+      padding: 0 var(--jc-radius) 12px 0;
+      text-align: right;
+    }
+
+    // ---- the frame. Block padding only: the drawing's unit comes from the width.
+    .d-stage {
+      position: relative;
+      max-width: var(--jc-width);
+      padding-top: 14px;
+      overflow: clip;
+      border: 1px solid var(--jc-edge);
+      border-radius: var(--jc-radius);
+      background: var(--jc-panel);
+      box-shadow: 0 28px 60px -12px rgb(0 0 0 / 0.26), 0 6px 16px rgb(0 0 0 / 0.08);
+    }
+
+    // Each block comes up with its own lag, which lays the text over the tabs and pulls them off the frame: here they stay put.
+    .d-moment__text > *,
+    .d-people > *,
+    .d-stage {
+      --rise: 0px !important;
+    }
+    // No scroll depth behind glass: it lifts the scenery off the bottom edge of the frame.
+    .d-stage {
+      --sy: 0 !important;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jet-c .d-people__who button {
+    transition: none;
+  }
+}

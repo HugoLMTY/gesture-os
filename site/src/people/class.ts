@@ -1,5 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import type { Person } from '../content'
+import { score } from '../scenes/ClassScene.vue'
 
 /** 14:00, two bare hands on an object in space: a model in class, a sky under a dome, an armchair in a shop. */
 export const CLASS: [Person, ...Person[]] = [
@@ -9,8 +10,8 @@ export const CLASS: [Person, ...Person[]] = [
     place: { en: 'in class', fr: 'en classe' },
     how: { en: 'at the model, both hands', fr: 'devant la maquette, à deux mains' },
     input: 'hand',
-    beats: ['whole', 'spread', 'show', 'pick', 'turn'],
-    rest: 'show',
+    // The moment's own scene.
+    ...score,
   },
   {
     id: 'lou',

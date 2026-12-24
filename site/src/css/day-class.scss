@@ -1,5 +1,5 @@
-// Draft of the scene: every rule starts with `.d-stage` and uses the prefix `d-jcl-`.
-@use '../css/beyond-mini' as *;
+// The class at 14:00 (scenes/ClassScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jcl-`.
+@use 'beyond-mini' as *;
 
 .d-stage {
   --d-jcl-ink: color-mix(in srgb, var(--foreground) 62%, var(--card));

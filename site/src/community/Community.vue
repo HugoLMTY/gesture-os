@@ -22,14 +22,14 @@
       <Projects />
 
       <section id="examples" class="d-try c-examples">
-        <h2>{{ fr ? 'Exemples maison' : 'House examples' }}</h2>
+        <h2>{{ fr ? 'Exemples à copier' : 'Examples to copy' }}</h2>
         <p>{{ fr
-          ? 'Trois applications faites par le projet, qui tournent ici. Leur code tient dans un fichier chacune : copiez-le.'
-          : 'Three applications made by the project, running right here. Each one is a single file: copy it.' }}</p>
-        <div class="d-live c-live"><DemoBoundary :load="stage" /></div>
+          ? 'Deux petits écrans reliés, dans l’esprit du mur de HomeSku. Rangez les widgets, ouvrez une application, envoyez le post-it à l’autre écran. Chaque partie tient dans un petit fichier : copiez-le.'
+          : 'Two small screens, linked, in the spirit of HomeSku’s wall. Arrange the widgets, open an application, send the note to the other screen. Each part is a short file: copy it.' }}</p>
+        <div class="c-live"><DemoBoundary :load="walls" /></div>
         <ul class="c-sources">
           <li v-for="s in SOURCES" :key="s.file">
-            <a class="c-link" :href="`${REPO}/blob/main/site/src/community/apps/${s.file}`" target="_blank" rel="noopener">
+            <a class="c-link" :href="`${REPO}/blob/main/site/src/community/${s.file}`" target="_blank" rel="noopener">
               {{ fr ? 'Code :' : 'Source:' }} {{ tr(s) }}<ArrowUpRight :size="16" aria-hidden="true" />
             </a>
           </li>
@@ -67,13 +67,19 @@ import Projects from './Projects.vue'
 const LOCALES = ['fr', 'en'] as const
 const fr = computed(() => locale.value === 'fr')
 const SOURCES = [
-  { file: 'clock.ts', fr: 'Horloge', en: 'Clock' },
-  { file: 'timer.ts', fr: 'Minuteur', en: 'Timer' },
-  { file: 'drift.ts', fr: 'Dérive', en: 'Drift' },
+  { file: 'apps/clock.ts', fr: 'l’horloge', en: 'the clock' },
+  { file: 'apps/timer.ts', fr: 'le minuteur', en: 'the timer' },
+  { file: 'apps/drift.ts', fr: 'la dérive', en: 'drift' },
+  { file: 'walls/page.ts', fr: 'la page de widgets', en: 'the page of widgets' },
+  { file: 'walls/Widget.vue', fr: 'un widget', en: 'a widget' },
+  { file: 'walls/longPress.ts', fr: 'l’appui long', en: 'the long press' },
+  { file: 'walls/link.ts', fr: 'les post-its reliés', en: 'the linked notes' },
+  { file: 'walls/Screen.vue', fr: 'un écran', en: 'a screen' },
+  { file: 'Walls.vue', fr: 'les deux écrans', en: 'the two screens' },
 ]
 
 // Loaded apart: the page shows before the real components are there.
-const stage = () => import('./Stage.vue').then((m) => m.default as Component)
+const walls = () => import('./Walls.vue').then((m) => m.default as Component)
 
 watchEffect(() => (document.title = `${fr.value ? 'Communauté' : 'Community'} · GestureOS`))
 // The sections are not there when the browser first looks for the one in the address.

@@ -11,8 +11,8 @@ const WORDS = {
   fr: { start: 'Démarrer', pause: 'Pause', reset: 'Remettre à zéro', done: 'C’est fini' },
 }
 const CSS = `
-.x-timer { height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 12px; color: var(--foreground); }
-.x-timer strong { font-size: 64px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.x-timer { height: 100%; display: grid; place-content: center; justify-items: center; gap: min(14px, 4cqh); padding: 8px; color: var(--foreground); }
+.x-timer strong { font-size: min(64px, 24cqh); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
 .x-timer div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .x-timer button { min-width: 64px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 22px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .x-timer button[aria-pressed='true'], .x-timer button[data-main] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }

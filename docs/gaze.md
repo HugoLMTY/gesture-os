@@ -26,6 +26,11 @@
   <img src="media/readme/gaze-light.webp" alt="Three panels. A glance crosses a tile and nothing happens, a dwell fills a ring and presses. After a dwell on a lamp, staying still toggles it and looking up raises its level. On a map, the eye chooses a pin while two hands grab, move, zoom and rotate." width="100%">
 </picture></p>
 
+> [!TIP]
+> Try it without a tracker: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open
+> [`/examples/gaze/`](../examples/gaze/). The mouse plays the eye, with a tremor added, and two keyboard cursors play
+> the hands. The three tabs are the three recipes of this page.
+
 ## Where it stands
 
 | | |
@@ -91,7 +96,7 @@ The same map, with the roles spelled out. Nobody has to pick a mode: whichever i
 
 | Input | Its part |
 | --- | --- |
-| **Eye** | Selects a pin by dwelling on it. Dwelling on the map itself and then looking aside makes the map glide that way, like a joystick whose centre is where the dwell started. |
+| **Eye** | Selects a pin by dwelling on it. Dwelling on the map itself and then looking aside makes the map glide that way, like a joystick whose centre is where the eye was when the ring filled. |
 | **Hand** | Pinches and holds a pin to select it and carry the map along. |
 | **Second hand** | Joins the first one to zoom and rotate, while the eye is free to pick another pin. |
 
@@ -186,32 +191,40 @@ then. Without `done`, a person who keeps looking at a button they just activated
 ### Dwell, then look
 
 Here the press is kept after `held`, and what the eye does next decides. If it stays where it is, the press is released
-and `hold` fires. If it travels, `holdDrag` starts and carries `dx` and `dy`, the travel since the press began. An eye cannot
-let go of a button, so the release is a rule of yours: here, half a second of rest.
+and `hold` fires. If it travels, `holdDrag` starts. An eye cannot let go of a button, so the release is a rule of yours:
+here, half a second of rest.
 
 ```ts
 const gestures = createGestures({ config: () => resolveConfig({ press: { holdMs: 800, holdDragPx: 36 } }).press })
 const eye = createVirtualPointer(gestures, { targetAt })
 
-gestures.on('press', (e) => ({ sticky: true, inside: insideOf(room, 0) }))   // free to travel in the room, cancelled outside it
+let rest = { x: 0, y: 0, t: 0 }, held = false, done = false
+let heldY = 0                                              // where the eye was when the ring filled
 
-gestures.on('hold', (e) => { toggle(e.target); return true })               // dwelled, then stayed still
+// Until the dwell is over, the eye must stay on the lamp, or a glance would switch it 800 ms later.
+// After it, the eye is free to travel in the room, and looking outside the room cancels.
+gestures.on('press', (e) => {
+  const onLamp = insideOf(e.target as Element, 24), inRoom = insideOf(room, 0)
+  return { sticky: true, inside: (x, y) => (held ? inRoom : onLamp)(x, y) }
+})
+gestures.on('held', (e) => { held = true; heldY = e.y; rest = { ...rest, t: performance.now() } })
+gestures.on('cancel', () => { held = false })
+
+gestures.on('hold', (e) => { toggle(e.target); return true })   // dwelled, then stayed still
 
 let from = 0
-gestures.on('holdDrag', (e) => {                                            // dwelled, then looked up or down
-  if (e.phase === 'start') { from = level(e.target); return true }
-  setLevel(e.target, clamp(from - e.dy / 3))                                // 3 px of travel for one percent
+gestures.on('holdDrag', (e) => {                                // dwelled, then looked up or down
+  if (e.phase === 'start') from = level(e.target)
+  // 3 px of travel for one percent, and the level it had if the eye left the room
+  setLevel(e.target, e.cancelled ? from : clamp(from - (e.y - heldY) / 3))
+  return true
 })
 
 // When is the eye at rest? When it has not moved more than 24 px for 500 ms.
-let rest = { x: 0, y: 0, t: 0 }, held = false, done = false
-gestures.on('held', () => { held = true; rest = { ...rest, t: performance.now() } })
-gestures.on('cancel', () => { held = false })
-
 function onGaze(x: number, y: number) {
   const t = performance.now()
   eye.move(x, y)
-  if (Math.hypot(x - rest.x, y - rest.y) > 24) rest = { x, y, t }           // it moved: a new rest starts here
+  if (Math.hypot(x - rest.x, y - rest.y) > 24) rest = { x, y, t }   // it moved: a new rest starts here
   const target = targetAt(x, y)
   if (!target) done = false
   if (target && !done && !eye.isDown) { held = false; eye.down() }
@@ -220,8 +233,10 @@ function onGaze(x: number, y: number) {
 ```
 
 `holdDragPx: 36` is what separates "stayed still" from "looked up": under 36 px of travel after the dwell, the release
-is a `hold`. Looking far outside the room cancels the press, and the drag ends with `cancelled: true`, so you can put
-the level back.
+is a `hold`. Two details are easy to get wrong. `inside` changes once the dwell has fired: before, it is the lamp, so
+that a glance followed by a rest elsewhere in the room switches nothing. And the travel is measured from where the eye
+was at `held`, not with `e.dy`, which counts from where the press began. For a finger those are the same place. For an
+eye the press began wherever it first touched the lamp on its way in.
 
 ### An eye and two hands
 
@@ -232,20 +247,27 @@ and the handlers are written once. `e.actor` tells them apart where the roles di
 import { createPointerField } from 'gesture-os'
 
 type Target = { pin: Pin } | { map: true }
-const targetAt = (x: number, y: number): Target => pinAt(x, y) ?? { map: true }
+// pinAt and distanceTo are your map's own. Give pins a generous radius: an eye is imprecise.
+const targetAt = (x: number, y: number): Target => { const pin = pinAt(x, y); return pin ? { pin } : { map: true } }
 const field = createPointerField<Target>({ targetAt })
 
 let eyeOn: Target | null = null                         // what the eye's press is on
+let rest = { x: 0, y: 0, t: 0 }, held = false, done = false
+let heldAt = { x: 0, y: 0 }                             // where the eye was when the ring filled
+
 field.on('press', (e) => {
   if (e.actor !== 'eye') return                         // the hands keep the ordinary press: a pinch is their button
-  eyeOn = e.target as Target
-  return { sticky: true, holdMs: 800 }                  // the eye dwells
+  const target = (eyeOn = e.target as Target), x0 = e.x, y0 = e.y
+  // Until the dwell is over the eye must stay where it began: on its pin, or within 48 px on the bare map.
+  const stays = (x: number, y: number) => 'pin' in target
+    ? distanceTo(target.pin, x, y) <= 60
+    : Math.hypot(x - x0, y - y0) <= 48 && !pinAt(x, y)
+  return { sticky: true, holdMs: 800, inside: (x, y) => held || stays(x, y) }
 })
 
-let rest = { x: 0, y: 0, t: 0 }, held = false, done = false
 field.on('held', (e) => {
   if (e.actor !== 'eye') return
-  held = true; rest = { ...rest, t: performance.now() }
+  held = true; heldAt = { x: e.x, y: e.y }; rest = { ...rest, t: performance.now() }
   const target = e.target as Target
   if ('pin' in target) { select(target.pin); done = true; field.up('eye') }   // the eye chooses
 })
@@ -256,17 +278,18 @@ let glide: { x: number; y: number } | null = null       // read by your render l
 let from = { x: 0, y: 0 }
 field.on('holdDrag', (e) => {
   if (e.actor === 'eye') {                              // dwelled on the map, then looked aside
-    if (e.phase === 'start') return true
-    glide = e.phase === 'end' ? null : { x: e.dx, y: e.dy }
-    return
+    if (e.phase === 'end') { glide = null; return true }
+    const x = e.x - heldAt.x, y = e.y - heldAt.y
+    glide = Math.hypot(x, y) > 36 ? { x, y } : null     // a dead zone: the tremble alone starts the drag
+    return true
   }
   if (e.phase === 'start') {                            // a hand pinched, held, and now carries the map
     grabbing++; from = map.offset()
     if (eyeOn && 'map' in eyeOn) field.cancel('eye')    // the eye lets go of the map
-    return true
   }
   map.moveTo(from.x + e.dx, from.y + e.dy)
   if (e.phase === 'end') grabbing--
+  return true
 })
 
 // Every frame: the eye from your tracker, the hands from gesture-os/hands or any other source.
@@ -286,7 +309,9 @@ function frame(gaze: { x: number; y: number }, hands: { side: string; x: number;
 
 The eye still picks pins while a hand carries the map, and it only steers the map when no hand does. Its glide lasts
 as long as it keeps looking aside and ends after 1.2 s of rest, a longer rest than for the lamp so that the map has time
-to travel. Zooming and turning with two hands is the application's own maths on the two hand positions. For a 3D camera,
+to travel. As with the lamp, the dwell only counts while the eye stays where it began. Without that rule, an eye that
+crosses a pin on its way elsewhere would select it 800 ms later, and one that travels over the map before settling on a
+pin would still be pressing the map. Zooming and turning with two hands is the application's own maths on the two hand positions. For a 3D camera,
 [`gesture-os/view`](view.md) already holds a scene between two points.
 
 One field has one press configuration. If the eye and the hands need different tolerances, give the eye its own
@@ -348,7 +373,9 @@ GestureOS has no adapter for any of the three yet.
 ## Testing without a tracker
 
 Because the eye is a virtual pointer, a test can script it. This is how the recipes of this page were checked: a fake
-clock (the one of the [testing guide](testing.md)), a function that plays positions, and assertions on what fired.
+clock (the one of the [testing guide](testing.md)), a function that plays positions, and assertions on what fired. Test
+the glances as much as the dwells: the first version of two of these recipes passed every dwell and still fired on a
+glance, which only showed when the [example page](../examples/gaze/) was built on them.
 
 ```ts
 import { test } from 'node:test'
@@ -380,7 +407,6 @@ serviceable eye for trying a layout before any tracker is plugged in.
 - A `gesture-os/gaze` entry point that would hold the filter, the fixation test and the rest rule of this page.
 - A dwell event of its own. Today the dwell is a long press with `sticky`, which is why the recipes release by hand.
 - An adapter for a tracker, for WebXR or for a headset.
-- A page in [`examples/`](../examples) to try the concepts live.
 - Anything measured on people: dwell times, error rates, fatigue.
 
 If you try one of these recipes with a real tracker, the [Discussions](https://github.com/HugoLMTY/gesture-os/discussions)
@@ -392,6 +418,7 @@ are the place to say how it went.
 - [Gestures](gestures.md#long-presses): per-press overrides, the progress ring, cancelling when the target is left
 - [Hands](hands.md): the other half of concepts 3 and 4
 - [Testing](testing.md): the fake clock
+- [`examples/gaze/`](../examples/gaze/): the three recipes, with the mouse as the eye
 - [Status and limits](status.md)
 
 ---

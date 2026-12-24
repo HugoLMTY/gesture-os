@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GestureOS gaze experiment</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden }
+    body { display: flex; flex-direction: column; font: 14px system-ui, sans-serif; color: #e8ecf4; background: #12161f; user-select: none }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 16px 0 }
+    h1 { margin: 0; font-size: 17px }
+    nav { display: flex; gap: 6px }
+    nav button { font: inherit; color: #8d99b8; background: rgb(255 255 255 / .05); border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer }
+    nav button[aria-pressed=true] { color: #fff; background: #3d6be5 }
+    .toggles { margin-left: auto; display: flex; gap: 16px; color: #8d99b8 }
+    .toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer }
+    input { accent-color: #3d6be5 }
+    #help { margin: 0; padding: 10px 16px; color: #8d99b8 }
+    #help b { color: #f0965e; font-weight: 600; margin-right: 6px }
+    #stage { position: relative; flex: 1; min-height: 0; margin: 0 12px; border-radius: 16px; overflow: hidden; cursor: none; touch-action: none;
+      background: radial-gradient(rgb(255 255 255 / .09) 1px, transparent 1.5px) 0 0 / 26px 26px, rgb(255 255 255 / .03);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1) }
+    #status { padding: 9px 16px 11px; color: #8d99b8; min-height: 18px }
+    svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    .scene { position: absolute; inset: 0 }
+    .scene[hidden] { display: none !important }   /* the ids below set their own display */
+
+    /* The dwell ring of a target: a conic gradient behind it, revealed by the inset face, driven by --dwell (0..1). */
+    .dwell { position: relative; isolation: isolate; background: conic-gradient(#3d6be5 calc(var(--dwell, 0) * 360deg), rgb(255 255 255 / .1) 0) }
+    .dwell::before { content: ''; position: absolute; inset: 5px; border-radius: 15px; background: #1a2030; z-index: -1; transition: background-color .18s }
+
+    #tiles { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px }
+    .grid { display: grid; grid-template-columns: repeat(3, 160px); gap: 48px }
+    .tile { height: 150px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px }
+    .tile svg { width: 44px; height: 44px }
+    .tile small { position: absolute; bottom: 12px; color: #5ad151; opacity: 0; transition: opacity .18s }
+    .tile.on { box-shadow: 0 0 0 3px #3d6be5 }
+    .tile.on::before { background: #212c47 }
+    .tile.on small { opacity: 1 }
+    .counts { color: #8d99b8; font-variant-numeric: tabular-nums }
+    .counts b { color: #e8ecf4 }
+
+    #lamps { display: grid; place-items: center }
+    .room { display: flex; gap: 80px; padding: 70px 70px 56px; border-radius: 28px; background: rgb(255 255 255 / .03); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14) }
+    .lampcell { display: flex; align-items: flex-end; gap: 14px }
+    .lamp { width: 160px; height: 200px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px }
+    .lamp svg.bulb { width: 96px; height: 96px; color: #8d99b8; transition: color .18s, opacity .18s }
+    .lamp.lit svg.bulb { color: #f0b45e }
+    .lamp span { color: #8d99b8 }
+    .updown { position: absolute; top: -40px; left: 50%; margin-left: -14px; width: 28px; height: 28px; color: #5ad151; opacity: 0; transition: opacity .18s }
+    .lamp.held .updown { opacity: 1 }
+    .level { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 34px; font-variant-numeric: tabular-nums }
+    .bar { position: relative; width: 10px; height: 170px; border-radius: 5px; background: rgb(255 255 255 / .1); overflow: hidden }
+    .bar i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #f0b45e; transition: height .15s }
+
+    canvas { display: block; width: 100%; height: 100% }
+    .card { position: absolute; left: 0; top: 0; padding: 8px 14px; border-radius: 10px; background: #1a2030; box-shadow: 0 0 0 2px #3d6be5;
+      font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .18s }
+    .card.on { opacity: 1 }
+
+    /* Cursors. All are drawn over the stage and never hit-tested, so elementFromPoint finds what is under them. */
+    .hand, .eye, .raw { position: absolute; left: 0; top: 0; pointer-events: none }
+    .hand { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid var(--c); color: var(--c);
+      display: grid; place-items: center; transition: background-color .15s, color .15s }
+    .hand svg { width: 24px; height: 24px }
+    .hand.down { background: var(--c); color: #12161f }
+    .hand small { position: absolute; top: 46px; color: var(--c); font-size: 12px }
+    .eye { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; opacity: 0; transition: opacity .18s;
+      background: conic-gradient(#fff calc(var(--dwell, 0) * 360deg), rgb(240 150 94 / .8) 0);
+      -webkit-mask: radial-gradient(circle, #000 3px, #0000 4px 10px, #000 11px); mask: radial-gradient(circle, #000 3px, #0000 4px 10px, #000 11px) }
+    .eyeicon { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: 10px 0 0 14px; color: #f0965e; pointer-events: none; opacity: 0; transition: opacity .18s }
+    .raw { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgb(232 236 244 / .45); opacity: 0 }
+    .shown { opacity: 1 }
+    @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gaze (experimental)</h1>
+    <nav aria-label="Scene">
+      <button type="button" data-tab="tiles" aria-pressed="true">Glance or dwell</button>
+      <button type="button" data-tab="lamps" aria-pressed="false">Dwell, then look</button>
+      <button type="button" data-tab="map" aria-pressed="false">Eye and hands</button>
+    </nav>
+    <div class="toggles">
+      <label><input type="checkbox" id="tremor" checked> Tremor</label>
+      <label><input type="checkbox" id="showraw"> Show raw gaze</label>
+    </div>
+  </header>
+  <p id="help"><b>The mouse plays the eye. No eye tracker is involved.</b> <span id="howto"></span></p>
+  <main id="stage">
+    <section class="scene" id="tiles">
+      <div class="grid"></div>
+      <div class="counts">Glances ignored: <b id="ignored">0</b> &nbsp;·&nbsp; Opened: <b id="opened">0</b></div>
+    </section>
+    <section class="scene" id="lamps" hidden><div class="room"></div></section>
+    <section class="scene" id="map" hidden>
+      <canvas></canvas>
+      <div class="card"></div>
+    </section>
+  </main>
+  <div id="status" role="status">Nothing has happened yet.</div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

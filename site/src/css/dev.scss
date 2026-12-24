@@ -33,7 +33,7 @@
     font-size: 14px;
   }
   > p.d-dev__vue {
-    margin-top: 16px;
+    margin-top: 28px;
     font-size: 16px;
 
     a {
@@ -139,4 +139,65 @@ a.d-credits__one:hover {
   flex: none;
   width: 28px;
   height: 28px;
+}
+
+// The five families, under the code: a name, what it gives, and its guide.
+.d-dev h3 {
+  margin: 64px 0 0;
+  font-size: clamp(22px, 2.6vw, 32px);
+  letter-spacing: -0.02em;
+}
+.d-dev > p.d-dev__more {
+  margin-top: 12px;
+  font-size: 16px;
+}
+.d-dev__families {
+  justify-self: stretch;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: var(--k-radius, 18px);
+  background: var(--s-frame);
+  list-style: none;
+  text-align: left;
+
+  li + li {
+    border-top: 1px solid var(--s-line);
+  }
+  a {
+    display: grid;
+    grid-template-columns: 7.5em minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 16px;
+    min-height: 56px;
+    padding: 10px 18px 10px 24px;
+    color: var(--s-dim);
+    font-size: 15px;
+    text-decoration: none;
+
+    &:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    @media (max-width: 560px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      b {
+        grid-column: 1;
+      }
+      span {
+        grid-column: 1;
+      }
+      svg {
+        grid-area: 1 / 2 / span 2;
+      }
+    }
+  }
+  b {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  svg {
+    color: var(--foreground);
+  }
 }

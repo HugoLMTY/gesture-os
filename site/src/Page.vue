@@ -12,6 +12,7 @@
 
     <main>
       <section v-parallax="'hero'" class="d-hero g-dots g-fade">
+        <p class="d-kicker">{{ fr ? 'La bibliothèque d’interaction du web' : 'The web interaction library' }}</p>
         <h1>{{ fr ? 'Vos écrans, à portée de main.' : 'Your screens, within reach.' }}</h1>
         <p>{{ fr
           ? 'Attraper une fenêtre, la lancer vers l’écran d’à côté, tourner une page sans rien toucher. GestureOS comprend le geste, mastok lui donne une forme.'
@@ -29,6 +30,8 @@
         <Inputs />
       </section>
 
+      <Beyond />
+
       <Day />
 
       <Themes />
@@ -39,7 +42,7 @@
           ? 'Ici, plus de dessin : ce sont les vrais composants. Déplacez, agrandissez, repliez. Une fenêtre fermée se rouvre depuis la barre du bas.'
           : 'No more drawings: these are the real components. Move, resize, fold. A closed window opens again from the bottom bar.' }}</p>
         <div class="d-live" :class="{ 'd-live--themed': chosen }"><DemoBoundary :key="`f-${locale}`" :load="windows" /></div>
-        <h3>{{ fr ? 'Puis envoyez une vue à l’écran voisin.' : 'Then send a view to the screen next door.' }}</h3>
+        <h3 id="handoff" tabindex="-1">{{ fr ? 'Puis envoyez une vue à l’écran voisin.' : 'Then send a view to the screen next door.' }}</h3>
         <p>{{ fr ? 'Tirez le bouton rond jusqu’au bord. Le second écran est simulé dans la page.' : 'Drag the round button to the edge. The second screen is simulated in the page.' }}</p>
         <div class="d-live" :class="{ 'd-live--themed': chosen }"><DemoBoundary :key="`h-${locale}`" :load="handoff" /></div>
         <div class="d-mastok">
@@ -49,11 +52,13 @@
               ? 'Les fenêtres et le passage d’un écran à l’autre, juste au-dessus, viennent de mastok\u00a0: une bibliothèque Vue qui donne une forme aux gestes.'
               : 'The windows and the move from one screen to the other, just above, come from mastok: a Vue library that gives gestures a shape.' }}</p>
           </div>
-          <a class="d-cta d-cta--out" href="https://hugolmty.github.io/mastok/" target="_blank" rel="noopener">
+          <a class="d-cta d-cta--out" href="https://mastok.gesture-os.com/" target="_blank" rel="noopener">
             {{ fr ? 'Voir les composants mastok' : 'See the mastok components' }}<ArrowUpRight :size="18" aria-hidden="true" />
           </a>
         </div>
       </section>
+
+      <Built />
 
       <Developers />
 
@@ -65,10 +70,11 @@
         <h2>{{ fr ? 'Et vous, vous en feriez quoi ?' : 'What would you make with it?' }}</h2>
         <div class="d-actions">
           <a class="d-cta" href="https://github.com/HugoLMTY/gesture-os" target="_blank" rel="noopener">GestureOS · GitHub</a>
-          <a class="d-cta d-cta--quiet" href="https://hugolmty.github.io/mastok/" target="_blank" rel="noopener">{{ fr ? 'Les composants mastok' : 'The mastok components' }}</a>
+          <a class="d-cta d-cta--quiet" href="https://mastok.gesture-os.com/" target="_blank" rel="noopener">{{ fr ? 'Les composants mastok' : 'The mastok components' }}</a>
           <a class="d-cta d-cta--quiet" href="https://www.npmjs.com/package/gesture-os" target="_blank" rel="noopener">GestureOS · npm</a>
           <a class="d-cta d-cta--quiet" href="https://hugolmty.github.io/anubis-ui/" target="_blank" rel="noopener">AnubisUI</a>
           <a class="d-cta d-cta--quiet" href="./community/">{{ fr ? 'Communauté' : 'Community' }}</a>
+          <a class="d-cta d-cta--quiet" href="https://github.com/HugoLMTY/gesture-os/discussions" target="_blank" rel="noopener">Discussions</a>
         </div>
       </section>
     </main>
@@ -110,10 +116,13 @@
 <script setup lang="ts">
 import { computed, watch, type Component } from 'vue'
 import { ArrowUpRight, Moon, Pause, Play, Sun } from '@lucide/vue'
+import Beyond from './Beyond.vue'
 import ImprobaMark from './brand/ImprobaMark.vue'
 import StriveMark from './brand/StriveMark.vue'
+import Built from './Built.vue'
 import Developers from './dev/Developers.vue'
 import DemoBoundary from './shell/DemoBoundary.vue'
+import { go } from './shell/go'
 import { t } from './shell/i18n'
 import { locale, setLocale, setTheme, theme } from './shell/prefs'
 import { paused, still } from './stage/beats'
@@ -186,12 +195,6 @@ const credits: { name: string; mark: Component; href?: string }[] = [
 // Loaded apart: the page shows before the real components are there.
 const windows = () => import('./demos/Windows.vue').then((m) => m.default as Component)
 const handoff = () => import('./demos/Handoff.vue').then((m) => m.default as Component)
-
-function go(id: string) {
-  const target = document.getElementById(id)
-  target?.scrollIntoView({ behavior: still.value ? 'instant' : 'smooth' })
-  target?.focus({ preventScroll: true })
-}
 
 const facts = computed(() =>
   fr.value

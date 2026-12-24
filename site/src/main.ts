@@ -21,6 +21,7 @@ import './css/rail.scss'
 import './css/themes.scss'
 import './css/sisters.scss'
 import './css/dev.scss'
+import './css/beyond.scss'
 import Page from './Page.vue'
 import { locale } from './shell/prefs'
 

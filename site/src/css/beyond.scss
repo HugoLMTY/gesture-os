@@ -1,0 +1,168 @@
+// What the page says of the library before it shows it: the line over the title, the three subjects before the day, and
+// the projects before the code. The sections' common frame is in page.scss.
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+
+// Blocks a link of the page scrolls to: they take the focus without a ring, like the sections.
+.d-page .d-moment:focus,
+.d-page h3:focus {
+  outline: none;
+}
+
+.d-hero > p.d-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+  }
+}
+
+.d-beyond {
+  padding-block: clamp(30px, 6vh, 70px) clamp(80px, 12vh, 140px);
+
+  h2 {
+    max-width: 14em;
+  }
+  > p.d-beyond__today {
+    max-width: 760px;
+    margin-top: 28px;
+    font-size: 14px;
+  }
+}
+.d-beyond__three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 44px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 620px;
+  }
+
+  li {
+    // The link stays at the foot, whatever the length of the text.
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    justify-items: start;
+    padding: clamp(22px, 2.6vw, 32px);
+    border: 1px solid var(--s-line);
+    border-radius: calc(var(--k-radius, 18px) * 4 / 3);
+    background: var(--card);
+  }
+  h3 {
+    margin: 18px 0 0;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+  p {
+    margin: 10px 0 0;
+    color: var(--s-dim);
+    font-size: 16px;
+    text-wrap: pretty;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-top: 10px;
+    color: var(--foreground);
+    font-weight: 600;
+    text-underline-offset: 3px;
+  }
+}
+.d-beyond__mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.d-built {
+  padding-block: clamp(90px, 14vh, 150px) 0;
+}
+.d-built__list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+
+  @media (max-width: 1000px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 520px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  li {
+    display: grid;
+  }
+  a {
+    display: grid;
+    align-content: start;
+    overflow: clip;
+    border: 1px solid var(--s-line);
+    border-radius: calc(var(--k-radius, 18px) * 4 / 3);
+    background: var(--card);
+    color: inherit;
+    text-decoration: none;
+    transition: transform 0.25s $ease;
+
+    &:hover {
+      transform: translateY(-2px);
+    }
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-bottom: 1px solid var(--s-line);
+  }
+  span {
+    display: grid;
+    gap: 4px;
+    padding: 16px 18px 18px;
+    color: var(--s-dim);
+    font-size: 15px;
+    text-wrap: pretty;
+  }
+  b {
+    color: var(--foreground);
+    font: 600 18px var(--s-title);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-built__list a {
+    transition: none;
+  }
+}
+
+// The demo a link of the page scrolls to keeps some air over its title.
+#handoff {
+  scroll-margin-top: clamp(56px, 12vh, 120px);
+}

@@ -2,7 +2,11 @@
 
 A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mastok) make possible, told as a day in
 five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
-ends with a block for developers. In French and in English. A ruler of time runs down the left of the day (`src/DayRail.vue`):
+ends with a block for developers. In French and in English. It says the same thing as the repository's README, in the
+same order: the promise over the title, the three subjects the library is written for (`src/Beyond.vue`: spatial
+computing, people together on one canvas, a view from one screen to the next, each pointing at the hour of the day or
+the demo that shows it, and a line on what ships today), the projects that run on it before the code (`src/Built.vue`,
+the first four cards of the Community page). When the README's promise or order changes, change them here too. A ruler of time runs down the left of the day (`src/DayRail.vue`):
 a node at each moment's hour, and a marker that the scroll carries down the window with the time and that merges with
 each hour, stays on it while that hour is on screen, then springs back to its place.
 
@@ -46,7 +50,8 @@ npm run dev
 - `src/community/projects/`: the cards of "Built with GestureOS", one JSON file per project and `order.json`, read at
   build by `skill/card/card.mjs`; the screens of their `images` go in `public/community/projects/`. A wrong card stops the build
   (`docs/community.md`, "Show your project").
-- `src/dev/`: the block for developers, with its install command and code sample.
+- `src/dev/`: the block for developers: the README's promise, its install command, its quick start (two handlers and a
+  priority), its links and its five families.
 - `docs/index.html` and `src/docs/`: the third page, `docs/`, the API reference. A page per entry point of the package and a
   page per export. What is read from the library's own sources (`../src`: signatures, parameters, members, events, the
   comments) is written to `src/generated/api.json` by `scripts/api.mjs` (`npm run api`, run by `dev`, `build` and

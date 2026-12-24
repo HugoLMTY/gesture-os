@@ -2,7 +2,7 @@
 <template>
   <section id="day" class="d-day" :class="{ 'd-day--lab g-lines': lab, 'd-day--turn': turning }" tabindex="-1" :aria-label="lab ? (fr ? 'Une journée au labo' : 'A day in the lab') : (fr ? 'Une journée' : 'A day')">
     <DayRail :hours="(lab ? LAB : DAY).map((m) => m.hour)" />
-    <article v-for="(m, i) in lab ? LAB : DAY" :key="`${lab}-${i}`" class="d-moment" data-rise-group>
+    <article v-for="(m, i) in lab ? LAB : DAY" :id="`at-${m.hour.replace(':', '')}`" :key="`${lab}-${i}`" class="d-moment" tabindex="-1" data-rise-group>
       <div class="d-moment__text" data-rise-group>
         <!-- Always on its node of the rail: only what is under it rises. -->
         <p class="d-hour" data-rise-off>

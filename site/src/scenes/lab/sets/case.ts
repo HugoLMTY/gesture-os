@@ -59,8 +59,7 @@ function half(skin: Material, side: number, stretch: Stretch, deep = 0.24, ink?:
 
 export function caseModel(report: (mm: number) => void): Set3D {
   const springs = new Springs()
-  const look = new Vector3(1.22, 1.2, 0)
-  const { scene, camera } = room3D({ eye: [2.7, 4.3, 10.5], look: look.toArray() })
+  const { scene, camera } = room3D({ eye: [1.34, 3.88, 9.24], look: [0.04, 1.15, 0] })
   const stretch = new Stretch()
   const plan = matter.plan()
   plan.opacity = 0.24
@@ -142,7 +141,8 @@ export function caseModel(report: (mm: number) => void): Set3D {
       marks.b.position.x = 4.46 + dx
       marks.lb.position.x = 4.46 + dx
       stand.rotation.y = 0.26 + Math.sin(idle * 0.6) * 0.012
-      report(Math.round(LONG + dx * MM))
+      // The last millimetre of the spring is nothing to read: it is in.
+      report(dx * MM > -1.2 ? LONG : Math.round(LONG + dx * MM))
     },
   }
 }

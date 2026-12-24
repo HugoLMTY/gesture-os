@@ -5,7 +5,7 @@ import { glasses, HOME } from '../three/glasses'
 import { mark, matter, room3D, Springs, type Set3D } from '../three/kit'
 
 /** The turn of the pair at each beat, in radians: positive shows its front to the right. */
-export const TURN: Record<string, number> = { left: -0.82, right: 0.82, lit: -0.2, tag1: -0.34, tag2: 0.56, tag3: -0.5, zoom: -0.16, nope: -0.16, back: 0 }
+const TURN: Record<string, number> = { left: -0.82, right: 0.82, lit: -0.2, tag1: -0.34, tag2: 0.56, zoom: -0.16, nope: -0.16, back: 0 }
 
 export function reveal(): Set3D {
   const springs = new Springs()
@@ -26,7 +26,6 @@ export function reveal(): Set3D {
     marks: {
       lens: mark(pair.lenses[1], 1.9, 0.3, 0),
       arm: mark(pair.arms[0], 0, 0.15, -1.3),
-      brow: mark(pair.front, 0.25, 0.1, 0),
     },
     pose(beat) {
       const is = (...beats: string[]) => beats.includes(beat)

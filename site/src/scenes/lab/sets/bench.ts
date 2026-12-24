@@ -5,8 +5,28 @@ import {
 import { board, breadboard, column, diode, spark, Wire } from '../three/board'
 import { inPicture, mark, paint, room3D, Springs, Tip, type Set3D } from '../three/kit'
 
-/** The shape of the picture: the window of Teardown in the scene. */
-export const SHAPE = 566 / 408
+/** The place of the tablet in the scene, which is also the picture of the set. */
+export const BOX: [number, number, number, number] = [148, 20, 568, 440]
+
+/** Where the camera stands, how far it steps to admire, and where the finger waits. */
+interface View {
+  eye: number[]
+  look: number[]
+  admire: { to: number[]; step: number; turn: number }
+  shape: number
+  rest: [number, number]
+  after: [number, number]
+}
+/** The window of Teardown in the scene: the plate fills it. */
+const STAGE: View = {
+  eye: [1.55, 7.25, 8.35], look: [-0.05, 0.1, -0.3], admire: { to: [0.7, 0.6, 0], step: 0.04, turn: 0.2 },
+  shape: BOX[2] / BOX[3], rest: [0.74, 0.8], after: [0.66, 0.74],
+}
+/** The small plate in the file of 03:47 (leak.ts). */
+const FILE: View = {
+  eye: [2.9, 8, 9.6], look: [1.15, 0.1, 0.2], admire: { to: [1.9, 0.9, -0.2], step: 0.17, turn: 0.5 },
+  shape: 566 / 408, rest: [0.84, 0.86], after: [0.7, 0.77],
+}
 
 /** The holes that would do: deep enough to read on the white board. */
 const HOLE = '#0a9fe8'
@@ -42,9 +62,12 @@ function halo(colour: string) {
   return new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending }))
 }
 
-export function bench(): Set3D {
+export const bench = (): Set3D => build(FILE)
+export const benchStage = (): Set3D => build(STAGE)
+
+function build(view: View): Set3D {
   const springs = new Springs()
-  const { scene, camera } = room3D({ eye: [2.9, 8, 9.6], look: [1.15, 0.1, 0.2] })
+  const { scene, camera } = room3D(view)
   const top = 0.42
   const base = breadboard()
   base.position.y = 0.21
@@ -112,8 +135,8 @@ export function bench(): Set3D {
   const from = loose.clone().setY(loose.y + 0.45)
   const drawn = new Vector3()
   const on = { alarm: 1, holes: 0, lamp: 0, trail: 0, near: 0 }
-  const [eye, look] = [camera.position.clone(), new Vector3(1.15, 0.1, 0.2)]
-  const [closer, at] = [new Vector3(column(24), 0.9, -0.2), new Vector3()]
+  const [eye, look] = [camera.position.clone(), new Vector3().fromArray(view.look)]
+  const [closer, at] = [new Vector3().fromArray(view.admire.to), new Vector3()]
   let since = 99
   let drop = 99
   let trembling = false
@@ -149,12 +172,12 @@ export function bench(): Set3D {
       )
       springs.value('holes', carried ? 1 : 0, (v) => (on.holes = v), { pull: 6 })
       springs.value('trail', is('drag', 'snap') ? (is('drag') ? 1 : 0) : 0, (v) => (on.trail = v), { pull: is('drag') ? 6 : 5 })
-      tip.pose(is('light') ? inPicture(camera, 0.7, 0.77, SHAPE) : inPicture(camera, 0.84, 0.86, SHAPE), { hold: is('reach', 'hold', 'lift', 'drag', 'snap'), pull: 4.5 })
+      tip.pose(inPicture(camera, ...(is('light') ? view.after : view.rest), view.shape), { hold: is('reach', 'hold', 'lift', 'drag', 'snap'), pull: 4.5 })
     },
     tick(dt, idle) {
       time += dt
-      camera.position.lerpVectors(eye, closer, on.near * 0.17)
-      camera.lookAt(at.lerpVectors(look, closer, on.near * 0.5))
+      camera.position.lerpVectors(eye, closer, on.near * view.admire.step)
+      camera.lookAt(at.lerpVectors(look, closer, on.near * view.admire.turn))
       since += dt
       drop += dt
       // Out of its hole, the wire hops before it falls back.

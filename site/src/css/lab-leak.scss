@@ -4,17 +4,11 @@
 $bad: #ff6f5c;
 $kraft: #5a4930;
 $kraft-dark: #3d3222;
-$paper: #e9dcc0;
 $glass: #0b1524;
 
 // ---- the screen
 .d-stage .l-leak-spill {
   background: radial-gradient(closest-side, color-mix(in srgb, $light 17%, transparent), transparent);
-  transition: background 0.4s;
-
-  &.alarm {
-    background: radial-gradient(closest-side, color-mix(in srgb, $bad 24%, transparent), transparent);
-  }
 }
 .d-stage .l-leak-screen {
   overflow: clip;
@@ -22,19 +16,6 @@ $glass: #0b1524;
   border-radius: u(22);
   background: $glass;
   box-shadow: 0 0 0 1px #34465c, 0 u(30) u(60) rgb(0 0 0 / 0.5);
-  transition-property: transform, opacity, border-color;
-
-  &.alarm {
-    border-color: #4a242b;
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: u(52) 0 auto;
-    height: 1px;
-    background: #213349;
-  }
 }
 .d-stage .l-leak-scan {
   position: absolute;
@@ -53,132 +34,7 @@ $glass: #0b1524;
     background: #6fdc8c;
     box-shadow: 0 0 u(10) u(2) rgb(111 220 140 / 0.6);
   }
-  &.on.alarm {
-    background: $bad;
-    box-shadow: 0 0 u(12) u(3) rgb(255 111 92 / 0.7);
-  }
 }
-.d-stage .l-leak-access {
-  display: grid;
-  align-content: center;
-  gap: u(3);
-  color: #ff8d7d;
-  font: 600 u(14) var(--s-mono);
-  white-space: nowrap;
-
-  b {
-    display: flex;
-    align-items: center;
-    gap: u(8);
-  }
-  svg {
-    width: u(18);
-    height: u(18);
-    stroke: currentColor;
-  }
-  span {
-    padding-left: u(26);
-    color: #93a9c2;
-    font-weight: 500;
-    font-size: u(12);
-  }
-  span i {
-    display: inline-block;
-    width: u(7);
-    height: u(12);
-    margin-left: u(5);
-    vertical-align: u(-2);
-    background: #93a9c2;
-    animation: l-leak-blink 1s steps(1) infinite;
-  }
-}
-.d-stage .l-leak-rec {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: u(7);
-  border: u(1.5) solid $bad;
-  border-radius: u(12);
-  color: #ff8d7d;
-  font: 700 u(13) var(--s-mono);
-
-  i {
-    width: u(9);
-    height: u(9);
-    border-radius: 50%;
-    corner-shape: round;
-    background: $bad;
-    animation: l-leak-blink 0.7s steps(1) infinite;
-  }
-}
-.d-stage .l-leak-count {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: u(10);
-  color: #93a9c2;
-  font: 500 u(12) var(--s-mono);
-  white-space: nowrap;
-
-  b {
-    display: flex;
-    align-items: center;
-    gap: u(5);
-    color: #e6f4fa;
-    font-size: u(19);
-  }
-}
-// The figure rolls when the stamp lands.
-.d-stage .l-leak-num {
-  display: block;
-  overflow: clip;
-  height: u(24);
-  color: $light;
-
-  > span {
-    display: block;
-    transition: transform 0.35s $ease calc(var(--beat) * 0.75);
-  }
-  em {
-    display: block;
-    height: u(24);
-    font-style: normal;
-    line-height: u(24);
-  }
-}
-.d-stage .l-leak-clock {
-  display: grid;
-  place-items: center end;
-  color: #e6f4fa;
-  font: 650 u(21) var(--s-mono);
-
-  i {
-    font-style: normal;
-    animation: l-leak-blink 1.2s steps(1) infinite;
-  }
-}
-.d-stage .l-leak-flip {
-  display: inline-grid;
-  overflow: clip;
-
-  b {
-    grid-area: 1 / 1;
-    transition: transform 0.4s $ease, opacity 0.3s;
-  }
-  b + b {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  &.late b {
-    opacity: 0;
-    transform: translateY(-100%);
-  }
-  &.late b + b {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 // ---- a file, in its own units: 400 × 352, the tab on top
 .d-stage .l-leak-glitch,
 .d-stage .l-leak-in {
@@ -198,12 +54,8 @@ $glass: #0b1524;
   left: u(16);
   width: u(150);
   height: u(40);
-  padding-top: u(7);
   border-radius: u(12) u(12) 0 0;
   background: $kraft-dark;
-  color: $paper;
-  font: 700 u(16) var(--s-mono);
-  text-align: center;
 }
 .d-stage .l-leak-inside {
   position: absolute;
@@ -233,88 +85,14 @@ $glass: #0b1524;
   transform: translateY(#{u(60)}) scale(0.82);
   transition: transform var(--beat) $ease, opacity var(--beat);
 }
-.d-stage .l-leak-line,
-.d-stage .l-leak-redacted {
-  position: absolute;
-  left: u(18);
-  bottom: u(14);
-}
-.d-stage .l-leak-line {
-  color: #e6f4fa;
-  font: 600 u(19) var(--s-title);
-  white-space: nowrap;
-  clip-path: inset(0 100% 0 0);
-}
-.d-stage .l-leak-redacted {
-  display: flex;
-  gap: u(8);
-
-  i {
-    width: u(150);
-    height: u(22);
-    background: #000;
-  }
-  i + i {
-    width: u(64);
-  }
-  i + i + i {
-    width: u(104);
-  }
-}
 .d-stage .l-leak-cover {
   position: absolute;
   inset: u(32) 0 0;
   border-radius: u(16);
   background: $kraft;
   box-shadow: inset 0 0 0 u(2) rgb(233 220 192 / 0.18);
-  color: $paper;
   transform-origin: 50% 100%;
   transition: transform calc(var(--beat) * 0.6) cubic-bezier(0.5, 0, 0.3, 1.25), opacity calc(var(--beat) * 0.3);
-}
-.d-stage .l-leak-top {
-  position: absolute;
-  top: u(18);
-  left: u(20);
-  font: 700 u(18) var(--s-mono);
-  white-space: nowrap;
-}
-.d-stage .l-leak-bar {
-  position: absolute;
-  left: u(20);
-  background: #0c0a07;
-
-  &--name {
-    top: u(54);
-    width: u(260);
-    height: u(44);
-  }
-  &--line {
-    top: u(236);
-    width: u(214);
-    height: u(20);
-  }
-  &--end {
-    top: u(236);
-    left: u(244);
-    width: u(92);
-    height: u(20);
-  }
-}
-.d-stage .l-leak-foot {
-  position: absolute;
-  bottom: u(16);
-  left: u(20);
-  display: flex;
-  align-items: center;
-  gap: u(9);
-  color: color-mix(in srgb, $paper 70%, transparent);
-  font: 500 u(13) var(--s-mono);
-
-  i {
-    width: u(9);
-    height: u(9);
-    background: $bad;
-  }
 }
 .d-stage .l-leak-tape {
   position: absolute;
@@ -368,7 +146,20 @@ $glass: #0b1524;
   }
 }
 
-// ---- open: the seal jumps, the cover drops, the picture rises, the line types, the stamp falls
+// The neighbours are silhouettes: nothing to read on them.
+.d-stage :is(.l-leak-name, .l-leak-tape span) {
+  transition: opacity calc(var(--beat) * 0.5);
+}
+.d-stage .l-leak-file:not(.front) {
+  :is(.l-leak-name, .l-leak-tape span) {
+    opacity: 0;
+  }
+  .l-leak-stamp {
+    visibility: hidden;
+  }
+}
+
+// ---- open: the seal jumps, the cover drops, the picture rises, the stamp falls
 .d-stage .l-leak-file.open {
   --go: 0s;
 
@@ -401,34 +192,24 @@ $glass: #0b1524;
     transition-delay: calc(var(--go) + var(--beat) * 0.2);
   }
 }
-.d-stage .l-leak-line {
-  transition: clip-path 0.2s;
-}
-.d-stage .l-leak-file.open .l-leak-line {
-  clip-path: inset(0);
-  transition: clip-path calc(var(--beat) * 0.5) steps(24) calc(var(--go) + var(--beat) * 0.25);
-}
 // The second one waits for the hand to come and stay.
 .d-stage .l-leak-file--1.open {
-  --go: calc(var(--beat) * 0.55);
+  --go: calc(var(--beat) * 0.45);
 }
 // The third barely opens.
 .d-stage .l-leak-file--2.open {
   .l-leak-cover {
     opacity: 1;
-    transform: rotateX(-62deg);
+    transform: rotateX(-74deg);
   }
   .l-leak-view {
     opacity: 0.85;
   }
-  .l-leak-redacted i {
-    animation: l-leak-slide calc(var(--beat) * 0.4) calc(var(--beat) * 0.4) $ease backwards;
-  }
 }
 .d-stage .l-leak-stamp {
   position: absolute;
-  top: u(236);
-  left: u(160);
+  top: u(276);
+  left: u(87);
   width: u(226);
   height: u(54);
   opacity: 0;
@@ -458,12 +239,11 @@ $glass: #0b1524;
   }
 }
 .d-stage .l-leak-file--2 .l-leak-stamp {
-  top: u(222);
-  left: u(86);
+  top: u(262);
   transform: rotate(7deg) scale(1.7);
 }
 .d-stage .l-leak-file.open .l-leak-stamp {
-  --fall: calc(var(--go) + var(--beat) * 0.55);
+  --fall: calc(var(--go) + var(--beat) * 0.35);
   opacity: 1;
   transform: rotate(-9deg);
   animation: l-leak-slam calc(var(--beat) * 0.3) calc(var(--fall)) cubic-bezier(0.6, 0, 1, 0.6) backwards;
@@ -478,7 +258,7 @@ $glass: #0b1524;
 }
 // The folder takes the hit.
 .d-stage .l-leak-file.open.typing .l-leak-in {
-  animation: l-leak-thud calc(var(--beat) * 0.3) calc(var(--go) + var(--beat) * 0.82) ease-out;
+  animation: l-leak-thud calc(var(--beat) * 0.3) calc(var(--go) + var(--beat) * 0.62) ease-out;
 }
 // The third one holds out.
 .d-stage .l-leak-file.refused .l-leak-glitch {
@@ -535,9 +315,9 @@ $glass: #0b1524;
   background: $brand;
 }
 .d-stage svg.l-leak-ring {
-  width: u(128);
-  height: u(128);
-  margin: u(-64);
+  width: u(152);
+  height: u(152);
+  margin: u(-76);
   stroke: $light;
   stroke-width: 7;
   opacity: 0;
@@ -672,120 +452,12 @@ $glass: #0b1524;
   transition: transform 0s, opacity calc(var(--beat) * 0.3) calc(var(--beat) * 0.25);
 }
 
-// ---- the desk
-// In front of the screen, so the snow does not cover what lies on it.
-.d-stage :is(.l-leak-desk, .l-leak-keys, .l-leak-mug, .l-leak-note, .l-leak-phone) {
-  z-index: 30;
-}
-.d-stage .l-leak-desk {
-  border-top: u(8) solid #35404f;
-  background: #171f2b;
-}
-.d-stage .l-leak-keys {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: u(3);
-  padding: u(5);
-  border-radius: u(8);
-  background: #0c1119;
-
-  i {
-    border-radius: u(3);
-    background: #2a3647;
-  }
-}
-.d-stage .l-leak-mug svg {
-  width: 100%;
-  overflow: visible;
-
-  .cup {
-    fill: color-mix(in srgb, $brand 45%, $app);
-    stroke: none;
-  }
-  .handle {
-    stroke: color-mix(in srgb, $brand 45%, $app);
-    stroke-width: 7;
-  }
-  .coffee {
-    fill: #3a2618;
-    stroke: #6b4a30;
-  }
-}
-.d-stage .l-leak-note {
-  display: grid;
-  place-content: center;
-  border-radius: u(4);
-  background: $accent;
-  color: #14170a;
-  font: 650 u(14) / 1.25 var(--s-title);
-  text-align: center;
-  white-space: nowrap;
-}
-.d-stage .l-leak-phone {
-  outline-color: #44536a;
-  background: #152033;
-  color: #e6f4fa;
-  transition-property: transform, opacity, background-color, box-shadow;
-
-  &.lit {
-    background: #33171d;
-    box-shadow: 0 0 u(34) u(6) rgb(255 111 92 / 0.45);
-  }
-  &.buzz .l-leak-phone__in {
-    animation: l-leak-no 0.16s calc(var(--beat) * 0.3) 6;
-  }
-}
-.d-stage .l-leak-phone__in {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  gap: u(10);
-  padding-top: u(16);
-
-  b {
-    font: 650 u(24) var(--s-title);
-  }
-  p {
-    display: flex;
-    align-items: center;
-    gap: u(5);
-    margin: 0;
-    padding: u(7) u(8);
-    border-radius: u(10);
-    background: #e6f4fa;
-    color: #0a0f1c;
-    font: 650 u(12) var(--s-sans);
-    white-space: nowrap;
-    opacity: 0;
-    transform: scale(0.5);
-    transition: opacity 0.2s, transform 0.3s;
-
-    &.on {
-      opacity: 1;
-      transform: none;
-      transition-delay: calc(var(--beat) * 0.3);
-    }
-  }
-  svg {
-    width: u(14);
-    height: u(14);
-    stroke: currentColor;
-  }
-}
-
 @keyframes l-leak-scan {
   from {
     transform: translateY(#{u(-70)});
   }
   to {
-    transform: translateY(#{u(440)});
-  }
-}
-@keyframes l-leak-blink {
-  50% {
-    opacity: 0.2;
+    transform: translateY(#{u(484)});
   }
 }
 @keyframes l-leak-breathe {
@@ -797,7 +469,7 @@ $glass: #0b1524;
 @keyframes l-leak-slam {
   from {
     opacity: 0;
-    transform: rotate(-22deg) scale(2.6);
+    transform: rotate(-20deg) scale(2);
   }
 }
 @keyframes l-leak-ink {
@@ -832,11 +504,6 @@ $glass: #0b1524;
   }
   70% {
     transform: translateX(#{u(-16)}) skewX(-5deg);
-  }
-}
-@keyframes l-leak-slide {
-  from {
-    transform: scaleX(0);
   }
 }
 @keyframes l-leak-fill {
@@ -877,7 +544,7 @@ $glass: #0b1524;
 }
 @keyframes l-leak-roll-bar {
   from {
-    transform: translateY(#{u(-440)});
+    transform: translateY(#{u(-484)});
   }
   to {
     transform: translateY(#{u(60)});

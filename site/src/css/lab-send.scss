@@ -9,100 +9,18 @@ $wood: #6a4a35;
   border-radius: u(6);
   background: $wood;
 }
-.d-stage .l-send-lamp {
-  stroke: none;
-
-  .light {
-    fill: rgb(255 214 140 / 0.16);
-  }
-  .beam {
-    fill: rgb(255 214 140 / 0.07);
-    animation: l-send-hum 4s ease-in-out infinite alternate;
-  }
-  .arm {
-    fill: none;
-    stroke: #44556e;
-    stroke-width: 9;
-  }
-  .shade,
-  .foot {
-    fill: #52667f;
-  }
-}
-.d-stage .l-send-shelf {
-  .l-send-plank {
-    position: absolute;
-    inset: auto 0 0;
-    height: u(9);
-    border-radius: u(4);
-    background: $wood;
-  }
-}
-.d-stage .l-send-spool {
-  position: absolute;
-  left: u(10);
-  bottom: u(9);
-  width: u(58);
-  height: u(58);
-  border: u(7) solid #273347;
-  border-radius: 50%;
-  corner-shape: round;
-  background: radial-gradient(#0a0f1c 0 #{u(8)}, $accent #{u(9)});
-
-  &--empty {
-    left: u(72);
-    width: u(36);
-    height: u(36);
-    border-width: u(5);
-    background: #0a0f1c;
-  }
-}
 .d-stage .l-send-stand {
   background: #2b333b;
   clip-path: polygon(36% 0, 64% 0, 68% 78%, 100% 88%, 100% 100%, 0 100%, 0 88%, 32% 78%);
 }
-.d-stage .l-send-book {
-  stroke: none;
-
-  .pages {
-    fill: #d9d2c2;
-  }
-  .lines {
-    fill: none;
-    stroke: #8b8577;
-    stroke-width: 1.6;
-  }
-  .pen {
-    stroke: $brand;
-    stroke-width: 6;
-  }
-}
-.d-stage .l-send-mug {
-  svg {
-    width: 100%;
-    overflow: visible;
-  }
-  .cup {
-    fill: #ef6a4c;
-    stroke: none;
-  }
-  .handle {
-    stroke: #ef6a4c;
-    stroke-width: 7;
-  }
-  .steam {
-    stroke: rgb(230 244 250 / 0.4);
-    stroke-width: 4;
-    animation: l-send-steam 3s ease-in-out infinite;
-  }
-  .steam--b {
-    animation-delay: -1.4s;
-  }
-}
-
 // ---- the tablet
 .d-stage .l-send-tablet {
   z-index: 2;
+
+  // One thing to look at: no axes.
+  .l-axes {
+    display: none;
+  }
 }
 .d-stage .l-send-view {
   position: absolute;
@@ -111,32 +29,6 @@ $wood: #6a4a35;
 
   &.faded {
     opacity: 0.24;
-  }
-}
-.d-stage .l-send-size {
-  position: absolute;
-  right: u(12);
-  bottom: u(68);
-  transition: opacity 0.3s;
-
-  &.off {
-    opacity: 0;
-  }
-}
-// Where the card was taken from.
-.d-stage .l-send-hole {
-  position: absolute;
-  left: u(108);
-  top: u(76);
-  width: u(224);
-  height: u(164);
-  border: u(2.5) dashed color-mix(in srgb, $brand 70%, transparent);
-  border-radius: u(14);
-  opacity: 0;
-  transition: opacity 0.3s;
-
-  &.on {
-    opacity: 1;
   }
 }
 .d-stage .l-send-sent {
@@ -176,189 +68,24 @@ $wood: #6a4a35;
   z-index: 3;
   border-radius: u(30);
   outline-width: u(8);
-  font-size: u(13);
-
-  svg {
-    stroke-width: 2.2;
-  }
-}
-.d-stage .l-send-track {
-  position: absolute;
-  top: u(14);
-  left: u(14);
-  right: u(14);
-  height: u(32);
-
-  span {
-    position: absolute;
-    left: 50%;
-    display: flex;
-    align-items: center;
-    gap: u(7);
-    height: 100%;
-    padding: 0 u(12);
-    border-radius: u(16);
-    background: rgb(10 15 28 / 0.82);
-    color: #fff;
-    font: 600 u(12.5) var(--s-title);
-    white-space: nowrap;
-    transform: translateX(-50%);
-    transition: opacity 0.25s;
-  }
-  span:last-child {
-    opacity: 0;
-
-    svg {
-      color: #6fdc8c;
-    }
-  }
-  svg {
-    width: u(16);
-    height: u(16);
-  }
-  // One after the other: the two never overlap.
-  &.found span:first-child {
-    opacity: 0;
-    transition-duration: 0.12s;
-  }
-  &.found span:last-child {
-    opacity: 1;
-    transition-delay: 0.15s;
-  }
-}
-.d-stage .l-send-cote {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  stroke: $accent;
-  stroke-width: 2.5;
-  filter: drop-shadow(0 0 u(2) rgb(0 0 0 / 0.7));
-  opacity: 0;
-  transition: opacity 0.2s;
-
-  &.on {
-    opacity: 1;
-    transition: opacity 0.3s calc(var(--beat) * 0.5);
-  }
-}
-.d-stage .l-send-mm {
-  position: absolute;
-  padding: u(3) u(9);
-  border-radius: u(7);
-  background: $accent;
-  color: #14170a;
-  font: 700 u(16) var(--s-mono);
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate(-50%, -50%);
-  transition: opacity 0.2s;
-
-  &.on {
-    opacity: 1;
-    transition: opacity 0.3s calc(var(--beat) * 0.5);
-  }
-}
-.d-stage .l-send-fits {
-  position: absolute;
-  left: 50%;
-  bottom: u(98);
-  display: flex;
-  align-items: center;
-  gap: u(8);
-  padding: u(9) u(16);
-  border-radius: u(22);
-  background: $accent;
-  color: #14170a;
-  font: 700 u(19) var(--s-title);
-  white-space: nowrap;
-  opacity: 0;
-  transform: translateX(-50%) scale(0.5);
-  transition: opacity 0.2s, transform 0.3s;
-
-  svg {
-    width: u(20);
-    height: u(20);
-    stroke-width: 3.5;
-  }
-  &.on {
-    opacity: 1;
-    transform: translateX(-50%);
-    transition: opacity 0.2s calc(var(--beat) * 0.7), transform 0.4s $ease calc(var(--beat) * 0.7);
-  }
-}
-.d-stage .l-send-radar {
-  position: absolute;
-  top: u(56);
-  right: u(12);
-  width: u(64);
-  height: u(64);
-  border: 1px solid rgb(255 255 255 / 0.35);
-  border-radius: 50%;
-  corner-shape: round;
-  background: rgb(10 15 28 / 0.82);
-  opacity: 0;
-  transition: opacity 0.3s;
-
-  &.on {
-    opacity: 1;
-  }
-  > svg {
-    position: absolute;
-    left: u(20);
-    top: u(20);
-    width: u(22);
-    height: u(22);
-    color: $accent;
-  }
-  > i {
-    position: absolute;
-    inset: 0;
-    transition: rotate var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
-  }
-  em {
-    position: absolute;
-    left: 50%;
-    bottom: u(2);
-    width: u(9);
-    height: u(15);
-    margin-left: u(-4.5);
-    border: u(1.5) solid #fff;
-    border-radius: u(3);
-    background: $brand;
-  }
-}
-.d-stage .l-send-foot {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  justify-items: center;
-  align-content: end;
-  gap: u(8);
-  height: u(86);
-  padding-bottom: u(10);
 }
 .d-stage .l-send-life {
-  padding: u(3) u(11);
-  border-radius: u(11);
+  position: absolute;
+  left: 50%;
+  bottom: u(22);
+  translate: -50%;
+  white-space: nowrap;
+  padding: u(5) u(14);
+  border-radius: u(14);
   background: rgb(10 15 28 / 0.82);
   color: #fff;
-  font: 600 u(12.5) var(--s-title);
+  font: 600 u(14) var(--s-title);
   opacity: 0;
   transition: opacity 0.3s;
 
   &.on {
     opacity: 1;
   }
-}
-.d-stage .l-send-shutter {
-  width: u(42);
-  height: u(42);
-  border: u(3) solid #fff;
-  border-radius: 50%;
-  corner-shape: round;
-  background: rgb(255 255 255 / 0.6) content-box;
-  padding: u(3);
 }
 // The phone answers as the thing lands.
 .d-stage .l-send-bump {
@@ -427,18 +154,6 @@ $wood: #6a4a35;
   box-shadow: 0 u(4) u(8) rgb(0 0 0 / 0.3);
   pointer-events: none;
 
-  span {
-    position: absolute;
-    left: u(8);
-    bottom: u(7);
-    padding: u(2) u(8);
-    border-radius: u(7);
-    background: #13181b;
-    color: #eef1f2;
-    font: 600 u(12) var(--s-mono);
-    white-space: nowrap;
-    transition: opacity 0.3s;
-  }
   &.up {
     box-shadow: 0 u(26) u(40) rgb(0 0 0 / 0.6);
   }
@@ -446,10 +161,6 @@ $wood: #6a4a35;
   &.home {
     outline-color: transparent;
     box-shadow: none;
-
-    span {
-      opacity: 0;
-    }
   }
 }
 .d-stage .l-send-trail {
@@ -524,24 +235,6 @@ $wood: #6a4a35;
   }
 }
 
-@keyframes l-send-hum {
-  to {
-    opacity: 0.65;
-  }
-}
-@keyframes l-send-steam {
-  0% {
-    transform: translateY(8px);
-    opacity: 0;
-  }
-  45% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-10px);
-    opacity: 0;
-  }
-}
 @keyframes l-send-nudge {
   to {
     transform: translateX(u(4));

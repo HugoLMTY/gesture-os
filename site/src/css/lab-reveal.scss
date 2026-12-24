@@ -32,38 +32,6 @@ $skin: #e8bc9a;
     fill: #191427;
   }
 }
-.d-stage .l-reveal-gap {
-  background: #05080f;
-  transition: background-color calc(var(--beat) * 0.5) calc(var(--beat) * 0.4), box-shadow calc(var(--beat) * 0.5) calc(var(--beat) * 0.4);
-
-  &.on {
-    background: #2b86b8;
-    box-shadow: 0 0 u(26) u(7) rgb(73 200 255 / 0.3);
-  }
-}
-.d-stage .l-reveal-hanger {
-  display: grid;
-  place-content: end center;
-  padding: 0 u(6) u(16);
-  border-radius: u(40) u(40) u(10) u(10);
-  background: $accent;
-  color: #14170a;
-  font: 700 u(14) / 1.15 var(--s-title);
-  text-align: center;
-
-  i {
-    position: absolute;
-    top: u(12);
-    left: 50%;
-    width: u(34);
-    height: u(34);
-    margin-left: u(-17);
-    border-radius: 50%;
-    corner-shape: round;
-    background: #231c33;
-  }
-}
-
 // ---- the screen
 .d-stage .l-reveal-tv {
   background: $app;
@@ -74,54 +42,6 @@ $skin: #e8bc9a;
     box-shadow: 0 0 0 u(9.5) #2a3a55, 0 0 u(56) u(12) rgb(73 200 255 / 0.3);
   }
 }
-.d-stage .l-reveal-head {
-  display: flex;
-  align-items: center;
-  gap: u(9);
-  color: #c8d6e2;
-  font: 600 u(14) var(--s-title);
-  white-space: nowrap;
-
-  i {
-    width: u(10);
-    height: u(10);
-    border-radius: 50%;
-    corner-shape: round;
-    background: #ff6f5c;
-    animation: l-reveal-blink 1.6s ease-in-out infinite alternate;
-  }
-}
-.d-stage .l-reveal-count {
-  display: flex;
-  justify-content: flex-end;
-  gap: u(16);
-  color: #99a4aa;
-  font: 500 u(13) var(--s-mono);
-  white-space: nowrap;
-
-  span {
-    display: flex;
-    align-items: center;
-    gap: u(7);
-  }
-  b {
-    overflow: clip;
-    min-width: u(12);
-    color: $light;
-    font-size: u(19);
-    animation: l-reveal-roll 0.35s $ease;
-  }
-}
-.d-stage .l-reveal-angle {
-  display: grid;
-  place-items: center;
-  border: 1px solid #28405a;
-  border-radius: u(7);
-  background: #10263a;
-  color: $light;
-  font: 700 u(14) var(--s-mono);
-}
-
 // ---- the turn
 .d-stage .l-reveal-arc {
   overflow: visible;
@@ -359,7 +279,7 @@ $skin: #e8bc9a;
   }
 }
 
-// ---- the sofa and what is around
+// ---- the sofa
 .d-stage svg.l-reveal-sofa {
   overflow: visible;
   stroke: none;
@@ -381,156 +301,6 @@ $skin: #e8bc9a;
     stroke: #63d0ff;
   }
 }
-.d-stage svg.l-reveal-pizza {
-  overflow: visible;
-  stroke: none;
-
-  .lid {
-    fill: #8c6a45;
-  }
-  .box {
-    fill: #b08658;
-  }
-  .crust {
-    fill: #d99a4e;
-  }
-  .cheese {
-    fill: #f2cd6b;
-  }
-  .gone {
-    fill: #b08658;
-  }
-  .cut {
-    stroke: #c98f45;
-    stroke-width: 2;
-  }
-  circle {
-    fill: #b8432f;
-  }
-}
-.d-stage svg.l-reveal-remote {
-  overflow: visible;
-  stroke: none;
-
-  rect {
-    fill: #111722;
-    stroke: #39455c;
-    stroke-width: 2;
-  }
-  circle {
-    fill: #56627a;
-  }
-  .power {
-    fill: #a3453a;
-  }
-  path {
-    stroke: #56627a;
-    stroke-width: 6;
-  }
-}
-
-// ---- the phone
-.d-stage .l-reveal-phone {
-  background: #111a2b;
-  outline-color: #05070a;
-  color: #e6f4fa;
-  box-shadow: 0 0 0 u(8.5) #2a3a55, 0 u(20) u(40) rgb(0 0 0 / 0.45);
-}
-.d-stage .l-reveal-phone__in {
-  position: absolute;
-  inset: 0;
-
-  time {
-    display: block;
-    padding-top: u(12);
-    font: 650 u(24) var(--s-title);
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-  &.buzz {
-    animation: l-reveal-buzz 0.18s linear calc(var(--beat) * 0.15) 5;
-  }
-}
-.d-stage .l-reveal-note {
-  position: absolute;
-  inset: u(50) u(7) auto;
-  padding: u(8) u(9) u(10);
-  border-radius: u(12);
-  background: #e6f4fa;
-  color: #0a0f1c;
-  opacity: 0;
-  transform: translateY(#{u(20)}) scale(0.9);
-  transition: opacity 0.25s, transform 0.3s;
-
-  &.on {
-    opacity: 1;
-    transform: none;
-    transition: opacity 0.25s calc(var(--beat) * 0.2), transform 0.4s $ease calc(var(--beat) * 0.2);
-  }
-  em {
-    display: flex;
-    align-items: center;
-    gap: u(5);
-    color: #3d5a80;
-    font: 600 u(11.5) var(--s-sans);
-    font-style: normal;
-    white-space: nowrap;
-
-    svg {
-      width: u(13);
-      height: u(13);
-    }
-  }
-  p {
-    display: grid;
-    gap: u(4);
-    justify-items: start;
-    margin: u(6) 0 0;
-    font: 700 u(14.5) / 1.3 var(--s-title);
-    white-space: nowrap;
-  }
-  span {
-    position: relative;
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset: u(0) u(-2);
-      background: #000;
-      transform: scaleX(0);
-      transform-origin: 0 50%;
-      transition: transform 0.25s ease-out;
-    }
-  }
-  &.inked span::after {
-    transform: none;
-    transition-delay: calc(var(--beat) * 0.55);
-  }
-  &.inked span + span::after {
-    transition-delay: calc(var(--beat) * 0.75);
-  }
-}
-.d-stage .l-reveal-ping {
-  z-index: 8;
-
-  i {
-    position: absolute;
-    width: u(230);
-    height: u(230);
-    margin: u(-115);
-    border: u(3) solid $light;
-    border-radius: 50%;
-    corner-shape: round;
-    opacity: 0;
-  }
-  &.on i {
-    animation: s-ring calc(var(--beat) * 0.8) ease-out calc(var(--beat) * 0.2);
-  }
-  &.on i + i {
-    animation-delay: calc(var(--beat) * 0.45);
-  }
-}
-
 // ---- the gamepad and the hands
 .d-stage .l-reveal-pad {
   z-index: 50;
@@ -631,6 +401,14 @@ $skin: #e8bc9a;
       }
     }
   }
+  // A letter only on the control in use.
+  text {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .on text {
+    opacity: 1;
+  }
   .thumb {
     opacity: 0.88;
     transition: transform calc(var(--beat) * 0.3) $ease;
@@ -670,16 +448,6 @@ $skin: #e8bc9a;
   }
 }
 
-@keyframes l-reveal-blink {
-  to {
-    opacity: 0.3;
-  }
-}
-@keyframes l-reveal-roll {
-  from {
-    transform: translateY(100%);
-  }
-}
 @keyframes l-reveal-pop {
   from {
     opacity: 0;
@@ -694,14 +462,6 @@ $skin: #e8bc9a;
 @keyframes l-reveal-fill {
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes l-reveal-buzz {
-  25% {
-    transform: translateX(#{u(-4)}) rotate(-1.5deg);
-  }
-  75% {
-    transform: translateX(#{u(4)}) rotate(1.5deg);
   }
 }
 @keyframes l-reveal-breathe {

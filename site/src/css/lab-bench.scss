@@ -3,175 +3,13 @@
 
 $wire: #2fbf62;
 $warn: #ff9a2e;
-$steel: #8fa0b8;
-$body: #1a2538;
 
-// ---- the wall
-.d-stage .l-bench-peg {
-  border: 1px solid #1f2c44;
-  border-radius: u(12);
-  background: radial-gradient(#2b3b58 #{u(2.2)}, transparent #{u(2.8)}) 0 0 / #{u(19)} #{u(19)}, #111a2b;
-
-  svg {
-    position: absolute;
-    color: $steel;
-    stroke: currentColor;
-    stroke-width: 1.5;
-  }
-  .l-bench-peg__a {
-    left: u(10);
-    top: u(20);
-    width: u(56);
-    height: u(56);
-  }
-  .l-bench-peg__b {
-    left: u(58);
-    top: u(92);
-    width: u(48);
-    height: u(48);
-    color: #d8706a;
-  }
-  .l-bench-peg__c {
-    left: u(14);
-    top: u(156);
-    width: u(62);
-    height: u(62);
-    color: $accent;
-    opacity: 0.8;
-  }
-}
-.d-stage .l-bench-peg__tape {
-  position: absolute;
-  left: u(58);
-  top: u(228);
-  width: u(50);
-  height: u(50);
-  border: u(13) solid #35578f;
-  border-radius: 50%;
-  corner-shape: round;
-}
-.d-stage .l-bench-peg__wire {
-  position: absolute;
-  left: u(10);
-  top: u(222);
-  width: u(36);
-  height: u(62);
-  border: u(5) solid color-mix(in srgb, #e0382f 75%, #111a2b);
-  border-radius: 50%;
-  corner-shape: round;
-  box-shadow: u(4) u(3) 0 color-mix(in srgb, #e0382f 45%, #111a2b);
-}
-.d-stage .l-bench-bins {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: u(5);
-  padding: u(7);
-  border-radius: u(10);
-  background: #162237;
-
-  i {
-    border-radius: u(5);
-    background: #22314d;
-
-    &::after {
-      content: '';
-      display: block;
-      width: u(14);
-      height: u(4);
-      margin: u(22) auto 0;
-      border-radius: u(2);
-      background: #52688d;
-    }
-    &:nth-child(2) {
-      background: color-mix(in srgb, $accent 40%, #22314d);
-    }
-    &:nth-child(7) {
-      background: color-mix(in srgb, $brand 40%, #22314d);
-    }
-  }
-}
 .d-stage .l-bench-spill {
   background: radial-gradient(closest-side, rgb(255 222 110 / 0.3), rgb(255 222 110 / 0.08) 65%, transparent);
   pointer-events: none;
 }
 .d-stage .s-o.l-bench-spill {
   transition: opacity calc(var(--beat) * 0.6);
-}
-
-// ---- the spark counter
-.d-stage .l-bench-count {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: u(3);
-  border: 1px solid #31425f;
-  border-radius: u(12);
-  background: #111a2b;
-  box-shadow: 0 u(10) u(22) rgb(0 0 0 / 0.35);
-  white-space: nowrap;
-
-  p {
-    font: 650 u(13) var(--s-title);
-  }
-  b {
-    display: flex;
-    align-items: center;
-    gap: u(8);
-    font: 700 u(36) / 1 var(--s-mono);
-
-    svg {
-      width: u(28);
-      height: u(28);
-      color: #a8e4ff;
-      stroke: currentColor;
-      stroke-width: 2;
-    }
-  }
-  span {
-    display: block;
-    height: u(36);
-    overflow: clip;
-  }
-  em {
-    display: block;
-    font-style: normal;
-    // Back to zero, in one roll.
-    transition: transform calc(var(--beat) * 0.6) ease-in-out calc(var(--beat) * 0.3);
-  }
-  i {
-    display: block;
-    height: u(36);
-    font-style: normal;
-    line-height: u(36);
-  }
-  &.on em {
-    transform: translateY(#{u(-72)});
-    // One step for each spark (sets/bench.ts).
-    transition: transform 0.64s steps(2, start) 0.75s;
-  }
-}
-.d-stage .l-bench-count__last {
-  color: #99a9c0;
-  font: 500 u(11) var(--s-mono) !important;
-}
-
-.d-stage .l-bench-count__last {
-  display: grid;
-  justify-items: center;
-
-  > * {
-    grid-area: 1 / 1;
-    transition: opacity 0.25s 0.25s, transform 0.4s $ease 0.25s;
-  }
-  strong {
-    color: $accent;
-    font-size: u(12);
-  }
-  .off {
-    opacity: 0;
-    transform: translateY(u(8));
-    transition-delay: 0s;
-  }
 }
 
 // ---- the bench
@@ -182,9 +20,9 @@ $body: #1a2538;
   // The cutting mat.
   i {
     position: absolute;
-    left: u(236);
+    left: u(230);
     top: u(9);
-    width: u(760);
+    width: u(740);
     height: u(86);
     border-radius: u(10);
     background:
@@ -203,46 +41,49 @@ $body: #1a2538;
   position: absolute;
   inset: 0;
 }
-.d-stage .l-bench-says {
+// Teardown's gizmo says nothing here.
+.d-stage .l-bench-app .l-axes {
+  display: none;
+}
+.d-stage .l-bench-check {
+  position: absolute;
+  top: u(54);
+  left: 50%;
   display: grid;
+  width: u(270);
+  height: u(36);
+  margin-left: u(-135);
+  border: 1px solid color-mix(in srgb, $warn 55%, $app);
+  border-radius: u(18);
+  background: color-mix(in srgb, $warn 20%, $app);
+  color: #ffc58a;
+  font: 650 u(13.5) var(--s-title);
+  white-space: nowrap;
+  transition: background-color 0.3s, border-color 0.3s, color 0.3s;
 
   // One leaves, then the other comes.
-  p {
+  span {
+    display: flex;
     grid-area: 1 / 1;
+    justify-content: center;
+    align-items: center;
+    gap: u(8);
     transition: opacity 0.2s 0.2s, transform 0.4s $ease 0.2s;
   }
-  p.off {
+  span.off {
     opacity: 0;
     transform: translateY(u(8));
     transition-delay: 0s;
   }
-}
-.d-stage .l-bench-badge {
-  display: inline-block;
-  transition: transform 0.4s $ease, opacity 0.3s;
-
-  &.gone {
-    opacity: 0;
-    transform: scale(0.1);
+  svg {
+    width: u(16);
+    height: u(16);
   }
-}
-.d-stage .l-bench-part {
-  padding-bottom: u(10);
-
-  i {
-    background: #6fdc8c;
-    transition: background-color 0.3s;
+  &.good {
+    border-color: color-mix(in srgb, #6fdc8c 55%, $app);
+    background: color-mix(in srgb, #6fdc8c 20%, $app);
+    color: #9ff0b4;
   }
-  span {
-    font-size: u(12);
-  }
-  &.bad i {
-    background: $warn;
-  }
-}
-.d-stage .l-bench-loose {
-  color: #ffc58a;
-  font-size: u(12.5);
 }
 .d-stage .s-o.l-bench-follow {
   transition: opacity 0.3s;
@@ -424,56 +265,37 @@ $body: #1a2538;
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: 1fr auto;
   justify-items: center;
-  padding: u(16) 0 u(14);
+  padding: u(14) 0 u(20);
 
   &.bump {
     animation: l-bench-bump calc(var(--beat) * 0.5) ease-out calc(var(--beat) * 0.7);
   }
-  p {
-    display: flex;
-    align-items: center;
-    gap: u(6);
-    font: 650 u(14) var(--s-title);
-
-    svg {
-      width: u(16);
-      height: u(16);
-      color: $accent;
-    }
-  }
   > svg {
-    width: u(120);
-    height: u(190);
+    width: u(100);
+    height: u(170);
     align-self: center;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   path {
     stroke-width: 3;
   }
-  text {
-    fill: #eef1f2;
-    stroke: none;
-    font: 600 11px var(--s-title);
-    text-anchor: middle;
-  }
-  .pin {
-    fill: #99a9c0;
-    font: 500 11px var(--s-mono);
-  }
-  .pin[text-anchor='end'] {
-    text-anchor: end;
+  .pins {
+    stroke: #aebbd0;
   }
   .part {
     fill: #17304e;
     stroke: $brand;
     stroke-width: 2;
   }
+  .chip {
+    fill: #aebbd0;
+  }
   .red {
     stroke: #ff6257;
-  }
-  .ground {
-    stroke: #aebbd0;
   }
   .lamp {
     fill: #101a2c;
@@ -514,26 +336,15 @@ $body: #1a2538;
       transition: stroke-dashoffset calc(var(--beat) * 0.6) ease-out calc(var(--beat) * 0.75), opacity 0.1s calc(var(--beat) * 0.75);
     }
   }
-  .node {
-    fill: $wire;
-    stroke: none;
-    opacity: 0;
-    transition: opacity 0.2s;
-
-    &.on {
-      opacity: 1;
-      transition-delay: calc(var(--beat) * 1.2);
-    }
-  }
 }
 .d-stage .l-bench-state {
   display: grid;
-  width: u(100);
-  padding: u(5) 0;
+  width: u(94);
+  padding: u(6) 0;
   border-radius: u(12);
   background: color-mix(in srgb, $warn 26%, #101a2c);
   color: #ffc58a;
-  font: 650 u(11.5) var(--s-title);
+  font: 650 u(12.5) var(--s-title);
   text-align: center;
   white-space: nowrap;
   transition: background-color 0.3s, color 0.3s;
@@ -583,175 +394,6 @@ $body: #1a2538;
   }
 }
 
-// ---- on the bench
-.d-stage .l-bench-meter {
-  border: u(5) solid $accent;
-  border-radius: u(16);
-  background: #1c2230;
-  box-shadow: 0 u(14) u(26) rgb(0 0 0 / 0.4);
-
-  p {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    margin: u(9) u(8) 0;
-    padding: u(7) u(7);
-    border-radius: u(6);
-    background: #a9d9b4;
-    color: #0d2414;
-
-    b {
-      grid-area: 1 / 1;
-      font: 700 u(22) / 1 var(--s-mono);
-      transition: opacity 0.15s calc(var(--beat) * 0.3 + 0.15s);
-    }
-    b.off {
-      opacity: 0;
-      transition-delay: calc(var(--beat) * 0.3);
-    }
-    em {
-      grid-area: 1 / 2;
-      font: 700 u(12) var(--s-mono);
-      font-style: normal;
-    }
-  }
-  span {
-    position: absolute;
-    bottom: u(9);
-    left: 0;
-    display: flex;
-    justify-content: center;
-    gap: u(16);
-    width: 100%;
-
-    i {
-      width: u(12);
-      height: u(12);
-      border-radius: 50%;
-      corner-shape: round;
-      background: #d8433b;
-
-      & + i {
-        background: #05080d;
-      }
-    }
-  }
-}
-.d-stage .l-bench-meter__knob {
-  position: absolute;
-  left: 50%;
-  top: u(64);
-  width: u(48);
-  height: u(48);
-  margin-left: u(-24);
-  border-radius: 50%;
-  corner-shape: round;
-  background: #39455c;
-
-  &::after {
-    content: '';
-    position: absolute;
-    left: u(21);
-    top: u(4);
-    width: u(6);
-    height: u(18);
-    border-radius: u(3);
-    background: #eef1f2;
-  }
-}
-.d-stage .l-bench-leads {
-  path {
-    stroke-width: 4;
-  }
-  .r {
-    stroke: #d8433b;
-  }
-  .k {
-    stroke: #05080d;
-  }
-}
-.d-stage .l-bench-iron {
-  svg {
-    width: 100%;
-    overflow: visible;
-  }
-  .tip {
-    stroke: #d5dde8;
-    stroke-width: 6;
-  }
-  .neck {
-    stroke: $steel;
-    stroke-width: 14;
-  }
-  .handle {
-    stroke: #35578f;
-    stroke-width: 28;
-  }
-  .cord {
-    stroke: #05080d;
-    stroke-width: 5;
-  }
-  .coil {
-    stroke: $steel;
-    stroke-width: 4;
-  }
-  .base {
-    fill: #2c3950;
-    stroke: none;
-  }
-  .sponge {
-    fill: #e2c04a;
-    stroke: none;
-  }
-  .smoke {
-    stroke: rgb(230 244 250 / 0.4);
-    stroke-width: 3;
-    animation: l-bench-smoke 2.8s ease-in-out infinite;
-  }
-  .smoke--b {
-    animation-delay: -1.3s;
-  }
-}
-.d-stage .l-bench-spool {
-  i {
-    position: absolute;
-    left: u(8);
-    width: u(50);
-    height: u(36);
-    background: repeating-linear-gradient($wire 0 #{u(4)}, #229150 #{u(4)} #{u(6)});
-    top: u(10);
-  }
-  i + i {
-    left: 0;
-    width: u(66);
-    height: u(11);
-    border-radius: u(5);
-    background: #93a3bd;
-    top: u(2);
-  }
-  i + i + i {
-    top: u(44);
-  }
-}
-.d-stage .l-bench-parts {
-  rect {
-    fill: #d9bd8e;
-    stroke: none;
-  }
-  .leg {
-    stroke: #aebbd0;
-    stroke-width: 2.5;
-  }
-  .band {
-    stroke: #8a3b2c;
-    stroke-width: 2.5;
-    stroke-linecap: butt;
-  }
-  .band--b {
-    stroke: #c9a227;
-  }
-}
-
 @keyframes l-bench-zap {
   0% {
     opacity: 1;
@@ -774,18 +416,5 @@ $body: #1a2538;
 @keyframes l-bench-bump {
   40% {
     transform: scale(1.06);
-  }
-}
-@keyframes l-bench-smoke {
-  0% {
-    transform: translateY(8px);
-    opacity: 0;
-  }
-  45% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-14px);
-    opacity: 0;
   }
 }

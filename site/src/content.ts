@@ -137,10 +137,10 @@ export const LAB: Moment[] = [
   {
     hour: '07:30',
     place: { en: 'In the lab, still', fr: 'Au labo, toujours' },
-    title: { en: 'Technically, it’s still yesterday', fr: 'Techniquement, on est encore hier' },
+    title: { en: 'Nobody went to bed', fr: 'Personne n’est allé se coucher' },
     text: {
-      en: 'A perfectly ordinary pair of glasses, honest. Pinch it with both hands, pull, and it opens into seven pieces, as any ordinary pair would. Then you turn it over with one hand, just to check there is nothing to see.',
-      fr: 'Une paire de lunettes tout à fait banale, promis. On la pince des deux mains, on tire, et elle s’ouvre en sept morceaux, comme n’importe quelle paire banale. Puis on la retourne d’une main, histoire de vérifier qu’il n’y a rien à voir.',
+      en: 'On the screen, a perfectly ordinary pair of glasses, honest. Pinch it with both hands, pull, and it opens into seven pieces. There is even a little room inside the arm, goodness knows what for.',
+      fr: 'Sur l’écran, une paire de lunettes tout à fait banale, promis. On la pince des deux mains, on tire, et elle s’ouvre en sept morceaux. Il y a même un peu de place dans la branche, on se demande bien pour quoi.',
     },
     scene: lazy(() => import('./scenes/lab/ApartScene.vue')),
     ...apartScore,
@@ -181,10 +181,10 @@ export const LAB: Moment[] = [
   {
     hour: '21:00',
     place: { en: 'Curtains drawn', fr: 'Rideaux tirés' },
-    title: { en: 'The neighbours have stopped asking', fr: 'Les voisins ne posent plus de questions' },
+    title: { en: 'It’s finished, and that’s all we’ll say', fr: 'C’est fini, et on n’en dira pas plus' },
     text: {
-      en: 'It’s finished, and it turns on the big screen from the sofa. What does it do? Lovely weather for the season, isn’t it?',
-      fr: 'C’est fini, et ça tourne en grand depuis le canapé, à la manette. À quoi ça sert ? Il fait doux pour la saison, non ?',
+      en: 'Curtains drawn, you admire it on the big screen from the sofa, turning it with the gamepad. What is it for? It’s all on the labels, you only have to read them.',
+      fr: 'Rideaux tirés, on l’admire en grand depuis le canapé, en la faisant tourner à la manette. À quoi ça sert ? Tout est écrit sur les étiquettes, il suffit de les lire.',
     },
     scene: lazy(() => import('./scenes/lab/RevealScene.vue')),
     ...revealScore,

@@ -30,7 +30,7 @@ function hollow() {
 
 export function apart(): Set3D {
   const springs = new Springs()
-  const { scene, camera } = room3D({ eye: [0, 4.6, 13], look: [0, 1.35, 0] })
+  const { scene, camera } = room3D({ eye: [0, 4.3, 11.9], look: [0, 1.35, 0] })
   const pair = glasses()
   const slot = hollow()
   pair.arms[0].add(slot.all)
@@ -39,15 +39,7 @@ export function apart(): Set3D {
     scene,
     camera,
     springs,
-    marks: {
-      front: mark(pair.front, -1.4, -0.86, 0),
-      lens: mark(pair.lenses[1], 1.5, -0.45, 0.1),
-      arm: mark(pair.arms[0], 0, 0.15, -2.2),
-      screw: mark(pair.screws[1], 0, 0.27, 0),
-      slot: mark(pair.arms[0], 0.11, 0.12, -1.5),
-      near: mark(pair.arms[0], 0.11, -0.11, -0.4),
-      far: mark(pair.arms[0], 0.11, -0.11, -2.6),
-    },
+    marks: { slot: mark(pair.arms[0], 0.11, 0.12, -1.5) },
     pose(beat) {
       const is = (...beats: string[]) => beats.includes(beat)
       const lenses = !is('whole', 'pinch', 'back')

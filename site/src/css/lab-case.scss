@@ -5,62 +5,7 @@ $bad: #ff6f5c;
 $good: #6fdc8c;
 $yellow: #f2f54a;
 
-// ---- the wall
-.d-stage .l-case-shelf {
-  svg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: u(122);
-    height: u(96);
-    overflow: visible;
-  }
-  path {
-    stroke: rgb(0 0 0 / 0.35);
-    stroke-width: 3;
-  }
-  i {
-    position: absolute;
-    top: u(96);
-    left: 0;
-    width: u(122);
-    height: u(9);
-    border-radius: u(3);
-    background: #6b5240;
-  }
-  p {
-    position: absolute;
-    top: u(111);
-    width: 100%;
-    color: #99a9c0;
-    font: 500 u(12) var(--s-mono);
-    text-align: center;
-  }
-}
-.d-stage .l-case-rack {
-  display: grid;
-  align-content: start;
-  gap: u(16);
-
-  p {
-    display: grid;
-    justify-items: center;
-    gap: u(6);
-  }
-  // A spool with nothing on it: its two cheeks, and the core.
-  i {
-    width: u(62);
-    height: u(62);
-    border: u(6) solid;
-    border-radius: 50%;
-    corner-shape: round;
-    background: radial-gradient(#0a0f1c #{u(8)}, #52607a #{u(9)} #{u(14)}, transparent #{u(15)});
-  }
-  b {
-    color: #99a9c0;
-    font: 500 u(11.5) var(--s-mono);
-  }
-}
+// ---- the light of the printer
 .d-stage .l-case-aura {
   background: radial-gradient(closest-side, rgb(242 245 74 / 0.2), rgb(242 245 74 / 0.05) 65%, transparent);
 }
@@ -127,71 +72,55 @@ $yellow: #f2f54a;
     color: #d9ffe3;
   }
 }
-.d-stage .l-case-out {
-  height: u(28);
+// Nothing in the window but the case, its dimension, its state and the button: no tabs, and a dock of icons.
+.d-stage .l-case-win {
+  .l-tabs {
+    display: none;
+  }
+  .l-dock span {
+    min-width: u(44);
+    padding-block: u(8);
+    font-size: 0;
+  }
+  .l-dock svg {
+    width: u(18);
+    height: u(18);
+  }
+}
+.d-stage .l-case-state {
+  position: absolute;
+  top: u(12);
+  left: u(56);
+  font-size: u(14);
+  transition: border-color 0.3s, color 0.3s;
   border-color: color-mix(in srgb, $bad 55%, transparent);
   color: #ffc2b8;
 
   svg {
     color: $bad;
   }
-}
-.d-stage .l-case-panel {
-  .l-panel__top span {
-    margin-left: auto;
-    color: #99a4aa;
-    font: 500 u(11) var(--s-mono);
+  &.good {
+    border-color: color-mix(in srgb, $good 55%, transparent);
+    color: #d9ffe3;
   }
-  .l-panel__part {
-    padding-inline: u(10);
-  }
-}
-.d-stage .l-case-play {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: u(10) u(10) 0 !important;
-  padding-top: u(8);
-  border-top: 1px solid #262d32;
-  font-weight: 600;
-
-  b {
-    color: $bad;
-    font: 700 u(17) var(--s-mono);
-    font-variant-numeric: tabular-nums;
-    transition: color 0.3s;
-  }
-  &.good b {
+  &.good svg {
     color: $good;
   }
 }
-.d-stage .l-case-says {
-  display: grid;
-  min-height: u(34);
-  padding: u(3) u(10) 0;
-  color: #b9c3c9;
-
-  p {
-    grid-area: 1 / 1;
-    transition: opacity 0.2s 0.2s, transform 0.4s $ease 0.2s;
-  }
-  .off {
-    opacity: 0;
-    transform: translateY(u(7));
-    transition-delay: 0s;
-  }
-}
 .d-stage .l-case-go {
+  position: absolute;
+  right: u(20);
+  bottom: u(68);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: u(7);
-  height: u(34);
-  margin: u(8) u(10) u(10) !important;
-  border-radius: u(9);
+  width: u(128);
+  height: u(40);
+  border-radius: u(10);
   background: #252d31;
   color: #7d888e;
-  font: 650 u(13) var(--s-title);
+  font: 650 u(15) var(--s-title);
   box-shadow: 0 u(3) 0 rgb(0 0 0 / 0.45);
   transition: background-color 0.3s, color 0.3s, translate 0.12s, box-shadow 0.12s, scale 0.12s;
 
@@ -267,33 +196,17 @@ $yellow: #f2f54a;
     inset: 0;
   }
 }
-.d-stage .l-case-lcd {
+// How far the print is: a bar at the foot of the printer, nothing to read.
+.d-stage .l-case-progress {
   display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
   align-content: center;
-  align-items: baseline;
-  gap: u(8) u(8);
-  padding: 0 u(14);
-  border: u(4) solid #2c3950;
-  border-radius: u(12);
+  padding: 0 u(12);
+  border: u(3) solid #2c3950;
+  border-radius: u(10);
   background: #0a1210;
-  color: $yellow;
 
-  b {
-    font: 700 u(24) / 1 var(--s-mono);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  span {
-    justify-self: end;
-    color: #b9c3c9;
-    font: 500 u(11.5) var(--s-mono);
-    white-space: nowrap;
-  }
   i {
-    grid-column: 1 / -1;
-    height: u(7);
+    height: u(8);
     overflow: clip;
     border-radius: u(4);
     background: #26302c;
@@ -307,39 +220,8 @@ $yellow: #f2f54a;
     border-color: $good;
   }
 }
-.d-stage .l-case-note {
-  display: grid;
-  place-items: center;
-  background: #f2f54a;
-  box-shadow: 0 u(8) u(14) rgb(0 0 0 / 0.35);
-  color: #14170a;
-  font: 650 u(13.5) var(--s-title);
-  white-space: nowrap;
-}
 
-// ---- on the desk
-.d-stage .l-case-mug {
-  svg {
-    width: 100%;
-    overflow: visible;
-  }
-  .cup {
-    fill: #3a5a8c;
-    stroke: none;
-  }
-  .handle {
-    stroke: #3a5a8c;
-    stroke-width: 6;
-  }
-  .steam {
-    stroke: rgb(230 244 250 / 0.4);
-    stroke-width: 3;
-    animation: l-case-steam 2.8s ease-in-out infinite;
-  }
-  .steam--b {
-    animation-delay: -1.3s;
-  }
-}
+// ---- under the hand
 .d-stage .l-case-pad {
   border-radius: u(14);
   background: #1b2438;
@@ -549,18 +431,5 @@ $yellow: #f2f54a;
 @keyframes l-case-nudge {
   50% {
     translate: u(5) 0;
-  }
-}
-@keyframes l-case-steam {
-  0% {
-    transform: translateY(8px);
-    opacity: 0;
-  }
-  45% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-14px);
-    opacity: 0;
   }
 }

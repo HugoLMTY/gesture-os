@@ -414,7 +414,10 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
 
 // ---- hands
 
-.s-stage--still * {
+// The pseudo-elements too: `*` does not reach them, and the rings of `.s-wave` are drawn with them.
+.s-stage--still *,
+.s-stage--still *::before,
+.s-stage--still *::after {
   animation: none !important;
   transition: none !important;
 }

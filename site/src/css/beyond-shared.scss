@@ -1,0 +1,340 @@
+// The small scene of the card « Together on one canvas » (scenes/beyond/SharedScene.vue). Classes start with `d-bt-`.
+@use 'beyond-mini' as *;
+
+.d-mini {
+  .d-bt-canvas {
+    overflow: clip;
+    border: 1px solid var(--s-line);
+    border-radius: u(14);
+    background: var(--card);
+    box-shadow: 0 u(6) u(18) rgb(0 0 0 / 0.1);
+  }
+  // Larger than the canvas, so that it can slide without showing an edge.
+  .d-bt-grid {
+    inset: u(-30) auto auto u(-30);
+    width: u(404);
+    height: u(254);
+    background: radial-gradient(color-mix(in srgb, var(--foreground) 15%, transparent) u(1), transparent u(1.5)) 0 0 / u(18) u(18);
+  }
+  .d-bt-frame {
+    box-sizing: border-box;
+    border: u(2.5) solid var(--s-coral);
+    border-radius: u(14);
+  }
+  .d-bt-follow {
+    display: flex;
+    align-items: center;
+    gap: u(5);
+    padding: u(3) u(9);
+    border: 1px solid var(--s-coral);
+    border-radius: u(10);
+    background: color-mix(in srgb, var(--s-coral) 14%, var(--card));
+    font-size: u(10);
+    font-weight: 600;
+    white-space: nowrap;
+
+    i {
+      width: u(7);
+      height: u(7);
+      border-radius: 50%;
+      corner-shape: round;
+      background: var(--s-coral);
+    }
+  }
+
+  // ---- who is there
+  .d-bt-who b {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    border: u(2) solid var(--card);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--c);
+    color: #fff;
+    font-size: u(10);
+    font-weight: 700;
+    transition: box-shadow 0.3s;
+
+    &.on {
+      box-shadow: 0 0 0 u(2) var(--c);
+    }
+  }
+  .d-bt-live i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-mint);
+    animation: d-bt-live 2s ease-in-out infinite;
+  }
+
+  // ---- what is on the canvas
+  .d-bt-note > div {
+    display: grid;
+    align-content: center;
+    gap: u(7);
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 0 u(9);
+    border-radius: u(6);
+    background: color-mix(in srgb, var(--c) 30%, var(--card));
+    box-shadow: 0 u(4) u(9) rgb(0 0 0 / 0.12);
+    transition: box-shadow 0.3s;
+
+    .s-ln:last-child {
+      width: 60%;
+    }
+    &.tapped {
+      box-shadow: 0 0 0 u(2) var(--s-blue), 0 u(4) u(9) rgb(0 0 0 / 0.12);
+    }
+  }
+  .d-bt-win__box {
+    display: grid;
+    align-content: start;
+    gap: u(6);
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: clip;
+    border: 1px solid var(--s-line);
+    border-radius: u(9);
+    background: var(--card);
+    box-shadow: 0 u(5) u(12) rgb(0 0 0 / 0.14);
+    transition: box-shadow 0.3s, border-color 0.3s;
+
+    header {
+      display: flex;
+      gap: u(4);
+      padding: u(5) u(7);
+      border-bottom: 1px solid var(--s-line);
+      background: var(--muted);
+
+      i {
+        width: u(5);
+        height: u(5);
+        border-radius: 50%;
+        corner-shape: round;
+        background: color-mix(in srgb, var(--foreground) 30%, transparent);
+      }
+    }
+    .s-ln {
+      margin-left: u(8);
+      height: u(5);
+    }
+    p {
+      display: flex;
+      align-items: flex-end;
+      gap: u(5);
+      height: u(17);
+      margin: 0 u(8);
+
+      em {
+        width: u(14);
+        height: 60%;
+        border-radius: u(3);
+        background: var(--primary);
+      }
+      em:nth-child(2) {
+        height: 100%;
+      }
+      em:nth-child(3) {
+        height: 40%;
+      }
+    }
+    &.landed {
+      animation: d-bt-land 0.5s 0.55s ease-out;
+    }
+  }
+  .d-bt-win.held .d-bt-win__box {
+    border-color: var(--s-coral);
+    box-shadow: 0 0 0 u(1.5) var(--s-coral), 0 u(16) u(26) rgb(0 0 0 / 0.28);
+  }
+
+  // Real elements, not pseudo ones: the pause and reduced motion rules of the frame only reach elements.
+  .d-bt-wave b {
+    position: absolute;
+    width: u(58);
+    height: u(58);
+    margin: u(-29);
+    box-sizing: border-box;
+    border: u(2) solid var(--c);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  .d-bt-wave.on b {
+    animation: s-ring 1s ease-out;
+
+    & + b {
+      animation-delay: 0.22s;
+    }
+  }
+
+  .d-bt-say {
+    z-index: 45;
+    padding: u(4) u(10);
+    border-radius: u(11) u(11) u(11) u(2);
+    background: var(--s-blue);
+    color: #fff;
+    font-size: u(11);
+    font-weight: 600;
+    white-space: nowrap;
+    // Grows out of the cursor, at its bottom left.
+    transform-origin: 0 100%;
+    box-shadow: 0 u(5) u(12) rgb(0 0 0 / 0.2);
+  }
+
+  // ---- the three pointers
+  .d-bt-cur {
+    z-index: 50;
+
+    svg {
+      width: u(16);
+      fill: var(--c);
+      stroke: var(--card);
+      transform-origin: 0 0;
+      transition: transform 0.2s;
+    }
+    span {
+      position: absolute;
+      top: u(15);
+      left: u(11);
+      display: flex;
+      align-items: center;
+      gap: u(3);
+      padding: u(1.5) u(7) u(1.5) u(5);
+      border-radius: u(8);
+      background: var(--c);
+      color: #fff;
+      font-size: u(10);
+      font-weight: 600;
+      white-space: nowrap;
+
+      svg {
+        width: u(10);
+        height: u(10);
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.2;
+        transform: none;
+      }
+    }
+  }
+  .d-bt-cur.down > div > svg {
+    transform: scale(0.8);
+  }
+  // The point of support, while Ada holds.
+  .d-bt-press {
+    position: absolute;
+    width: u(20);
+    height: u(20);
+    margin: u(-8) 0 0 u(-8);
+    box-sizing: border-box;
+    border: u(2) solid var(--c);
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+    transform: scale(1.8);
+    transition: opacity 0.25s, transform 0.3s $ease;
+
+    .down & {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .d-bt-finger {
+    display: block;
+    width: u(20);
+    height: u(20);
+    margin: u(-10);
+    box-sizing: border-box;
+    border: u(2) solid var(--c);
+    border-radius: 50%;
+    corner-shape: round;
+    background: color-mix(in srgb, var(--c) 28%, transparent);
+    transition: transform 0.2s, background-color 0.2s;
+
+    .down & {
+      background: color-mix(in srgb, var(--c) 70%, transparent);
+      transform: scale(0.75);
+    }
+  }
+  .d-bt-finger + span {
+    top: u(8);
+    left: u(8);
+  }
+  // A hand in the air: a ring that breathes around the point it aims at.
+  .d-bt-air {
+    position: absolute;
+    width: u(22);
+    height: u(22);
+    margin: u(-11);
+
+    b,
+    i {
+      position: absolute;
+      border-radius: 50%;
+      corner-shape: round;
+    }
+    b {
+      inset: 0;
+      box-sizing: border-box;
+      border: u(2) solid var(--c);
+      background: color-mix(in srgb, var(--c) 14%, transparent);
+      animation: d-bt-breathe 2.3s ease-in-out infinite;
+    }
+    i {
+      inset: u(8);
+      background: var(--c);
+    }
+  }
+  .d-bt-air + span {
+    top: u(9);
+    left: u(9);
+  }
+
+  .d-bt-drift--a {
+    animation: d-bt-drift 3.1s ease-in-out infinite;
+  }
+  .d-bt-drift--l {
+    animation: d-bt-drift-b 3.7s -1.3s ease-in-out infinite;
+  }
+  .d-bt-drift--s {
+    animation: d-bt-drift 2.6s -0.9s ease-in-out infinite;
+  }
+}
+
+@keyframes d-bt-drift {
+  50% {
+    transform: translate(calc(var(--u) * 3), calc(var(--u) * -2.5));
+  }
+}
+@keyframes d-bt-drift-b {
+  50% {
+    transform: translate(calc(var(--u) * -3.5), calc(var(--u) * -2));
+  }
+}
+@keyframes d-bt-breathe {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes d-bt-live {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+@keyframes d-bt-land {
+  35% {
+    transform: scale(0.95);
+  }
+  70% {
+    transform: scale(1.02);
+  }
+}

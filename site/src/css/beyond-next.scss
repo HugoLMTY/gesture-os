@@ -1,0 +1,371 @@
+// The small scene of the card « From one screen to the next » (scenes/beyond/NextScene.vue). Classes start with `d-bn-`.
+@use 'beyond-mini' as *;
+
+// ---- the two screens
+.d-mini .d-bn-screen {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: u(6);
+  background: color-mix(in srgb, var(--s-frame) 40%, var(--card));
+}
+// A faint rim around the black bezels: the screens keep their shape on a dark ground.
+.d-mini .d-bn-computer {
+  border-radius: u(6);
+  outline: u(4) solid #16191b;
+  box-shadow: 0 0 0 u(5) color-mix(in srgb, var(--foreground) 18%, transparent), 0 u(10) u(22) rgb(0 0 0 / 0.16);
+}
+.d-mini .d-bn-tablet {
+  border-radius: u(9);
+  outline: u(6) solid #16191b;
+  box-shadow: 0 0 0 u(7) color-mix(in srgb, var(--foreground) 18%, transparent), 0 u(10) u(22) rgb(0 0 0 / 0.16);
+}
+.d-mini .d-bn-tablet .d-bn-screen {
+  border-radius: u(5);
+}
+.d-mini .d-bn-neck,
+.d-mini .d-bn-foot {
+  position: absolute;
+  left: 50%;
+  background: color-mix(in srgb, var(--foreground) 38%, var(--s-frame));
+}
+.d-mini .d-bn-neck {
+  top: calc(100% + #{u(4)});
+  width: u(22);
+  height: u(13);
+  margin-left: u(-11);
+}
+.d-mini .d-bn-foot {
+  top: calc(100% + #{u(16)});
+  width: u(66);
+  height: u(5);
+  margin-left: u(-33);
+  border-radius: u(3);
+}
+.d-mini .d-bn-lines .s-ln {
+  position: absolute;
+  height: u(5);
+}
+
+// ---- the edges the view goes through
+.d-mini .d-bn-edge {
+  position: absolute;
+  top: u(14);
+  bottom: u(14);
+  width: u(5);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: u(3);
+    background: var(--primary);
+    box-shadow: 0 0 u(12) u(3) var(--primary);
+  }
+  &.held {
+    opacity: 0.55;
+
+    i {
+      animation: d-bn-breathe 1.4s ease-in-out infinite alternate;
+    }
+  }
+  &.on {
+    opacity: 1;
+  }
+}
+.d-mini .d-bn-edge--right {
+  right: u(-4);
+}
+.d-mini .d-bn-edge--left {
+  left: u(-5);
+}
+.d-mini .d-bn-wave {
+  position: absolute;
+  top: 50%;
+
+  i {
+    position: absolute;
+    width: u(96);
+    height: u(96);
+    margin: u(-48);
+    border: u(2) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    box-sizing: border-box;
+    opacity: 0;
+  }
+  &.on i {
+    animation: s-ring 1.2s ease-out 0.15s;
+  }
+  &.on i + i {
+    animation-delay: 0.4s;
+  }
+}
+.d-mini .d-bn-wave--right {
+  right: 0;
+}
+.d-mini .d-bn-wave--left {
+  left: 0;
+}
+
+// ---- the view, its window and its switch
+.d-mini .d-bn-view {
+  z-index: 40;
+  border-radius: u(9);
+  box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.18);
+}
+.d-mini .d-bn-view--held {
+  box-shadow: 0 u(16) u(28) rgb(0 0 0 / 0.34);
+}
+.d-mini .d-bn-view--jump {
+  transition: none;
+}
+.d-mini .d-bn-body {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border: u(2.5) solid var(--card);
+  border-radius: u(9);
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+  outline: 1px solid var(--s-line);
+}
+.d-mini .d-bn-view--land .d-bn-body {
+  animation: d-bn-land 0.5s ease-out 0.55s;
+}
+.d-mini .d-bn-plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+
+  path {
+    stroke: none;
+  }
+  .d-bn-park {
+    fill: color-mix(in srgb, var(--s-mint) 45%, var(--card));
+  }
+  .d-bn-water {
+    fill: color-mix(in srgb, var(--s-blue) 45%, var(--card));
+  }
+  .d-bn-road {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: u(4);
+    vector-effect: non-scaling-stroke;
+  }
+}
+.d-mini .d-bn-spot {
+  position: absolute;
+  top: 54%;
+  left: 52%;
+
+  &::before,
+  i {
+    content: '';
+    position: absolute;
+    width: u(9);
+    height: u(9);
+    margin: u(-4.5);
+    border-radius: 50%;
+    corner-shape: round;
+  }
+  &::before {
+    z-index: 1;
+    border: u(2) solid var(--card);
+    background: var(--primary);
+    box-sizing: border-box;
+  }
+  i {
+    background: var(--primary);
+    animation: d-bn-live 2.2s ease-out infinite;
+  }
+}
+.d-mini .d-bn-mini {
+  position: absolute;
+  top: u(6);
+  right: u(6);
+  display: grid;
+  gap: u(3.5);
+  width: u(38);
+  padding: 0 0 u(5);
+  overflow: clip;
+  border-radius: u(5);
+  background: var(--card);
+  box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.22);
+  animation: d-bn-float 3.2s ease-in-out infinite alternate;
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: u(3);
+    height: u(10);
+    padding: 0 u(4);
+    border-bottom: 1px solid var(--s-line);
+  }
+  span i {
+    width: u(5);
+    height: u(5);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--s-coral);
+  }
+  b {
+    display: block;
+    height: u(3);
+    margin: 0 u(5);
+    border-radius: u(2);
+    background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  }
+  span b {
+    width: u(16);
+    margin: 0;
+  }
+  > b:last-child {
+    width: 55%;
+  }
+}
+.d-mini .d-bn-switch {
+  position: absolute;
+  bottom: u(6);
+  left: u(6);
+  width: u(26);
+  height: u(15);
+  border-radius: u(8);
+  background: var(--primary);
+  box-shadow: 0 0 0 u(2) var(--card);
+
+  i {
+    position: absolute;
+    top: u(2.5);
+    right: u(2.5);
+    width: u(10);
+    height: u(10);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary-foreground);
+  }
+  em {
+    position: absolute;
+    inset: u(-5);
+    border: u(2) solid var(--primary);
+    border-radius: u(13);
+    opacity: 0;
+  }
+}
+// The switch shines when the view has landed: still on.
+.d-mini .d-bn-view--land .d-bn-switch em {
+  animation: d-bn-shine 0.7s ease-out 0.75s 2;
+}
+.d-mini .d-bn-plus {
+  position: absolute;
+  top: u(-9);
+  left: u(-9);
+  display: grid;
+  place-items: center;
+  width: u(22);
+  height: u(22);
+  border: u(2) solid var(--card);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.25);
+  box-sizing: border-box;
+  opacity: 0;
+  transform: scale(0.3);
+  transition: opacity 0.25s ease, transform 0.35s $ease;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+  }
+  svg {
+    width: u(14);
+    height: u(14);
+    stroke-width: 3;
+  }
+}
+
+// ---- the mouse and the finger
+.d-mini .d-bn-hold {
+  z-index: 50;
+  transition-duration: 0.8s;
+}
+.d-mini .d-bn-drift {
+  animation: d-bn-drift 2.6s ease-in-out infinite alternate;
+}
+.d-mini .d-bn-drift--finger {
+  animation-duration: 2.1s;
+  animation-delay: -0.8s;
+}
+.d-mini .d-bn-tap {
+  z-index: 45;
+
+  i {
+    position: absolute;
+    width: u(52);
+    height: u(52);
+    margin: u(-26);
+    border: u(2) solid var(--primary);
+    border-radius: 50%;
+    corner-shape: round;
+    box-sizing: border-box;
+    opacity: 0;
+  }
+  &.on i {
+    animation: s-ring 0.8s ease-out 0.45s;
+  }
+}
+
+@keyframes d-bn-breathe {
+  from {
+    opacity: 0.45;
+    transform: scaleY(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes d-bn-land {
+  35% {
+    transform: scale(1.07);
+  }
+  70% {
+    transform: scale(0.97);
+  }
+}
+@keyframes d-bn-shine {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+@keyframes d-bn-live {
+  from {
+    transform: none;
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+@keyframes d-bn-float {
+  to {
+    transform: translate(u(-2), u(2.5));
+  }
+}
+@keyframes d-bn-drift {
+  from {
+    transform: translate(u(-1.5), u(-1));
+  }
+  to {
+    transform: translate(u(2), u(2.5));
+  }
+}

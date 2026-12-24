@@ -4,8 +4,9 @@ A page for everyone: what GestureOS and [mastok](https://github.com/HugoLMTY/mas
 five animated moments, then a gallery of [AnubisUI](https://hugolmty.github.io/anubis-ui/) themes and two real demos. It
 ends with a block for developers. In French and in English. It says the same thing as the repository's README, in the
 same order: the promise over the title, the three subjects the library is written for (`src/Beyond.vue`: spatial
-computing, people together on one canvas, a view from one screen to the next, each pointing at the hour of the day or
-the demo that shows it, and a line on what ships today), the projects that run on it before the code (`src/Built.vue`,
+computing, people together on one canvas, a view from one screen to the next, each with a small scene that plays in a
+loop at the head of its card (`src/stage/Mini.vue`, `src/scenes/beyond/`) and pointing at the hour of the day or the
+demo that shows it, and a line on what ships today), the projects that run on it before the code (`src/Built.vue`,
 the first four cards of the Community page). When the README's promise or order changes, change them here too. A ruler of time runs down the left of the day (`src/DayRail.vue`):
 a node at each moment's hour, and a marker that the scroll carries down the window with the time and that merges with
 each hour, stays on it while that hour is on screen, then springs back to its place.

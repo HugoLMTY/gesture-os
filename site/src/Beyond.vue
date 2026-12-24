@@ -7,6 +7,7 @@
       : 'An interface is no longer one person, one mouse and one screen. GestureOS is written for what replaces it.' }}</p>
     <ul class="d-beyond__three" data-rise-group>
       <li v-for="p in pillars" :key="p.to">
+        <Mini class="d-beyond__scene" :scene="p.scene" :beats="p.score.beats" :rest="p.score.rest" />
         <span class="d-beyond__mark"><component :is="p.icon" :size="24" aria-hidden="true" /></span>
         <h3>{{ p.title }}</h3>
         <p>{{ p.text }}</p>
@@ -22,17 +23,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ArrowDown, MonitorSmartphone, Move3d, Users } from '@lucide/vue'
+import NextScene, { score as next } from './scenes/beyond/NextScene.vue'
+import SharedScene, { score as shared } from './scenes/beyond/SharedScene.vue'
+import SpatialScene, { score as spatial } from './scenes/beyond/SpatialScene.vue'
 import { go } from './shell/go'
 import { locale } from './shell/prefs'
+import Mini from './stage/Mini.vue'
 
 const fr = computed(() => locale.value === 'fr')
 
-// `to` is a block of the page that shows it: an hour of the day (Day.vue) or the real demo (Page.vue).
+// `scene` plays at the head of the card. `to` is a block of the page that shows it: an hour of the day (Day.vue) or the real demo (Page.vue).
 const pillars = computed(() =>
   fr.value
     ? [
         {
           icon: Move3d,
+          scene: SpatialScene,
+          score: spatial,
           to: 'at-1400',
           title: 'Informatique spatiale',
           text: 'Un appui peut venir d’une main dans l’air, d’une manette ou d’un personnage de jeu, pas seulement d’une souris. Et les écrans savent où sont leurs voisins\u00a0: ce qu’on lance vers la droite arrive sur l’écran de droite.',
@@ -40,6 +47,8 @@ const pillars = computed(() =>
         },
         {
           icon: Users,
+          scene: SharedScene,
+          score: shared,
           to: 'at-1000',
           title: 'Ensemble sur un même canvas',
           text: 'Le curseur de chacun bouge en direct sur la même vue. On voit qui est là, on suit la vue de quelqu’un, on laisse un mot au curseur. Une fenêtre que l’un déplace bouge chez les autres.',
@@ -47,6 +56,8 @@ const pillars = computed(() =>
         },
         {
           icon: MonitorSmartphone,
+          scene: NextScene,
+          score: next,
           to: 'handoff',
           title: 'D’un écran au suivant',
           text: 'Tirez une vue jusqu’au bord\u00a0: elle continue sur l’écran d’à côté, avec son contenu, ses fenêtres et ses réglages. On la déplace, ou on en laisse une copie.',
@@ -56,6 +67,8 @@ const pillars = computed(() =>
     : [
         {
           icon: Move3d,
+          scene: SpatialScene,
+          score: spatial,
           to: 'at-1400',
           title: 'Spatial computing',
           text: 'A press can come from a hand in the air, a gamepad or a game character, not only from a mouse. And screens know where their neighbours stand: what you throw to the right lands on the screen to the right.',
@@ -63,6 +76,8 @@ const pillars = computed(() =>
         },
         {
           icon: Users,
+          scene: SharedScene,
+          score: shared,
           to: 'at-1000',
           title: 'Together on one canvas',
           text: 'Everyone’s pointer moves live on the same view. You see who is there, follow someone’s view, leave a word at the cursor. A window one person drags moves for the others.',
@@ -70,6 +85,8 @@ const pillars = computed(() =>
         },
         {
           icon: MonitorSmartphone,
+          scene: NextScene,
+          score: next,
           to: 'handoff',
           title: 'From one screen to the next',
           text: 'Drag a view to the edge and it carries on next door, with its content, its windows and its settings. Move it, or leave a copy behind.',

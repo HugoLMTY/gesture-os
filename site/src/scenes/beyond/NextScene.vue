@@ -7,7 +7,7 @@
       <div class="d-bn-lines s-idle"><i v-for="(l, i) in deskLines" :key="i" class="s-ln" :style="box(l)" /></div>
     </div>
     <div class="d-bn-edge d-bn-edge--right" :class="edge(['move:2'], ['move:3', 'move:4', 'copy:2', 'copy:3'])"><i /></div>
-    <div class="d-bn-wave d-bn-wave--right" :class="{ on: is('move:4', 'copy:3') }"><i /><i /></div>
+    <div class="d-bn-wave d-bn-wave--right" :class="{ on: is('move:4', 'move:5', 'copy:3', 'copy:4') }"><i /><i /></div>
   </div>
   <!-- The tablet, held upright. -->
   <div class="s-o d-bn-tablet d-z2" :style="at(250, 30, 94, 150)">
@@ -15,7 +15,7 @@
       <div class="d-bn-lines s-idle"><i v-for="(l, i) in tabletLines" :key="i" class="s-ln" :style="box(l)" /></div>
     </div>
     <div class="d-bn-edge d-bn-edge--left" :class="edge(['copy'], ['move:3', 'move:4', 'copy:2', 'copy:3'])"><i /></div>
-    <div class="d-bn-wave d-bn-wave--left" :class="{ on: is('move:4', 'copy:3') }"><i /><i /></div>
+    <div class="d-bn-wave d-bn-wave--left" :class="{ on: is('move:4', 'move:5', 'copy:3', 'copy:4') }"><i /><i /></div>
   </div>
 
   <!-- The view that travels, and the copy of it. At the first beat they swap with no transition: same drawing, same
@@ -24,7 +24,7 @@
     v-for="v in views"
     :key="v.key"
     class="s-o d-bn-view d-z3"
-    :class="{ 'd-bn-view--jump': is('move'), 'd-bn-view--held': v.held, 'd-bn-view--land': v.land }"
+    :class="{ 'd-bn-view--jump': is('move'), 'd-bn-view--held': v.held, 'd-bn-view--land': v.land, 'd-bn-view--grab': v.key === 'copy' && is('copy') }"
     :style="v.style"
   >
     <div class="d-bn-body">
@@ -45,7 +45,7 @@
 
   <!-- A ring where the press lands. -->
   <div class="s-o d-bn-tap d-z3" :class="{ on: is('move:2') }" :style="at(108, 98, 0, 0)"><i /></div>
-  <div class="s-o d-bn-tap d-z3" :class="{ on: is('copy') }" :style="at(301, 114, 0, 0)"><i /></div>
+  <div class="s-o d-bn-tap d-z3" :class="{ on: is('copy', 'copy:2'), late: true }" :style="at(301, 114, 0, 0)"><i /></div>
 
   <!-- The mouse moves the view, a finger leaves the copy. -->
   <div class="s-o d-bn-hold d-z4" :style="at(mouse.x, mouse.y, undefined, undefined, { show: mouse.show })">
@@ -59,7 +59,7 @@
 <script lang="ts">
 /**
  * `move…`: the mouse drags the view from the computer to the tablet. `copy…`: a finger drags a copy back, both screens
- * have it, then the tablet's fades. Names with a `:n` so that every beat lasts 1.5 s.
+ * have it, then the tablet's fades. The card sets how long a beat lasts (stage/Mini.vue).
  */
 export const score = {
   beats: ['move', 'move:2', 'move:3', 'move:4', 'move:5', 'copy', 'copy:2', 'copy:3', 'copy:4', 'copy:5'],
@@ -91,7 +91,7 @@ const tab = () => at(259, 48, 76, 108)
 const views = computed(() => {
   // The one that was moved: computer, then tablet.
   let style = desk()
-  if (is('move:2')) style = at(42, 43, 112, 82, { scale: 1.05, turn: -1.5 })
+  if (is('move:2')) style = at(58, 41, 112, 82, { scale: 1.05, turn: -1.5 })
   else if (is('move:3')) style = at(108, 47, 106, 80, { turn: 5 })
   else if (is('move:4')) style = at(190, 55, 84, 78, { turn: 9, scale: 0.96 })
   else if (is('copy:5')) style = at(259, 48, 76, 108, { show: false, scale: 0.9 })
@@ -105,14 +105,14 @@ const views = computed(() => {
   else if (span('copy:4')) copy = desk()
 
   return [
-    { key: 'view', style, held: span('move:2', 'move:4'), land: is('move:5') },
+    { key: 'view', style, held: span('move:2', 'move:4'), land: is('move:5', 'copy') },
     { key: 'copy', style: copy, held: span('copy', 'copy:3'), land: span('copy:4') },
   ]
 })
 
 const mouse = computed(() => {
   if (is('move')) return { x: 106, y: 100, show: true }
-  if (is('move:2')) return { x: 108, y: 98, show: true }
+  if (is('move:2')) return { x: 124, y: 95, show: true }
   if (is('move:3')) return { x: 172, y: 98, show: true }
   if (is('move:4')) return { x: 238, y: 102, show: true }
   if (is('move:5')) return { x: 304, y: 134, show: true }

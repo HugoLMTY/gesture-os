@@ -21,10 +21,10 @@
   <i class="s-o d-bs-glow d-z1" :style="at(220, 50, 5, 84, { show: crossing })" />
   <i class="s-o d-bs-glow d-z2" :style="at(251, 90, 5, 50, { show: crossing })" />
   <i class="s-o d-bs-ring d-z2" :class="{ on: is('s:fly', 's:home') }" :style="at(222, 84)" />
-  <i class="s-o d-bs-ring d-z2" :class="{ on: is('s:land', 's:back') }" :style="at(254, 112)" />
+  <i class="s-o d-bs-ring d-z2" :class="{ on: is('s:land', 's:back'), late: is('s:back') }" :style="at(254, 112)" />
 
   <!-- The window that travels -->
-  <div class="s-o d-bs-win d-z3" :class="{ 'd-bs-win--up': lifted, 'd-bs-win--land': is('s:land', 's:home') }" :style="win">
+  <div class="s-o d-bs-win d-z3" :class="{ 'd-bs-win--up': lifted, 'd-bs-win--land': is('s:land', 's:pad', 's:home', 's:hover'), 'd-bs-win--press': is('s:press') }" :style="win">
     <span class="d-bs-trail left" :class="{ on: is('s:fly') }" />
     <span class="d-bs-trail right" :class="{ on: is('s:back') }" />
     <div class="d-bs-win__box">
@@ -55,7 +55,7 @@
   />
 
   <!-- The gamepad that takes over -->
-  <div class="s-o d-bs-pad d-z4" :style="at(260, padded ? 154 : 196, 84, 52, { show: padded, turn: padded ? (is('s:back') ? -7 : 0) : 10 })">
+  <div class="s-o d-bs-pad d-z4" :style="at(260, padded ? (is('s:press') ? 164 : 154) : 196, 84, 52, { show: padded, turn: padded ? (is('s:back') ? -7 : is('s:press') ? -4 : 0) : 10 })">
     <div class="d-bs-pad__float">
       <svg viewBox="0 0 84 52">
         <path class="body" d="M22 6h40c11 0 17 11 19 27 2 13-9 19-16 10l-7-9H26l-7 9C12 52 1 46 3 33 5 17 11 6 22 6z" />
@@ -76,7 +76,7 @@
 <script lang="ts">
 /** The beats of the scene, and the one shown when nothing may move: the window in the air between the two screens. */
 export const score = {
-  beats: ['s:wait', 's:hover', 's:pinch', 's:wind', 's:fly', 's:land', 's:pad', 's:press', 's:back', 's:home'],
+  beats: ['s:hover', 's:pinch', 's:wind', 's:fly', 's:land', 's:pad', 's:press', 's:back', 's:home'],
   rest: 's:fly',
 }
 </script>
@@ -127,14 +127,13 @@ const hand = computed<[number, number, number]>(() => {
     case 's:land':
       return [154, 90, 26]
     case 's:pad':
-    case 's:press':
       return [44, 119, -8]
+    case 's:press':
+      return [66, 106, -2]
     case 's:back':
-      return [52, 115, -4]
-    case 's:home':
-      return [60, 112, 0]
+      return [76, 100, 4]
     default:
-      return [66, 104, 4]
+      return [54, 116, -4]
   }
 })
 </script>

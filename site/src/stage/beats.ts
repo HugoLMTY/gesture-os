@@ -12,6 +12,8 @@ export interface Score {
   rest: string
   /** True while the scene gives way to another: it stays on its beat. */
   frozen?: boolean
+  /** How long each beat lasts, in ms, for a scene with a rhythm of its own. */
+  pace?: number
 }
 
 export interface Clock {
@@ -59,7 +61,7 @@ export function useBeats(score: Score, root: Ref<HTMLElement | undefined>) {
   function schedule() {
     clearTimeout(timer)
     if (!visible.value || stopped.value || score.frozen) return
-    timer = window.setTimeout(next, count(nameOf(score.beats[step.value]!)) > 1 ? BEAT : ALONE)
+    timer = window.setTimeout(next, score.pace ?? (count(nameOf(score.beats[step.value]!)) > 1 ? BEAT : ALONE))
   }
   // Before the timer's watch, so that it never reads a step of the old list.
   watch(

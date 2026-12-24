@@ -113,6 +113,21 @@ $ease: cubic-bezier(0.3, 1.15, 0.4, 1);
     aspect-ratio: 360 / 210;
     font-size: calc(var(--u) * 11);
   }
+  // Each move lasts the whole beat (`--beat`, stage/Mini.vue), with no bounce and no dead stop. Two classes, so that it
+  // wins over `.s-o`, `.s-pointer` and `.d-hand` whatever the order of the sheets.
+  .s-o {
+    $glide: cubic-bezier(0.4, 0.15, 0.55, 0.9);
+    // A little longer than the beat: the next one takes over before the thing has stopped.
+    $long: calc(var(--beat) * 1.12);
+    transition:
+      transform $long $glide,
+      width $long $glide,
+      height $long $glide,
+      opacity 0.35s ease,
+      background-color 0.3s,
+      border-color 0.3s,
+      box-shadow 0.3s;
+  }
   // The pause button of the page stops the loops where they are; reduced motion removes them (`s-stage--still`).
   &--paused *,
   &--paused *::before,

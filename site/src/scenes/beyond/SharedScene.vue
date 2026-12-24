@@ -14,12 +14,12 @@
   </div>
   <div class="s-o d-bt-live d-z1" :style="at(joined ? 272 : 286, 22, 8, 8)"><i /></div>
 
-  <div v-for="(n, k) in NOTES" :key="k" class="s-o d-bt-note d-z2" :style="at(n.x + pan[0], n.y + pan[1], 60, 40, { turn: n.turn, scale: k === 1 && is('bt:drag') ? 0.92 : 1 })">
+  <div v-for="(n, k) in NOTES" :key="k" class="s-o d-bt-note d-z2" :style="at(n.x + pan[0], n.y + pan[1], 60, 40, { turn: n.turn })">
     <div :class="{ tapped: k === 1 && tapped }" :style="{ '--c': n.color }"><i class="s-ln" /><i class="s-ln" /></div>
   </div>
 
-  <div class="s-o d-bt-win d-z3" :class="{ held }" :style="at(win[0] + pan[0], win[1] + pan[1], 100, 66, { turn: held ? 3 : 0, scale: held ? 1.05 : 1 })">
-    <div class="d-bt-win__box" :class="{ landed: is('bt:drop') }">
+  <div class="s-o d-bt-win d-z3" :class="{ held, 'd-bt-win--grab': is('bt:grab') }" :style="at(win[0] + pan[0], win[1] + pan[1], 100, 66, { turn: held ? 3 : 0, scale: held ? 1.05 : 1 })">
+    <div class="d-bt-win__box" :class="{ landed: is('bt:drop', 'bt:follow') }">
       <header><i /><i /><i /></header>
       <span class="s-ln" style="width: 70%" />
       <span class="s-ln" style="width: 45%" />
@@ -29,7 +29,7 @@
 
   <i v-for="w in waves" :key="w.id" class="s-o d-bt-wave d-z3" :class="{ on: w.on }" :style="[at(w.x + pan[0], w.y + pan[1], 0, 0), { '--c': w.color }]"><b /><b /></i>
 
-  <div class="s-o d-bt-say d-z4" :style="at(80 + pan[0], 124 + pan[1], undefined, undefined, { show: said, scale: said ? 1 : 0.3 })">{{ fr ? 'ici ?' : 'here?' }}</div>
+  <div class="s-o d-bt-say d-z4" :style="at(80 + pan[0], 124 + pan[1], undefined, undefined, { show: said, scale: said ? 1 : 0.7 })">{{ fr ? 'ici ?' : 'here?' }}</div>
 
   <div class="s-o d-bt-cur d-z3" :class="{ down: held }" :style="at(ada[0] + pan[0], ada[1] + pan[1])">
     <div class="d-bt-drift d-bt-drift--a" style="--c: var(--s-coral)">
@@ -53,7 +53,7 @@
 </template>
 
 <script lang="ts">
-/** The beats of the scene, and the one shown when nothing may move. One shared name: each beat lasts 1.5 s. */
+/** The beats of the scene, and the one shown when nothing may move. The card sets how long a beat lasts (stage/Mini.vue). */
 export const score = {
   beats: ['bt:join', 'bt:grab', 'bt:drag', 'bt:carry', 'bt:drop', 'bt:follow', 'bt:right', 'bt:left', 'bt:back'],
   rest: 'bt:carry',
@@ -119,10 +119,10 @@ const pile = computed(() => [
 
 // Rings where something happens: Sam arriving, Ada's press and release, Lin's tap, the start of the follow.
 const waves = computed(() => [
-  { id: 'sam', x: 190, y: 156, color: 'var(--s-mint)', on: is('bt:join') },
-  { id: 'grab', x: 142, y: 62, color: 'var(--s-coral)', on: is('bt:grab') },
-  { id: 'tap', x: 70, y: 148, color: 'var(--s-blue)', on: is('bt:drag') },
-  { id: 'drop', x: 248, y: 80, color: 'var(--s-coral)', on: is('bt:drop') },
-  { id: 'eye', x: 262, y: 120, color: 'var(--s-coral)', on: is('bt:follow') },
+  { id: 'sam', x: 190, y: 156, color: 'var(--s-mint)', on: is('bt:join', 'bt:grab') },
+  { id: 'grab', x: 142, y: 62, color: 'var(--s-coral)', on: is('bt:grab', 'bt:drag') },
+  { id: 'tap', x: 70, y: 148, color: 'var(--s-blue)', on: is('bt:drag', 'bt:carry') },
+  { id: 'drop', x: 248, y: 80, color: 'var(--s-coral)', on: is('bt:drop', 'bt:follow') },
+  { id: 'eye', x: 262, y: 120, color: 'var(--s-coral)', on: is('bt:follow', 'bt:right') },
 ])
 </script>

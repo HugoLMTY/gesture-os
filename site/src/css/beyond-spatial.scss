@@ -27,6 +27,7 @@
   &--got::after {
     opacity: 1;
     transform: none;
+    transition-delay: calc(var(--beat) * 0.65);
   }
 }
 .d-mini .d-bs-still {
@@ -145,12 +146,20 @@
     corner-shape: round;
     opacity: 0;
   }
+  // Each one starts when the thing gets there.
   &.on::before,
   &.on::after {
-    animation: s-ring 1s ease-out;
+    animation: s-ring calc(var(--beat) * 0.7) calc(var(--beat) * var(--at, 0.3)) ease-out;
   }
   &.on::after {
-    animation-delay: 0.22s;
+    animation-delay: calc(var(--beat) * (var(--at, 0.3) + 0.15));
+  }
+  &.late {
+    --at: 0.45;
+  }
+  &--pinch,
+  &--key {
+    --at: 0.35;
   }
   &--pinch::before,
   &--pinch::after {
@@ -165,6 +174,12 @@
     margin: u(-16);
     border-color: var(--s-violet);
   }
+}
+
+// The window grows once the key is down.
+.d-mini .s-o.d-bs-win--press {
+  transition-duration: calc(var(--beat) * 0.7);
+  transition-delay: calc(var(--beat) * 0.3);
 }
 
 // ---- the window that travels
@@ -191,7 +206,7 @@
   // It squashes once when it arrives.
   &--land &__box {
     transform-origin: 50% 100%;
-    animation: d-bs-bounce 0.55s 0.45s ease-out;
+    animation: d-bs-bounce calc(var(--beat) * 0.4) calc(var(--beat) * 0.82) ease-out;
   }
   &__bar {
     display: flex;
@@ -265,9 +280,11 @@
   }
   &.on {
     background: var(--s-violet);
+    transition-delay: calc(var(--beat) * 0.35);
 
     &::after {
       transform: translateX(u(11));
+      transition-delay: calc(var(--beat) * 0.35);
     }
   }
 }
@@ -293,7 +310,7 @@
   box-shadow: 0 0 0 u(2.5) color-mix(in srgb, var(--s-violet) 28%, transparent);
 
   &.on {
-    transition-delay: 0.45s;
+    transition-delay: calc(var(--beat) * 0.45);
   }
 }
 // Speed lines behind it while it flies.
@@ -396,7 +413,7 @@
       stroke: #fff;
       stroke-width: 1.2;
       transform: scale(0.82);
-      transition-delay: 0.1s;
+      transition-delay: calc(var(--beat) * 0.35);
     }
   }
   .flick {

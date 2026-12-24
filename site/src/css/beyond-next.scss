@@ -96,10 +96,10 @@
     opacity: 0;
   }
   &.on i {
-    animation: s-ring 1.2s ease-out 0.15s;
+    animation: s-ring calc(var(--beat) * 0.9) ease-out calc(var(--beat) * 0.35);
   }
   &.on i + i {
-    animation-delay: 0.4s;
+    animation-delay: calc(var(--beat) * 0.55);
   }
 }
 .d-mini .d-bn-wave--right {
@@ -118,8 +118,13 @@
 .d-mini .d-bn-view--held {
   box-shadow: 0 u(16) u(28) rgb(0 0 0 / 0.34);
 }
-.d-mini .d-bn-view--jump {
+.d-mini .s-o.d-bn-view--jump {
   transition: none;
+}
+// The copy lifts once the finger is on the view.
+.d-mini .s-o.d-bn-view--grab {
+  transition-duration: calc(var(--beat) * 0.4);
+  transition-delay: calc(var(--beat) * 0.6);
 }
 .d-mini .d-bn-body {
   position: absolute;
@@ -131,7 +136,7 @@
   outline: 1px solid var(--s-line);
 }
 .d-mini .d-bn-view--land .d-bn-body {
-  animation: d-bn-land 0.5s ease-out 0.55s;
+  animation: d-bn-land calc(var(--beat) * 0.45) ease-out calc(var(--beat) * 0.82);
 }
 .d-mini .d-bn-plan {
   position: absolute;
@@ -255,7 +260,7 @@
 }
 // The switch shines when the view has landed: still on.
 .d-mini .d-bn-view--land .d-bn-switch em {
-  animation: d-bn-shine 0.7s ease-out 0.75s 2;
+  animation: d-bn-shine calc(var(--beat) * 0.5) ease-out calc(var(--beat) * 0.9) 2;
 }
 .d-mini .d-bn-plus {
   position: absolute;
@@ -279,6 +284,7 @@
   &.on {
     opacity: 1;
     transform: none;
+    transition-delay: calc(var(--beat) * 0.7);
   }
   svg {
     width: u(14);
@@ -290,7 +296,10 @@
 // ---- the mouse and the finger
 .d-mini .d-bn-hold {
   z-index: 50;
-  transition-duration: 0.8s;
+}
+// The finger presses when it gets there (the mouse is already in place when it presses).
+.d-mini .d-bn-drift--finger .s-pointer--down .s-pointer__touch {
+  transition-delay: calc(var(--beat) * 0.7);
 }
 .d-mini .d-bn-drift {
   animation: d-bn-drift 2.6s ease-in-out infinite alternate;
@@ -301,6 +310,9 @@
 }
 .d-mini .d-bn-tap {
   z-index: 45;
+  &.late {
+    --at: 0.7;
+  }
 
   i {
     position: absolute;
@@ -314,7 +326,7 @@
     opacity: 0;
   }
   &.on i {
-    animation: s-ring 0.8s ease-out 0.45s;
+    animation: s-ring calc(var(--beat) * 0.7) ease-out calc(var(--beat) * var(--at, 0.05));
   }
 }
 

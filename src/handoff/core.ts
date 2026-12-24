@@ -203,8 +203,11 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (!same) targetList = list
     emit('targets', targetList)
   }
-  const hello = (to?: string) => {
-    const msg = { channel: CHANNEL_HANDOFF, type: 'hello', body: { kinds: myKinds() } }
+  // `ask` wants an answer even from a screen that knows us: a page reloaded within the link's resume window keeps its peer id,
+  // so the others see no new peer and would not answer on their own. An answer never asks back (no storm).
+  const hello = (to?: string, ask = false) => {
+    const body = ask ? { kinds: myKinds(), ask: true } : { kinds: myKinds() }
+    const msg = { channel: CHANNEL_HANDOFF, type: 'hello', body }
     if (to === undefined) { tr.send(msg); for (const p of tr.peers()) announced.add(p.id) }
     else { tr.send({ ...msg, to }); announced.add(to) }
   }
@@ -354,8 +357,9 @@ export function createHandoff(o: HandoffOptions): Handoff {
     if (!Array.isArray(body.kinds) || !peerOf(from)) return
     const first = !known.has(from)
     known.set(from, body.kinds.filter((k): k is string => typeof k === 'string'))
-    // Answer a peer we had not heard from: it may have opened after our hello. One that is known is not answered (no storm).
-    if (first) hello(from)
+    // Answer a peer we had not heard from: it may have opened after our hello. One that is known is only answered when it
+    // asks (it started again under the same id and lost what it knew); the answer does not ask, so there is no storm.
+    if (first || body.ask === true) hello(from)
     refreshTargets()
   }
 
@@ -375,11 +379,11 @@ export function createHandoff(o: HandoffOptions): Handoff {
     for (const id of [...known.keys()]) if (!ids.has(id)) known.delete(id)
     for (const id of [...announced]) if (!ids.has(id)) announced.delete(id)
     for (const t of [...out.values()]) if (!ids.has(t.peer.id)) t.finish(resultFail(t.id, 'no-target', 'the screen left'), 'failed')
-    for (const p of peers) if (!announced.has(p.id)) hello(p.id)
+    for (const p of peers) if (!announced.has(p.id)) hello(p.id, !known.has(p.id))
     refreshTargets()
   }))
   sentKinds = JSON.stringify(myKinds())
-  hello()
+  hello(undefined, true)
 
   // ---- commands ----
   const cmds = o.commands ?? (o.os && typeof (o.os as { command?: unknown }).command === 'function' ? (o.os as unknown as NonNullable<HandoffOptions['commands']>) : undefined)

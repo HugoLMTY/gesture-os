@@ -8,41 +8,49 @@
 
 <code>import { createHandoff, createHandoffSpatial, broadcastTransport } from 'gesture-os/handoff'</code>
 
-[Quick start](#handoff) · [Notes](#notes) · [Placing devices](#placing-devices-and-dragging-to-an-edge) · [Pairing](#pairing-by-dragging-across) · [Throwing](#the-hand-throws) · [Transports](relay.md#transports) · [API](api.md#gesture-oshandoff)
+[Minimal](#minimal) · [Steps](#step-by-step) · [Placing devices](#placing-devices-and-dragging-to-an-edge) · [Pairing](#pairing-by-dragging-across) · [Throwing](#the-hand-throws) · [Notes](#notes) · [Cursor crossing](#cursor-crossing-experimental) · [Complete](#complete-example) · [Reference](#reference) · [API](api.md#gesture-oshandoff)
 
 </div>
 
 ---
+
+`gesture-os/handoff` sends a view of your app to another screen (a tab, a window, another device running the app), where it
+is rebuilt. It can move the view or copy it. You say how to serialize and receive the content, and a `Transport` links the
+screens ([Transports](relay.md#transports)). The library draws nothing, and its core touches neither the DOM nor the network.
+
+> [!NOTE]
+> [Notes](#notes) and the [cursor crossing](#cursor-crossing-experimental) are only under the npm tag `next`. The crossing
+> is experimental: its API and its messages may change.
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="media/readme/screens-dark.webp">
   <img src="media/readme/screens-light.webp" alt="A view crosses the edge of one screen to the next, two people see each other's cursors, and a transport links the screens" width="100%">
 </picture></p>
 
-`gesture-os/handoff` takes a view and sends it to another screen (a browser tab, a window, a device running the app),
-where it reappears as an exact copy. By default it is *moved*: the source closes it once the target confirmed. It can be
-*copied*: the source keeps it. The core is pure (no DOM, no network at import time); the link between screens is an
-injected `Transport` (`gesture-os/transport`, re-exported by `gesture-os/handoff`).
+## Minimal
+
+Register what can leave, then send it to one of the screens that accept it. Each screen registers the same `kind`. The key
+(`el` here) is any object that stands for the view: the library never reads it, so no CSS or markup is required.
 
 <!-- example: handoff/minimal -->
 ```ts
 import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
 
 const transport = broadcastTransport({ name: 'Studio tab' })   // the tabs and windows of this browser
-const handoff = createHandoff({ transport })            // add os, layout, panels: each part given travels
+const handoff = createHandoff({ transport })
 
-// What can leave: how to serialize it, how to receive it
+// What can leave: how to serialize it and how to receive it. Every screen runs this.
 handoff.register(el, {
   kind: 'doc',
   serialize: () => doc.export(),
-  hydrate: (state) => doc.import(state),
-  close: () => closeDoc(),                              // after a send (not after a copy)
+  hydrate: (content) => doc.import(content),
+  close: () => closeDoc(),                                     // after a move, not after a copy
 })
 
-handoff.on('targets', (targets) => showTargets(targets))   // the screens that can receive
+handoff.on('targets', (targets) => showTargets(targets))       // the screens that can receive it
 
 async function sendTo(target: string) {
-  const res = await handoff.send(target)                // or handoff.copy(target)
+  const res = await handoff.send(target)                       // a move
   if (!res.ok) console.warn(res.reason)
 }
 ```
@@ -84,324 +92,455 @@ onUnmounted(() => {
 </details>
 <!-- /example -->
 
-What travels, and who owns it: the **content** is the app's (`serialize` / `hydrate`); the **settings** are `os`
-(`os.snapshot()`: the values of `createCommands()`); the **menus** are `layout` (mode, collapsed zones, active tools); the
-**windows** are `panels`. A part is any object with `snapshot()` and `restore()` ([Commands](commands.md#toggles-and-choices), [Layout](layout.md#saving-the-users-arrangement) and [Panels](panels.md#snapshot) have them). On the target the content is hydrated
-first, then the settings, the layout and the panels: what the content creates must exist before it is set. `handoff.capture()`
-and `handoff.apply(state)` do the same without a transport (save a view, restore it).
+Open [`examples/handoff/`](../examples/handoff/) in two tabs to try it.
 
-## Light views
+## Step by step
 
-Some things to send are not a whole view: a small block that must not touch the menus and windows of the screen that
-receives it. Two options of the registered view say so.
+### Move or copy
 
+`send` moves the view: `close()` runs on the source once the other screen has applied it. `copy(id)`, or
+`send(id, { mode: 'copy' })`, keeps the source. The result and the `transfer` event say how it went.
+
+<!-- example: handoff/copy -->
 ```ts
-handoff.register(clip, {
-  kind: 'clip',
-  parts: false,               // only the content: no settings, menus or windows, neither taken nor restored
-  implicit: false,            // never the view taken when `view` is omitted
-  serialize: () => clip.value,
-  hydrate: (content) => clip.receive(content),
+handoff.on('transfer', (t) => {
+  if (t.role !== 'source') return
+  if (t.phase === 'offering') progress.show(`Sending to ${t.peer.name}…`)
+  else progress.hide()                                         // done, failed or cancelled
 })
 
-await handoff.send(peer)                        // still the board: the only view taken by default
-await handoff.send(peer, { view: clip })        // the clip, and only its content
+async function copyTo(target: string) {
+  const res = await handoff.copy(target)                       // the same as send(target, { mode: 'copy' })
+  if (!res.ok && res.reason !== 'cancelled') console.warn(res.reason, res.message)
+}
+
+const stop = () => handoff.cancel()                            // every transfer of this screen, or cancel(id)
 ```
+<!-- /example -->
 
-- `parts` is `true` (the default: all of them), `false` (none) or a list among `'settings'`, `'layout'` and `'panels'`. On
-  the source a part left out is `null` in the state and its `snapshot()` is not called. On the target the view registered
-  there decides: a part it does not take is never restored, even if the state received holds one.
-- `implicit: false` keeps a view out of the choice made when `view` is omitted (`send`, `copy`, `view()`, `capture`, the
-  commands `handoff.send` and `handoff.copy`, the spatial controller). The default then stays the only other view; with none
-  left, or several, the result is `no-view`. Declaring such a view next to an application's changes nothing for its calls.
-- `handoff.targets()` lists the screens that accept a kind of a view taken by default (every shared kind when no view
-  is), so a screen that only takes the light kind never shows among an application's own targets. `handoff.targets(view)`
-  lists the screens that accept that view's kind. The `targets` event fires when either list changed, with the default one.
+- On a refusal, a timeout (`timeoutMs`, 8 s), a `cancel()` or a failed send, nothing is closed.
+- A view is sent once at a time (`busy`).
+- `cancel()` stops a transfer the other screen has not applied yet. One it already applied stays there, and the source
+  keeps its view too.
 
-## Notes
+### The screens that can receive
 
-A note is a small block, text and freehand strokes, that a screen holds and sends to another with the same gesture as a
-view. `createNotes` keeps the notes of a screen and makes them travel through the app's own handoff (two handoffs on one
-transport do not work together). It registers a light view (kind `NOTE_KIND`, `'note'`), so receiving a note never touches
-the settings, menus or windows, and declaring it changes nothing for the calls that send the app's view. It draws nothing.
+`targets()` lists the screens that accept a kind you registered, and the `targets` event follows who comes and goes.
 
+<!-- example: handoff/targets -->
 ```ts
-import { createNotes } from 'gesture-os/handoff'
+function draw(targets: Target[]) {
+  list.replaceChildren(...targets.map((t) => {
+    const button = document.createElement('button')
+    button.textContent = t.kind === 'bridge' ? `${t.name} (another account)` : t.name
+    button.onclick = () => void handoff.send(t.id)
+    return button
+  }))
+}
+draw(handoff.targets())
+handoff.on('targets', draw)                                    // a screen came, left or changed
+handoff.on('received', (e) => console.info(`A ${e.kind} came from ${e.peer.name}`))
+```
+<details>
+<summary>With Mastok</summary>
 
-const notes = createNotes({
-  handoff,
-  name: 'Studio tab',                                    // the author shown on the other screens
-  store: { load: () => JSON.parse(localStorage.notes ?? 'null'), save: (d) => { localStorage.notes = JSON.stringify(d) } },
-})
-notes.on('change', draw)                                 // notes.list(): the same array until it changes
-const note = notes.create({ text: 'Call back' })
-notes.stroke(note.id, [0.1, 0.8, 0.4, 0.9])              // x0, y0, x1, y1... in 0..1 of the note's box
-await notes.send(note.id, notes.targets()[0].id)         // [{ ok: true, to, note, id, mode: 'move' }]
+```vue
+<script setup lang="ts">
+// `handoff` is the one of the minimal example, with its view registered
+defineProps<{ handoff: Handoff }>()
+</script>
+
+<template>
+  <!-- a chip for each screen, and a notice for what was sent, received or failed -->
+  <MHandoff :handoff="handoff">
+    <slot />
+  </MHandoff>
+</template>
 ```
 
-- **A note** is `{ id, text, strokes, at, pinned, page, author, from, t }`. `text` is plain text (never HTML; control
-  characters other than line breaks and tabs are removed). `at` is its top-left corner as shares of the host; the renderer
-  keeps it whole in view. `pin(id, page?)` sticks it (`page`: the app's own page id): a pinned note does not move, and
-  sending it sends a copy. `create({ page })` makes one pinned on that page.
-- **Sending.** `send(id, to)` takes one screen or several (`targets()`: those that accept notes) and resolves with one result
-  per screen. It moves the note: it leaves once the screens answered, if at least one confirmed it (several screens each get
-  a copy first). With `mode: 'copy'`, or when pinned, it stays. A note edited or drawn on while it was on its way stays too.
-  A handoff sends a view once at a time: further sends wait their turn.
-- **Receiving.** A new note is added near the middle, `from` the sender (`{ id, name }`), `author` whoever made it. A note
-  **sent back keeps its id**: if it is still here, its text and strokes are replaced and it keeps its place, pin, page and
-  author. `on('received')` gives `{ note, from, via?, updated }` (`via`: the edge it came through), `on('refused')` gives
-  `{ from, reason }` (`invalid`, `refused`, `sender-limit`, `limit`); the sender then keeps its note. `canReceive(note, ctx)`
-  refuses what the app does not want; `accept` of the handoff still decides who may send at all. A refusal is foreseen, so
-  the screen that refuses logs nothing (an exception thrown by `canReceive` is still logged).
-- **Why it was refused.** On the sender, a failed result of `send` / `reply` has `code`, the other screen's `reason` above
-  (`invalid`: not a note for it, which includes one over its limits of text, strokes or points; `limit`: it already holds
-  30 notes). The source's `transfer` event and the result of a dragged note (`spatial.end`) have it too. No `code`: unknown
-  (a timeout, a screen that left, another failure); `reason` and `message` are what they always were. The code is read from
-  the `message` the other screen sends back, so screens of 0.9.0-rc.12 give it as well.
-- **Reply.** `reply(id)` sends it back to `from`: that peer while it is online, else the only screen with the same name (a
-  peer id does not survive a reload). `no-target` otherwise, and for a note made here.
-- **Dragging a note to an edge.** `notes.view` is the view to give the [spatial controller](#placing-devices-and-dragging-to-an-edge).
-  `aim(id)` names the note the next transfer carries and says its mode:
+</details>
+<!-- /example -->
 
-  ```ts
-  const mode = notes.aim(note.id)                        // 'move', or 'copy' when pinned
-  spatial.start(at, { view: notes.view, mode })
-  // ... move, then end(at); afterwards: notes.aim(null)
-  ```
+A screen of another account, reached through a [bridge](#bridges-between-accounts), has `kind: 'bridge'`: mark it in your UI.
 
-  The option `preview(note)` gives the picture shown on the target while the note is dragged to it (a `data:image/...` of
-  at most 64 KB); without it the target shows its plain card.
+### Settings, menus and windows
 
-- **Keeping them.** `store.load()` is read once at creation and `store.save(data)` called after each change; errors are
-  caught and logged, damaged entries left out. `restore(data)` replaces the notes with what a store holds now (another tab
-  wrote it) without saving back; `snapshot()` is what `save` gets.
-- **Limits** (`NOTE_LIMITS`): 1000 characters, 200 strokes and 4000 points a note, 30 notes a screen, 3 notes received from
-  one sender and still here (an update does not count). Past them a note received is refused, not cut.
+Give `os`, `layout` or `panels` and their state travels with the content. A part is any object with `snapshot()` and
+`restore()`: [`createCommands()`](commands.md#toggles-and-choices) (the settings), [a layout](layout.md#saving-the-users-arrangement)
+(mode, collapsed zones, active tools) and [panels](panels.md#snapshot) (the windows) already have them.
 
-A runnable page is in [`examples/notes/`](../examples/notes/) (open it in two tabs).
+<!-- example: handoff/parts -->
+```ts
+import { createHandoff } from 'gesture-os/handoff'
 
-- **Move or copy.** `send(id)` moves, `send(id, { mode: 'copy' })` and `copy(id)` copy. On a move the source's `close()` is
-  called only after the target applied the view and answered; on a refusal, a timeout (`timeoutMs`, 8 s), a `cancel()` or a
-  failed send nothing is closed and the result says why (`refused`, `timeout`, `cancelled`, `unsupported-kind`, `failed`,
-  `too-big`, `busy`, `no-target`, `no-view`). A view is sent once at a time. `cancel()` stops a transfer the target has not
-  applied yet; one it applied stays there (the source then keeps its own view too).
-- **Who may send.** `accept(offer)` decides on the target; the default accepts the screens of your own account or browser
-  (peers of kind `'own'`) and of an open bridge (kind `'bridge'`, see [Relay › Bridges](relay.md#bridges)). A bridge exists only
-  after the person on the receiving side agreed to it, and while it is open its screens accept transfers without another
-  question. Before this default, `'bridge'` peers were refused; pass `accept` to ask each time (or to keep refusing).
-- **Through a bridge.** The other screen does not share your account: it cannot open a link into your storage and may not
-  be allowed to see everything you can. `serialize(ctx)` gets `ctx.target` (a `Peer` with `kind`): when `ctx.target.kind` is
-  `'bridge'`, send the content by value, not a reference (an id, a URL that needs your session), and send a restricted
-  version if the document has parts that are yours alone. On the other side `hydrate(content, ctx)` sees `ctx.source.kind`
-  and can treat a document that came from a bridge as a copy. `targets()` lists bridge screens with `kind: 'bridge'`, so the
-  UI can mark them. The move or copy goes both ways: the guest can send back.
-- **Commands.** With `os` (or `commands`) `handoff.send` (`{ to?, mode? }`), `handoff.copy` and `handoff.cancel` are
-  registered (the spatial controller adds `handoff.throw`, see [The hand throws](#the-hand-throws)), so a key, a gesture or a hand pose can start a transfer; with a single target `to` is optional.
-- **Events.** `handoff.on('targets' | 'transfer' | 'received' | 'sent', fn)`: `transfer` reports every state change on both
-  sides (`offering`, `receiving`, `done`, `failed`, `cancelled`; a failure has `reason` and, when known, `message`, the same free
-  text as the result's, for the app to show or not), `received` fires on the target after the view is applied,
-  `sent` on the source after the ack. A view may name the refusals of the other screen: `refusalCode(message)` turns the
-  message it sent back into a `code` on the failed result and on the source's `transfer` event (the notes do).
+// Settings, menus and windows now travel with the content
+const handoff = createHandoff({ transport, os, layout, panels })
+handoff.register(el, { kind: 'doc', serialize: () => doc.export(), hydrate: (c) => doc.import(c) })
 
-Transports that exist today are described in [Relay › Transports](relay.md#transports): `createMemoryHub()` (in-process, for
-tests and demos), `broadcastTransport()` (the tabs and windows of one browser, over BroadcastChannel; a tab that closes or
-crashes leaves the target list), `relayTransport()` for screens on other devices (through the account relay, see
-[Relay](relay.md)), `socketTransport()` for fast links on a local network (a hub you run, no accounts: [Socket link](relay.md#socket-link)) and `directTransport()` for a direct path between two screens. The wire protocol is in [SPEC.md](../SPEC.md), and a runnable page is in
-[`examples/handoff/`](../examples/handoff/) (open it in two tabs).
+// The same state without a transport: keep it, and put it back later
+async function keep() {
+  localStorage.setItem('doc.state', JSON.stringify(await handoff.capture()))
+}
+async function putBack() {
+  const saved = localStorage.getItem('doc.state')
+  if (saved) await handoff.apply(JSON.parse(saved))
+}
+```
+<!-- /example -->
 
-## Placing devices and dragging to an edge
+On the receiving screen the content is hydrated first, then the settings, the layout and the panels, so what the content
+creates exists before it is set.
 
-Chips are the base. On top of them the person can place their devices on a plan once (a few millimetres off is fine), and
-then drag the view towards a screen edge that has a neighbour: the edge lights, the neighbour shows the card coming in
-at the right height in real time, and a release (or a throw) sends the view there. The library provides the model, the
-maths, the protocol and the progress values; **it draws nothing**, a component library does.
+### Who may send, and what
 
+`accept(offer)` decides on the receiving screen. By default it takes your own screens (peers of kind `'own'`) and open
+[bridges](#bridges-between-accounts) (kind `'bridge'`), which only exist after the person on that side agreed. Pass your own
+to ask each time, or to refuse bridges. `serialize` and `hydrate` are told who is on the other end.
+
+<!-- example: handoff/accept -->
+```ts
+import { createHandoff } from 'gesture-os/handoff'
+
+const handoff = createHandoff({
+  transport,
+  accept: (offer) => offer.peer.kind === 'own' || ask(`Take the ${offer.kind} from ${offer.peer.name}?`),
+  timeoutMs: 30_000,                                           // leaves time to answer the question
+})
+
+handoff.register(el, {
+  kind: 'doc',
+  // Another account cannot read my data: send it the content, only what it may see, not a reference
+  serialize: ({ target }) => target.kind === 'bridge' ? { content: doc.excerpt() } : { id: doc.id },
+  hydrate: (state, { source }) => {
+    const s = state as { id?: unknown; content?: unknown }
+    if (source.kind === 'own' && typeof s.id === 'string') doc.load(s.id)
+    else if (s.content !== undefined) doc.import(s.content)
+    else throw new Error('Not a document')                     // the sender gets reason 'failed'
+  },
+})
+```
+<!-- /example -->
+
+- The source stops waiting after `timeoutMs`, but sends no cancel: a question answered later still applies the view on
+  the target, while the source reports `timeout` and keeps its own. Raise `timeoutMs` when a person has to answer.
+- To a bridge, send content by value (the other account cannot open your ids or links), and only what it may see.
+- `refusalCode(message)` on a view turns the message of a refusal into a stable `code` on the failed result.
+
+### Light views
+
+A light view is a small block sent on its own, which leaves the menus and windows of the receiving screen alone.
+
+<!-- example: handoff/light-view -->
+```ts
+handoff.register(chip, {
+  kind: 'link',
+  parts: false,                  // only the content: no settings, menus or windows
+  implicit: false,               // never the view taken when none is named
+  serialize: () => chip.href,
+  hydrate: (url) => addLink(String(url)),
+})
+
+async function sendLink() {
+  const [first] = handoff.targets(chip)                        // the screens that accept a 'link'
+  if (first) await handoff.send(first.id, { view: chip, mode: 'copy' })
+}
+```
+<!-- /example -->
+
+- `parts` can also be a list among `'settings'`, `'layout'` and `'panels'`. A part left out is not captured, and the view
+  registered on the target never restores a part it does not take.
+- With `implicit: false`, a call without `view` still means your main view. With no other view, or several, the result is
+  `no-view`.
+- `targets()` then ignores a screen that only takes the light kind; `targets(view)` lists it.
+
+### Placing devices and dragging to an edge
+
+The person places their screens on a plan once. Dragging the view towards an edge that leads to a screen then lights the
+edge, shows the card coming in on the other screen, and sends it on release or on a throw.
+
+<!-- example: handoff/edges -->
 ```ts
 import { createHandoffSpatial, trackHandoffSpatial, approxSizeMm } from 'gesture-os/handoff'
 
 const spatial = createHandoffSpatial({
   handoff, transport,
-  device: 'studio-laptop',                                // this screen's stable id: the app keeps it across reloads
+  device: 'desk',                                              // the stable id of this screen
   size: () => ({ width: host.clientWidth, height: host.clientHeight }),
-  store: { load: () => JSON.parse(localStorage.gosPlan ?? 'null'), save: (a) => { localStorage.gosPlan = JSON.stringify(a) } },
 })
-spatial.place({ x: 0, y: 0, ...approxSizeMm(innerWidth, innerHeight) })                  // this screen, on the plan
-spatial.place({ x: 330, y: 40, width: 70, height: 150 }, 'phone')                         // a neighbour to its right
-trackHandoffSpatial(host, spatial)                                                         // data-gos-handoff* and --gos-handoff-*
 
-layout.on('card:drag', (e) => {                           // an item { "type": "action", ..., "drag": true }: see Layout › The drag stream
-  const at = { x: e.at!.x - hostLeft, y: e.at!.y - hostTop }                               // host coordinates
-  if (e.phase === 'start') spatial.start(at)
-  else if (e.phase === 'move') spatial.move(at)
-  else if (e.cancelled) spatial.cancel()
-  else void spatial.end(at)                               // sent, or null: the card springs back
-})
+// The plan, in millimetres: this screen, and the screen whose device id is 'phone' on its right
+const here = approxSizeMm(innerWidth, innerHeight)
+spatial.place({ x: 0, y: 0, ...here })
+spatial.place({ x: here.width + 10, y: 40, width: 70, height: 150 }, 'phone')
+
+trackHandoffSpatial(host, spatial)                             // data-gos-handoff* and --gos-handoff-* for your CSS
+spatial.on('incoming', drawIncoming)                           // a card another screen is dragging towards this one
+
+// Your drag feeds the controller, in coordinates relative to the host
+const at = (e: PointerEvent) => {
+  const r = host.getBoundingClientRect()
+  return { x: e.clientX - r.left, y: e.clientY - r.top }
+}
+card.onpointerdown = (e) => { if (spatial.start(at(e))) card.setPointerCapture(e.pointerId) }
+card.onpointermove = (e) => spatial.move(at(e))
+card.onpointerup = (e) => void spatial.end(at(e))              // resolves to the send, or null: nothing left
+card.onpointercancel = () => spatial.cancel()
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+// `spatial` is created as in the plain example, with `size` returning the size of the screen area below
+defineProps<{ handoff: Handoff; spatial: HandoffSpatial }>()
+
+const screen = useTemplateRef<InstanceType<typeof MHandoffSpatial>>('screen')
+const host = () => screen.value?.host ?? null
+</script>
+
+<template>
+  <MHandoff :handoff="handoff" :band="false">
+    <!-- the edge light, the card coming in from a neighbour and the landing -->
+    <MHandoffSpatial ref="screen" :handoff="handoff" :spatial="spatial">
+      <slot />
+      <!-- its handle is dragged to an edge -->
+      <MHandoffBar :handoff="handoff" :spatial="spatial" :host="host" expand="right" />
+    </MHandoffSpatial>
+  </MHandoff>
+</template>
 ```
 
-- **The plan** is `Arrangement`: `{ v: 1, t, screens: { [device]: { x, y, width, height } } }` in millimetres, origin top
-  left, y down. Pure functions in `gesture-os/handoff`: `place`, `unplace`, `neighbours(a, device, { gap })` (facing edges
-  within `gap`, 30 mm, whose spans overlap: the span of my edge that touches, and `map(pos)` from my position along the edge to
-  the neighbour's), `neighbourAt`, `snap(a, device, rect, { within })` (for the placement screen: touches or aligns with the
-  screens nearby, never overlaps), `approxSizeMm`, `isArrangement` (a lenient, bounded reader for what comes from a
-  network or a storage). A device that is not placed has no neighbour: it stays a chip.
-- **Screens that do not touch.** `neighbours(a, device, { reach: 'direction' })`, and `createHandoffSpatial({ neighbours:
-  { reach: 'direction' } })` for the controller, make an edge lead to every screen that lies in its direction, however
-  far, and even to one that overlaps this one (the windows of one desktop are rarely tiled; an overlapping window counts
-  for the one direction its centre mostly lies in). An edge with a screen in its direction leads somewhere over its whole
-  length; where along the edge only chooses between several screens: the nearest takes the part of the edge it faces, a
-  farther one what still shows either side of it, and the parts that face nothing go to the span next to them. A screen
-  beyond a corner gets the free end of both edges of that corner (`corner`, a share of the edge, 0.25; 0 leaves such
-  screens out). A screen wholly behind a nearer one is not offered by that edge: it stays a chip. The controller then
-  reads the plan without the screens that are offline, which would hide the ones behind them. The default (`touch`) is
-  unchanged.
-- **The plan is shared.** `setArrangement` / `place` / `unplace` save to `store`, and send the plan to the other screens of
-  the account; the last change wins (`t`, the larger text on a tie), also for a screen that joins later. It never goes
-  through, nor comes from, a bridge peer. `spatial.screens()` lists the known devices (placed ones, online or not, and online
-  ones not placed yet) for the placement screen; `spatial.neighbours()` the ones of this screen, with `peer: null` when
-  the device is offline (not a drop target).
-- **Aiming.** While the card is dragged, `spatial.aim` (and `on('aim')`, at every move) says the edge within `edgeZone` (72 px)
-  that has an *online* neighbour at that position, `pos` along it, `progress` from 0 (outside the zone) to 1 (at the edge) and
-  the `target`. A finger cannot pass the physical edge, so the zone starts before it and the speed counts: `velocity` is
-  smoothed from the last moves.
-- **Where the app takes the drop itself.** A bar or a chip of the app's may stand inside an edge zone (a bar docked at the
-  top of the view). Give `aim: false` with the positions over it, `spatial.move(at, { aim: false })` (also on `start`): no
-  edge is aimed at there, the neighbour stops seeing the card come, and a release there sends nothing through an edge (no
-  throw, no pairing exit). It holds for that position only; the next `move` without it aims again.
-- **The neighbour sees it coming.** Up to `previewHz` (30) times a second the target gets a preview; `on('incoming')`
-  there gives `{ id, from, edge, pos, progress, mode, kind, image }`: `edge` is *its own* edge the card comes through and `pos`
-  the mapped position along it. `image` is the view's `preview()` (a `data:image/` URL of at most 64 KB, asked once at the
-  start of the drag, never waited for) or null. `null` ends it: the card left, the drag was cancelled or dropped, the sender
-  disappeared, or 2 s passed without news.
-- **Release.** `end()` sends (`handoff.send` with the edge it comes through) when the aim is at least half way, or the
-  speed towards that edge is at least `flingSpeed` (1.2 px/ms); a throw from further away counts too when the line lands
-  on an edge that has an online neighbour. Otherwise it resolves `null`. `on('drop')` always fires, with the result.
-  The target's `received` and `transfer` events carry `via: { edge, pos }` so the card can enter through the right edge.
-- **What a renderer reads.** `trackHandoffSpatial(el, spatial)` sets `data-gos-handoff` (`idle` | `aiming` | `incoming`),
-  `data-gos-handoff-edge`, `data-gos-handoff-mode` and the custom properties `--gos-handoff-progress`, `--gos-handoff-pos`
-  (0..1), `--gos-handoff-x`, `--gos-handoff-y` (the pointer, px, aiming only), `--gos-handoff-vx`, `--gos-handoff-vy` (px/ms),
-  and returns a cleanup. No styles: light the edge, draw the ghost, spring the card back on a `null` drop.
-- **What is approximate.** The sizes (`approxSizeMm` assumes 96 CSS px per inch; a phone's real density differs) and the
-  placement (by eye), so a neighbour is "about there"; a gap of a few centimetres is tolerated on purpose. The mapped
-  position is proportional to the edge span, not to the physical distance. `pos` is a hint to draw with, never an address.
+</details>
+<!-- /example -->
 
-## Pairing by dragging across
+- The card needs `touch-action: none`, or a finger scrolls the page instead of dragging.
+- A device that is not placed has no neighbour: it stays a target you pick from a list.
+- The plan is saved through `store` and shared with your other screens, including ones that join later. The last change wins
+  (the larger text on a tie). It never goes to or comes from a bridge.
+- You draw: light the edge, show the incoming card, and spring your card back when a `drop` has no result.
+- A finger cannot pass the edge of the glass, so aiming starts `edgeZone` (72 px) before it and the speed counts.
+- Release sends when the card is at least halfway into the zone, or moves towards the edge at `flingSpeed` or more. A
+  throw from further away counts when its line lands on an edge with an online neighbour.
+- A bar or chip of yours inside an edge zone: pass `aim: false` to `start` and `move` while the pointer is over it. No edge
+  is aimed at there, and a release sends nothing through an edge. It holds for that position only.
+- Sizes and placement are approximate (96 CSS px per inch, placed by eye). The position carried across is proportional to
+  the edge: a hint to draw with.
 
-Placing devices by hand is the fallback. The plan can also fill itself: a drag that leaves one screen through an edge and
-comes in at another one a moment later says that the two are neighbours across those edges. No hardware, it works
-everywhere, and it is precise enough for a plan that is approximate anyway. It only ever *proposes*: the person decides.
+**Screens that do not touch.** By default an edge only leads to a screen within 30 mm of it. With
+`neighbours: { reach: 'direction' }` it leads to every online screen lying in that direction, however far, even one that
+overlaps (windows are rarely tiled; an overlapping one counts for the direction its centre mostly lies in). That edge leads
+somewhere over its whole length, and the position along it only chooses between several screens: the nearest takes the part
+it faces, a farther one what still shows, and the parts that face nothing go to the span next to them. A screen beyond a
+corner gets the free end of both edges (`corner`, 0.25 of the edge; 0 leaves it out). One wholly behind a nearer screen is
+not offered.
 
+**Placing them.** `screens()` lists what to draw, and `snap` keeps a dragged screen against the others.
+
+<!-- example: handoff/placement -->
 ```ts
-const spatial = createHandoffSpatial({ handoff, transport, device, size, store,
-  sizeMm: () => ({ width: 70, height: 150 }),             // optional: the real size in mm (default approxSizeMm(size()))
-  // autoAccept: true,                                    // optional: no question, the proposal is applied at once
-})
-watchEdgeEntries(host, spatial)                           // the other half: a pointer coming in through an edge
+import { snap } from 'gesture-os/handoff'
 
-spatial.on('pairing', (e) => {
-  if (e.phase === 'proposed') showQuestion(e, () => spatial.acceptPairing(e.id), () => spatial.declinePairing(e.id))
-  else closeQuestion(e)                                   // 'accepted' | 'declined' | 'expired' (after pairTtl, 15 s)
-})
+// Your placing UI: every known screen, placed or not
+spatial.on('screens', draw)
+spatial.on('arrangement', () => draw(spatial.screens()))
+draw(spatial.screens())
+
+// A screen was dragged to (x, y), in mm
+function moved(screen: ScreenInfo, x: number, y: number) {
+  const size = screen.placed ?? { width: 300, height: 190 }
+  const rect = snap(spatial.arrangement(), screen.device, { ...size, x, y })
+  spatial.place(rect, screen.device)                           // saved, and sent to your other screens
+}
+const forget = (screen: ScreenInfo) => spatial.unplace(screen.device)
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+defineProps<{ spatial: HandoffSpatial }>()
+</script>
+
+<template>
+  <MHandoffPlacement :spatial="spatial" :snap="snap" />
+</template>
 ```
 
-- **Source.** A drag released (or thrown) through an edge that has no placed neighbour at that position sends an `exit`
-  notice to the other screens of the account (`own` peers only; never a bridge) and emits `{ phase: 'exit', id, edge, pos }`
-  so a renderer can say "bring it to the other screen". Nothing is transferred: there was no target. An exit through an
-  edge that has a neighbour, online or not, is the normal transfer.
-- **Target.** `watchEdgeEntries(el, spatial, { edgeZone, inward })` (DOM, passive listeners, never `preventDefault`) reports
-  `spatial.entered({ edge, pos })` for a pointer, mouse, finger or pen, whose first position on `el` is within `edgeZone`
-  (72 px) of an edge and that then moves `inward` (6 px) in. Without the helper, call `entered` yourself. It is ignored
-  (returns `false`) unless another screen's drag left within `pairWindow` (2500 ms). The window is measured on the
-  receiving screen's own clock, from the time the notice *arrived*, so screens whose clocks differ still pair. Several
-  screens may report an entry for one exit: the first one the source gets wins.
-- **The proposal.** The source computes it and both screens get the same `{ phase: 'proposed', id, from, to, edge, entryEdge,
-  rects, moves }`: `from` is the screen the drag left and `to` the one it entered, each `{ device, peer, name }`; `edge` is the
-  source's edge, `entryEdge` the edge of the other one (not `opposite(edge)` when that screen is turned: it is placed across
-  `edge` all the same, rotation is not modelled, and a renderer may warn); `rects` the two screens as they would be placed
-  (mm); `moves` the device that was already placed and would move (both were placed), else `null`. Neither placed: the source
-  goes to the origin and the other next to it. One placed: the other goes next to it. Both: the entering one moves. In all
-  cases the exit position and the entry position face each other. `acceptPairing(id)` on either screen applies it through
-  the normal plan change (saved, synced, last change wins) and tells the other (`accepted`); `declinePairing(id)` says
-  `declined`; nobody answering in `pairTtl` is `expired`. `spatial.pairing` is the proposal waiting, or `null`.
-- **The geometry alone.** `pairPlacement(arrangement, { from: { device, edge, pos, mm }, to: { device, edge, pos, mm } })`
-  returns `{ rects, moves }`, pure.
-- **Limits.** Everything received is validated and bounded (one pending exit per peer, sizes, numbers); a malformed or
-  stale message is dropped; the source accepts one entry per exit.
+</details>
+<!-- /example -->
+
+### Pairing by dragging across
+
+The plan can fill itself. A drag that leaves one screen by an edge and comes in on another a moment later says they are
+neighbours. It only proposes: the person answers on either screen.
+
+<!-- example: handoff/pairing -->
+```ts
+import { watchEdgeEntries } from 'gesture-os/handoff'
+
+watchEdgeEntries(host, spatial)                                // reports a drag that arrives over an edge
+
+spatial.on('pairing', async (e) => {
+  if (e.phase === 'exit') return                               // a drag left by an edge with no neighbour
+  if (e.phase !== 'proposed') return question.close()          // accepted, declined or expired
+  if (await question.open(`Place ${e.to.name} on the ${e.edge} of ${e.from.name}?`)) spatial.acceptPairing(e.id)
+  else spatial.declinePairing(e.id)
+})
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+defineProps<{ handoff: Handoff; spatial: HandoffSpatial }>()
+</script>
+
+<template>
+  <!-- `entries` wires the arriving drag; the question card is part of the component -->
+  <MHandoffSpatial :handoff="handoff" :spatial="spatial" :entries="watchEdgeEntries">
+    <slot />
+  </MHandoffSpatial>
+</template>
+```
+
+</details>
+<!-- /example -->
+
+- **Leaving.** A drag released through an edge with no placed neighbour sends an `exit` notice to your own screens (never a
+  bridge) and emits `{ phase: 'exit', id, edge, pos }`, so you can say "bring it to the other screen". Nothing is
+  transferred. Through an edge that has a neighbour, online or not, it is a normal send.
+- **Arriving.** `watchEdgeEntries` reports a mouse, finger or pen whose first position is within 72 px of an edge and that
+  then moves 6 px inward. It never calls `preventDefault`. Without it, call `spatial.entered({ edge, pos })`.
+- The entry counts only within `pairWindow` (2.5 s) of the exit notice arriving, on the receiving screen's clock. When
+  several screens report one, the first wins.
+- **Proposal.** Both screens get the same `proposed` event. Neither placed: the source goes to the origin and the other next
+  to it. One placed: the other goes next to it. Both: the entering one moves, and `moves` names it. The exit and entry
+  positions face each other. No answer in `pairTtl` (15 s) is `expired`.
+- `entryEdge` is not the opposite of `edge` when a screen is turned. Rotation is not modelled; you may warn.
+- Accepting changes the plan as `place` does and tells the other screen. `pairPlacement()` gives the same geometry as a pure
+  function, and `autoAccept` skips the question.
+- What arrives is validated and bounded (one pending exit per screen, one entry per exit); malformed or stale messages are
+  dropped.
 
 ### Windows of one computer
 
-Two windows of the same computer can read where they are (`screenX`, `outerWidth`...). Give
-the controller a `desktop` key that is the same for the windows of one computer (an id the app keeps in `localStorage`,
-which the windows of one browser profile share): it travels in the `device` message. Then
-`trackWindowPlacement(spatial, { intervalMs: 1000 })` places *this* window on the plan from its position and follows it
-(no event reports a window move, so it polls at a low rate) as soon as an online screen announced the same key; it stops
-on `spatial.destroy()` or when you call the function it returns. Other devices are never moved by it.
-`windowPlacement(win?, { ppi?, content? })` is the reading alone (the rectangle in mm, or `null`; it never throws).
-It lives in its own file (`spatial-window.ts`), takes `win` as an argument and feature-detects what it reads. The
-Window Management API (`getScreenDetails()`) could refine it with the true size and position of each monitor; it is not used.
+Windows can read where they are (`screenX`, `outerWidth`), so those of one computer need no placing.
 
-### Cursor crossing (experimental)
-
-**Experimental: the API and the messages may change.** My mouse cursor leaves this screen by an edge that leads to
-another one (the plan above), shows up there as a *guest* and acts on that page: it hovers, clicks, drags and scrolls.
-Pushed back against the edge it came through, or called back, it comes home. **Mouse only**, and the keyboard is not sent.
-
+<!-- example: handoff/windows -->
 ```ts
-import { createCursorCrossing, attachCursorCrossing } from 'gesture-os/handoff'
+import { createHandoffSpatial, trackWindowPlacement } from 'gesture-os/handoff'
 
-const crossing = createCursorCrossing({ transport, spatial, size: () => ({ width: innerWidth, height: innerHeight }) })
-const binding = attachCursorCrossing(crossing)          // feeds it the mouse, gives each guest an air pointer
+// One id per window, and one key shared by all the windows of this browser profile
+const device = sessionStorage.getItem('device') ?? crypto.randomUUID()
+sessionStorage.setItem('device', device)
+const desktop = localStorage.getItem('desktop') ?? crypto.randomUUID()
+localStorage.setItem('desktop', desktop)
 
-crossing.on('edge', drawHint)                           // { edge, pos, progress, against, dwelling, target } or null
-crossing.on('state', drawHint)                          // idle, near, ready, blocked, asking, away
-crossing.on('away', drawAwayLine)                       // where my cursor is, or null
-crossing.on('guest', drawCursor)                        // { type: 'enter' | 'move' | ... | 'leave', guest }
+const spatial = createHandoffSpatial({
+  handoff, transport, device, desktop,
+  size: () => ({ width: host.clientWidth, height: host.clientHeight }),
+  neighbours: { reach: 'direction' },                          // windows of a desktop are rarely tiled
+})
+trackWindowPlacement(spatial)                                  // places each window where it really is
+```
+<!-- /example -->
+
+- `desktop` must be the same for the windows of one computer, and `device` different for each.
+- `trackWindowPlacement` places this window once an online screen announced the same key, then follows it by polling every
+  second (no event reports a window move). It stops with `spatial.destroy()` or the function it returns. Other devices are
+  never moved.
+- `windowPlacement(win?, { ppi, content })` returns the window's rectangle in mm, or `null`, and never throws. The Window Management API
+  (`getScreenDetails()`) is not used.
+
+### Bridges between accounts
+
+Over a relay, a screen of another account can be connected for as long as both stay open. The pairing of accounts belongs to
+the transport ([Relay › Bridges](relay.md#bridges)): codes, nearby screens, limits. Handoff only adds the link and its
+reader.
+
+<!-- example: handoff/bridge -->
+```ts
+import { createHandoff, relayTransport, bridgeLink, readBridgeCode } from 'gesture-os/handoff'
+
+const transport = relayTransport('/api/gos', { name: 'Ann’s laptop' })   // your server mounts the relay there
+const handoff = createHandoff({ transport })
+
+// One side shows a code, to type or to scan as a QR you draw
+async function offer() {
+  const r = await transport.bridge.offer()
+  if (r.ok) showCode(r.code, bridgeLink(location.href, r.code))
+}
+
+// The other side opens the link, or types the code into readBridgeCode()
+const code = readBridgeCode(location.href)
+if (code) void transport.bridge.join(code)
+
+// The side that showed the code is asked
+transport.bridge.on('request', async ({ id, from }) => {
+  if (await ask(`${from.user ?? from.name} wants to connect`)) await transport.bridge.accept(id)
+  else await transport.bridge.decline(id)
+})
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+const props = defineProps<{ transport: RelayTransport }>()
+const linkBase = location.href.split('#')[0]
+</script>
+
+<template>
+  <!-- show a code, type one, or pick a screen nearby -->
+  <MBridgePanel :bridge="props.transport.bridge" :link-base="linkBase" />
+  <!-- the question asked to the side that showed the code -->
+  <MBridgeRequests :bridge="props.transport.bridge" />
+</template>
 ```
 
-The library draws nothing. `examples/crossing/` draws the guests' cursors (give them `pointer-events: none`), a hint on
-the edge and a line while the cursor is away.
+</details>
+<!-- /example -->
 
-In an `edge` event, `against` says only that the cursor is within `trigger` px of the edge; `dwelling` says the dwell is
-running or over (`ready`, `blocked`), so draw a filling line from `dwelling`.
+Once open, a bridge's screens appear in `targets()` and may send back. The default `accept` takes their views without
+asking again.
 
-- **Leaving.** The cursor must stay against an edge that leads to an *online* neighbour (`trigger`, 2 px) for `dwell`
-  (150 ms) with no button held. Then the state is `ready`, the binder asks for Pointer Lock and calls `start()`, and the
-  target answers. In a window that is not full screen, a cursor pushed past the edge leaves the page and nothing crosses:
-  the gesture suits full screens and kiosks best.
-- **Pointer Lock is needed.** A browser may grant it only within a few seconds of a click on the page, so a first crossing
-  can end `blocked`: say "click to cross", the next click crosses (and reaches nothing else). No click is needed after a
-  return through the edge; after Escape (the browser releases the lock) one is needed again. How strict this is depends on
-  the browser. Without Pointer Lock (`binding.supported` false) nothing is sent; guests are still received.
-- **Coming back.** Push the guest `push` px (30) against the edge it came through, press Escape, or call
-  `crossing.back()`. The other screen can send it home (`dismiss(id?)`).
-- **While away**, my own mouse events do not reach the page (`mute`, default true).
-- **My keyboard still types in my own page** while my cursor is away: keys are not sent and not muted; only Escape
-  matters to the browser, which releases the mouse.
-- **Who may come.** `accept`, by default only my own screens (`peer.kind === 'own'`); `false` for nobody, or a function.
-  `send: false` keeps my cursor here. **A screen that lets a cursor in lets that person click anything on it**: widen
-  `accept` only for people you would hand the mouse to.
-- **What a guest cannot do** (it is an [air pointer](virtual-pointer.md#on-the-page-the-air-pointer), its events are synthetic): open a native `select`, click
-  inside an `iframe`, trigger a real `:hover` or `:active` (style `[data-gos-air]` too), or anything that needs a user
-  gesture. An application that calls `el.setPointerCapture` itself must use `capturePointer(el, pointerId)`, which also
-  works for a guest.
-- **A screen that goes quiet** loses its guest after `guestTtl` (6 s); the sender's ask times out after `askTimeout`
-  (1.5 s).
-- Without the binder, drive the model yourself: `hover`, `start` / `block`, `move`, `down`, `up`, `wheel`, `back`, and
-  the `guest` event on the other side. The model has no DOM; its clock and timers can be injected.
+### From a key or a gesture
 
-What was checked: two windows of one Chromium (headed, on a virtual display) driven by a real mouse under Pointer Lock.
-What was not: other browsers, two physical screens, a touchpad, a network transport, and the refusal of a first crossing
-made without any click (that Chromium granted the lock without one).
+With `os` (or `commands`), the handoff registers `handoff.send`, `handoff.copy` and `handoff.cancel`, and the spatial
+controller `handoff.throw` and its variants. A key, a gesture or a hand pose can then start a transfer.
+
+<!-- example: handoff/commands -->
+```ts
+import { createCommands, attachKeys } from 'gesture-os'
+import { createHandoff, createHandoffSpatial } from 'gesture-os/handoff'
+
+const os = createCommands({
+  bindings: {
+    'handoff.send': ['key:Mod+Alt+S'],
+    'handoff.throwLeft': ['key:Mod+Alt+ArrowLeft'],
+    'handoff.throwRight': ['key:Mod+Alt+ArrowRight'],
+  },
+})
+attachKeys(window, os)
+
+const handoff = createHandoff({ transport, os })               // registers handoff.send, copy and cancel
+const spatial = createHandoffSpatial({                         // registers handoff.throw*
+  handoff, transport, os, device: 'desk',
+  size: () => ({ width: host.clientWidth, height: host.clientHeight }),
+})
+
+os.run('handoff.copy')                                         // no `to`: works when there is one target
+spatial.throwTo('left', { mode: 'copy' })                      // the same without commands
+```
+<!-- /example -->
+
+`to` is optional when there is one target. Each command returns `false` when it did nothing, so the trigger can fall
+through to another one.
 
 ### The hand throws
 
-With `os` (or `commands`, as for `createHandoff`) the controller registers `handoff.throw`
-`{ edge: 'left' | 'right' | 'top' | 'bottom', pos?: 0.5, mode?: 'move' | 'copy', view? }` and `handoff.throwCopy`: they send the
-view to the *online* neighbour across that edge at that position, with the same `via`, `aim` and `drop` as a released
-drag (a renderer animates them like a thrown card), and return `false` when there is none, so a binding falls through.
-`spatial.throwTo(edge, opts)` is the same without a command. A binding line has no arguments of its own: the command
-gets the trigger's. So there are two ways to say the edge without code. `handoff.throwLeft`, `handoff.throwRight`,
-`handoff.throwTop`, `handoff.throwBottom` (and `handoff.throwCopyLeft`...) fix it, and `handoff.throw` reads `direction`
-(`'left'` or `'right'`) when there is no `edge`, which is what the wall recognizer's `hand:flick` carries in its `detail`:
+A hand flick sends the view to the screen on that side, with no drag. Bind it to `handoff.throw`, which reads the
+`direction` of the flick:
 
 ```json
 { "bindings": {
@@ -411,11 +550,621 @@ gets the trigger's. So there are two ways to say the edge without code. `handoff
 } }
 ```
 
-`hands.use('wall')` and `bindHands(hands, os)` are all that is needed on the hand side. A flick to the *right* of the
-picture (as the recognizer reports it: check it on your camera, a mirrored one swaps the sides) sends the view to the
-right neighbour. There is no separate swipe trigger: `hand:flick` is the one that exists today, and it needs the `wall`
-recognizer. Another hand trigger (`hand:fist`, a held pose) fits a fixed edge the same way:
-`"handoff.throwRight": ["hand:thumbupHold"]`.
+- The hands need `hands.use('wall')`, which raises `hand:flick`, and `bindHands(hands, os)`.
+- A flick to the right of the picture goes to the right neighbour. A mirrored camera swaps the sides.
+- Another trigger fits a fixed edge, such as `"handoff.throwRight": ["hand:thumbupHold"]`.
+- `hand:flick` is the only swipe trigger.
+- `spatial.throwTo(edge, { pos, mode, view })` returns `false` when there is no online neighbour there (or a drag is on).
+  What follows is the same as a drag: `aim`, then `drop`.
+
+### Notes
+
+A note is a small block of text and freehand strokes that a screen keeps and sends like a view. It is a light view of kind
+`'note'`, so receiving one never touches settings, menus or windows, and your calls for the app's view do not change. Give
+`createNotes` the app's own handoff: two handoffs on one transport do not work together.
+
+> [!NOTE]
+> Under the npm tag `next`.
+
+<!-- example: handoff/notes -->
+```ts
+import { createNotes } from 'gesture-os/handoff'
+
+const store: NotesStore = {
+  load: () => JSON.parse(localStorage.getItem('notes') ?? 'null'),
+  save: (data) => localStorage.setItem('notes', JSON.stringify(data)),
+}
+const notes = createNotes({ handoff, name: 'Desk', store })    // the app's handoff, not a second one
+notes.on('change', draw)
+notes.on('received', ({ note, from }) => toast(`${from.name}: ${note.text}`))
+
+async function sendNewNote() {
+  const note = notes.create({ text: 'Call Léa back' })
+  const [first] = notes.targets()                              // the screens that accept notes
+  if (!note || !first) return
+  const [result] = await notes.send(note.id, first.id)         // one result per screen
+  if (!result.ok) toast(result.code ?? result.reason)          // the note stayed here
+}
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+const props = defineProps<{ handoff: Handoff }>()
+
+const store = notesLocalStore()
+const notes = createNotes({ handoff: props.handoff, name: 'Desk', store, preview: (note) => notePreview(note) })
+void store.adopt(notes)                                        // takes back the notes of closed tabs
+onUnmounted(() => notes.destroy())
+
+const layer = useTemplateRef<InstanceType<typeof MNotes>>('layer')
+</script>
+
+<template>
+  <MHandoff :handoff="handoff" :band="false">
+    <MNotes ref="layer" :notes="notes" :handoff="handoff" />
+    <!-- a "new note" button next to the handoff handle -->
+    <MHandoffBar :handoff="handoff" :notes="notes" expand="right" @note="(n) => layer?.focus(n.id)" />
+  </MHandoff>
+</template>
+```
+
+</details>
+<!-- /example -->
+
+- **A note** is `{ id, text, strokes, at, pinned, page, author, from, t }`. `text` is plain text, never HTML (control
+  characters other than line breaks and tabs are removed). `at` is the top-left corner as shares of the host; keep the note
+  whole in view when you draw it. `stroke(id, [x0, y0, x1, y1…])` draws, in 0..1 of the note's box.
+- **Pinning.** `pin(id, page?)` sticks a note, on a page of your app if you pass one. A pinned note does not move, and
+  sending it sends a copy. `create({ page })` makes one already pinned.
+- **Sending** takes one screen or several and resolves with one result per screen. A move removes the note once every screen
+  answered, if at least one confirmed (several screens each get a copy first). It stays with `mode: 'copy'`, when pinned, or
+  when it was edited or drawn on while on its way. Further sends wait their turn.
+- **Receiving.** A new note lands near the middle. One sent back keeps its id: text and strokes are replaced, place, pin,
+  page and author are kept.
+- **Refusing.** `canReceive(note, ctx)` refuses what you do not want; `accept` of the handoff still decides who may send.
+  The sender keeps the note and reads `code`: `invalid` (including a note over the limits below), `refused`, `sender-limit`
+  or `limit` (30 notes there already). The source's `transfer` event and `spatial.end` carry it too, and screens of
+  0.9.0-rc.12 give it as well. Without a `code`, the reason is a timeout, a screen that left, or another failure.
+- **Reply.** `reply(id)` sends it back to whoever sent it: that peer while it is online, else the only screen with the same
+  name (a peer id does not survive a reload). Otherwise, or for a note made here, `no-target`.
+- **Keeping.** `store.load()` is read once and `save(data)` called after each change. Errors are logged and damaged entries
+  left out. `restore(data)` takes what another tab wrote, without saving back.
+
+A note can also be dragged to an edge. `aim(id)` names the note the next transfer carries, and `notes.view` is the view to
+give the spatial controller. The `preview(note)` option gives the picture shown on the target meanwhile (a `data:image/`
+URL of at most 64 KB).
+
+<!-- example: handoff/notes-drag -->
+```ts
+// The header of a note is dragged to a neighbouring screen
+header.onpointerdown = (e) => {
+  const mode = notes.aim(noteId)                               // 'move', or 'copy' when the note is pinned
+  if (mode && spatial.start(at(e), { view: notes.view, mode })) header.setPointerCapture(e.pointerId)
+}
+header.onpointermove = (e) => spatial.move(at(e))
+header.onpointerup = async (e) => {
+  await spatial.end(at(e))
+  notes.aim(null)
+}
+header.onpointercancel = () => {
+  spatial.cancel()
+  notes.aim(null)
+}
+```
+<!-- /example -->
+
+Open [`examples/notes/`](../examples/notes/) in two tabs.
+
+### Cursor crossing (experimental)
+
+The mouse of one screen goes on to the neighbouring screen of the plan, and hovers, clicks, drags and scrolls there as a
+guest cursor. Each screen keeps its own view. It is mouse only: the keyboard is not sent.
+
+> [!NOTE]
+> Experimental, under the npm tag `next`.
+
+<!-- example: handoff/crossing -->
+```ts
+import { createCursorCrossing, attachCursorCrossing } from 'gesture-os/handoff'
+
+// Every screen runs this: it sends its own mouse out and receives the others'
+const crossing = createCursorCrossing({
+  transport, spatial,
+  size: () => ({ width: innerWidth, height: innerHeight }),
+})
+const binding = attachCursorCrossing(crossing)                 // the DOM side: mouse, Pointer Lock, guest events
+
+crossing.on('edge', drawHint)                                  // the mouse is against an edge that leads out
+crossing.on('away', (away) => showAway(away?.name ?? null))    // it is on another screen
+crossing.on('guest', () => drawCursors(crossing.guests()))     // other people's cursors on this screen
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+const props = defineProps<{ transport: Transport; spatial: HandoffSpatial }>()
+
+const crossing = createCursorCrossing({
+  transport: props.transport,
+  spatial: props.spatial,
+  size: () => ({ width: innerWidth, height: innerHeight }),
+})
+const binding = attachCursorCrossing(crossing)
+onUnmounted(() => {
+  binding.destroy()
+  crossing.destroy()
+})
+</script>
+
+<template>
+  <!-- the guests' cursors, the hint at the edge and the notice while the mouse is away -->
+  <MCrossing :crossing="crossing" />
+</template>
+```
+
+</details>
+<!-- /example -->
+
+- **Leaving.** Hold the mouse for 150 ms against an edge that leads to an online screen of the plan, with no button down.
+  The mouse is then captured (Pointer Lock), the other screen is asked, and your movements drive the guest cursor.
+- **Coming back.** Push the guest cursor 30 px against the edge it came through, press Escape, or call `back()`. The other
+  screen can send it home with `dismiss()`.
+- **Make the window full screen (or kiosk).** In a smaller window the mouse leaves the page instead of crossing.
+- The browser may refuse the capture without a recent click. The state is then `blocked`: say "click to cross". That click
+  crosses and reaches nothing else. No click is needed after coming back by the edge; one is after Escape. This depends on
+  the browser.
+- Without Pointer Lock (`binding.supported` is false) nothing leaves, and guests are still received.
+- If you draw the guests' cursors yourself, give them `pointer-events: none`.
+- While away, your mouse events do not reach your page (`mute`). Your keyboard still types in it; Escape releases.
+- **Who may enter.** By default only your own screens (`accept`). Whoever you let in can click anything on your screen: widen
+  it only for people you would hand your mouse to. `send: false` keeps your own cursor at home.
+- A guest cannot open a native `select`, type in a field, click inside an iframe, trigger real `:hover` or `:active` styles
+  (style `[data-gos-air]` too) or do anything that needs a user gesture. If your code calls `el.setPointerCapture`, use
+  `capturePointer` instead. All of these come from the [air pointer](virtual-pointer.md#on-the-page-the-air-pointer).
+
+It was checked in two windows of one Chromium on a virtual display, with a real mouse under Pointer Lock. Other browsers, two
+physical screens, a touchpad, a network transport and a refused first crossing have not been tried. The page is
+[`examples/crossing/`](../examples/crossing/).
+
+## Complete example
+
+One app with a document card: relay, saved plan and notes, pairing, windows, a question for other accounts, errors, and the
+experimental crossing.
+
+<!-- example: handoff/complete -->
+```ts
+import {
+  createHandoff, createHandoffSpatial, createNotes, createCursorCrossing, attachCursorCrossing,
+  relayTransport, trackHandoffSpatial, trackWindowPlacement, watchEdgeEntries,
+} from 'gesture-os/handoff'
+import { createCommands, attachKeys } from 'gesture-os'
+
+// Stable ids: `device` per window, `desktop` shared by the windows of this browser
+const keep = (storage: Storage, key: string) => {
+  const value = storage.getItem(key) ?? crypto.randomUUID()
+  storage.setItem(key, value)
+  return value
+}
+const device = keep(sessionStorage, 'device')
+const desktop = keep(localStorage, 'desktop')
+const stored = (key: string) => ({
+  load: () => JSON.parse(localStorage.getItem(key) ?? 'null'),
+  save: (value: unknown) => localStorage.setItem(key, JSON.stringify(value)),
+})
+const size = () => ({ width: host.clientWidth, height: host.clientHeight })
+
+const transport = relayTransport('/api/gos', { name: document.title })
+const os = createCommands({ bindings: { 'handoff.throwRight': ['key:Mod+Alt+ArrowRight'] } })
+attachKeys(window, os)
+
+const handoff = createHandoff({
+  transport, os, size, timeoutMs: 30_000,
+  accept: (offer) => offer.peer.kind === 'own' || ui.ask(`Take the ${offer.kind} from ${offer.peer.name}?`),
+})
+handoff.register(card, {
+  kind: 'doc',
+  serialize: () => doc.export(),
+  hydrate: (content) => doc.import(content),                   // check what another account sends
+  close: () => doc.clear(),
+})
+handoff.on('transfer', (t) => {
+  if (t.phase === 'failed') ui.toast(`Not sent: ${t.message ?? t.reason}`)
+})
+
+// Screens side by side: the plan, the edges, pairing, the windows of this computer
+const spatial = createHandoffSpatial({
+  handoff, transport, os, device, desktop, size,
+  store: stored('screens'),
+  neighbours: { reach: 'direction' },
+})
+trackHandoffSpatial(host, spatial)
+watchEdgeEntries(host, spatial)
+trackWindowPlacement(spatial)
+spatial.on('pairing', async (e) => {
+  if (e.phase !== 'proposed') return
+  if (await ui.ask(`Place ${e.to.name} on the ${e.edge} of ${e.from.name}?`)) spatial.acceptPairing(e.id)
+  else spatial.declinePairing(e.id)
+})
+
+// The view is dragged by its card
+const at = (e: PointerEvent) => {
+  const r = host.getBoundingClientRect()
+  return { x: e.clientX - r.left, y: e.clientY - r.top }
+}
+card.style.touchAction = 'none'
+card.onpointerdown = (e) => { if (spatial.start(at(e))) card.setPointerCapture(e.pointerId) }
+card.onpointermove = (e) => spatial.move(at(e))
+card.onpointerup = (e) => void spatial.end(at(e))
+card.onpointercancel = () => spatial.cancel()
+
+// Notes and the cursor crossing use the same handoff, transport and plan (both only under `next`)
+const notes = createNotes({ handoff, name: document.title, store: stored('notes') })
+notes.on('change', ui.notes)
+const crossing = createCursorCrossing({ transport, spatial, size: () => ({ width: innerWidth, height: innerHeight }) })
+attachCursorCrossing(crossing)
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import {
+  attachCursorCrossing, createCursorCrossing, createHandoff, createHandoffSpatial, createNotes,
+  relayTransport, snap, trackWindowPlacement, watchEdgeEntries, type Arrangement,
+} from 'gesture-os/handoff'
+import { createCommands, attachKeys } from 'gesture-os'
+import {
+  MBridgeDialog, MBridgeRequests, MCrossing, MHandoff, MHandoffBar, MHandoffPlacement, MHandoffSpatial,
+} from 'mastok/handoff'
+import { MNotes, notePreview, notesLocalStore } from 'mastok/notes'
+
+const keep = (storage: Storage, key: string) => {
+  const value = storage.getItem(key) ?? crypto.randomUUID()
+  storage.setItem(key, value)
+  return value
+}
+const screen = useTemplateRef<InstanceType<typeof MHandoffSpatial>>('screen')
+const layer = useTemplateRef<InstanceType<typeof MNotes>>('layer')
+const view = useTemplateRef<HTMLElement>('view')
+const host = () => screen.value?.host ?? null
+const size = () => ({ width: host()?.clientWidth ?? innerWidth, height: host()?.clientHeight ?? innerHeight })
+
+const text = ref(localStorage.getItem('text') ?? '')
+const bridging = ref(false)
+const placing = ref(false)
+
+const transport = relayTransport('/api/gos', { name: document.title })
+const os = createCommands({ bindings: { 'handoff.throwRight': ['key:Mod+Alt+ArrowRight'] } })
+const keys = attachKeys(window, os)
+const handoff = createHandoff({
+  transport, os, size, timeoutMs: 30_000,
+  accept: (offer) => offer.peer.kind === 'own' || confirm(`Take the ${offer.kind} from ${offer.peer.name}?`),
+})
+const spatial = createHandoffSpatial({
+  handoff, transport, os, size,
+  device: keep(sessionStorage, 'device'),
+  desktop: keep(localStorage, 'desktop'),
+  neighbours: { reach: 'direction' },
+  store: {
+    load: () => JSON.parse(localStorage.getItem('screens') ?? 'null') as Arrangement | null,
+    save: (plan) => localStorage.setItem('screens', JSON.stringify(plan)),
+  },
+})
+const stopWindows = trackWindowPlacement(spatial)
+const store = notesLocalStore()
+const notes = createNotes({ handoff, name: document.title, store, preview: (note) => notePreview(note) })
+void store.adopt(notes)
+const crossing = createCursorCrossing({ transport, spatial, size: () => ({ width: innerWidth, height: innerHeight }) })
+const binding = attachCursorCrossing(crossing)
+
+const saveText = () => localStorage.setItem('text', text.value)
+
+onMounted(() => handoff.register(view.value!, {
+  kind: 'doc',
+  serialize: () => text.value,
+  hydrate: (content) => { text.value = String(content); saveText() },
+  close: () => { text.value = ''; localStorage.removeItem('text') },
+}))
+onUnmounted(() => {
+  binding.destroy()
+  crossing.destroy()
+  notes.destroy()
+  stopWindows()
+  spatial.destroy()
+  handoff.destroy()
+  keys()
+  os.destroy()
+  transport.close()
+})
+</script>
+
+<template>
+  <button @click="bridging = true">Connect another account</button>
+  <button @click="placing = !placing">Place the screens</button>
+  <MHandoffPlacement v-if="placing" :spatial="spatial" :snap="snap" />
+
+  <MHandoff :handoff="handoff" :band="false">
+    <MHandoffSpatial ref="screen" :handoff="handoff" :spatial="spatial" :entries="watchEdgeEntries">
+      <textarea ref="view" v-model="text" @change="saveText" />
+      <MNotes ref="layer" :notes="notes" :handoff="handoff" />
+      <MHandoffBar
+        :handoff="handoff" :spatial="spatial" :host="host" :notes="notes" expand="right"
+        @note="(n) => layer?.focus(n.id)"
+      />
+    </MHandoffSpatial>
+  </MHandoff>
+
+  <MBridgeDialog v-model="bridging" :bridge="transport.bridge" />
+  <MBridgeRequests :bridge="transport.bridge" />
+  <MCrossing :crossing="crossing" />
+</template>
+```
+
+</details>
+<!-- /example -->
+
+## With Mastok
+
+[Mastok](https://mastok.gesture-os.com/) draws what this library only reports.
+
+| Component | What it draws and does |
+| --- | --- |
+| [`MHandoff`](https://mastok.gesture-os.com/) | A chip per target (move or copy) and notices for what was sent, received or failed |
+| [`MHandoffBar`](https://mastok.gesture-os.com/) | A handle to drag the view, the move / copy choice and the targets; with `spatial` and `host`, the handle drags to edges; with `notes`, a new-note button |
+| [`MHandoffSpatial`](https://mastok.gesture-os.com/) | The lit edge, the card coming in, the landing and the pairing question |
+| [`MHandoffPlacement`](https://mastok.gesture-os.com/) | The plan of screens, dragged into place |
+| [`MHandoffRipple`](https://mastok.gesture-os.com/) | A ripple from the point or edge where something left or arrived |
+| [`MBridgePanel`, `MBridgeDialog`, `MBridgeRequests`](https://mastok.gesture-os.com/) | Showing and typing a code, nearby screens, and the request to answer |
+| [`MNotes`](https://mastok.gesture-os.com/) (`mastok/notes`) | The notes: moving, drawing, pinning, sending, replying |
+| [`MCrossing`](https://mastok.gesture-os.com/) | The guest cursors, the hint at the edge and the notice while away |
+
+The components come from `mastok/handoff` unless said otherwise. You still create the controllers, register your views and
+decide who is accepted.
+
+## Reference
+
+### `createHandoff(options)`
+
+| Option | Default | |
+| --- | --- | --- |
+| `transport` | required | The link to the other screens |
+| `os`, `layout`, `panels` | none | Parts that travel: `snapshot()` / `restore()` |
+| `commands` | `os` if it has `command` | Where `handoff.send` (`{ to?, mode? }`), `handoff.copy` and `handoff.cancel` register |
+| `accept(offer)` | `own` and `bridge` peers | `offer`: `{ id, mode, peer, kind, state, via? }`; may be async |
+| `size()` | none | Size of the view, put in the state |
+| `timeoutMs` | 8000 | Wait for the other screen's answer |
+| `now`, `setTimer`, `clearTimer` | platform | For tests |
+
+| Method | |
+| --- | --- |
+| `register(key, view)` | Declares a view; returns the unregister function. A view without `kind` throws |
+| `targets(view?)` | `{ id, name, kind, kinds, meta? }[]`; `view` is a registered key |
+| `send(id, { mode, view, via, id })` | Resolves a result; `mode` is `'move'` by default |
+| `copy(id, { view })` | `send` with `mode: 'copy'` |
+| `cancel(transferId?)` | Cancels one transfer, or all |
+| `view(key?)` | The registered view, or the one taken by default, or `null` |
+| `capture(view?, ctx?)` | The state without sending; throws when no view can be taken |
+| `apply(state, { mode, source, view })` | Puts a state back; throws on something that is not a state, or with no view for its kind |
+| `on(event, fn)` | Returns unsubscribe |
+| `destroy()` | Cancels and unsubscribes. The transport stays open |
+
+| View field | |
+| --- | --- |
+| `kind` | What the content is; a screen only receives the kinds it registered (the first registered view of the kind takes it) |
+| `serialize({ mode, target })` | The content, as JSON; may be async |
+| `hydrate(content, { mode, source, state, via? })` | Receives it; throwing refuses the transfer with `failed` and the error's message |
+| `close({ target, id })` | Source, after a confirmed move |
+| `parts` | `true` (default), `false`, or a list of `'settings'`, `'layout'`, `'panels'` |
+| `implicit` | `false`: only used when named |
+| `preview()` | A `data:image/` URL of at most 64 KB, shown on the target during a drag |
+| `refusalCode(message)` | Names the other screen's refusal |
+
+| Event | When | Handler gets |
+| --- | --- | --- |
+| `targets` | Either target list changed | The default list |
+| `transfer` | Each change, on both sides | `{ id, role: 'source' \| 'target', mode, peer, kind, phase, reason?, message?, code?, via? }`; `phase`: `offering` (source), `receiving` (target), `done`, `failed`, `cancelled` (source) |
+| `received` | Target, after the view is applied | `{ id, mode, peer, kind, state, via? }` |
+| `sent` | Source, after the other screen confirmed (after `close()`) | `{ id, mode, peer, kind }` |
+
+A result is `{ ok: true, id, mode }` or `{ ok: false, id, reason, message?, code? }`. `message` is free text, possibly
+technical. `reason` is one of `no-view`, `no-target` (not a target, or it left), `unsupported-kind`, `busy`, `refused`,
+`timeout`, `cancelled`, `failed`, `too-big` (over `transport.maxBytes`, or not JSON). The state is
+`{ v: 1, kind, content, settings, layout, panels, size }`.
+
+### `createHandoffSpatial(options)`
+
+| Option | Default | |
+| --- | --- | --- |
+| `handoff`, `transport` | required | |
+| `device` | required | This screen's id, kept across reloads |
+| `size()` | required | Size of the view host in px; drag positions are relative to it |
+| `store` | none | `{ load(), save(plan) }`, may be async |
+| `neighbours` | `{ gap: 30, reach: 'touch', corner: 0.25 }` | Which screens an edge leads to |
+| `edgeZone` | 72 | px from an edge where aiming starts |
+| `flingSpeed` | 1.2 | px/ms that counts as a throw |
+| `previewHz` | 30 | Previews sent to the target per second, at most |
+| `sizeMm()` | `approxSizeMm(size())` | This screen's real size, sent when pairing |
+| `desktop` | none | Same key for the windows of one computer (128 characters at most) |
+| `autoAccept` | `false` | Apply a pairing without asking |
+| `pairWindow` / `pairTtl` | 2500 / 15000 ms | |
+| `commands`, `os` | `os` if it has `command` | Where `handoff.throw*` register |
+| `now`, `setTimer`, `clearTimer` | platform | For tests |
+
+| Method | |
+| --- | --- |
+| `arrangement()`, `setArrangement(plan)` | The plan; setting saves it and sends it to your screens (an invalid one is ignored) |
+| `place(rect, device?)`, `unplace(device?)` | One screen, this one by default |
+| `screens()` | `{ device, peer, name, placed, self, desktop }[]`: placed ones, and online ones not placed yet |
+| `neighbours()` | This screen's, with `peer: null` when offline (not a drop target) |
+| `start(at, { view, mode, aim })` | Starts a drag; `false` if one is on or no view can be taken |
+| `move(at, { mode, aim })`, `cancel()` | |
+| `end(at?)` | Resolves the transfer result, or `null` when nothing was sent |
+| `throwTo(edge, { pos, mode, view })` | Sends without a drag |
+| `aim`, `pairing`, `desktop` | Current values, or `null` |
+| `entered({ edge, pos })` | The other half of a pairing drag |
+| `acceptPairing(id)`, `declinePairing(id)` | `false` when `id` is not the current proposal |
+| `on(event, fn)`, `destroy()` | |
+
+| Event | When | Handler gets |
+| --- | --- | --- |
+| `arrangement` | The plan changed | `Arrangement` |
+| `screens` | A screen came, left or moved | `ScreenInfo[]` |
+| `aim` | Each move of a drag, or a throw | `{ at, edge, pos, progress, target, mode, velocity }` or `null`; `progress` 0 to 1 at the edge |
+| `incoming` | Another screen drags a card here | `{ id, from, edge, pos, progress, mode, kind, image }`, `edge` being mine; `null` when it left, was dropped, or 2 s without news |
+| `drop` | End of every drag or throw | `{ result, aim, velocity }` |
+| `pairing` | A pairing gesture | `exit`: `{ id, edge, pos }`; `proposed`, `accepted`, `declined`, `expired`: `{ id, from, to, edge, entryEdge, rects, moves }`, `from` and `to` being `{ device, peer, name }`, `rects` in mm |
+| `destroy` | `destroy()` | `null` |
+
+The commands are `handoff.throw` (`{ edge, pos?, mode?, view? }`, or `direction: 'left' | 'right'` instead of `edge`;
+`pos` 0.5 by default), `handoff.throwCopy`, and `handoff.throwLeft`, `throwRight`, `throwTop`, `throwBottom` with their
+`throwCopyLeft`… forms.
+
+### The plan and DOM helpers
+
+The plan is `{ v: 1, t, screens: { [device]: { x, y, width, height } } }` in millimetres, origin top left, y down.
+
+| Export | |
+| --- | --- |
+| `place(plan, device, rect, now)`, `unplace(plan, device, now)` | A new plan |
+| `neighbours(plan, device, opts)` | `{ device, edge, from, to, map(pos) }[]`: the span of my edge that touches, and my position mapped to theirs |
+| `neighbourAt(plan, device, edge, pos, opts?)` | The one at that point, if any |
+| `snap(plan, device, rect, { within: 25 })` | Aligns with or touches nearby screens, never overlaps |
+| `approxSizeMm(width, height, { ppi: 96 })` | Pixels to millimetres |
+| `readArrangement(value)` | The plan in a value from a network or a storage, bounded, or `null` |
+| `isArrangement(value)` | Whether it is one |
+| `emptyArrangement()`, `opposite(edge)`, `MAX_SCREENS` | 64 screens at most |
+| `pairPlacement(plan, { from, to })` | `{ rects, moves }`; each side is `{ device, edge, pos, mm }` |
+| `validMm`, `MAX_SCREEN_MM` | Bounds a size in mm (10 000) |
+| `trackHandoffSpatial(el, spatial)` | Writes the attributes below; returns cleanup |
+| `watchEdgeEntries(el, spatial, { edgeZone: 72, inward: 6 })` | Passive pointer listeners for pairing |
+| `windowPlacement(win?, { ppi, content: true })` | A window's rectangle in mm, or `null` |
+| `trackWindowPlacement(spatial, { win, intervalMs: 1000, tolerance: 4, ppi, content })` | Follows this window; returns stop |
+| `bridgeLink(baseUrl, code)` | `<base>#gos-bridge=CODE`; throws on a bad code |
+| `readBridgeCode(text)` | The code typed (any case, spaces, dashes) or in a link, or `null` |
+| `MAX_PREVIEW_IMAGE` | 64 × 1024 |
+
+| Attribute or property of `trackHandoffSpatial` | |
+| --- | --- |
+| `data-gos-handoff` | `idle`, `aiming`, `incoming` |
+| `data-gos-handoff-edge`, `data-gos-handoff-mode` | The edge, `move` or `copy` |
+| `--gos-handoff-progress`, `--gos-handoff-pos` | 0 to 1 |
+| `--gos-handoff-x`, `--gos-handoff-y` | The pointer in px, while aiming |
+| `--gos-handoff-vx`, `--gos-handoff-vy` | px/ms |
+
+### `createNotes(options)`
+
+Options: `handoff` (required), `name` (author shown elsewhere), `store`, `canReceive(note, ctx)`, `preview(note)`, `now`,
+`newId`.
+
+| Method | |
+| --- | --- |
+| `list()`, `get(id)` | The notes; `list()` is the same array until it changes |
+| `create({ text, at, page })` | The note, or `null` |
+| `edit(id, { text })`, `move(id, at)`, `close(id)` | `move` is `false` while pinned |
+| `stroke(id, points)`, `undoStroke(id)`, `clearStrokes(id)` | At least two points |
+| `pin(id, page?)`, `unpin(id)` | |
+| `targets()` | Screens that accept notes |
+| `send(id, to \| to[], { mode })`, `reply(id)` | Results with `to`, `note` and, when refused, `code` |
+| `view`, `aim(id)` | For a drag: `'move'`, `'copy'` when pinned, `null` if unknown; `aim(null)` clears |
+| `snapshot()`, `restore(data)` | What `save` gets, and its reverse |
+| `on(event, fn)`, `destroy()` | |
+
+| Event | Handler gets |
+| --- | --- |
+| `change` | The notes |
+| `received` | `{ note, from, via?, updated }` |
+| `sent` | `{ note, to, mode }`, one per screen, dragged notes included |
+| `refused` | `{ from, reason }`: `invalid`, `refused`, `sender-limit`, `limit` |
+
+`NOTE_LIMITS`: 1000 characters (code points), 200 strokes and 4000 points per note, 30 notes a screen, 3 notes received from
+one sender and still here (an update does not count), author names of 80 and page ids of 128 characters. A note received
+over a limit is refused, not cut. `NOTE_KIND` is `'note'`.
+
+### `createCursorCrossing(options)`
+
+| Option | Default | |
+| --- | --- | --- |
+| `transport`, `spatial`, `size()` | required | `size`: this viewport in px |
+| `enabled`, `send` | `true` | Everything; my own cursor leaving |
+| `accept` | own screens | `false`, or `(peer) => boolean` |
+| `name`, `color` | the transport's name, a colour from its id | On the other screen |
+| `edgeZone` / `trigger` / `dwell` | 48 px / 2 px / 150 ms | Where the hint starts, what counts as against the edge, how long |
+| `rearm` | 12 px | To come back from the edge before crossing again |
+| `speed` / `inset` | 1 / 6 px | Guest movement per px; where it appears |
+| `push` | 30 px | Against the entry edge to go back (not counted with a button held, or for a drag along the edge) |
+| `hz` | 50 | Moves sent per second, at most |
+| `askTimeout` / `guestTtl` | 1500 / 6000 ms | Waiting for an answer; removing a silent guest |
+| `maxGuests` | 8 | One cursor per screen |
+| `busy()` | none | `true` while the crossing must wait (a drag of yours; a view being dragged already waits) |
+| `now`, `setTimer`, `clearTimer` | platform | For tests |
+
+`attachCursorCrossing(crossing, options)` returns `{ supported, locked, pointerOf(id), destroy() }`. Options: `window`,
+`document`, `lock` (the element locked, the document by default), `air(guest)` (options of the guest's air pointer), `wheel`
+(`true`: guests scroll), `mute` (`true`). Destroying the crossing destroys the binding, not the reverse. Guests skip
+`[data-gos-no-air]`.
+
+| State | |
+| --- | --- |
+| `idle` | Nothing near |
+| `near` | In the zone of an edge that leads out |
+| `ready` | The dwell is over: capture the mouse, then `start()` |
+| `blocked` | The capture was refused; a click is needed |
+| `asking` | The other screen is being asked |
+| `away` | The cursor is there |
+
+| Method or property | |
+| --- | --- |
+| `state`, `edge`, `away`, `dwell`, `enabled`, `enable(on)` | |
+| `hover(at, { pressed })`, `start()`, `block()` | Leaving, when you drive it without the binder |
+| `move(dx, dy)`, `down({ button, mods })`, `up()`, `wheel(dx, dy)`, `back()` | While asking or away |
+| `guests()`, `dismiss(id?)` | `{ id, peer, name, color, edge, x, y, down, button }[]` |
+| `on(event, fn)`, `destroy()` | |
+
+| Event | Handler gets |
+| --- | --- |
+| `state` | `{ state, was }` |
+| `edge` | `{ edge, pos, progress, against, dwelling, target }` or `null`; draw a filling line from `dwelling` |
+| `ready` | The edge |
+| `away` | `{ id, peer, name, device, edge, pos }` or `null` |
+| `end` | `{ reason, away }`: `back`, `returned`, `refused`, `timeout`, `gone`, `off` |
+| `guests` | The list, when someone comes or leaves (not on moves) |
+| `guest` | `{ type, guest }`: `enter`, `move`, `up`; `down` adds `button`, `mods`; `wheel` adds `dx`, `dy`; `leave` adds `reason` (`left`, `returned`, `dismissed`, `gone`, `timeout`, `off`) |
+| `destroy` | `null` |
+
+It talks on the `cursor` channel of the transport (`CHANNEL_CURSOR`).
+
+### Types
+
+`Handoff`, `HandoffOptions`, `HandoffView`, `HandoffPart`, `HandoffState`, `HandoffMode`, `HandoffEvents`, `Part`, `Target`,
+`IncomingOffer`, `TransferResult`, `TransferEvent`, `TransferPhase`, `FailReason`, `Via`, `SerializeContext`,
+`HydrateContext`; `HandoffSpatial`, `SpatialOptions`, `SpatialEvents`, `ScreenInfo`, `SpatialNeighbour`, `Aim`, `Incoming`,
+`DropEvent`, `ArrangementStore`, `PairingEvent`, `PairingProposal`; `Arrangement`, `PlacedScreen`, `Edge`, `Neighbour`,
+`NeighbourOptions`; `Note`, `NoteStroke`, `Notes`, `NotesOptions`, `NotesStore`, `NotesEvents`, `NoteSendResult`,
+`NoteRefusal`; `CursorCrossing`, `CrossingOptions`, `CrossingState`, `CrossingEvents`, `CrossingEdge`, `CrossingAway`,
+`CrossingGuest`, `GuestEvent`, `CrossingBinding`.
+
+The transports are re-exported from `gesture-os/handoff` too: `createMemoryHub()` (in one process, for tests and demos),
+`broadcastTransport()` (the tabs and windows of one browser; a closed or crashed tab leaves the list), `relayTransport()`
+(other devices, through your server), `socketTransport()` (fast links on a local network through a hub you run, without accounts, [Socket link](relay.md#socket-link))
+and `directTransport()` (a [direct path](relay.md#direct-path)). The wire protocol is in [SPEC.md](../SPEC.md).
+
+The same reference in the browser: [gesture-os.com/docs/#/handoff](https://gesture-os.com/docs/#/handoff).
+
+## Rules and limits
+
+- The receiving screen needs a view of the same `kind` registered, or it is not a target.
+- What arrives comes from a network: check it in `hydrate`, above all from a bridge. Your server, not the page, decides
+  who is on your account.
+- On a move the order is `close()`, `sent`, `transfer` done, then the promise resolves. On the target: `transfer`
+  receiving, `hydrate`, the parts, `transfer` done, `received`.
+- A retried offer is confirmed again and applied once (the last 64 are remembered).
+- The library keeps nothing: the plan and the notes live in your stores, and a transfer is lost if the screen closes.
+- Screen rotation is not modelled, and the Window Management API is not used.
+- The cursor crossing does not send the keyboard.
 
 ---
 

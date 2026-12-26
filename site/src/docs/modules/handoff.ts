@@ -47,27 +47,44 @@ export default {
       names: ['bridgeLink', 'readBridgeCode'],
       guide: 'relay.md#bridges',
     },
+    {
+      title: { en: 'Notes', fr: 'Notes' },
+      names: ['createNotes', 'NOTE_KIND', 'NOTE_LIMITS'],
+      types: ['Note', 'NoteStroke', 'Notes', 'NotesOptions', 'NotesStore', 'NotesEvents', 'NoteSendResult', 'NoteRefusal'],
+      guide: 'handoff.md#notes',
+    },
+    {
+      title: { en: 'Cursor crossing (experimental)', fr: 'Passage du curseur (expérimental)' },
+      names: ['createCursorCrossing', 'attachCursorCrossing', 'CHANNEL_CURSOR'],
+      types: ['CursorCrossing', 'CrossingOptions', 'CrossingState', 'CrossingEvents', 'CrossingEdge', 'CrossingAway', 'CrossingGuest', 'CrossingEnd', 'GuestEvent', 'GuestLeave', 'CrossingBinding', 'AttachCrossingOptions'],
+      guide: 'handoff.md#cursor-crossing-experimental',
+    },
   ],
   notes: {
+    createNotes: {
+      summary: {
+        en: 'Keeps small notes of text and strokes on a screen and sends them to the other screens. Only under the npm tag next.',
+        fr: 'Garde sur un écran de petites notes de texte et de traits, et les envoie aux autres écrans. Seulement sous l’étiquette npm next.',
+      },
+      examples: [{ file: 'handoff/notes' }],
+      related: ['createHandoff', 'createHandoffSpatial'],
+      guide: 'handoff.md#notes',
+    },
+    createCursorCrossing: {
+      summary: {
+        en: 'Lets the mouse leave by an edge and act on the neighbouring screen as a guest cursor. Experimental, only under the npm tag next.',
+        fr: 'Laisse la souris sortir par un bord et agir sur l’écran voisin comme un curseur invité. Expérimental, seulement sous l’étiquette npm next.',
+      },
+      examples: [{ file: 'handoff/crossing' }],
+      related: ['createHandoffSpatial', 'attachCursorCrossing'],
+      guide: 'handoff.md#cursor-crossing-experimental',
+    },
     createHandoff: {
       summary: {
         en: 'Sends a view of your app to another screen, where it appears as a copy of the original. By default the source closes it once the other screen has confirmed; ask for a copy to keep it.',
         fr: 'Envoie une vue de votre application vers un autre écran, où elle apparaît à l’identique. Par défaut, l’écran de départ la ferme une fois la réception confirmée ; demandez une copie pour la garder.',
       },
-      examples: [{
-        code: `import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
-
-const handoff = createHandoff({ transport: broadcastTransport({ name: 'Tablet' }), layout, panels })
-handoff.register(boardEl, {
-  kind: 'board',
-  serialize: () => board.toJSON(),
-  hydrate: (content) => board.load(content),
-})
-
-const [first] = handoff.targets()
-const result = await handoff.copy(first.id)
-if (!result.ok) showError(result.reason)`,
-      }],
+      examples: [{ file: 'handoff/parts' }],
       related: ['createHandoffSpatial', 'broadcastTransport', 'relayTransport', 'createCommands'],
       guide: 'handoff.md#handoff',
     },
@@ -76,20 +93,7 @@ if (!result.ok) showError(result.reason)`,
         en: 'Lets a person place their devices on a plan, then drag or throw a view off an edge to the neighbour, which shows it coming in. It gives positions and progress; your interface draws.',
         fr: 'Permet à la personne de placer ses appareils sur un plan, puis de tirer ou lancer une vue hors d’un bord vers le voisin, qui la voit arriver. Il donne positions et progression ; le dessin reste à votre interface.',
       },
-      examples: [{
-        code: `import { createHandoffSpatial, approxSizeMm } from 'gesture-os/handoff'
-
-const spatial = createHandoffSpatial({
-  handoff, transport,
-  device: 'studio-laptop', // stable id, kept by your app
-  size: () => ({ width: innerWidth, height: innerHeight }),
-})
-spatial.place({ x: 0, y: 0, ...approxSizeMm(innerWidth, innerHeight) })
-spatial.place({ x: 330, y: 40, width: 70, height: 150 }, 'phone')
-
-spatial.start({ x: 40, y: 200 }) // then move() while dragging
-void spatial.end({ x: innerWidth - 4, y: 200 })`,
-      }],
+      examples: [{ file: 'handoff/edges' }],
       related: ['createHandoff', 'trackHandoffSpatial', 'watchEdgeEntries', 'trackWindowPlacement', 'place'],
       guide: 'handoff.md#placing-devices-and-dragging-to-an-edge',
     },
@@ -112,16 +116,7 @@ const stop = trackHandoffSpatial(host, spatial)
         en: 'Notices a pointer or finger coming in through an edge of an element. Together with a drag that just left another screen, this proposes how the two screens sit side by side.',
         fr: 'Repère un pointeur ou un doigt qui entre par le bord d’un élément. Avec un glissement tout juste sorti d’un autre écran, cela propose comment les deux écrans se placent côte à côte.',
       },
-      examples: [{
-        code: `import { watchEdgeEntries } from 'gesture-os/handoff'
-
-watchEdgeEntries(host, spatial)
-spatial.on('pairing', (e) => {
-  if (e.phase === 'proposed') {
-    askPerson(() => spatial.acceptPairing(e.id), () => spatial.declinePairing(e.id))
-  }
-})`,
-      }],
+      examples: [{ file: 'handoff/pairing' }],
       related: ['createHandoffSpatial', 'pairPlacement', 'trackHandoffSpatial'],
       guide: 'handoff.md#pairing-by-dragging-across',
     },
@@ -130,15 +125,7 @@ spatial.on('pairing', (e) => {
         en: 'Places this browser window on the plan from where it sits on the desktop, and follows it when it moves. Useful when the screens are windows of one computer.',
         fr: 'Place cette fenêtre du navigateur sur le plan d’après sa position sur le bureau, et la suit quand elle bouge. Utile quand les écrans sont des fenêtres d’un même ordinateur.',
       },
-      examples: [{
-        code: `import { createHandoffSpatial, trackWindowPlacement } from 'gesture-os/handoff'
-
-const spatial = createHandoffSpatial({
-  handoff, transport, device, size,
-  desktop: localStorage.desktopId, // same value for the windows of one computer
-})
-const stop = trackWindowPlacement(spatial, { intervalMs: 1000 })`,
-      }],
+      examples: [{ file: 'handoff/windows' }],
       related: ['windowPlacement', 'createHandoffSpatial'],
       guide: 'handoff.md#windows-of-one-computer',
     },
@@ -147,12 +134,7 @@ const stop = trackWindowPlacement(spatial, { intervalMs: 1000 })`,
         en: 'Builds the link that carries a bridge code, for a QR code shown by the screen that wants to be reached. The library draws no QR code.',
         fr: 'Construit le lien qui porte un code de passerelle, à mettre dans un QR code affiché par l’écran qui veut être joint. La bibliothèque ne dessine pas de QR code.',
       },
-      examples: [{
-        code: `import { bridgeLink } from 'gesture-os/handoff'
-
-const offer = await link.bridge.offer()
-if (offer.ok) showQr(bridgeLink(location.href, offer.code))`,
-      }],
+      examples: [{ file: 'handoff/bridge' }],
       related: ['readBridgeCode', 'relayTransport'],
       guide: 'relay.md#bridges',
     },
@@ -161,12 +143,7 @@ if (offer.ok) showQr(bridgeLink(location.href, offer.code))`,
         en: 'Finds the bridge code in what a person typed or scanned: the code itself, with any case, spaces or dashes, or a link made by bridgeLink. Returns null when there is none.',
         fr: 'Retrouve le code de passerelle dans ce qu’une personne a tapé ou scanné : le code lui-même, quelles que soient la casse, les espaces et les tirets, ou un lien fait par bridgeLink. Rend null sinon.',
       },
-      examples: [{
-        code: `import { readBridgeCode } from 'gesture-os/handoff'
-
-const code = readBridgeCode(typed)
-const result = code && await link.bridge.join(code)`,
-      }],
+      examples: [{ file: 'handoff/bridge' }],
       related: ['bridgeLink', 'normalizeBridgeCode', 'relayTransport'],
       guide: 'relay.md#bridges',
     },

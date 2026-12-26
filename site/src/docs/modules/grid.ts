@@ -29,7 +29,7 @@ export default {
     },
     {
       title: { en: 'Editing a layout', fr: 'Modifier une disposition' },
-      guide: 'grid.md#the-model',
+      guide: 'grid.md#pure-geometry',
       names: ['resolveGrid', 'moveTile', 'resizeTile', 'placeTile', 'removeTile', 'firstFreeSpot', 'sanitizeGrid'],
       types: ['GridTile', 'GridLimits', 'SanitizeGridOptions'],
     },
@@ -61,36 +61,16 @@ export default {
         en: 'The controller of one grid: it reads the pointer, shows where tiles would land and tells you what the person did. You apply the change.',
         fr: 'Le contrôleur d’une grille : il lit le pointeur, montre où les tuiles iraient et vous dit ce que la personne a fait. C’est vous qui appliquez le changement.',
       },
-      examples: [{
-        code: `import { createGrid } from 'gesture-os/grid'
-
-const grid = createGrid({ limits: { columns: 4, rows: 12 }, tiles, keys: true })
-grid.setHost(document.querySelector('#board')!)
-grid.mount({ id: 'clock', root: tileEl, grip: gripEl, resize: cornerEl })
-
-grid.on('commit', ({ tiles: next }) => save(next))
-grid.on('select', ({ id, double }) => (double ? openSettings(id) : focus(id)))
-grid.on('refused', ({ id, reason, fresh }) => { if (fresh) flash(id, reason) })
-
-grid.moveTo('clock', 2, 0)   // the same rules as with the pointer`,
-      }],
+      examples: [{ file: 'grid/own-renderer' }],
       related: ['provideGrid', 'firstFreeSpot', 'sanitizeGrid', 'Grid'],
-      guide: 'grid.md#quick-start',
+      guide: 'grid.md#minimal',
     },
     sanitizeGrid: {
       summary: {
         en: 'Reads a layout you did not write, from a server or an old save: bad entries are dropped, sizes are brought within bounds and overlaps removed. It never throws.',
         fr: 'Lit une disposition venue d’ailleurs, d’un serveur ou d’un ancien enregistrement : les entrées incorrectes sont écartées, les tailles ramenées dans les bornes et les chevauchements supprimés. Ne lève jamais d’erreur.',
       },
-      examples: [{
-        code: `import { sanitizeGrid, type GridLimits } from 'gesture-os/grid'
-
-const limits: GridLimits = { columns: 6, rows: 12 }
-
-const tiles = sanitizeGrid(request.body, limits, {
-  accept: (id) => knownWidgets.has(id),
-})`,
-      }],
+      examples: [{ file: 'grid/server' }],
       related: ['resolveGrid', 'clampTile', 'createGrid'],
       guide: 'grid.md#on-the-server',
     },
@@ -152,15 +132,7 @@ const size = fitSize('clock', limits, 3, 5)   // { width: 3, height: 2 }`,
         en: 'Swaps columns and rows of a tile, so that one saved layout serves portrait and landscape. Applying it twice gives the tile back.',
         fr: 'Échange les colonnes et les lignes d’une tuile, pour qu’une seule disposition enregistrée serve en portrait et en paysage. L’appliquer deux fois redonne la tuile.',
       },
-      examples: [{
-        code: `import { transposed } from 'gesture-os/grid'
-
-const landscape = innerWidth > innerHeight
-grid.setLimits(landscape ? { columns: 12, rows: 6 } : { columns: 6, rows: 12 })
-grid.setTiles(landscape ? tiles.map(transposed) : tiles)
-
-grid.on('commit', ({ tiles: next }) => save(landscape ? next.map(transposed) : next))`,
-      }],
+      examples: [{ file: 'grid/orientation' }],
       related: ['transposedRange', 'createGrid'],
       guide: 'grid.md#portrait-and-landscape',
     },

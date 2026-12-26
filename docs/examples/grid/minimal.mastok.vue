@@ -19,18 +19,13 @@ grid.on('commit', ({ tiles: next }) => {
   grid.setTiles(next)
 })
 
+// MGridView draws the tiles; the grid reads the pointer on them
 const board = useTemplateRef('board')
 onMounted(() => {
   grid.setHost(board.value)
   grid.setGap(8)                                        // the same gap as MGridView
-  // MGridView draws the tiles and their handles, the grid reads the pointer on them
   for (const el of board.value!.querySelectorAll<HTMLElement>('[data-mhm-tile]')) {
-    grid.mount({
-      id: el.dataset.mhmTile!,
-      root: el,
-      grip: el.querySelector<HTMLElement>('[data-mhm-grip]')!,
-      resize: el.querySelector<HTMLElement>('[data-mhm-resize]')!,
-    })
+    grid.mount({ id: el.dataset.mhmTile!, root: el })
   }
 })
 onUnmounted(() => grid.destroy())
@@ -38,8 +33,12 @@ onUnmounted(() => grid.destroy())
 
 <template>
   <div ref="board" style="height: 480px">
-    <MGridView :tiles="preview ?? tiles" :limits="limits" gap="8px" edit :held="held">
+    <MGridView :tiles="preview ?? tiles" :limits="limits" gap="8px" :held="held">
       <template #tile="{ tile }">{{ tile.id }}</template>
     </MGridView>
   </div>
 </template>
+
+<style>
+[data-mhm-tile] { background: #8882; border-radius: 12px; cursor: grab; }
+</style>

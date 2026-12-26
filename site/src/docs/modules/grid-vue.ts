@@ -10,22 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'grid.md',
-  example: {
-    code: `import { ref } from 'vue'
-import { provideGrid } from 'gesture-os/grid/vue'
-import type { GridTile } from 'gesture-os/grid'
-
-const board = ref<HTMLElement | null>(null)
-const tiles = ref<GridTile[]>([{ id: 'clock', col: 0, row: 0, width: 2, height: 1 }])
-
-const grid = provideGrid({
-  tiles,
-  limits: { columns: 4, rows: 12 },
-  host: board,
-  cells: 'square',
-})
-grid.on('commit', ({ tiles: next }) => { tiles.value = next })`,
-  },
+  example: { file: 'grid/vue' },
   featured: ['provideGrid', 'useGridTile', 'useGrid'],
   groups: [
     {

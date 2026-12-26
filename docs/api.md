@@ -185,7 +185,7 @@ A grid of tiles: move, resize, push the others down, drop from a tray. [Guide](g
 | Export | Kind | |
 |---|---|---|
 | `createGrid(options)` | function → `Grid` | The headless controller: pointer, keyboard, edge scrolling, events. |
-| `createGridStage(host, grid, o?)` | function → undo | The default renderer: one element per tile, mounted and placed, commits applied. Options `tile`, `resize`, `apply`, `window`. [Guide](grid.md#the-default-renderer) |
+| `createGridStage(host, grid, o?)` | function → undo | The default renderer: one element per tile, mounted and placed, commits applied. Options `tile`, `resize`, `apply`, `window`. [Guide](grid.md#minimal) |
 | `resolveGridConfig(...layers)` · `checkGridConfig(layer)` · `DEFAULT_GRID` | config | Reads `layer.grid`. |
 | `resolveGrid(tiles, pinnedId, limits)` | function | No overlap: everything but the pinned tile goes down. |
 | `moveTile` · `resizeTile` · `placeTile` · `removeTile` | function | Edit a layout (a new array, or `null` when refused). |

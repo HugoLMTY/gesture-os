@@ -244,7 +244,7 @@ JSON). Its types come from `gesture-os/virtual`.
 | --- | --- | --- |
 | `resolveBindings(...layers)` / `checkBindings(layer)` | `gesture-os` | [`Bindings`](commands.md#api-reference) |
 | `resolvePanelsConfig(...layers)` / `checkPanelsConfig(layer)` | `gesture-os/panels` | [`PanelsConfig`](panels.md#api-reference) |
-| `resolveGridConfig(...layers)` / `checkGridConfig(layer)` | `gesture-os/grid` | [`GridConfig`](grid.md#api-reference) |
+| `resolveGridConfig(...layers)` / `checkGridConfig(layer)` | `gesture-os/grid` | [`GridConfig`](grid.md#config) |
 | `resolvePagesConfig(...layers)` / `checkPagesConfig(layer)` | `gesture-os/pages` | [`PagesConfig`](pages.md#api-reference) |
 | `resolveHandsConfig(...layers)` / `checkHandsConfig(layer)` | `gesture-os/hands` | [`HandsConfig`](hands.md#api-reference) |
 

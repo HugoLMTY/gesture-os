@@ -15,15 +15,9 @@ const spec = {
 const host = useTemplateRef<HTMLElement>('host')
 const layout = shallowRef<Layout>()
 
-const zones = layoutKeepOut(() => layout.value)
-let reading = false
 const panels = providePanels({
   autosave: false,
-  keepOut: (box) => {
-    if (reading) return []
-    reading = true
-    try { return zones(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout.value),
 })
 
 onMounted(() => {

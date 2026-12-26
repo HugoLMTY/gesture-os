@@ -155,8 +155,10 @@ export type PanelObstacleValue = boolean | PanelObstacleOptions | null | undefin
 
 const optionsOf = (v: PanelObstacleValue): PanelObstacleOptions | null =>
   v === false ? null : v === true || v === null || v === undefined ? {} : { ...v }
+/** Every option `markObstacle` reads: a change of any one marks the element again. */
+const obstacleKey = (o: PanelObstacleOptions) => JSON.stringify([o.gap, o.snap, o.pass])
 const sameOptions = (a: PanelObstacleOptions | null, b: PanelObstacleOptions | null) =>
-  a === b || (!!a && !!b && a.gap === b.gap && a.snap === b.snap)
+  a === b || (!!a && !!b && obstacleKey(a) === obstacleKey(b))
 
 /**
  * Marks an element of this component as an obstacle for every panels controller (`markObstacle`) while the ref is set
@@ -165,7 +167,7 @@ const sameOptions = (a: PanelObstacleOptions | null, b: PanelObstacleOptions | n
  */
 export function usePanelObstacle(el: Ref<HTMLElement | null | undefined>, options?: MaybeRefOrGetter<PanelObstacleValue>): void {
   const stop = watch(
-    [el, () => { const o = optionsOf(options === undefined ? undefined : toValue(options)); return o && JSON.stringify([o.gap, o.snap]) }],
+    [el, () => { const o = optionsOf(options === undefined ? undefined : toValue(options)); return o && obstacleKey(o) }],
     ([element], _old, onCleanup) => {
       const o = optionsOf(options === undefined ? undefined : toValue(options))
       if (!element || !o) return

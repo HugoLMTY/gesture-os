@@ -211,8 +211,8 @@ const inspector = useTemplateRef<InstanceType<typeof MFloat>>('inspector')
 </details>
 <!-- /example -->
 
-- A panel is never wider than its host: stored widths, resizes and `minWidth` are capped, and the `min-content` floor is
-  dropped when the content cannot fit. Give headers `min-width: 0` and an ellipsis.
+- A panel is never wider than its host: its `width`, stored widths, resizes and `minWidth` are capped, and the
+  `min-content` floor is dropped when the content cannot fit. A width that only your CSS sets is left to your CSS. Give headers `min-width: 0` and an ellipsis.
 - `'xy'` changes the height only after `resizeHeightPx` of vertical travel.
 - A collapsed panel resizes in width only and keeps its stored height. Keep the grip visible then; hide it when pinned.
 - `state.canGrow` (`{ right, bottom }`) tells whether it can still grow, to grey a button.

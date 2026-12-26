@@ -743,3 +743,37 @@ test('v1.1: touch2:tap opens the menu at the centre of the fingers (default menu
   assert.equal(core.menu.view()?.title, 'T')
   core.destroy()
 })
+
+test('confirm in a menu: confirming, closing and replacing tell the zone\'s subscribers it is no longer armed', async () => {
+  const r = rig({ zones: { bottom: { kind: 'dock', items: ['wipe'] } }, items: { ...spec().items, wipe: it('action', { label: 'Wipe', confirm: true, icon: 'x' }) } })
+  let drawn: boolean | undefined
+  r.core.subscribe((v) => { const e = v.zones[0].entries[0]; if (e.type === 'item') drawn = e.item.armed })
+  const arm = () => { r.core.menu.open({ at, target: piece }); r.core.menu.activate('wipe'); assert.equal(drawn, true) }
+  arm()
+  r.core.menu.activate('wipe')
+  assert.equal(drawn, false, 'confirmed')
+  arm()
+  r.core.menu.close()
+  assert.equal(drawn, false, 'closed')
+  arm()
+  r.core.menu.open({ at, target: null })
+  assert.equal(drawn, false, 'replaced')
+  arm()
+  r.state.gone = true
+  r.core.menu.close()
+  assert.equal(drawn, false)
+})
+
+test('default target through a captured pointer: the element under the pointer, not the one that captured it', () => {
+  const hit = (type: string) => ({ getAttribute: (n: string) => (n === 'data-gos-target' ? type : null) })
+  const piece1 = { closest: () => hit('piece') }
+  let under: unknown = piece1
+  // `attach` captures on the view: the pointerup that opens the menu has the view as its target
+  const view = { closest: () => null, contains: (n: unknown) => n === piece1, getRootNode: () => ({ elementFromPoint: () => under }) }
+  const r = rig()
+  r.core.menu.open({ at, native: { target: view, clientX: 40, clientY: 50 } })
+  assert.equal(r.core.menu.view()!.target?.type, 'piece')
+  under = { closest: () => hit('fil') }   // outside the view (an open menu over it): the native target keeps the say
+  r.core.menu.open({ at, native: { target: view, clientX: 40, clientY: 50 } })
+  assert.equal(r.core.menu.view()!.target, null)
+})

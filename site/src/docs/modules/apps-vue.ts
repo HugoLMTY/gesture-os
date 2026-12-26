@@ -10,21 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'apps.md',
-  example: {
-    code: `// the shell (script setup)
-import { elementBox } from 'gesture-os/apps'
-import { provideApps } from 'gesture-os/apps/vue'
-const apps = provideApps({ box: elementBox })
-apps.register({ id: 'counter', name: 'Counter' })   // no mount: a component draws it
-apps.open('counter')
-
-// Counter.vue, inside a wrapper that called provideAppRun('counter')
-import { ref } from 'vue'
-import { useAppRun } from 'gesture-os/apps/vue'
-const root = ref<HTMLElement | null>(null)
-const n = ref(0)
-const { active } = useAppRun({ snapshot: () => n.value }, { el: root })`,
-  },
+  example: { file: 'apps/vue' },
   featured: ['provideApps', 'useApps', 'provideAppRun', 'useAppRun', 'useAppRunOrNull'],
   groups: [
     { title: { en: 'The shell', fr: 'La coque de l’application' }, names: ['provideApps', 'useApps', 'appsKey'], types: ['UseApps'], guide: 'apps.md#vue' },

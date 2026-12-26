@@ -3,7 +3,21 @@
   "version": "0.9.0-rc.16",
   "sideEffects": false,
   "license": "MIT",
-  "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
+  "description": "Tap, long press and hold-and-drag from one pointer, with a single owner per gesture. Mouse, touch, gamepad or bare hands: the same handlers. Zero dependencies.",
+  "keywords": [
+    "gestures",
+    "pointer-events",
+    "touch",
+    "long-press",
+    "drag",
+    "hand-tracking",
+    "mediapipe",
+    "canvas",
+    "typescript",
+    "framework-agnostic"
+  ],
+  "homepage": "https://hugolmty.github.io/gesture-os/",
+  "bugs": "https://github.com/HugoLMTY/gesture-os/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HugoLMTY/gesture-os.git"

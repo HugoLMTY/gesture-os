@@ -1,0 +1,116 @@
+// An hour of the day in a wide window (Day.vue): the scene in a framed panel, the people as tabs on the frame's top edge,
+// the chosen one's line at their right. Below this size the hour keeps its stacked layout (page.scss, people.scss).
+@media (min-width: 900px) and (min-height: 560px) {
+  .d-day .d-moment {
+    // As wide as the window's height allows: title, tabs and frame are seen together.
+    --frame-width: min(1240px, max(820px, (100svh - 268px) * 1000 / 520));
+    --frame-radius: calc(var(--k-radius, 18px) * 14 / 9);
+    --frame-edge: color-mix(in srgb, var(--foreground) 18%, transparent);
+    --frame-ground: color-mix(in srgb, var(--card) 62%, transparent);
+    // Title, tabs and frame rise as one piece (stage/motion.ts): apart, the tabs would leave the frame.
+    --rise-one: 1;
+    gap: 0;
+    padding-block: 24px;
+
+    .d-moment__text {
+      max-width: var(--frame-width);
+
+      h2 {
+        max-width: none;
+        font-size: clamp(30px, 3.2vw, 46px);
+      }
+      > h2 + p {
+        max-width: 760px;
+        margin-top: 8px;
+        font-size: 17px;
+        line-height: 1.5;
+      }
+    }
+    .d-hour {
+      margin-bottom: 8px;
+    }
+
+    // ---- the tab row: tabs on the left, the line of the chosen one on the right
+    .d-people {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: end;
+      column-gap: 24px;
+      max-width: none;
+      margin-top: 14px;
+    }
+    .d-people__who {
+      // Over the frame's top line.
+      position: relative;
+      z-index: 2;
+      flex-wrap: nowrap;
+      align-items: flex-end;
+      gap: 4px;
+      // The chosen tab's height: while one tab grows and another shrinks, the row and the frame stay put.
+      min-height: 54px;
+      margin-bottom: -1px;
+      padding-left: var(--frame-radius);
+
+      button {
+        min-height: 44px;
+        padding: 0 18px 0 16px;
+        border: 1px solid var(--frame-edge);
+        border-bottom: 0;
+        border-radius: 14px 14px 0 0;
+        background: color-mix(in srgb, var(--card) 22%, transparent);
+        color: color-mix(in srgb, currentColor 88%, transparent);
+        transition: min-height 0.2s ease, background-color 0.2s, color 0.2s;
+      }
+      // The chosen tab is a piece of the frame: same ground, no line between them.
+      button[aria-pressed='true'] {
+        min-height: 54px;
+        background: var(--frame-ground);
+        box-shadow: inset 0 3px 0 var(--primary);
+        color: inherit;
+      }
+      @media (hover: hover) {
+        button[aria-pressed='false']:hover {
+          border-color: var(--frame-edge);
+          background: color-mix(in srgb, var(--card) 44%, transparent);
+          color: inherit;
+        }
+      }
+      button:focus-visible {
+        outline-offset: -5px;
+      }
+    }
+    .d-people__does {
+      align-items: end;
+      justify-items: end;
+      margin: 0;
+      padding: 0 var(--frame-radius) 12px 0;
+      text-align: right;
+    }
+
+    // ---- the frame. Block padding only: the drawing's unit comes from the width.
+    .d-stage {
+      position: relative;
+      max-width: var(--frame-width);
+      padding-top: 14px;
+      overflow: clip;
+      border: 1px solid var(--frame-edge);
+      border-radius: var(--frame-radius);
+      background: var(--frame-ground);
+      box-shadow: 0 28px 60px -12px rgb(0 0 0 / 0.26), 0 6px 16px rgb(0 0 0 / 0.08);
+    }
+    // No tab row in the hidden day: the frame keeps its distance from the text by itself.
+    .d-moment__text:not(:has(.d-people)) + .d-stage {
+      margin-top: 18px;
+    }
+    // No scroll depth in the frame: it lifts the scenery off its bottom edge. Set on the drawing, under the value that
+    // motion.ts writes on the stage.
+    .d-stage .s-stage {
+      --sy: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-day .d-people__who button {
+    transition: none;
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "card": 1,
+  "id": "kdesign",
+  "name": "KDesign",
+  "status": "using",
+  "tagline": {
+    "en": "From a picture to an embroidery file",
+    "fr": "D'une image à un fichier de broderie"
+  },
+  "description": {
+    "en": "Turns a picture into stitches, then replays the sewing before you export the file. With GestureOS, designs are sorted by drag and drop, in batches if you add a second finger, the simulation zooms in until you see each stitch, and a selection dropped in a corner of the phone or tablet lands on the computer.",
+    "fr": "Transforme une image en points de broderie, puis rejoue la couture avant l'export du fichier. Avec GestureOS, les motifs se rangent par glisser-déposer, par lots si l'on ajoute un deuxième doigt, la simulation zoome jusqu'à montrer chaque point, et une sélection lâchée dans un coin du téléphone ou de la tablette arrive sur l'ordinateur."
+  },
+  "uses": ["drag", "handoff", "relay", "view"],
+  "inputs": ["mouse", "touch", "pen"],
+  "images": [
+    {
+      "file": "kdesign-1.jpg",
+      "alt": {
+        "en": "The workshop: a flower picture with its settings, and the same flower turned into stitches in three threads",
+        "fr": "L'atelier : l'image d'une fleur et ses réglages, et la même fleur transformée en points de broderie à trois fils"
+      }
+    },
+    {
+      "file": "kdesign-2.jpg",
+      "alt": {
+        "en": "On a tablet, three designs held under a finger, on their way to a corner of the screen that sends them to the computer",
+        "fr": "Sur une tablette, trois motifs tenus au doigt, en route vers un coin de l'écran qui les envoie à l'ordinateur"
+      }
+    },
+    {
+      "file": "kdesign-3.jpg",
+      "alt": {
+        "en": "The library on the computer, with a card at the bottom right listing the three designs received from the iPad",
+        "fr": "La bibliothèque sur l'ordinateur, avec en bas à droite une carte des trois motifs reçus de l'iPad"
+      }
+    },
+    {
+      "file": "kdesign-4.jpg",
+      "alt": {
+        "en": "The simulation zoomed in on a flower partly sewn, with the needle, the zoom buttons and the player controls",
+        "fr": "La simulation zoomée sur une fleur en cours de couture, avec l'aiguille, les boutons de zoom et les commandes de lecture"
+      }
+    }
+  ]
+}

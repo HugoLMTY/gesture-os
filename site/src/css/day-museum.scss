@@ -1,0 +1,910 @@
+// The museum at 07:30 (scenes/kitchen/MuseumScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jmu-`.
+@use 'beyond-mini' as *;
+
+$dark: #1d2225;
+$gold: color-mix(in srgb, #e8b04a 80%, var(--s-coral));
+$bronze: color-mix(in srgb, #a9743a 82%, var(--s-coral));
+$patina: color-mix(in srgb, var(--s-mint) 82%, #24443c);
+$wall: color-mix(in srgb, var(--s-violet) 16%, var(--s-frame));
+
+// ---- the panel
+.d-stage .d-jmu-panel {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.d-stage .d-jmu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: u(44);
+  padding: 0 u(16);
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+
+  b {
+    font: 650 u(17) var(--s-title);
+  }
+  em {
+    font: 600 u(14) var(--s-mono);
+    font-style: normal;
+  }
+}
+.d-stage .d-jmu-pages {
+  position: absolute;
+  inset: u(44) 0 auto;
+  height: u(232);
+  overflow: clip;
+}
+.d-stage .d-jmu-page {
+  p {
+    position: absolute;
+    left: u(16);
+    top: u(177);
+    display: grid;
+    gap: u(3);
+    white-space: nowrap;
+  }
+  b {
+    font: 700 u(24) / 1.1 var(--s-title);
+  }
+  em {
+    font-size: u(14);
+    font-style: normal;
+    color: var(--muted-foreground);
+  }
+}
+.d-stage .d-jmu-art {
+  position: absolute;
+  left: u(12);
+  top: u(8);
+  width: u(316);
+  height: u(164);
+  border-radius: u(14);
+  overflow: hidden;
+  stroke: none;
+
+  .bg {
+    fill: color-mix(in srgb, var(--s-coral) 22%, var(--card));
+  }
+  &.a1 .bg {
+    fill: color-mix(in srgb, var(--s-blue) 46%, var(--card));
+  }
+  &.a2 .bg {
+    fill: color-mix(in srgb, var(--s-mint) 20%, var(--card));
+  }
+  .anvil,
+  .base {
+    fill: color-mix(in srgb, $dark 70%, var(--s-blue));
+  }
+  .gold {
+    fill: $gold;
+  }
+  .gleam {
+    stroke: #fff;
+    stroke-width: 5;
+    opacity: 0.8;
+  }
+  .helm {
+    fill: $bronze;
+  }
+  .patina {
+    fill: $patina;
+  }
+  .patch {
+    fill: $gold;
+  }
+  .stitch {
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-dasharray: 4 5;
+  }
+  .haft {
+    stroke: color-mix(in srgb, var(--s-coral) 40%, #6b3417);
+    stroke-width: 10;
+  }
+  .head,
+  .bristle {
+    fill: color-mix(in srgb, $dark 75%, var(--s-coral));
+  }
+  .sparks,
+  .spark {
+    stroke: $gold;
+    stroke-width: 5;
+  }
+  .sparks {
+    animation: d-jmu-spark 1.9s ease-in-out infinite;
+  }
+  .hammer {
+    transform-origin: 262px 104px;
+    animation: d-jmu-hammer 1.9s ease-in-out infinite;
+  }
+  .brush {
+    animation: d-jmu-brush 2.3s ease-in-out infinite;
+  }
+  .spark {
+    stroke: var(--s-mint);
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: d-jmu-twinkle 2.4s ease-in-out infinite;
+  }
+  .s2 {
+    animation-delay: -1.2s;
+  }
+  .ray {
+    fill: rgb(255 255 255 / 0.14);
+  }
+  .surf {
+    stroke: rgb(255 255 255 / 0.7);
+    stroke-width: 4;
+  }
+  .sand {
+    fill: color-mix(in srgb, #d9b272 80%, var(--card));
+  }
+  .weed {
+    stroke: $patina;
+    stroke-width: 6;
+  }
+  .fish {
+    fill: var(--s-coral);
+    animation: d-jmu-swim 3.4s ease-in-out infinite;
+  }
+  .bubbles circle {
+    stroke: #fff;
+    stroke-width: 2;
+    animation: d-jmu-bubble 2.8s ease-in infinite;
+
+    &:nth-child(2) {
+      animation-delay: -0.9s;
+    }
+    &:nth-child(3) {
+      animation-delay: -1.8s;
+    }
+  }
+}
+.d-stage .d-jmu-frieze {
+  position: absolute;
+  left: 0;
+  top: u(276);
+  width: 100%;
+  height: u(60);
+
+  span {
+    position: absolute;
+    top: u(8);
+    display: grid;
+    justify-items: center;
+    width: u(110);
+    margin-left: u(-55);
+    white-space: nowrap;
+  }
+  span i {
+    width: u(16);
+    height: u(16);
+    border: u(3) solid color-mix(in srgb, var(--foreground) 24%, var(--card));
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--card);
+    transition: transform var(--beat) $ease, background-color 0.3s calc(var(--beat) * 0.5), border-color 0.3s calc(var(--beat) * 0.5);
+  }
+  span em {
+    margin-top: u(9);
+    font-size: u(13);
+    font-style: normal;
+    color: var(--muted-foreground);
+  }
+  span.done i {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  span.on {
+    i {
+      border-color: var(--primary);
+      background: var(--primary);
+      transform: scale(1.5);
+    }
+    em {
+      color: var(--primary);
+      font-weight: 700;
+    }
+  }
+}
+.d-stage .d-jmu-line {
+  position: absolute;
+  left: u(56);
+  top: u(14);
+  width: u(228);
+  height: u(4);
+  border-radius: u(2);
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+    transform-origin: 0 50%;
+    transition: transform var(--beat) ease;
+  }
+}
+
+// ---- the card
+.d-stage .d-jmu-card {
+  z-index: 3;
+}
+.d-stage .d-jmu-card__in {
+  height: 100%;
+  padding: u(16) u(18);
+  border-radius: u(18);
+  background: var(--card);
+  box-shadow: 0 u(14) u(32) rgb(0 0 0 / 0.3), 0 0 0 u(2) var(--primary);
+  // It grows from the pinched point of the picture.
+  transform-origin: u(161) u(78);
+  transform: scale(0.1);
+  opacity: 0;
+  transition: transform calc(var(--beat) * 0.7) $ease, opacity calc(var(--beat) * 0.35);
+
+  &.on {
+    transform: none;
+    opacity: 1;
+  }
+  > b {
+    display: block;
+    font: 700 u(21) / 1.15 var(--s-title);
+    white-space: nowrap;
+  }
+  ul {
+    display: grid;
+    gap: u(9);
+    margin: u(14) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: u(10);
+    font-size: u(15);
+    white-space: nowrap;
+
+    svg {
+      width: u(22);
+      height: u(22);
+      stroke: var(--primary);
+      stroke-width: 2;
+    }
+  }
+}
+.d-stage .d-jmu-audio {
+  display: flex;
+  align-items: center;
+  gap: u(10);
+  margin-top: u(16);
+  height: u(42);
+  padding: 0 u(8);
+  border-radius: u(21);
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  color: var(--primary);
+  white-space: nowrap;
+  transition: background-color 0.3s, color 0.3s;
+
+  span {
+    display: grid;
+    place-items: center;
+    width: u(30);
+    height: u(30);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  svg {
+    width: u(18);
+    height: u(18);
+  }
+  strong {
+    font: 650 u(15) var(--s-sans);
+  }
+  &.sent {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+// ---- the echo of the hand
+.d-stage .d-jmu-echo {
+  z-index: 6;
+
+  > i,
+  > svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+}
+.d-stage .d-jmu-halo {
+  width: u(64);
+  height: u(64);
+  margin: u(-32);
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+  animation: d-jmu-breathe 2.4s ease-in-out infinite;
+}
+.d-stage .d-jmu-dot {
+  width: u(22);
+  height: u(22);
+  margin: u(-11);
+  border: u(3) solid var(--primary-foreground);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+  transition: transform 0.3s;
+}
+.d-stage .d-jmu-echo.pinch .d-jmu-dot {
+  transform: scale(0.75);
+}
+// Once the card is out, the dot leaves its words; the ring and the ripple finish their run.
+.d-stage .d-jmu-echo.quiet > i:not(.d-jmu-ripple) {
+  animation: none;
+  opacity: 0;
+  transition: opacity calc(var(--beat) * 0.3) calc(var(--beat) * 0.4);
+}
+.d-stage .d-jmu-echo > svg {
+  width: u(100);
+  height: u(100);
+  margin: u(-50);
+  stroke: var(--primary);
+  stroke-width: 10;
+  opacity: 0;
+
+  circle {
+    stroke-dasharray: 0 100;
+    transform: rotate(-90deg);
+  }
+  &.on {
+    opacity: 1;
+
+    circle {
+      stroke-dasharray: 100 0;
+      transition: stroke-dasharray var(--beat) linear;
+    }
+  }
+  &.on.gone {
+    opacity: 0;
+    transition: opacity calc(var(--beat) * 0.3) calc(var(--beat) * 0.3);
+  }
+}
+.d-stage .d-jmu-ripple {
+  width: u(130);
+  height: u(130);
+  margin: u(-65);
+  border: u(4) solid var(--primary);
+  border-radius: 50%;
+  corner-shape: round;
+  opacity: 0;
+
+  &.on {
+    animation: s-ring calc(var(--beat) * 0.9) ease-out;
+  }
+}
+.d-stage .d-jmu-trail {
+  z-index: 5;
+
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: u(10);
+    background: color-mix(in srgb, var(--primary) 55%, transparent);
+    // Thin at the far end, thick where the hand is.
+    clip-path: polygon(0 0, 100% 42%, 100% 58%, 0 100%);
+    transform-origin: 100% 50%;
+  }
+  &.on i {
+    animation: d-jmu-trail var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1) both;
+  }
+}
+.d-stage .d-jmu-trail--back i {
+  clip-path: polygon(0 42%, 100% 0, 100% 100%, 0 58%);
+  transform-origin: 0 50%;
+}
+
+// ---- the glass and the camera
+.d-stage .d-jmu-pane {
+  z-index: 7;
+  border: u(3) solid color-mix(in srgb, var(--s-blue) 34%, transparent);
+  border-radius: u(20);
+
+  svg {
+    width: 100%;
+    height: 100%;
+    stroke: rgb(255 255 255 / 0.45);
+    stroke-width: 5;
+  }
+  i {
+    position: absolute;
+    width: u(10);
+    height: u(10);
+    border-radius: 50%;
+    corner-shape: round;
+    background: color-mix(in srgb, var(--foreground) 45%, var(--s-frame));
+  }
+  .c1 {
+    left: u(1);
+    top: u(1);
+  }
+  .c2 {
+    right: u(1);
+    top: u(1);
+  }
+  .c3 {
+    left: u(1);
+    bottom: u(1);
+  }
+  .c4 {
+    right: u(1);
+    bottom: u(1);
+  }
+}
+.d-stage .d-jmu-cam {
+  z-index: 8;
+  border-radius: u(12);
+  background: #16191b;
+
+  i {
+    position: absolute;
+    left: u(27);
+    top: u(3);
+    width: u(18);
+    height: u(18);
+    border: u(4) solid #3a4145;
+    border-radius: 50%;
+    corner-shape: round;
+    background: #0b0d0e;
+    transition: background-color 0.3s;
+  }
+  b {
+    position: absolute;
+    right: u(10);
+    top: u(9);
+    width: u(6);
+    height: u(6);
+    border-radius: 50%;
+    corner-shape: round;
+    background: #3a4145;
+    transition: background-color 0.3s;
+  }
+  &.on i {
+    background: var(--s-mint);
+  }
+  &.on b {
+    background: var(--s-mint);
+    animation: d-jmu-blink 2s ease-in-out infinite;
+  }
+}
+
+// In the dark the reflections stay faint, and the phone keeps an edge.
+.body--dark .d-stage .d-jmu-pane svg,
+.body--dark .d-stage .d-jmu-case .shine {
+  stroke: rgb(255 255 255 / 0.2);
+}
+.d-stage .d-jmu-phone {
+  border: 1px solid var(--s-line);
+}
+
+// ---- the gallery
+.d-stage .d-jmu-floor {
+  border-top: u(8) solid color-mix(in srgb, $wall 55%, var(--foreground) 14%);
+  background: $wall;
+}
+.d-stage .d-jmu-leg {
+  background: color-mix(in srgb, var(--foreground) 62%, var(--s-frame));
+  clip-path: polygon(36% 0, 64% 0, 64% 88%, 100% 92%, 100% 100%, 0 100%, 0 92%, 36% 88%);
+}
+.d-stage .d-jmu-painting {
+  stroke: none;
+
+  .frame {
+    fill: color-mix(in srgb, #c9a35a 80%, var(--card));
+  }
+  .sky {
+    fill: color-mix(in srgb, var(--s-coral) 30%, var(--card));
+  }
+  .sun {
+    fill: var(--s-coral);
+  }
+  .sail {
+    fill: var(--card);
+  }
+  .hull {
+    fill: color-mix(in srgb, var(--s-coral) 45%, #6b3417);
+  }
+  .sea {
+    fill: color-mix(in srgb, var(--s-blue) 70%, var(--card));
+  }
+}
+
+// ---- the case
+.d-stage .d-jmu-case {
+  stroke: none;
+
+  .plinth {
+    fill: color-mix(in srgb, var(--foreground) 14%, var(--card));
+  }
+  .lip {
+    fill: color-mix(in srgb, var(--foreground) 24%, var(--card));
+  }
+  .glass {
+    fill: color-mix(in srgb, var(--card) 62%, transparent);
+    stroke: color-mix(in srgb, var(--s-blue) 40%, var(--s-line));
+    stroke-width: 3;
+  }
+  // The lamp's light follows the step: warm, the blue of the sea, the white of the workshop.
+  .light {
+    fill: color-mix(in srgb, #ffbe4d 34%, transparent);
+    transition: fill var(--beat);
+  }
+  &.step1 .light {
+    fill: color-mix(in srgb, var(--s-blue) 34%, transparent);
+  }
+  &.step2 .light {
+    fill: color-mix(in srgb, var(--s-mint) 26%, transparent);
+  }
+  .cap {
+    fill: color-mix(in srgb, $dark 82%, var(--s-blue));
+  }
+  .bulb {
+    fill: #ffe7a8;
+  }
+  .stand {
+    fill: color-mix(in srgb, $dark 70%, var(--s-blue));
+  }
+  .helm {
+    fill: $bronze;
+  }
+  .ridge {
+    stroke: color-mix(in srgb, $bronze 65%, #000);
+    stroke-width: 3;
+  }
+  .patina {
+    fill: $patina;
+  }
+  .patch {
+    fill: $gold;
+  }
+  .zone {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 4;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  circle.zone2,
+  .zone1 circle {
+    stroke-dasharray: 8 6;
+  }
+  &.step0 .zone0,
+  &.step1 .zone1,
+  &.step2 .zone2 {
+    opacity: 1;
+    transition-delay: calc(var(--beat) * 0.5);
+  }
+  &.step0 .zone0,
+  &.step1 .zone1 circle,
+  &.step2 .zone2 {
+    animation: d-jmu-zone 2s ease-in-out infinite;
+  }
+  .shine {
+    stroke: rgb(255 255 255 / 0.6);
+    stroke-width: 6;
+    animation: d-jmu-shine 4s ease-in-out infinite;
+  }
+  .plate {
+    fill: color-mix(in srgb, #c9a35a 80%, var(--card));
+  }
+  text {
+    fill: #1d2225;
+    font: 650 17px var(--s-title);
+    text-anchor: middle;
+  }
+}
+.d-stage .d-jmu-rope {
+  stroke-width: 8;
+
+  .cord {
+    stroke: color-mix(in srgb, var(--s-coral) 62%, #8a1430);
+    stroke-width: 11;
+  }
+  .post {
+    stroke: color-mix(in srgb, #c9a35a 75%, #6b4a17);
+  }
+  .knob {
+    fill: #c9a35a;
+    stroke: none;
+  }
+}
+
+// ---- the audio guide
+.d-stage .d-jmu-hold,
+.d-stage .d-jmu-grip {
+  stroke: none;
+
+  .skin,
+  path,
+  rect {
+    fill: $dark;
+  }
+  .sleeve {
+    fill: var(--s-violet);
+  }
+}
+.d-stage .d-jmu-phone {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.d-stage .d-jmu-phone__in {
+  position: absolute;
+  inset: 0;
+
+  &.bump {
+    animation: d-jmu-bump calc(var(--beat) * 0.5) ease-out calc(var(--beat) * 0.6);
+  }
+}
+.d-stage .d-jmu-idle,
+.d-stage .d-jmu-player {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: u(10);
+}
+.d-stage .d-jmu-idle {
+  transition: opacity 0.3s;
+
+  > svg {
+    width: u(40);
+    height: u(40);
+    color: var(--s-violet);
+  }
+  b {
+    font: 650 u(13) var(--s-title);
+    white-space: nowrap;
+  }
+  &.off {
+    opacity: 0;
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+}
+.d-stage .d-jmu-player {
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.25s, transform 0.3s;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.25s calc(var(--beat) * 0.65), transform 0.35s $ease calc(var(--beat) * 0.65);
+  }
+  > svg {
+    width: u(62);
+    height: u(68);
+    stroke: none;
+  }
+  .helm {
+    fill: $bronze;
+  }
+  .patina {
+    fill: $patina;
+  }
+  .patch {
+    fill: $gold;
+  }
+  em {
+    font: 600 u(13) var(--s-mono);
+    font-style: normal;
+  }
+}
+.d-stage .d-jmu-bars {
+  display: flex;
+  align-items: center;
+  gap: u(3);
+  height: u(30);
+
+  i {
+    width: u(5);
+    height: 100%;
+    border-radius: u(3);
+    background: var(--primary);
+    animation: d-jmu-wave 1.2s ease-in-out infinite;
+  }
+}
+.d-stage .d-jmu-bar {
+  width: u(70);
+  height: u(5);
+  border-radius: u(3);
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+    transform-origin: 0 50%;
+    transition: transform var(--beat) linear;
+  }
+}
+
+// ---- between the two screens
+.d-stage .d-jmu-edge {
+  z-index: 8;
+}
+.d-stage .d-jmu-wave {
+  z-index: 9;
+
+  &::before,
+  &::after {
+    width: u(150);
+    height: u(150);
+    margin: u(-75);
+    border-width: u(4);
+    corner-shape: round;
+  }
+}
+.d-stage .d-jmu-fly {
+  z-index: 40;
+
+  span {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: 0 u(12) u(20) rgb(0 0 0 / 0.28);
+    opacity: 0;
+
+    // Seen only on the way: it melts into the phone's player as it lands.
+    &.on {
+      animation: d-jmu-fly var(--beat) linear both;
+    }
+  }
+  svg {
+    width: u(26);
+    height: u(26);
+  }
+}
+
+// ---- the arm
+.d-stage .d-jmu-sleeve {
+  z-index: 59;
+  border-radius: u(22) u(22) 0 0;
+  background: var(--s-violet);
+  transform-origin: 50% 0;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: u(10);
+    height: u(8);
+    background: color-mix(in srgb, var(--s-violet) 70%, #000);
+  }
+}
+.d-stage .d-jmu-speed {
+  z-index: 55;
+
+  path {
+    stroke: var(--primary);
+    stroke-width: 6;
+  }
+}
+
+@keyframes d-jmu-breathe {
+  50% {
+    transform: scale(1.18);
+    opacity: 0.6;
+  }
+}
+@keyframes d-jmu-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  65% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.55);
+    opacity: 0;
+  }
+}
+@keyframes d-jmu-hammer {
+  0%,
+  100% {
+    transform: rotate(14deg);
+  }
+  55% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes d-jmu-spark {
+  0%,
+  45%,
+  100% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+@keyframes d-jmu-brush {
+  50% {
+    transform: translate(-14px, 10px);
+  }
+}
+@keyframes d-jmu-twinkle {
+  50% {
+    transform: scale(0.35);
+    opacity: 0.4;
+  }
+}
+@keyframes d-jmu-swim {
+  50% {
+    transform: translate(-22px, 8px);
+  }
+}
+@keyframes d-jmu-bubble {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
+}
+@keyframes d-jmu-zone {
+  50% {
+    stroke-width: 7;
+  }
+}
+@keyframes d-jmu-shine {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes d-jmu-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes d-jmu-wave {
+  50% {
+    transform: scaleY(0.3);
+  }
+}
+@keyframes d-jmu-bump {
+  40% {
+    transform: scale(1.07);
+  }
+}
+@keyframes d-jmu-fly {
+  0%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}

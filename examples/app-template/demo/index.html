@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>My application</title>
+    <style>
+      body { margin: 0; display: grid; grid-template-rows: auto 1fr; height: 100dvh; font-family: system-ui, sans-serif; background: Canvas; color: CanvasText; --foreground: CanvasText; }
+      nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid GrayText; }
+      button { min-height: 44px; }
+      #screen { min-height: 0; }
+      #screen[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <button type="button" id="home">Home (pause)</button>
+      <button type="button" id="suspend">Suspend (unmount, keep the state)</button>
+      <button type="button" id="open">Open</button>
+      <output id="status"></output>
+    </nav>
+    <div id="screen"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

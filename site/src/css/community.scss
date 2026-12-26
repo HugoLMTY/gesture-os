@@ -1,0 +1,674 @@
+// The Community page. It reuses the classes of page.scss (header, hero, sections, buttons, the frame of a demo).
+.c-page {
+  --s-target: 44px;
+  // Room for the theme button under the last links.
+  padding-bottom: 76px;
+
+  .s-langs button {
+    height: var(--s-target);
+  }
+  // One column that never grows past the page: without it a long package name widens the whole section, cut off unseen.
+  .d-try {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.c-brand {
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+// A link that stands alone, tall enough for a finger.
+.c-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}
+
+// ---- the examples: two small screens
+.c-live {
+  // The height of a screen: taller than wide, so that the page keeps its portrait layout.
+  --c-body: 470px;
+  width: 100%;
+  max-width: 900px;
+  // The room is kept while the screens load.
+  min-height: calc(var(--c-body) + 62px);
+  margin-top: 36px;
+  font-size: 14px;
+  line-height: normal;
+  text-align: left;
+}
+.c-walls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  animation: c-appear 0.3s ease both;
+}
+@keyframes c-appear {
+  from {
+    opacity: 0;
+  }
+}
+.c-screen {
+  flex: 1 1 340px;
+  min-width: 0;
+  max-width: 442px;
+  overflow: clip;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 4 / 3);
+  background: var(--s-frame);
+}
+.c-screen__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--s-line);
+  --mh-handle-size: 44px;
+
+  h3 {
+    flex: 1;
+    min-width: 0;
+    // `.d-try h3` is a title of the page.
+    margin: 0 0 0 6px;
+    overflow: hidden;
+    font: 650 15px var(--s-title);
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .s-btn {
+    min-height: 44px;
+  }
+  .s-btn--icon {
+    width: 44px;
+  }
+}
+// Two buttons in one place: Home over an application, Arrange over the page.
+.c-screen__swap {
+  display: grid;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+// What comes and goes keeps its room and fades.
+.c-screen .c-fade {
+  transition: opacity 0.2s ease, visibility 0s;
+}
+.c-screen .c-fade--away {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+}
+.c-screen__body {
+  position: relative;
+  height: var(--c-body);
+  // The size of a sticky note on these small screens.
+  --mnote-w: 196px;
+  --mnote-h: 168px;
+}
+.c-screen__page {
+  position: relative;
+  height: 100%;
+  // A held finger arranges: it selects nothing and calls no menu.
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .mhm {
+    // Room kept under the tiles for the bar that adds one, so that nothing moves when it comes.
+    --mhm-nav-room: 56px;
+    --mhm-edit-radius: 18px;
+  }
+  // The header's button ends the editing: the bar keeps only "Add".
+  .mhm__edit-btn--done {
+    display: none;
+  }
+  .ma-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    // Only the application in front takes the pointer: under it is the page.
+    pointer-events: none;
+  }
+  .ma-app {
+    background: var(--card);
+  }
+}
+.c-screen__notes {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.c-screen__notes--away {
+  opacity: 0;
+}
+.c-widget {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+  border: 1px solid var(--s-line);
+  border-radius: 18px;
+  background: var(--card);
+}
+@media (max-width: 500px) {
+  .c-live {
+    --c-body: 440px;
+  }
+}
+.c-sources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+// ---- projects
+.c-projects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 36px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+@media (min-width: 720px) {
+  .c-projects {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  // A card without a group keeps the line, so the names of a row stay level.
+  .c-project__group {
+    min-height: 1lh;
+  }
+}
+@media (min-width: 1080px) {
+  .c-projects {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+// Two classes: `.c-card`, further down, would otherwise win.
+.c-card.c-project {
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+// The screens: one image per view, its place held by the ratio before it loads.
+.c-shots {
+  position: relative;
+  border-bottom: 1px solid var(--s-line);
+}
+.c-project .c-shots__strip {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+
+  li {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  // The card cuts what overflows it: the outline goes inside.
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: -2px;
+  }
+}
+.c-shots__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: -4px;
+  }
+}
+// A round button, a finger wide.
+.c-round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+}
+.c-shots__prev,
+.c-shots__next {
+  position: absolute;
+  top: calc(50% - 22px);
+}
+.c-shots__prev {
+  left: 8px;
+}
+.c-shots__next {
+  right: 8px;
+}
+.c-card .c-shots__count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  font: 500 12px var(--s-mono);
+  pointer-events: none;
+}
+
+// ---- one screen, large
+.c-viewer {
+  // As wide as the window allows, or as high: the image keeps 16:10, the two bars take about 150px.
+  width: max(280px, min(100vw - 16px, (100dvh - 150px) * 1.6));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  opacity: 0;
+  transition: opacity 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+
+  &::backdrop {
+    background: color-mix(in srgb, var(--background) 85%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  &[open],
+  &[open]::backdrop {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  figure,
+  p {
+    margin: 0;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: contain;
+    background: var(--s-frame);
+  }
+}
+.c-viewer__head,
+.c-viewer__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+}
+.c-viewer__name {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  font: 650 17px var(--s-title);
+  overflow-wrap: anywhere;
+}
+.c-viewer__count {
+  color: var(--s-dim);
+  font: 500 12px var(--s-mono);
+}
+.c-viewer figcaption {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.c-project__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px;
+
+  h3,
+  p,
+  ul {
+    margin: 0;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+}
+// The card's own colour is a small mark, never behind or in a text.
+.c-project__body::before {
+  content: '';
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--card-accent, var(--primary));
+  box-shadow: 0 0 0 1px var(--s-line);
+}
+.c-project__group {
+  color: var(--s-dim);
+  font: 500 12px / 1.6 var(--s-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.c-project__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+
+  .c-tag {
+    color: var(--s-dim);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+}
+.c-project__tagline {
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.c-project__text {
+  color: var(--s-dim);
+}
+// Each chip's box is 44 px for a finger, the pill drawn inside it is smaller.
+.c-project__body .c-chips {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.c-chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: none;
+
+  span {
+    padding: 4px 12px;
+    border: 1px solid var(--s-line);
+    border-radius: 16px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+// A module with no page of its own.
+span.c-chip span {
+  color: var(--s-dim);
+}
+a.c-chip:hover span {
+  border-color: var(--foreground);
+}
+a.c-chip:focus-visible {
+  outline: none;
+
+  span {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+}
+.c-project__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--s-line);
+  color: var(--s-dim);
+  font-size: 13px;
+}
+.c-project__body .c-project__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  li {
+    display: flex;
+  }
+}
+.c-project__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+// ---- npm
+.c-warning {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+
+  svg {
+    flex: none;
+    margin-top: 0.3em;
+  }
+}
+.d-try > .c-warning {
+  font-size: 16px;
+}
+.c-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 36px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.c-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--s-line);
+  border-radius: 20px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+
+  h3,
+  p {
+    max-width: 100%;
+    margin: 0;
+  }
+  h3 {
+    font-size: 19px;
+    line-height: 1.3;
+  }
+}
+.c-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.c-tag {
+  padding: 2px 10px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  font: 500 12px var(--s-mono);
+}
+.c-tag--picked {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.c-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: auto !important;
+  padding-top: 8px;
+  color: var(--s-dim);
+  font-size: 13px;
+}
+.c-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 900px;
+  min-height: 240px;
+  margin-top: 36px;
+  padding: 28px 20px;
+  border: 1.5px dashed var(--s-line);
+  border-radius: 24px;
+
+  h3,
+  p {
+    margin: 0;
+  }
+  h3 {
+    font-size: 22px;
+  }
+  p {
+    color: var(--s-dim);
+  }
+  code {
+    font-family: var(--s-mono);
+    color: var(--foreground);
+  }
+}
+
+// ---- make yours
+.c-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  width: 100%;
+  max-width: 760px;
+  margin: 44px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+
+  h3,
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font: 650 21px var(--s-title);
+  }
+  p {
+    margin: 8px 0 12px;
+    color: var(--s-dim);
+  }
+}
+.c-steps__number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 600 14px var(--s-mono);
+}
+.c-code {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--s-line);
+  border-radius: 16px;
+  background: var(--s-frame);
+  font: 13px / 1.6 var(--s-mono);
+  tab-size: 2;
+}
+.d-try > .c-next {
+  font-size: 16px;
+}
+// The second block, for a whole project.
+.c-show {
+  margin: 72px 0 0;
+  font-size: clamp(24px, 3vw, 34px);
+}
+.d-try > .c-show + p {
+  max-width: 620px;
+  margin: 12px 0 0;
+  color: var(--s-dim);
+}
+
+// ---- footer
+.c-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 32px;
+  margin-top: 90px;
+  padding: 24px 16px 0;
+  border-top: 1px solid var(--s-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-walls {
+    animation: none;
+  }
+  .c-viewer,
+  .c-viewer::backdrop {
+    transition: none;
+  }
+  .c-screen .c-fade,
+  .c-screen .c-fade--away,
+  .c-screen__notes {
+    transition: none;
+  }
+}

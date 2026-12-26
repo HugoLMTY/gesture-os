@@ -1,5 +1,2 @@
 # Shows a "Sponsor" button on the repository page.
-# Replace YOUR_KOFI_ID with your Ko-fi page name (the part after ko-fi.com/), then uncomment the line.
-# Also replace it in README.md (the badge at the top and the Support section).
-
-# ko_fi: YOUR_KOFI_ID
+ko_fi: hugolmty

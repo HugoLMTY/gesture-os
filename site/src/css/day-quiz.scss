@@ -1,0 +1,740 @@
+// Quiz night at 21:00 (scenes/living/QuizScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jqz-`. The moment is
+// a night one in both themes, so the tokens are the dark ones. Coral is Zoé and the gamepad, blue is Mia and the phone.
+@use 'beyond-mini' as *;
+
+$glide: cubic-bezier(0.4, 0.1, 0.25, 1);
+
+.d-stage .d-jqz-p0 {
+  --who: var(--s-coral);
+}
+.d-stage .d-jqz-p1 {
+  --who: var(--s-blue);
+}
+
+// ---- the room
+.d-stage .d-jqz-halo {
+  border-radius: 50%;
+  corner-shape: round;
+  background: radial-gradient(closest-side, rgb(255 196 107 / 0.3), transparent);
+}
+.d-stage svg.d-jqz-lamp {
+  overflow: visible;
+  stroke: none;
+
+  .pole {
+    stroke: color-mix(in srgb, var(--foreground) 34%, var(--muted));
+    stroke-width: 5;
+  }
+  .shade {
+    fill: #c9a878;
+  }
+}
+.d-stage svg.d-jqz-sofa {
+  overflow: visible;
+  fill: color-mix(in srgb, var(--foreground) 8%, #1c2138);
+  stroke: none;
+
+  .edge {
+    fill: none;
+    stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
+    stroke-width: 3;
+  }
+}
+
+// ---- the screen
+.d-stage .d-jqz-screen {
+  overflow: clip;
+  border-radius: u(16);
+  outline: u(8) solid #07080a;
+  background: var(--s-frame);
+  box-shadow: 0 0 0 u(9.5) var(--s-line), 0 u(26) u(50) rgb(0 0 0 / 0.34);
+
+  &.coral {
+    box-shadow: 0 0 0 u(9.5) var(--s-line), 0 0 u(64) u(14) color-mix(in srgb, var(--s-coral) 55%, transparent);
+  }
+  &.blue {
+    box-shadow: 0 0 0 u(9.5) var(--s-line), 0 0 u(64) u(14) color-mix(in srgb, var(--s-blue) 60%, transparent);
+  }
+}
+.d-stage .d-take--paced .s-o.d-jqz-screen {
+  transition: box-shadow calc(var(--beat) * 0.5) calc(var(--beat) * 0.2);
+}
+.d-stage .d-take--paced .s-o.d-jqz-panel {
+  transition:
+    transform calc(var(--beat) * 0.8) $glide,
+    opacity calc(var(--beat) * 0.4) calc(var(--beat) * 0.3);
+}
+.d-stage .d-jqz-question {
+  position: absolute;
+  top: u(10);
+  left: u(116);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: u(3);
+  width: u(340);
+  height: u(76);
+  text-align: center;
+
+  small {
+    font: 600 u(13) / 1 var(--s-sans);
+    color: var(--s-dim);
+  }
+  span {
+    font: 700 u(23) / 1.15 var(--s-title);
+    text-wrap: balance;
+  }
+}
+.d-stage .d-jqz-tile {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: u(16);
+  padding: 0 u(18);
+  border-radius: u(18);
+  background: var(--muted);
+  color: var(--foreground);
+  transition:
+    background-color calc(var(--beat) * 0.3) calc(var(--beat) * 0.3),
+    opacity calc(var(--beat) * 0.4),
+    scale calc(var(--beat) * 0.4) $ease;
+
+  b {
+    font: 700 u(29) / 1 var(--s-title);
+  }
+  &.zoe {
+    background: color-mix(in srgb, var(--s-coral) 62%, var(--muted));
+  }
+  &.lou {
+    background: color-mix(in srgb, var(--s-blue) 66%, var(--muted));
+  }
+  &.right {
+    background: var(--s-mint);
+    color: #06140f;
+    scale: 1.035;
+  }
+  &.wrong {
+    opacity: 0.45;
+  }
+  &.wrong:is(.zoe, .lou) {
+    opacity: 0.8;
+  }
+}
+.d-stage .d-jqz-shape {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: u(46);
+  height: u(46);
+  border-radius: u(13);
+  background: #101317;
+
+  svg {
+    width: u(26);
+    height: u(26);
+    fill: currentColor;
+    stroke-width: 2;
+  }
+}
+// One colour a shape, the same on the screen and on the phone. Not those of the players.
+.d-stage .d-jqz-shape--0 {
+  color: #f4c84a;
+}
+.d-stage .d-jqz-shape--1 {
+  color: #eceef0;
+}
+.d-stage .d-jqz-shape--2 {
+  color: #b78bff;
+}
+.d-stage .d-jqz-shape--3 {
+  color: #55d6b0;
+}
+// Whose answer it is stays said once the focus has gone.
+.d-stage .d-jqz-mark,
+.d-stage .d-jqz-verdict {
+  position: absolute;
+  right: u(14);
+  display: grid;
+  place-items: center;
+  width: u(36);
+  height: u(36);
+  border-radius: 50%;
+  corner-shape: round;
+  opacity: 0;
+  scale: 0.3;
+  transition:
+    opacity calc(var(--beat) * 0.2) calc(var(--beat) * 0.3),
+    scale calc(var(--beat) * 0.4) calc(var(--beat) * 0.3) $ease;
+
+  svg {
+    width: u(21);
+    height: u(21);
+    stroke-width: 2.4;
+  }
+  &.on {
+    opacity: 1;
+    scale: 1;
+  }
+}
+.d-stage .d-jqz-mark {
+  top: u(31);
+  background: var(--who);
+  border: u(3) solid #101317;
+  color: #fff;
+}
+// A corner badge: it never covers the word.
+.d-stage .d-jqz-verdict {
+  top: u(-12);
+  right: auto;
+  left: u(-6);
+  z-index: 1;
+  box-shadow: 0 u(3) u(8) rgb(0 0 0 / 0.4);
+  background: #fff;
+  color: #0c6b4a;
+
+  &.no {
+    color: #b3261e;
+  }
+}
+
+// ---- the scores
+.d-stage .d-jqz-score {
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: u(3);
+  border-radius: u(16);
+  background: var(--who);
+  color: #fff;
+
+  > span {
+    display: flex;
+    align-items: center;
+    gap: u(5);
+    font: 700 u(14) / 1 var(--s-sans);
+  }
+  svg {
+    width: u(17);
+    height: u(17);
+    stroke-width: 2.4;
+  }
+  // Two digits in a window one high.
+  b {
+    height: u(34);
+    overflow: clip;
+    font: 700 u(34) / u(34) var(--s-title);
+
+    span {
+      display: block;
+      transition: translate calc(var(--beat) * 0.35) calc(var(--beat) * 0.1) $ease;
+    }
+    i {
+      display: block;
+      font-style: normal;
+    }
+  }
+  &.up b span {
+    transition-delay: calc(var(--beat) * 0.65);
+  }
+}
+
+// ---- the countdown
+.d-stage .d-jqz-time {
+  overflow: clip;
+  border-radius: u(5);
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--foreground);
+    transform-origin: 0 50%;
+    transition:
+      transform calc(var(--beat) + 200ms) linear,
+      background-color 0.3s;
+
+    &.low {
+      background: #ffc24d;
+    }
+  }
+}
+.d-stage .d-jqz-seconds {
+  display: grid;
+  place-items: center;
+  font: 700 u(22) / 1 var(--s-title);
+  font-variant-numeric: tabular-nums;
+
+  &.low {
+    color: #ffc24d;
+  }
+  span {
+    animation: d-jqz-tick calc(var(--beat) * 0.4) ease-out;
+  }
+}
+
+// ---- the two focuses
+.d-stage .d-jqz-focus {
+  z-index: 2;
+  box-sizing: border-box;
+  border: u(5) solid var(--who);
+  border-radius: u(23);
+  box-shadow: 0 0 u(20) color-mix(in srgb, var(--who) 75%, transparent);
+
+  span {
+    position: absolute;
+    top: u(-11);
+    right: u(14);
+    display: grid;
+    place-items: center;
+    width: u(42);
+    height: u(24);
+    border-radius: u(9);
+    background: var(--who);
+    color: #fff;
+    transition: opacity calc(var(--beat) * 0.3);
+
+    svg {
+      width: u(18);
+      height: u(18);
+      stroke-width: 2.4;
+    }
+  }
+  &.d-jqz-p1 span {
+    right: u(62);
+  }
+  &.locked span {
+    opacity: 0;
+  }
+}
+// The control moves first, the focus follows.
+.d-stage .d-take--paced .s-o.d-jqz-focus {
+  transition:
+    transform calc(var(--beat) * 0.65) calc(var(--beat) * 0.2) $glide,
+    opacity 0.25s;
+}
+// A new question: they show once it is in place.
+.d-stage .d-take--paced .s-o.d-jqz-focus.fresh {
+  transition: opacity 0.25s calc(var(--beat) * 0.7);
+}
+.d-stage .d-jqz-hit {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border: u(5) solid var(--who);
+  border-radius: u(20);
+  opacity: 0;
+  animation: d-jqz-hit calc(var(--beat) * 0.7) calc(var(--beat) * 0.25) ease-out;
+}
+.d-stage .d-jqz-plus {
+  position: absolute;
+  z-index: 5;
+  opacity: 0;
+
+  span {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border: u(3) solid #fff;
+    border-radius: u(18);
+    background: var(--who);
+    color: #fff;
+    font: 700 u(21) / 1 var(--s-title);
+  }
+  animation: d-jqz-show calc(var(--beat) + 200ms) linear;
+
+  span {
+    animation: d-jqz-fly calc(var(--beat) * 0.85) $glide both;
+  }
+}
+.d-stage .d-jqz-confetti i {
+  position: absolute;
+  z-index: 4;
+  top: u(163);
+  left: u(424);
+  width: u(9);
+  height: u(15);
+  border-radius: u(2);
+  opacity: 0;
+  animation: d-jqz-confetti calc(var(--beat) + 200ms) cubic-bezier(0.15, 0.7, 0.4, 1);
+}
+
+// ---- the popcorn
+.d-stage svg.d-jqz-popcorn {
+  overflow: visible;
+  stroke: none;
+
+  .corn {
+    fill: #ffe7ad;
+    stroke: #d9a94a;
+    stroke-width: 1.5;
+  }
+  .bowl {
+    fill: #eceef0;
+  }
+  .stripe {
+    stroke: var(--s-violet);
+    stroke-width: 11;
+  }
+  &.hop .corn circle {
+    animation: d-jqz-hop calc(var(--beat) * 0.6) ease-out 2;
+  }
+}
+
+// ---- the gamepad, the phone and the hands that hold them
+.d-stage .d-jqz-pad,
+.d-stage .d-jqz-phone {
+  z-index: 20;
+
+  svg {
+    width: 100%;
+    overflow: visible;
+    stroke: none;
+  }
+}
+.d-stage .d-jqz-float {
+  animation: d-jqz-breathe 3.4s ease-in-out infinite;
+
+  &--late {
+    animation-duration: 4.1s;
+    animation-delay: -1.6s;
+  }
+  .rumble {
+    animation: d-jqz-rumble calc(var(--beat) * 0.14) calc(var(--beat) * 0.5) 5 linear;
+  }
+}
+.d-stage .d-jqz-pad {
+  .body {
+    fill: #dfe3e8;
+    filter: drop-shadow(0 u(10) u(10) rgb(0 0 0 / 0.4));
+  }
+  .shoulder,
+  .menu {
+    fill: #9aa3ad;
+  }
+  .menu {
+    stroke: #6b747e;
+    stroke-width: 6;
+  }
+  .light {
+    stroke: var(--s-coral);
+    stroke-width: 7;
+  }
+  .well {
+    fill: #aab2bb;
+  }
+  .cap,
+  .cap2,
+  .cross,
+  .keys circle {
+    fill: #343b44;
+  }
+  .dimple {
+    fill: #252b32;
+  }
+  .cap {
+    transition: transform calc(var(--beat) * 0.3) $ease;
+
+    &.right {
+      transform: translate(10px, 0);
+    }
+    &.down {
+      transform: translate(0, 10px);
+    }
+    &:is(.right, .down) circle:first-child {
+      fill: var(--s-coral);
+    }
+  }
+  .chevron {
+    fill: none;
+    stroke: var(--s-coral);
+    stroke-width: 7;
+    opacity: 0;
+    transition: opacity 0.2s;
+
+    &.on {
+      opacity: 1;
+    }
+  }
+  .arm {
+    fill: transparent;
+
+    &.on {
+      fill: var(--s-coral);
+      animation: d-jqz-dip calc(var(--beat) * 0.45) ease-out;
+    }
+  }
+  .key {
+    transform-box: fill-box;
+    transform-origin: center;
+
+    text {
+      fill: #fff;
+      font: 700 15px var(--s-title);
+      text-anchor: middle;
+    }
+    &.on {
+      animation: d-jqz-press calc(var(--beat) * 0.5) calc(var(--beat) * 0.05) ease-out;
+
+      circle {
+        fill: var(--s-coral);
+      }
+    }
+  }
+  .thumb {
+    opacity: 0.88;
+    transition: transform calc(var(--beat) * 0.3) $ease;
+
+    path {
+      fill: none;
+      stroke: color-mix(in srgb, var(--s-coral) 36%, #f3d9c4);
+      stroke-width: 23;
+      stroke-linecap: round;
+    }
+  }
+  .palm {
+    fill: color-mix(in srgb, var(--s-coral) 36%, #f3d9c4);
+  }
+  .sleeve {
+    fill: none;
+    stroke: var(--s-coral);
+    stroke-width: 54;
+    stroke-linecap: round;
+  }
+  .ripple {
+    fill: none;
+    stroke: var(--s-coral);
+    stroke-width: 4.5;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: d-jqz-ripple calc(var(--beat) * 0.8) calc(var(--beat) * 0.1) ease-out;
+  }
+}
+.d-stage .d-jqz-phone {
+  .case {
+    fill: var(--s-blue);
+    filter: drop-shadow(0 u(10) u(10) rgb(0 0 0 / 0.4));
+  }
+  .glass {
+    fill: #101317;
+  }
+  .notch {
+    fill: #2c333a;
+  }
+  .pkey {
+    color: #eceef0;
+
+    .bg {
+      fill: #262d34;
+      stroke: transparent;
+      stroke-width: 4;
+      transition:
+        fill 0.2s calc(var(--beat) * 0.15),
+        stroke 0.2s calc(var(--beat) * 0.15);
+    }
+    > svg {
+      width: 26px;
+      fill: currentColor;
+      stroke: currentColor;
+      stroke-width: 2;
+    }
+    > .d-jqz-shape--0 {
+      color: #f4c84a;
+    }
+    > .d-jqz-shape--2 {
+      color: #b78bff;
+    }
+    > .d-jqz-shape--3 {
+      color: #55d6b0;
+    }
+    &.sel .bg {
+      stroke: var(--s-blue);
+    }
+    &.sent .bg {
+      fill: var(--s-blue);
+    }
+    &.sent > svg {
+      color: #fff;
+    }
+    &.right .bg {
+      fill: var(--s-mint);
+    }
+    &.wrong .bg {
+      fill: #6b2b2a;
+    }
+  }
+  .ok {
+    circle {
+      fill: #262d34;
+      stroke: var(--s-blue);
+      stroke-width: 4;
+      transition: fill 0.2s calc(var(--beat) * 0.15);
+    }
+    text {
+      fill: #fff;
+      font: 700 22px var(--s-title);
+      text-anchor: middle;
+    }
+    &.sent circle {
+      fill: var(--s-blue);
+    }
+  }
+  .ripple,
+  .dot {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .ripple {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4;
+    animation: d-jqz-ripple calc(var(--beat) * 0.8) calc(var(--beat) * 0.15) ease-out;
+  }
+  .dot {
+    fill: rgb(255 255 255 / 0.55);
+    animation: d-jqz-dot calc(var(--beat) * 0.6) calc(var(--beat) * 0.1) ease-out;
+  }
+  .palm {
+    fill: color-mix(in srgb, var(--s-blue) 6%, #e3b08e);
+  }
+  .fingers {
+    fill: none;
+    stroke: color-mix(in srgb, var(--s-blue) 6%, #e3b08e);
+    stroke-width: 20;
+    stroke-linecap: round;
+  }
+  .thumb {
+    fill: none;
+    stroke: #efc2a0;
+    stroke-width: 27;
+    stroke-linecap: round;
+    opacity: 0.95;
+    transition: d calc(var(--beat) * 0.3) $ease;
+  }
+  .nail {
+    fill: #f9dccb;
+    transition: transform calc(var(--beat) * 0.3) $ease;
+  }
+  .sleeve {
+    fill: none;
+    stroke: var(--s-blue);
+    stroke-width: 54;
+    stroke-linecap: round;
+  }
+}
+
+.d-stage .d-jqz-name {
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(7);
+  border-radius: u(16);
+  background: var(--who);
+  color: #fff;
+  font: 700 u(16) / 1 var(--s-sans);
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke-width: 2.4;
+  }
+}
+
+@keyframes d-jqz-breathe {
+  50% {
+    transform: translateY(-1.6%);
+  }
+}
+@keyframes d-jqz-rumble {
+  25% {
+    transform: translateX(-1.6%) rotate(-1deg);
+  }
+  75% {
+    transform: translateX(1.6%) rotate(1deg);
+  }
+}
+@keyframes d-jqz-tick {
+  from {
+    transform: scale(1.4);
+  }
+}
+@keyframes d-jqz-hit {
+  from {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.14, 1.3);
+  }
+}
+@keyframes d-jqz-show {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes d-jqz-fly {
+  from {
+    transform: translate(calc(var(--u) * var(--fx)), calc(var(--u) * var(--fy))) scale(1.5);
+  }
+}
+@keyframes d-jqz-confetti {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--u) * var(--cx)), calc(var(--u) * (var(--cy) + 50))) rotate(var(--turn));
+  }
+}
+@keyframes d-jqz-hop {
+  40% {
+    transform: translateY(-13px);
+  }
+}
+@keyframes d-jqz-press {
+  45% {
+    transform: scale(0.72);
+  }
+}
+@keyframes d-jqz-dip {
+  45% {
+    transform: translateY(5px);
+  }
+}
+@keyframes d-jqz-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@keyframes d-jqz-dot {
+  from {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}

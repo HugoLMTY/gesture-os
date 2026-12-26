@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GestureOS starter</title>
+  </head>
+  <body>
+    <main>
+      <h1>GestureOS starter</h1>
+      <p>
+        Tap a box to select it. Hold it, then let go: a menu opens. Hold it, then move: the box follows.
+        Press Escape during a move to put it back.
+      </p>
+      <div class="wrap">
+        <div id="stage">
+          <div class="box" style="left: 24px; top: 24px">One</div>
+          <div class="box" style="left: 160px; top: 90px">Two</div>
+          <div class="box" style="left: 60px; top: 190px">Three</div>
+        </div>
+        <div id="ring" hidden></div>
+        <div id="menu" hidden>
+          <button data-do="rename">Rename</button>
+          <button data-do="reset">Put back</button>
+        </div>
+      </div>
+      <p id="log" role="status">Nothing yet.</p>
+      <h2>Registered gestures, from <code>describe()</code></h2>
+      <ul id="help"></ul>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

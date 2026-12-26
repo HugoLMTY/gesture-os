@@ -8,7 +8,7 @@
 
 <code>import { createVirtualPointer } from 'gesture-os'</code>
 
-[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [On the page](#on-the-page-the-air-pointer) · [Gaze](#gaze-concept) · [Holding without a button](#holding-without-a-button) · [Several pointers](#several-pointers-at-once) · [API](#api-reference)
+[Quick start](#quick-start) · [Game character](#a-game-character-as-the-cursor) · [Gamepad](#a-gamepad-cursor) · [Hands](#a-hand-as-the-cursor) · [On the page](#on-the-page-the-air-pointer) · [Gaze](#gaze-experimental) · [Holding without a button](#holding-without-a-button) · [Several pointers](#several-pointers-at-once) · [API](#api-reference)
 
 </div>
 
@@ -25,7 +25,7 @@ tolerances, and nothing in your app needs a special case. It has no DOM and no t
 </tr>
 <tr>
 <td align="center"><sub>A flying character is the cursor: its action key presses, holding it opens the ring.</sub></td>
-<td align="center"><sub>Gaze (concept): a fixation presses, the kit's hold delay and ring do the rest.</sub></td>
+<td align="center"><sub>Gaze (<a href="gaze.md">experimental</a>): a look that stays presses, the hold delay and its ring do the rest.</sub></td>
 </tr>
 </table>
 
@@ -213,29 +213,29 @@ The events are synthetic (`isTrusted` is false), so the browser gives them less 
 - of the native controls, only `input type="range"` is set by hand (`native: false` to leave it). A text field takes the
   focus, but no key is typed.
 
-## Gaze (concept)
+## Gaze (experimental)
 
-Replace the character by where the eye looks: a fixation presses the virtual pointer, and the kit's hold delay,
-progress ring and hold + drag do the rest. Looking away before the hold cancels it (return `{ inside }` from a `press`
-handler, see [Gestures › cancel when leaving the target](gestures.md#cancel-when-leaving-the-target)).
+Replace the character by where the eye looks. A look that stays on a target presses the virtual pointer, the hold delay
+becomes the dwell time, and `holdProgress` draws the ring. Looking away before the ring is full cancels the press, so a
+glance does nothing.
 
 ```ts
-const pointer = createVirtualPointer(gestures, { targetAt: pick })
-const smooth = oneEuro()                                  // your filter: raw gaze is noisy
+const eye = createVirtualPointer(gestures, { targetAt: pick })
 
-eyeTracker.on('sample', ({ x, y }) => {
-  const p = smooth(x, y)
-  pointer.move(p.x, p.y)
-})
-eyeTracker.on('fixationStart', () => pointer.down())
-eyeTracker.on('fixationEnd', () => pointer.up())
+gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 24) }))
+gestures.on('held', (e) => { activate(e.target); eye.up() })
 
-gestures.on('press', (e) => ({ inside: insideOf(e.target as Element, 12) }))  // looking away cancels
+// Every sample of your tracker, once filtered: raw gaze trembles too much to be a cursor.
+function onGaze(x: number, y: number) {
+  eye.move(x, y)
+  if (pick(x, y) && !eye.isDown) eye.down()
+}
 ```
 
 > [!NOTE]
-> The gaze pages of the demo are concepts, not a shipped feature. The two-hand pan / zoom / rotate seen next to the
-> gaze is the example's own maths, built from two `Gestures` instances.
+> No eye tracker ships with GestureOS: the gaze is yours to track. As written above, a look that stays on a target
+> activates it again every 800 ms. The [gaze guide](gaze.md) has the full recipes (a filter, one activation per look,
+> dwell then look up or down, an eye and two hands on one map), the sizes that suit an eye, and what is not built yet.
 
 ## Holding without a button
 

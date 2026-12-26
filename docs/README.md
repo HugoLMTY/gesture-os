@@ -6,7 +6,7 @@
 
 **Everything you need to turn raw input into gestures, commands, windows, grids and menus.**
 
-[Getting started](getting-started.md) · [Guides](#guides) · [API reference](api.md) · [Recipes](#recipes) · [Support](../README.md#support) · [Back to the project](../README.md)
+[Getting started](getting-started.md) · [Guides](#guides) · [API reference](api.md) · [Recipes](#recipes) · [Compared to](compare.md) · [Status](status.md) · [Support](../README.md#around-the-project) · [Back to the project](../README.md)
 
 </div>
 
@@ -45,7 +45,7 @@ flowchart LR
   C --> PR[Presence<br/>cursors · roles · shared doc]:::mod
   HO --> T
   PR --> T
-  classDef in fill:#1e2440,stroke:#a78bfa,color:#fff
+  classDef in fill:#1e2440,stroke:#f472b6,color:#fff
   classDef mod fill:#14233b,stroke:#60a5fa,color:#fff
   classDef app fill:#0f2d2a,stroke:#2dd4bf,color:#fff
   classDef net fill:#2d1b0f,stroke:#fb923c,color:#fff
@@ -195,6 +195,11 @@ Every export of every entry point, with its signature and a link to its guide.
 <b><a href="pages.md">Pages</a></b><br/>
 A list of pages with a current one: next, previous, idle return, a live list, a dragged track.
 </td>
+<td valign="top">
+<img src="media/brand/icons/gaze.svg" width="40" alt="" /><br/>
+<b><a href="gaze.md">Gaze</a></b> <sub>experimental</sub><br/>
+Where someone looks as one more pointer: a glance does nothing, a dwell presses, the eye and the hands share a view.
+</td>
 </tr>
 </table>
 
@@ -217,10 +222,12 @@ A list of pages with a current one: next, previous, idle return, a live list, a 
 | Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
 | Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
 | Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
+| Publish an application for others, or install theirs | [Community applications](community.md) |
 | A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
 | Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
 | A page where application windows are placed freely and anchored (experimental) | [Space](space.md) |
 | Control the app with a webcam and bare hands | [Hands](hands.md) |
+| Open something by looking at it, without opening everything you look at | [Gaze › Dwell to activate](gaze.md#dwell-to-activate) (experimental) |
 | Move a 3D view with mouse, trackpad and fingers, one feel | [View](view.md) |
 | One menu definition for desktop, tablet and phone | [Layout](layout.md) |
 | Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |

@@ -45,6 +45,13 @@ gestures.on('multiTap', (e) => e.fingers === 2 && openMenu(e.x, e.y),
 
 ## How a press is read
 
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/readme/press-dark.webp">
+  <img src="media/readme/press-light.webp" alt="How a press is read: released quickly it is a tap, moved it is a drag, still pressed at holdMs it is held, then released it is a hold and moved it is a holdDrag; a second finger, Escape or a lost focus cancels" width="100%">
+</picture></p>
+
+The same thing as a state diagram:
+
 ```mermaid
 stateDiagram-v2
   [*] --> wait: pointer down · emits press

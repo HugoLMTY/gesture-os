@@ -1,0 +1,556 @@
+// "The same gesture": one screen that takes the shape of each tool's own, five small scenes, and the tools to pick.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+// GestureOS's cobalt, as it reads on the dark grounds of these scenes.
+$brand: #6fa8ff;
+
+.d-tools5 {
+  width: 100%;
+  margin-top: clamp(28px, 5vh, 56px);
+}
+.d-device {
+  overflow: clip;
+  border-radius: u(16);
+  outline: u(8) solid #16191b;
+  background: var(--card);
+  box-shadow: 0 u(30) u(60) rgb(0 0 0 / 0.28);
+  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1), width 0.7s cubic-bezier(0.4, 0, 0.2, 1), height 0.7s cubic-bezier(0.4, 0, 0.2, 1), border-radius 0.7s, outline-color 0.7s, outline-width 0.7s;
+
+  &--finger {
+    border-radius: u(30);
+  }
+  &--pen {
+    border-radius: u(22);
+    outline-width: u(14);
+  }
+  &--hand {
+    border-radius: u(10);
+    outline-width: u(3);
+  }
+}
+.body--dark .d-device {
+  outline-color: #3a4348;
+}
+// Not a screen: a picture projected on the wall.
+.d-device.d-device--pad {
+  border-radius: u(6);
+  outline: u(2) solid rgb(159 220 255 / 0.5);
+  box-shadow: 0 0 u(50) rgb(90 180 255 / 0.28);
+}
+.d-foot {
+  background: linear-gradient(#2a3034, #16191b);
+  clip-path: polygon(34% 0, 66% 0, 72% 82%, 100% 90%, 100% 100%, 0 100%, 0 90%, 28% 82%);
+}
+.d-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+
+  &.on {
+    opacity: 1;
+    transition: opacity 0.45s ease 0.3s;
+  }
+}
+
+// ---- pictures
+.d-photo {
+  width: 100%;
+  height: 100%;
+
+  path,
+  circle {
+    stroke: none;
+  }
+  &.s-o {
+    border-radius: u(12);
+  }
+  .s-win__body > & {
+    position: absolute;
+    inset: 0;
+  }
+  @each $name, $a, $b, $c, $d in (noon, #bfe0fb, #fff3b0, #5f8f76, #3f6b57), (dusk, #ffb48a, #fff0c2, #a2527a, #5b3a75), (sea, #cfeef0, #fff, #3f9db0, #23708a), (dawn, #f9d5e2, #ff9d7a, #8a86c9, #57549b) {
+    &--#{$name} {
+      .a {
+        fill: $a;
+      }
+      .b {
+        fill: $b;
+      }
+      .c {
+        fill: $c;
+      }
+      .d {
+        fill: $d;
+      }
+    }
+  }
+}
+
+// ---- mouse
+.d-snap {
+  border: u(2) solid var(--foreground);
+  border-radius: u(12);
+  background: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.d-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(10);
+  border-radius: u(14);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+
+  i {
+    width: u(24);
+    height: u(24);
+    border-radius: u(7);
+  }
+}
+
+// ---- finger
+.d-album {
+  background: var(--card);
+
+  &__title {
+    font: 650 u(22) / 1.2 var(--s-title);
+  }
+}
+.d-folder {
+  display: flex;
+  align-items: center;
+  gap: u(14);
+  padding: u(12);
+  border: u(2) solid transparent;
+  border-radius: u(18);
+  background: var(--s-frame);
+  font-size: u(16);
+
+  &.on {
+    border-color: var(--foreground);
+    background: color-mix(in srgb, var(--primary) 45%, var(--card));
+  }
+  .d-photo {
+    width: u(64);
+    height: u(64);
+    border-radius: u(10);
+  }
+  div {
+    display: grid;
+    text-align: left;
+  }
+}
+
+// ---- pen
+.d-plan {
+  background: radial-gradient(color-mix(in srgb, var(--foreground) 18%, transparent) #{u(1)}, transparent #{u(1.5)}) 0 0 / #{u(20)} #{u(20)};
+
+  svg {
+    stroke-width: 2.5;
+  }
+  &__wall {
+    stroke-width: 7;
+  }
+  &__glass {
+    stroke: var(--s-blue);
+    stroke-width: 7;
+  }
+}
+.d-chair {
+  g {
+    transform-origin: 62px 62px;
+    transition: transform 0.8s $ease;
+  }
+  svg {
+    overflow: visible;
+  }
+  &__seat {
+    fill: var(--primary);
+  }
+  &__seat,
+  path {
+    stroke: var(--card-foreground);
+  }
+  .d-chair__seat {
+    stroke: var(--foreground);
+  }
+}
+.d-lasso {
+  stroke: var(--s-coral);
+  stroke-width: 4;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  &.on {
+    animation: d-lasso 1.15s linear forwards;
+    opacity: 1;
+  }
+  &.kept {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes d-lasso {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.d-pen {
+  z-index: 60;
+
+  > i {
+    display: block;
+  }
+  svg {
+    width: u(120);
+    overflow: visible;
+  }
+  &__body {
+    fill: #f4f5f5;
+    stroke: #16191b;
+    stroke-width: 3;
+  }
+  &__tip {
+    fill: #16191b;
+    stroke: #16191b;
+  }
+  // Around the thing it circles, in step with the line it leaves.
+  &.round > i {
+    animation: d-round 1.15s linear;
+  }
+}
+@keyframes d-round {
+  from {
+    transform: translateX(u(-60)) rotate(0) translateX(u(60)) rotate(0);
+  }
+  to {
+    transform: translateX(u(-60)) rotate(360deg) translateX(u(60)) rotate(-360deg);
+  }
+}
+
+// ---- gamepad
+.s-stage .d-gamepad {
+  z-index: 20;
+  overflow: visible;
+  stroke: #f4f5f5;
+  stroke-width: 6;
+
+  &__body {
+    fill: #24292d;
+    stroke: #6b757b;
+    stroke-width: 3;
+  }
+  circle {
+    fill: #6b757b;
+    stroke: none;
+  }
+  .d-gamepad__well {
+    fill: #101314;
+  }
+  .d-gamepad__stick {
+    fill: #f4f5f5;
+    transition: transform 0.25s;
+  }
+  .d-gamepad__a.on {
+    fill: $brand;
+  }
+}
+
+// ---- the wall
+.d-wall {
+  position: absolute;
+  inset: 0;
+  background: #2b2a35;
+
+  &__glow {
+    stroke: none;
+    opacity: 0;
+    transition: opacity 0.6s 0.45s;
+  }
+  &__floor,
+  &__wood,
+  &__sofa,
+  &__seat,
+  &__sky,
+  &__hill,
+  &__book,
+  &__shade {
+    stroke: none;
+  }
+  &__floor {
+    fill: #221f29;
+  }
+  &__wood {
+    fill: #57423a;
+  }
+  &__sofa {
+    fill: #35506a;
+  }
+  &__seat {
+    fill: #46678a;
+  }
+  &__sky {
+    fill: #55718f;
+  }
+  &__hill {
+    fill: #4c7a62;
+  }
+  &__book {
+    fill: #b5524a;
+
+    & + & {
+      fill: #c99a3e;
+    }
+    & + & + & {
+      fill: #4b7fb5;
+    }
+  }
+  &__shade {
+    fill: #6d5f52;
+    transition: fill 0.4s 0.45s;
+  }
+  &__lines {
+    stroke: #35b2ff;
+    stroke-width: 4;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 u(5) #35b2ff);
+
+    &--lamp {
+      stroke: #f5fb5f;
+      filter: drop-shadow(0 0 u(5) #f5fb5f);
+    }
+  }
+  &.lit &__glow {
+    opacity: 0.7;
+  }
+  &.lit &__shade {
+    fill: #fff0b8;
+  }
+}
+.d-bubble svg {
+  overflow: visible;
+  stroke: #1b2340;
+  stroke-width: 3;
+
+  circle:first-child {
+    fill: #ffcb1f;
+    stroke: #fff;
+    stroke-width: 4;
+  }
+  .d-bubble__track,
+  .d-bubble__ring {
+    stroke: rgb(255 255 255 / 0.35);
+  }
+  .d-bubble__ring {
+    stroke: #fff;
+    stroke-width: 7;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+
+    &.on {
+      stroke-dashoffset: 0;
+      opacity: 1;
+      transition: stroke-dashoffset 1.3s linear;
+    }
+  }
+}
+.d-fellow {
+  transition: transform 0.8s cubic-bezier(0.45, 0, 0.45, 1);
+}
+.d-fellow svg {
+  width: u(64);
+  margin: u(-42) 0 0 u(-32);
+  overflow: visible;
+  stroke: none;
+  filter: drop-shadow(0 0 u(7) rgb(255 255 255 / 0.7));
+  transform-origin: 50% 75%;
+
+  ellipse {
+    fill: rgb(255 255 255 / 0.4);
+  }
+  rect {
+    fill: #fff;
+  }
+  path {
+    fill: #0f172a;
+    transition: transform 0.2s;
+  }
+}
+.d-fellow .walks {
+  animation: d-walk 0.27s ease-in-out 3;
+}
+.d-fellow .jumps {
+  animation: d-jump 0.8s;
+}
+.d-fellow .jumps-again {
+  animation: d-jump-again 0.8s;
+}
+@keyframes d-walk {
+  25% {
+    transform: translateY(u(-6)) rotate(-7deg);
+  }
+  75% {
+    transform: translateY(u(-6)) rotate(7deg);
+  }
+}
+@mixin jump {
+  0%,
+  100% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1);
+  }
+  12% {
+    transform: scale(1.14, 0.84);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1);
+  }
+  48% {
+    transform: translateY(u(-46)) scale(0.93, 1.08);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+  }
+  86% {
+    transform: scale(1.12, 0.86);
+  }
+}
+@keyframes d-jump {
+  @include jump;
+}
+@keyframes d-jump-again {
+  @include jump;
+}
+
+// ---- bare hand
+.d-sky {
+  background: radial-gradient(circle at 50% 50%, #26305c, #0d1024 70%);
+
+  &__stars {
+    stroke: #fff;
+    stroke-width: 3;
+    opacity: 0.7;
+  }
+}
+.d-orbit {
+  stroke: rgb(255 255 255 / 0.25);
+  stroke-width: 2;
+  transition: stroke 0.4s;
+
+  &.on {
+    stroke: $brand;
+    stroke-width: 3;
+  }
+}
+.d-sun {
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #fff6c0, #ffb13d);
+  box-shadow: 0 0 u(50) rgb(255 190 80 / 0.6);
+}
+.d-planet {
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--c) 45%, #fff), var(--c) 60%);
+
+  &--ring::after {
+    content: '';
+    position: absolute;
+    inset: 32% -28%;
+    border: u(4) solid #e2d6ff;
+    border-radius: 50%;
+    transform: rotate(-18deg);
+  }
+  &.on {
+    box-shadow: 0 0 u(34) rgba($brand, 0.55);
+  }
+}
+
+// ---- the tools
+.d-choose {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 760px;
+  margin: 34px auto 0;
+
+  button {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    align-content: center;
+    min-height: 116px;
+    padding: 10px 2px;
+    border: 1.5px solid var(--s-line);
+    border-radius: calc(var(--k-radius, 18px) * 4 / 3);
+    background: transparent;
+    color: var(--foreground);
+    font: 600 17px / 1.2 var(--s-sans);
+    cursor: pointer;
+    transition: transform 0.35s $ease, background-color 0.35s, border-color 0.35s, color 0.35s;
+
+    &:hover {
+      border-color: var(--foreground);
+    }
+    &[aria-pressed='true'] {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+      transform: translateY(-6px);
+    }
+  }
+  svg {
+    width: 46px;
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+.d-says {
+  display: grid;
+  margin-top: 26px;
+
+  p {
+    grid-area: 1 / 1;
+    margin: 0;
+    font-size: clamp(18px, 1.8vw, 22px);
+    text-wrap: balance;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.3s, visibility 0.3s;
+  }
+  .on {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+@media (max-width: 700px) {
+  .d-choose {
+    gap: 6px;
+
+    button {
+      min-height: 88px;
+      padding-inline: 0;
+      border-radius: var(--k-radius, 18px);
+      font-size: clamp(11px, 3.4vw, 14px);
+    }
+    svg {
+      width: 34px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-choose button,
+  .d-says p,
+  .d-wall *,
+  .d-bubble * {
+    transition: none;
+  }
+  .d-fellow svg {
+    animation: none;
+  }
+}

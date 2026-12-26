@@ -23,6 +23,7 @@ The core (`createApps`) never touches the DOM: the host gives each run its eleme
 optional: [the stage](#the-stage) (a DOM element per run), [the system commands](#system-commands-and-claims) on the
 commands layer, [a handoff view](#sending-an-app-to-another-screen) and [the Vue binding](#vue)
 (`gesture-os/apps/vue`). A running demo is in `examples/apps/`.
+An application can be published on npm for others to install: see [Community applications](community.md).
 
 > Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/apps/` (open the counter, go
 > home, reopen it with its count, open the clock, switch to the kiosk profile).
@@ -281,7 +282,8 @@ a run, or the id of a registered application that is not running. It is `null` w
 ```ts
 import { appView } from 'gesture-os/apps'
 
-handoff.register(appView(apps, 'counter')!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
+// the first argument is any object of yours that stands for the view: the stage's element, for example
+handoff.register(stageEl, appView(apps, 'counter')!)   // kind 'app:counter'; serialize() → { app: 'counter', state }
 ```
 
 - **Both screens register the view**: the one that sends it, and the one that receives it (a target only receives the

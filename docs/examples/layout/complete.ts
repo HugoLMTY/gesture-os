@@ -1,5 +1,5 @@
 declare const host: HTMLElement
-declare const windowEl: HTMLElement          // the Layers window
+declare const windowEl: HTMLElement          // the Layers window, with a .bar
 declare const view3d: { undo(): void; setCentre(x: number, y: number): void; fit(): void }
 declare function render(layout: import('gesture-os/layout').Layout): void   // the renderer above
 // ---8<---
@@ -37,19 +37,13 @@ const os = createCommands({
   bindings: () => resolveBindings(layout?.bindings(), LAYOUT_BINDINGS, { 'layout:focus': ['key:F6'] }),
 })
 
-const zoneRects = layoutKeepOut(() => layout)
-let reading = false
 const panels = createPanels({
   store: localStorageStore('app.panels.v1'),
-  keepOut: (box) => {
-    if (reading) return []
-    reading = true
-    try { return zoneRects(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout),
 })
 panels.setHost(host)
 panels.define({ id: 'layers', width: 220, defaultPosition: { anchor: 'top-left', x: 8, y: 8 } })
-  .mount({ root: windowEl })
+  .mount({ root: windowEl, bar: windowEl.querySelector<HTMLElement>('.bar')! })
 
 layout = createLayout(host, spec, {
   commands: os,

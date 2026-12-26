@@ -47,7 +47,7 @@ export default defineDemo({
     <div class="host" id="host">
       <p class="hint">${s.t('“Views” opens its strip, “Layers” shows the window, “Undo” enables “Redo”. Keys: V, F, Ctrl+Z.', '« Views » ouvre sa barre, « Layers » montre la fenêtre, « Undo » active « Redo ». Touches : V, F, Ctrl+Z.')}</p>
       <div class="model">${s.t('Model', 'Modèle')}</div>
-      <div id="window" class="panel"><strong>${s.t('Layers', 'Calques')}</strong><p>${s.t('Walls, floor, roof', 'Murs, sol, toit')}</p></div>
+      <div id="window" class="panel"><div class="bar">${s.t('Layers', 'Calques')}</div><p>${s.t('Walls, floor, roof', 'Murs, sol, toit')}</p></div>
     </div>`,
   css: `
     .host { position: relative; height: 100%; overflow: hidden; border: 1px dashed var(--border); border-radius: 12px; }
@@ -62,10 +62,11 @@ export default defineDemo({
     nav button:disabled, .btn:disabled { opacity: .4; cursor: default; }
     .hint { margin: 0; padding: 8px 10px; font-size: 13px; color: var(--muted-foreground); }
     nav[data-zone="viewbar"] { left: 50%; bottom: 100px; translate: -50% 0; }
-    .panel { position: absolute; top: 0; left: 0; z-index: 3; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 13px; }
+    .panel { position: absolute; top: 0; left: 0; z-index: 3; box-sizing: border-box; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 13px; }
+    .panel .bar { display: flex; align-items: center; min-height: 44px; padding: 0 14px; font-weight: 600; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
     .panel:not([data-gos-ready]) { visibility: hidden }
     .panel:not([data-gos-visible]) { display: none }
-    .panel p { margin: 6px 0 0 }
+    .panel p { margin: 0 14px 10px }
     .host > .hint { padding-top: 100px; }
     .model { position: absolute; left: calc(50% - 40px); top: calc(50% - 40px); width: 80px; height: 80px; display: grid; place-items: center; border-radius: 16px; background: var(--muted); transition: translate .2s; }
   `,

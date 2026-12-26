@@ -460,3 +460,27 @@ test('pass: per obstacle (false = a wall) and the config default (obstaclePassPx
   assert.equal(never.obstacles.get('bar')?.pass, null)
   assert.equal(core.config.obstaclePassPx, 48)
 })
+
+test('usePanelObstacle and v-panel-obstacle apply a change of `pass` alone', async () => {
+  const r = domRig()
+  const passes = () => [...r.panels.obstacles.values()].map((o) => o.pass)
+  const box = { left: 152, top: 542, width: 600, height: 60 }
+  const el = ref<El | null>(new El({ box }))
+  const options = ref<{ pass: number | false }>({ pass: 10 })
+  const scope = effectScope()
+  scope.run(() => usePanelObstacle(el as never, options))
+  await nextTick()
+  assert.deepEqual(passes(), [10])
+  options.value = { pass: false }
+  await nextTick()
+  assert.deepEqual(passes(), [null])
+  scope.stop()
+  const other = new El({ box }) as unknown as HTMLElement
+  type Hook = (el: HTMLElement, binding: { value: unknown }) => void
+  const d = vPanelObstacle as unknown as { mounted: Hook; updated: Hook; beforeUnmount: (el: HTMLElement) => void }
+  d.mounted(other, { value: { pass: 10 } })
+  d.updated(other, { value: { pass: 30 } })
+  assert.deepEqual(passes(), [30])
+  d.beforeUnmount(other)
+  r.panels.destroy()
+})

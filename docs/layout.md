@@ -571,18 +571,12 @@ const spec = {
 }
 
 let layout: Layout | undefined
-const zones = layoutKeepOut(() => layout)
-let reading = false
 const panels = createPanels({
-  keepOut: (box) => {                                  // windows stay off the zones
-    if (reading) return []                             // zones() reads the windows back: see Rules and limits
-    reading = true
-    try { return zones(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout),                // windows stay off the zones
 })
 panels.setHost(host)
 panels.define({ id: 'layers', width: 220, defaultPosition: { anchor: 'top-right', x: 8, y: 8 } })
-  .mount({ root: windowEl })
+  .mount({ root: windowEl, bar: windowEl.querySelector<HTMLElement>('.bar')! })   // drag the bar to move it
 
 layout = createLayout(host, spec, { panels })            // the item lights up with the window and toggles it
 ```
@@ -607,15 +601,9 @@ const spec = {
 const host = useTemplateRef<HTMLElement>('host')
 const layout = shallowRef<Layout>()
 
-const zones = layoutKeepOut(() => layout.value)
-let reading = false
 const panels = providePanels({
   autosave: false,
-  keepOut: (box) => {
-    if (reading) return []
-    reading = true
-    try { return zones(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout.value),
 })
 
 onMounted(() => {
@@ -639,7 +627,6 @@ onUnmounted(() => layout.value?.destroy())
 
 - With `panels` (or `attachPanels`), a panel item lights while its window shows, and toggles it.
 - The renderer reports zone boxes (`zone`, or `setZoneRect`); the layout calls `relayout()`, once per microtask, when they change.
-- Keep the `reading` guard: see [Rules and limits](#rules-and-limits).
 - `"narrow": { "kind": "sheet" }` on the `panels` zone turns the windows into a sheet.
 
 ### Commands, keys, navigation
@@ -715,7 +702,7 @@ const os = createCommands({
 })
 const layout = createLayout(host, spec, {
   commands: os,
-  target: (at) => {                                     // what is under the point: see Rules and limits
+  target: (at) => {                                     // the thing under the point, and the data the menu reads
     const el = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('[data-gos-target]')
     return el && { type: el.dataset.gosTarget!, id: el.dataset.gosId!, data: { name: 'Beam', locked: false } }
   },
@@ -999,15 +986,15 @@ To centre a view in what is left free, read `insets()`: per edge, the far side o
 
 <!-- example: layout/insets -->
 ```ts
-const off = layout.subscribeInsets(({ top, right, bottom, left }) => {
-  // keeps a 3D model centred in what the zones leave free
+// keeps a 3D model centred in what the zones leave free
+const centre = ({ top, right, bottom, left }: ReturnType<typeof layout.insets>) => {
   const w = host.clientWidth
   const h = host.clientHeight
   camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h)
-})
-
-console.log(layout.insets())        // the same values now
-off()
+}
+centre(layout.insets())                            // the values now
+const off = layout.subscribeInsets(centre)         // then at each change
+addEventListener('pagehide', off)                  // call off() when your view goes away
 ```
 <details>
 <summary>With Mastok</summary>
@@ -1330,19 +1317,13 @@ const os = createCommands({
   bindings: () => resolveBindings(layout?.bindings(), LAYOUT_BINDINGS, { 'layout:focus': ['key:F6'] }),
 })
 
-const zoneRects = layoutKeepOut(() => layout)
-let reading = false
 const panels = createPanels({
   store: localStorageStore('app.panels.v1'),
-  keepOut: (box) => {
-    if (reading) return []
-    reading = true
-    try { return zoneRects(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout),
 })
 panels.setHost(host)
 panels.define({ id: 'layers', width: 220, defaultPosition: { anchor: 'top-left', x: 8, y: 8 } })
-  .mount({ root: windowEl })
+  .mount({ root: windowEl, bar: windowEl.querySelector<HTMLElement>('.bar')! })
 
 layout = createLayout(host, spec, {
   commands: os,
@@ -1413,15 +1394,9 @@ const os = createCommands({
   }),
 })
 
-const zoneRects = layoutKeepOut(() => layout.value)
-let reading = false
 const panels = providePanels({
   store: localStorageStore('app.panels.v1'),
-  keepOut: (box) => {
-    if (reading) return []
-    reading = true
-    try { return zoneRects(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout.value),
 })
 
 const KEY = 'app.layout.v1'
@@ -1755,8 +1730,7 @@ The full list is at <https://gesture-os.com/docs/#/layout>.
 ## Rules and limits
 
 - Nothing is drawn, no icon loaded, no CSS shipped; sheets are sized and dragged by the renderer.
-- **`keepOut` can recurse.** `keepOut()` builds the view, which reads the panel windows, which places them, which calls `keepOut`: with a bare `layoutKeepOut`, a shown window of the layout throws `RangeError: Maximum call stack size exceeded`. Guard against re-entry, as in the [panels step](#panels-and-keepout).
-- **The default menu target can miss.** It reads `native.target`, which through `attach()` is the attached element (pointer capture). Give `target` and use `document.elementFromPoint`, and draw the menu outside that element or its buttons get no click.
+- **The default menu target** is the `[data-gos-target]` under the pointer, inside the element the event reached, so a view wired with `attach()` works. Draw the menu outside the attached element: inside it, pointer capture takes the click from its buttons.
 - Your state is not watched (`refresh()`); commands toggles, choices and linked panels are.
 - `key` clashes are only reported for items placed in zones.
 - `snapshot()` holds no app state and not where a zone is (`out`).

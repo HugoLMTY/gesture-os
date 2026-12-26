@@ -27,7 +27,7 @@ const os = createCommands({
 })
 const layout = createLayout(host, spec, {
   commands: os,
-  target: (at) => {                                     // what is under the point: see Rules and limits
+  target: (at) => {                                     // the thing under the point, and the data the menu reads
     const el = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('[data-gos-target]')
     return el && { type: el.dataset.gosTarget!, id: el.dataset.gosId!, data: { name: 'Beam', locked: false } }
   },

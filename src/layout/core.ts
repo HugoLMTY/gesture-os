@@ -466,6 +466,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   let offPanels: (() => void) | null = null
   let nav: { zone: string; item: string; index: number } | null = null
   let destroyed = false
+  // set while `keepOut` builds: reading a window's state places the windows, which asks `keepOut` again
+  let skipPanels = false
   const collapsed: Record<string, boolean> = {}
   for (const id of zoneIds) collapsed[id] = spec.zones[id].collapsed === true
   const tools: Record<string, string> = {}
@@ -592,6 +594,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     notify()
   }
 
+  /** Drops the confirmations asked in a menu. True when one was pending: the caller tells the subscribers. */
+  const dropMenuArmed = (): boolean => {
+    let dropped = false
+    for (const id of menuArmed) { dropped ||= armed.has(id); disarm(id) }
+    menuArmed.clear()
+    return dropped
+  }
+
   // ---- the view ----
 
   /** What a toggle item follows in the commands: its toggle (`setting`, default the id) or the choice option; undefined = nothing, the app state. */
@@ -611,7 +621,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const on = settingOn(id, def)
       return on === undefined ? !!st[id] : on
     }
-    if (def.type === 'panel') return safe(() => panels?.get(def.panel ?? id)?.state.visible === true, false)
+    if (def.type === 'panel') return !skipPanels && safe(() => panels?.get(def.panel ?? id)?.state.visible === true, false)
     return false
   }
 
@@ -1123,6 +1133,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     if (def.type === 'action' && def.confirm === true && gesture === 'tap') {
       if (!isArmed(item)) { arm(item); return true }
       disarm(item)
+      notify()
     }
     const source = input.source ?? 'layout'
     const mods: Mods = { ...NO_MODS }
@@ -1404,8 +1415,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const entries = refs ? menuLevel(refs, b, 0, true, []) : []
     if (entries.length === 0) {
       menuState = null
-      for (const id of menuArmed) disarm(id)
-      menuArmed.clear()
+      if (dropMenuArmed()) queueMicrotask(notify)   // not from here: `notify` builds the menu
       return null
     }
     m.path = b.found.filter((id) => id !== undefined)
@@ -1447,9 +1457,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const closeMenu = (): boolean => {
     if (!menuState) return false
     menuState = null
-    for (const id of menuArmed) disarm(id)
-    menuArmed.clear()
-    notifyMenu()
+    if (dropMenuArmed()) notify()
+    else notifyMenu()
     return true
   }
   const focusFirstInner = () => {
@@ -1507,18 +1516,24 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       value = hit
     }
     if (act.confirm && !isArmed(id)) { menuArmed.add(id); arm(id); return true }
+    const wasArmed = armed.has(id)
     disarm(id)
     menuArmed.delete(id)
     const m = menuState
     const args = { ...act.args, ...(value !== undefined ? { value } : {}), target: m.target ? { ...m.target } : null, at: { ...m.at }, source: 'menu' }
     safe(() => commands.run(act.command, args), false)
-    if (!act.keepOpen) { closeMenu(); return true }
+    if (!act.keepOpen) {
+      closeMenu()
+      if (wasArmed) notify()
+      return true
+    }
     // it stays open: the target is read again (the command may have changed what it holds)
     if (menuState === m && opts.target) {
       const t = cleanTarget(safe(() => opts.target?.(m.at, m.native as Event | undefined), null))
       if (t && m.target && t.type === m.target.type && t.id === m.target.id) m.target = t
     }
-    notifyMenu()
+    if (wasArmed) notify()
+    else notifyMenu()
     return true
   }
   const menuApi: LayoutMenu = {
@@ -1537,10 +1552,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (input.native !== undefined) next.native = input.native
       menuState = next
       if (!buildMenu()) { menuState = prev; return false }
-      for (const id of menuArmed) disarm(id)
-      menuArmed.clear()
+      const dropped = dropMenuArmed()
       if (input.source === 'key') focusFirstInner()
-      notifyMenu()
+      if (dropped) notify()
+      else notifyMenu()
       return true
     },
     close: closeMenu,
@@ -1891,7 +1906,12 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       insetSubs.add(fn)
       return () => { insetSubs.delete(fn) }
     },
-    keepOut: () => keepOutRects(viewOf().view),
+    keepOut: () => {
+      // where the zones are does not depend on whether a window is shown: built aside, without reading the panels
+      const was = skipPanels
+      skipPanels = true
+      try { return keepOutRects(build()) } finally { skipPanels = was }
+    },
 
     focusStart(zone) {
       if (nav && zone === undefined) return true

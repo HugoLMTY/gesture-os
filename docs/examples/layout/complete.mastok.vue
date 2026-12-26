@@ -42,15 +42,9 @@ const os = createCommands({
   }),
 })
 
-const zoneRects = layoutKeepOut(() => layout.value)
-let reading = false
 const panels = providePanels({
   store: localStorageStore('app.panels.v1'),
-  keepOut: (box) => {
-    if (reading) return []
-    reading = true
-    try { return zoneRects(box) } finally { reading = false }
-  },
+  keepOut: layoutKeepOut(() => layout.value),
 })
 
 const KEY = 'app.layout.v1'

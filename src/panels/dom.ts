@@ -326,6 +326,8 @@ interface Ctx {
   alive: boolean
   animate: boolean
   written: Map<string, string | null>
+  /** The definition's `width` is wider than the area: capped with a `max-width`. */
+  wide: boolean
   /** The root's own min-content width exceeds the area: min-width is released so it can never overflow. */
   capMin: boolean
   /**
@@ -825,7 +827,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       content: parts.content ?? null,
       alive: true,
       animate: false,
-      capMin: false,
+      wide: false, capMin: false,
       intrinsic: null,
       contentMin: null,
       watching: false,
@@ -902,7 +904,7 @@ export function createPanels(options: PanelsOptions = {}): Panels {
       } else {
         setStyle('width', def.width !== undefined ? `${def.width}px` : '')
         setStyle('minWidth', '')
-        setStyle('maxWidth', '')
+        setStyle('maxWidth', ctx.wide && !s.out ? `calc(100% - ${core.config.margin * 2}px)` : '')
       }
       setStyle('height', s.height !== null && !s.collapsed ? `${s.height}px` : '')
       setStyle('zIndex', s.out ? '' : String(core.config.zBase + s.order))
@@ -954,6 +956,13 @@ export function createPanels(options: PanelsOptions = {}): Panels {
             ctx.apply()
           }
         }
+      }
+      // A default width the area cannot hold is capped (only then: the app's own `max-width` rules the rest of the time).
+      const { width: asked, fit } = panel.def
+      const wide = !fit && asked !== undefined && !!host && host.clientWidth > 0 && asked > host.clientWidth - core.config.margin * 2
+      if (wide !== ctx.wide) {
+        ctx.wide = wide
+        ctx.apply()
       }
       core.reportGeometry(id, { width: root.offsetWidth, height: root.offsetHeight }, box)
       if (!panel.state.ready) {

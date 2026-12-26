@@ -1,6 +1,6 @@
 declare const back: HTMLButtonElement
 declare const next: HTMLButtonElement
-declare const status: HTMLElement
+declare const label: HTMLElement
 // ---8<---
 import { createPages } from 'gesture-os/pages'
 
@@ -14,7 +14,7 @@ next.onclick = () => pages.next()
 back.onclick = () => pages.prev()
 
 pages.on('change', ({ current, previous, why }) => {
-  status.textContent = `${previous} → ${current} (${why})`
+  label.textContent = `${previous} → ${current} (${why})`
   back.disabled = pages.index === 0
   next.disabled = pages.index === pages.list.length - 1
 })

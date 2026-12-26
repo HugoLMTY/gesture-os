@@ -1,9 +1,6 @@
-import type { Marquee, Rect } from 'gesture-os'
-declare const canvas: HTMLElement
-declare const boxes: (Rect & { id: string })[]
-declare function drawRect(m: Marquee): void
-declare function hideRect(): void
-declare function select(b: Rect[]): void
+declare const canvas: HTMLElement                                    // CSS: touch-action: none
+declare const boxes: { id: string; x: number; y: number; width: number; height: number }[]   // client pixels
+declare function select(ids: string[]): void
 // ---8<---
 import { createGestures, attach, marquee, marqueeTakes } from 'gesture-os'
 
@@ -11,9 +8,7 @@ const gestures = createGestures()
 attach(canvas, gestures)
 
 gestures.on('drag', (e) => {
-  if (e.phase === 'start') return true            // the drag is mine
-  const m = marquee(e)                            // computed again at each event
-  if (e.phase !== 'end') return drawRect(m)       // m.crossing: "touches" (right to left, or Shift), else "contains"
-  hideRect()
-  if (!e.cancelled && !m.empty) select(boxes.filter((b) => marqueeTakes(m, b)))
+  if (e.phase !== 'end') return true              // true at 'start': the drag is mine
+  const m = marquee(e)                            // from e.x0, e.y0 to e.x, e.y, plus Shift
+  if (!e.cancelled && !m.empty) select(boxes.filter((b) => marqueeTakes(m, b)).map((b) => b.id))
 })

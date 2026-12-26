@@ -8,162 +8,328 @@
 
 <code>import { marquee, marqueeTakes } from 'gesture-os'</code>
 
-[Quick start](#quick-start) · [Window or crossing](#window-or-crossing) · [Drawing it](#drawing-it-in-the-dom) · [With other drags](#sharing-the-drag-with-other-features) · [In 3D](#in-a-3d-scene) · [API](#api-reference)
+[Minimal](#minimal) · [Step by step](#step-by-step) · [Complete example](#complete-example) · [Reference](#reference) · [Rules and limits](#rules-and-limits)
 
 </div>
 
 ---
 
-`marquee()` turns a drag (`x0, y0` → `x, y`, plus Shift) into a rectangle and tells whether it takes what it
-**touches** or only what lies **entirely inside**, the convention of CAD tools. It never touches the DOM: drawing the
-rectangle and hit-testing your objects stay in your app, so it works the same over a DOM list, a canvas, an SVG or a
-three.js scene.
+`marquee()` turns a drag, plus Shift, into a rectangle that takes what it **touches** or only what lies **entirely
+inside**, as CAD tools do. It never touches the DOM: drawing and finding your objects are yours.
 
-Rectangles are `{ x, y, width, height }`. The old `left, top, right, bottom` still work, on results and arguments, and are deprecated.
+> [!NOTE]
+> Rectangles are `{ x, y, width, height }`, only under the npm tag `next`. The `left, top, right, bottom` of `latest`
+> still work there, deprecated.
 
-## Quick start
+<a id="quick-start"></a>
 
+## Minimal
+
+<!-- example: marquee/minimal -->
 ```ts
-import { createGestures, attach, marquee, marqueeTakes, resolveConfig } from 'gesture-os'
+import { createGestures, attach, marquee, marqueeTakes } from 'gesture-os'
 
 const gestures = createGestures()
 attach(canvas, gestures)
-const cfg = resolveConfig(app, prefs).marquee                  // { crossing, minPx }
 
 gestures.on('drag', (e) => {
-  if (e.phase === 'start') return true                         // we own the drag
-  const m = marquee(e, cfg)                                    // recompute on every event: the mode follows live
-  if (e.phase === 'end') {
-    hideRect()
-    if (!e.cancelled && !m.empty) select(boxes.filter((b) => marqueeTakes(m, b)))
-    return
-  }
-  drawRect(m, m.crossing ? 'dashed' : 'solid')
-}, { id: 'select.rect', label: 'Drag to select' })
+  if (e.phase !== 'end') return true              // true at 'start': the drag is mine
+  const m = marquee(e)                            // from e.x0, e.y0 to e.x, e.y, plus Shift
+  if (!e.cancelled && !m.empty) select(boxes.filter((b) => marqueeTakes(m, b)).map((b) => b.id))
+})
 ```
+<!-- /example -->
 
-A `GestureEvent` can be passed as is: `marquee` only reads `x0`, `y0`, `x`, `y` and `mods.shift`.
+Give the element `touch-action: none`, or a finger scrolls the page instead.
 
-## Window or crossing
+## Step by step
 
-| `marquee.crossing` | Takes what it **touches** when… |
-| --- | --- |
-| `"leftward-or-shift"` (default) | drawn right to left, **or** Shift is held |
-| `"leftward"` | drawn right to left |
-| `"shift"` | Shift is held |
-| `"never"` | never: always "entirely inside" |
-| `"always"` | always: always "touches" |
+### Drawing it
 
-Otherwise the rectangle is a **window**: it takes only what lies entirely inside. Edges are inclusive in both modes:
-an object exactly on the border is inside, and touching counts as crossing.
-
-`m.empty` is `true` when the rectangle is smaller than `marquee.minPx` (default 1 px) in **both** width and height: a
-drag released where it started selects nothing.
-
-## Drawing it in the DOM
-
+<!-- example: marquee/draw -->
 ```ts
-const rect = document.createElement('div')
-rect.className = 'marquee'
-overlay.append(rect)
+// CSS:
+// .marquee { position: fixed; pointer-events: none; border: 1px solid #60a5fa; background: rgb(96 165 250 / 12%) }
+// .marquee[data-crossing='true'] { border-style: dashed; border-color: #2dd4bf; background: rgb(45 212 191 / 12%) }
+import { marquee, type Marquee } from 'gesture-os'
 
-function drawRect(m: Marquee, style: 'dashed' | 'solid') {
-  Object.assign(rect.style, {
-    display: 'block',
-    left: `${m.x}px`, top: `${m.y}px`, width: `${m.width}px`, height: `${m.height}px`,
-    borderStyle: style,
-  })
-  rect.dataset.crossing = String(m.crossing)          // style the two modes in CSS
+const box = document.createElement('div')
+box.className = 'marquee'
+box.hidden = true
+document.body.append(box)
+
+function draw(m: Marquee) {
+  box.hidden = false
+  box.dataset.crossing = String(m.crossing)          // style the two modes
+  Object.assign(box.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.width}px`, height: `${m.height}px` })
 }
-const hideRect = () => { rect.style.display = 'none' }
+
+gestures.on('drag', (e) => {
+  if (e.phase === 'start') return true
+  if (e.phase === 'end') box.hidden = true
+  else draw(marquee(e))                              // at each event: direction and Shift count live
+  return true
+})
 ```
+<!-- /example -->
 
-```css
-.marquee { position: absolute; pointer-events: none; border: 1px solid #60a5fa; background: rgb(96 165 250 / 12%); }
-.marquee[data-crossing='true'] { border-color: #2dd4bf; background: rgb(45 212 191 / 12%); }
-```
+In a positioned container, subtract its `getBoundingClientRect()`.
 
-> [!NOTE]
-> The coordinates are those of the `GestureEvent`: `clientX` / `clientY` with `attach`. Subtract your container's
-> `getBoundingClientRect()` if the overlay is not at the top left of the page.
+### Window or crossing
 
-## Sharing the drag with other features
+| `marquee.crossing` | Takes what it touches when (else only what is inside) |
+| --- | --- |
+| `'leftward-or-shift'` (default) | drawn right to left, or Shift is held |
+| `'leftward'` | drawn right to left |
+| `'shift'` | Shift is held |
+| `'never'` | never |
+| `'always'` | always |
 
-The rectangle usually lives next to "drag an object to move it" and "drag the background to pan". Give each one its own
-gesture and priority, and let the first that recognises the press take it:
-
+<!-- example: marquee/mode -->
 ```ts
-// 1. A long press on an object grabs it (hold first, so a quick drag never moves a part by accident)
+import { marquee, resolveConfig } from 'gesture-os'
+
+// e.g. prefs = { marquee: { crossing: 'leftward', minPx: 4 } }
+const settings = resolveConfig(app, prefs).marquee
+
+gestures.on('drag', (e) => {
+  if (e.phase === 'start') return true
+  preview(marquee(e, settings))
+  return true
+})
+```
+<!-- /example -->
+
+### Preview, and adding to a selection
+
+<!-- example: marquee/add -->
+```ts
+import { marquee, marqueeTakes } from 'gesture-os'
+
+gestures.on('drag', (e) => {
+  if (e.phase === 'start') return true
+  const m = marquee(e)
+  const add = e.mods.ctrl || e.mods.meta                  // Shift already means "touches"
+  const next = new Set(add ? selected : [])
+  if (!m.empty) {
+    for (const item of items) {
+      if (marqueeTakes(m, item.element.getBoundingClientRect())) next.add(item.id)   // a DOMRect works as is
+    }
+  }
+  if (e.phase !== 'end') {
+    show(next)                                            // preview while dragging
+    return true
+  }
+  if (!e.cancelled) {
+    selected.clear()
+    for (const id of next) selected.add(id)
+  }
+  show(selected)
+  return true
+})
+```
+<!-- /example -->
+
+### Sharing the drag
+
+For an area that also moves objects and pans; [commands](commands.md) can make the triggers rebindable.
+
+<!-- example: marquee/share -->
+```ts
+// 1. hold a part, then move it: a quick drag never moves one by accident
 gestures.on('holdDrag', (e) => {
-  if (e.phase === 'start') return grab(pick(e.x0, e.y0))       // false when nothing is under the press
-  /* … move, end … */
+  if (e.phase === 'start') {
+    const part = partAt(e.x0, e.y0)
+    if (!part) return false                               // empty space: not mine
+    e.data.part = part
+  }
+  movePart(e.data.part as string, e)
+  return true
 }, { priority: 10, id: 'part.move', label: 'Long press and drag a part' })
 
-// 2. A drag that starts on empty space draws the rectangle
-gestures.on('drag', (e) => {
-  if (e.phase === 'start') return !pick(e.x0, e.y0)
-  /* … marquee … */
-}, { priority: 5, id: 'select.rect', label: 'Drag to select' })
+// 2. a left drag from empty space draws the rectangle, whether the person waited first or not
+for (const type of ['drag', 'holdDrag'] as const) {
+  gestures.on(type, (e) => {
+    if (e.phase === 'start' && partAt(e.x0, e.y0)) return false
+    selectRect(e)
+    return true
+  }, { priority: 5, id: `${type}.select`, label: 'Drag to select', when: { button: 'left' } })
+}
 
-// 3. Anything else pans the camera
-gestures.on('drag', (e) => panCamera(e), { id: 'view.pan', label: 'Drag to pan' })
+// 3. anything else pans
+gestures.on('drag', (e) => { pan(e); return true }, { id: 'view.pan', label: 'Drag to pan' })
 ```
+<!-- /example -->
 
-Or, with [commands](commands.md), bind `select.rect` to `mouse:drag` and `touch:holdDrag` in JSON and let users rebind it.
+### Objects in a 3D scene or a canvas
 
-## In a 3D scene
+A box can come from anywhere.
 
-Project each object's bounds to the screen and compare boxes; the rectangle does not care where they came from.
-
+<!-- example: marquee/project -->
 ```ts
-function screenBox(object: THREE.Object3D): Rect {
-  const box = new THREE.Box3().setFromObject(object)
-  const pts = corners(box).map((p) => p.project(camera))        // its 8 corners (your helper), in NDC
-  const xs = pts.map((p) => (p.x + 1) / 2 * width)
-  const ys = pts.map((p) => (1 - p.y) / 2 * height)
-  const x = Math.min(...xs), y = Math.min(...ys)
+import { marqueeTakes, type Rect } from 'gesture-os'
+
+function screenBox(object: { id: string }): Rect {
+  const points = screenCorners(object)                  // yours: a three.js, SVG or canvas projection
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
 }
 
 const taken = objects.filter((o) => marqueeTakes(m, screenBox(o)))
 ```
+<!-- /example -->
 
-## API reference
+### Using the tests alone
 
+<!-- example: marquee/rects -->
 ```ts
-function marquee(
-  p: { x0: number; y0: number; x: number; y: number; mods?: Partial<Mods> },
-  cfg?: Partial<MarqueeConfig>,               // default DEFAULT_MARQUEE
-): Marquee
+import { marquee, marqueeTakes, rectContains, rectIntersects } from 'gesture-os'
 
-function marqueeTakes(m: AnyRect & Pick<Marquee, 'crossing'>, box: AnyRect): boolean
-function rectContains(outer: AnyRect, inner: AnyRect): boolean     // edges inclusive
-function rectIntersects(a: AnyRect, b: AnyRect): boolean           // overlap or touch
+const card = { x: 40, y: 40, width: 100, height: 60 }
 
-interface Rect { x: number; y: number; width: number; height: number }
-type AnyRect = Rect | Box          // a DOMRect is both: el.getBoundingClientRect() works as is
+const right = marquee({ x0: 0, y0: 0, x: 80, y: 80 })        // drawn to the right: a window
+marqueeTakes(right, card)                                    // false: the card sticks out
 
-interface Marquee extends Rect {
-  crossing: boolean    // true: takes what it touches; false: what lies entirely inside
-  empty: boolean       // under minPx in both directions: takes nothing
-  leftward: boolean    // x < x0 (strictly)
-  /** @deprecated */ left: number; top: number; right: number; bottom: number
+const left = marquee({ x0: 80, y0: 80, x: 0, y: 0 })         // drawn to the left: crossing
+marqueeTakes(left, card)                                     // true: it touches the card
+
+rectIntersects(right, card)                                  // true
+rectContains(right, card)                                    // false
+```
+<!-- /example -->
+
+## Complete example
+
+A board: click or Ctrl + click, move an item, or select from empty space.
+
+<!-- example: marquee/complete -->
+```ts
+// CSS:
+// #board { user-select: none }  [data-selected] { outline: 2px solid #60a5fa }
+// .marquee { position: fixed; pointer-events: none; border: 1px solid #60a5fa; background: rgb(96 165 250 / 12%) }
+// .marquee[data-crossing='true'] { border-style: dashed }
+import { attach, createGestures, marquee, marqueeTakes, resolveConfig, type GestureEvent } from 'gesture-os'
+
+const config = resolveConfig(app)
+const gestures = createGestures({ config: config.press })
+const detach = attach(board, gestures)
+
+let selected = new Set<string>()
+const box = document.createElement('div')
+box.className = 'marquee'
+box.hidden = true
+document.body.append(box)
+
+const itemAt = (e: GestureEvent) => (e.target as Element | null)?.closest<HTMLElement>('[data-id]') ?? null
+const items = () => Array.from(board.querySelectorAll<HTMLElement>('[data-id]'))
+function show(ids: Set<string>) {
+  for (const el of items()) el.toggleAttribute('data-selected', ids.has(el.dataset.id!))
+}
+function commit(ids: Set<string>) {
+  selected = ids
+  show(selected)
+  save([...selected])
 }
 
-/** @deprecated use Rect */
-interface Box { left: number; top: number; right: number; bottom: number }
+gestures.on('tap', (e) => {
+  const id = itemAt(e)?.dataset.id
+  const next = new Set(e.mods.ctrl || e.mods.meta ? selected : [])
+  if (id && !next.delete(id)) next.add(id)
+  commit(next)
+  return true
+}, { id: 'select.one', label: 'Select (Ctrl toggles)' })
 
-interface MarqueeConfig { crossing: Crossing; minPx: number }
-type Crossing = 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
+function move(e: GestureEvent): boolean {
+  if (e.phase === 'start') {
+    const item = itemAt(e)
+    if (!item) return false                       // empty space: the rectangle takes it
+    e.data.item = item
+  }
+  moveItem(e.data.item as HTMLElement, e.dx, e.dy, e.phase === 'end' ? (e.cancelled ? 'undo' : 'keep') : null)
+  return true
+}
+
+function rectangle(e: GestureEvent): boolean {
+  if (e.phase === 'start') return true
+  const m = marquee(e, config.marquee)
+  const next = new Set(e.mods.ctrl || e.mods.meta ? selected : [])
+  if (!m.empty) {
+    for (const el of items()) if (marqueeTakes(m, el.getBoundingClientRect())) next.add(el.dataset.id!)
+  }
+  box.hidden = e.phase === 'end'
+  box.dataset.crossing = String(m.crossing)
+  Object.assign(box.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.width}px`, height: `${m.height}px` })
+  if (e.phase !== 'end') show(next)
+  else if (e.cancelled) show(selected)            // Escape, lost focus, second finger
+  else commit(next)
+  return true
+}
+
+for (const type of ['drag', 'holdDrag'] as const) {
+  gestures.on(type, move, { priority: 10, id: `${type}.move`, label: 'Move an item', when: { button: 'left' } })
+  gestures.on(type, rectangle, { id: `${type}.select`, label: 'Select a rectangle', when: { button: 'left' } })
+}
+
+export function destroy(): void {
+  gestures.cancel()
+  detach()
+  gestures.destroy()
+  box.remove()
+}
 ```
+<!-- /example -->
 
-When an object has both sets (a `DOMRect`, a `Marquee`), its `left, top, right, bottom` are read. To move or scale a
-marquee result, build a new `{ x, y, width, height }`: do not spread the result and override `x` alone.
+## Reference
 
-| Field | Meaning | Deprecated name |
+### Functions
+
+| Function | Returns |
+| --- | --- |
+| `marquee({ x0, y0, x, y, mods? }, cfg?)` | A `Marquee`. `cfg` is a partial `MarqueeConfig`. |
+| `marqueeTakes(m, box)` | Crossing: whether `box` overlaps or touches `m`. Window: whether it is entirely inside. |
+| `rectContains(outer, inner)` | `inner` is entirely inside `outer`. |
+| `rectIntersects(a, b)` | They overlap or touch. |
+
+### `Marquee`
+
+| Field | Meaning |
+| --- | --- |
+| `x`, `y` | Top left corner. |
+| `width`, `height` | Size. |
+| `crossing` | It takes what it touches; `false`: only what is entirely inside. |
+| `leftward` | `x < x0`. |
+| `empty` | Smaller than `minPx` in both width and height: it takes nothing. |
+| `left`, `top`, `right`, `bottom` | Deprecated: `x`, `y`, `x + width`, `y + height`. |
+
+### Config
+
+The `marquee` section of [`gesture-os.config.json`](configuration.md), read with `resolveConfig(app, prefs).marquee`.
+
+| Key | Default | |
 | --- | --- | --- |
-| `x`, `y` | Top left corner | `left`, `top` |
-| `width`, `height` | Size | `right` = `x + width`, `bottom` = `y + height` |
+| `crossing` | `'leftward-or-shift'` | See [Window or crossing](#window-or-crossing). |
+| `minPx` | 1 | Below this in both directions, the rectangle is `empty`. |
+
+### Types
+
+| Type | |
+| --- | --- |
+| `Rect` | `{ x, y, width, height }` |
+| `Box` | `{ left, top, right, bottom }`, deprecated |
+| `AnyRect` | `Rect \| Box`, what the functions take. A `DOMRect` is both. |
+| `MarqueeConfig` | `{ crossing: Crossing; minPx: number }`; `DEFAULT_MARQUEE` holds the defaults. |
+
+Generated reference: <https://gesture-os.com/docs/#/core>.
+
+## Rules and limits
+
+- Edges are inclusive: a box on the border is inside, and touching counts.
+- Check `empty`: a drag released where it started selects nothing.
+- A `DOMRect` or `Marquee` is read by its deprecated edges: after spreading one, changing `x` does nothing.
+- A person who waits before moving gets `holdDrag`, not `drag`: register both to select either way.
 
 ---
 

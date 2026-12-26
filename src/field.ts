@@ -57,9 +57,9 @@ export interface PointerField<T = unknown> {
   cancel(actor?: string): void
   /** Set the whole field: the listed cursors are created or moved, the absent ones are removed (their press, if
    *  any, is cancelled). `down` is the state of the actor's button, safe to repeat at every frame: a press opens
-   *  when it goes from false to true and the cursor is on the surface, and `false` releases. A press that ended
-   *  on its own (the cursor left the surface, `cancel()`, an escape) is not opened again while the button stays
-   *  down. `down` omitted leaves the button alone. */
+   *  when it goes from false to true and the cursor is on the surface; `false` or omitted releases, so keep
+   *  sending `down: true` to stay pressed. A press that ended on its own (the cursor left the surface,
+   *  `cancel()`, an escape) is not opened again while the button stays down. */
   sync(cursors: readonly { actor: string; x: number; y: number; down?: boolean }[]): void
   /** Take an actor away: its press is cancelled (reason 'api'), its instance destroyed. */
   remove(actor: string): void
@@ -179,7 +179,7 @@ export function createPointerField<T = unknown>(o: PointerFieldOptions<T> = {}):
           // Only the button going down opens a press: a list repeated at every frame must not reopen one that
           // GestureOS ended (leave, cancel, escape) while the button is still held.
           if (!c.button) { c.button = true; if (c.inside) c.pointer.down() }
-        } else if (s.down === false) {
+        } else {
           c.button = false
           c.pointer.up()
         }

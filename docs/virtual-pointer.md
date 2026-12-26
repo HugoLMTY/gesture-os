@@ -313,7 +313,7 @@ const off = field.on('tap', (e) => (e.target ? choose(e.target, e.actor) : false
 // What your trackers, sockets or gamepads say, every frame: the whole list of cursors.
 field.sync([
   { actor: 'ann', x: 120, y: 80, down: true },
-  { actor: 'bob', x: 340, y: 200 },            // `down` omitted: the button is left as it is
+  { actor: 'bob', x: 340, y: 200 },            // `down` omitted: the button is up
 ])
 
 field.pressed()      // Set of the targets held now, all actors together (a target held by two actors is in it once)
@@ -324,8 +324,8 @@ field.destroy()      // every instance, press and timer
 
 `sync` creates and moves the listed cursors and removes the absent ones. `down` is the **state of the actor's
 button**, safe to repeat at every frame: a press opens when it goes from false to true (and the cursor is on the
-surface), `false` releases. A press that ended on its own (`field.cancel()`, an escape, the cursor leaving the surface)
-is not opened again while the button stays down: the actor releases first, as with a mouse. For one actor at a time
+surface), `false` or omitted releases: keep sending `down: true` to stay pressed. A press that ended on its own
+(`field.cancel()`, an escape, the cursor leaving the surface) is not opened again while the button stays down: the actor releases first, as with a mouse. For one actor at a time
 there are `move`, `down`, `up`, `cancel` and `remove`, with the same meaning as on a virtual pointer (`down()` is the
 button going down: it always opens a press when none is active). The pointer ids are distinct, so a handler that keeps a stream per `e.pointerId` (the command layer
 does) keeps one per actor.
@@ -509,7 +509,7 @@ interface PointerFieldOptions<T> {
 | `move(actor, x, y)` | Moves the cursor (created at first contact). While up it only updates the position. |
 | `down(actor, { button?, mods? })` | Presses at the current position (0, 0 for an actor that never moved). Ignored while down or off the surface. |
 | `up(actor)` · `cancel(actor?)` | Releases; cancels one press, or all of them when no actor is given (reason `'api'`). |
-| `sync(cursors)` | The whole list at once: `{ actor, x, y, down? }`. `down` is the button's state (a press opens when it goes from false to true, `false` releases, omitted leaves it); absent actors are removed. |
+| `sync(cursors)` | The whole list at once: `{ actor, x, y, down? }`. `down` is the button's state (a press opens when it goes from false to true, `false` or omitted releases); absent actors are removed. |
 | `remove(actor)` | Cancels its press (reason `'api'`) and destroys its instance. |
 | `pointers()` | `{ actor, x, y, isDown, inside }` of every cursor. |
 | `pressed()` | The set of targets held now, every actor together. |

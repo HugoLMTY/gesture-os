@@ -109,12 +109,27 @@ test('sync creates, moves and removes; an actor removed during a press gets a ca
   assert.equal(r.field.pointers().length, 0)
 })
 
-test('sync leaves the button alone when `down` is omitted', () => {
-  const r = rig()
+test('sync releases when `down` is omitted, as with down: false', () => {
+  const r = rig(); r.watch()
   r.field.sync([{ actor: 'ann', x: 10, y: 10, down: true }])
   r.field.sync([{ actor: 'ann', x: 12, y: 10 }])
-  assert.equal(r.field.pointers()[0].isDown, true)
-  assert.deepEqual([...r.field.pressed()], ['A'])
+  assert.equal(r.field.pointers()[0].isDown, false)
+  assert.equal(r.field.pressed().size, 0)
+  assert.equal(r.of('ann', 'tap').length, 1)
+  r.field.sync([{ actor: 'ann', x: 12, y: 10, down: true }])   // the button was released: a new press
+  assert.equal(r.of('ann', 'press').length, 2)
+})
+
+test('sync without `down` also releases a press opened by down(), and re-arms after one that ended on its own', () => {
+  const r = rig(); r.watch()
+  r.field.down('ann')
+  r.field.sync([{ actor: 'ann', x: 0, y: 0 }])
+  assert.equal(r.of('ann', 'tap').length, 1)
+  r.field.sync([{ actor: 'ann', x: 0, y: 0, down: true }])
+  r.field.cancel()
+  r.field.sync([{ actor: 'ann', x: 0, y: 0 }])
+  r.field.sync([{ actor: 'ann', x: 0, y: 0, down: true }])
+  assert.equal(r.of('ann', 'press').length, 3)
 })
 
 test('sync repeated with down: true opens one press, and never reopens one that ended on its own', () => {

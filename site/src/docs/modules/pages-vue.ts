@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'pages.md',
+  examples: ['pages/vue'],
   example: { file: 'pages/vue' },
   featured: ['providePages', 'usePages', 'pagesKey'],
   groups: [

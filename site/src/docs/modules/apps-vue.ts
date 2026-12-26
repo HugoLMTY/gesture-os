@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'apps.md',
+  examples: ['apps/vue'],
   example: { file: 'apps/vue' },
   featured: ['provideApps', 'useApps', 'provideAppRun', 'useAppRun', 'useAppRunOrNull'],
   groups: [

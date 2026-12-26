@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'layout.md',
+  examples: ['layout/vue'],
   example: { file: 'layout/vue' },
   featured: ['provideLayout', 'useLayout', 'useLayoutItem', 'useLayoutZone', 'watchLayoutState', 'useLayoutObstacle'],
   groups: [

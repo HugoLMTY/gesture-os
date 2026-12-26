@@ -9,6 +9,7 @@ export default {
     fr: 'Transforme la souris, le doigt, le stylet et les pointeurs virtuels en gestes nommés, chacun pris par une seule fonction, et donne un nom aux actions de l’application pour que n’importe quel geste ou touche les appelle.',
   },
   guide: 'gestures.md',
+  examples: ['gestures', 'virtual-pointer', 'commands', 'marquee', 'configuration'],
   example: { file: 'gestures/drag' },
   featured: [
     'createGestures',

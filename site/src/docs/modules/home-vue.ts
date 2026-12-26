@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'home.md',
+  examples: ['home/vue'],
   example: { file: 'home/vue' },
   featured: ['provideHome', 'useHome', 'homeKey'],
   groups: [

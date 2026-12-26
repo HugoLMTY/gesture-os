@@ -4,7 +4,8 @@ import { hrefOf, moduleById, moduleByPath, moduleHref, resolve, type Module } fr
 
 export type Route =
   | { view: 'home' }
-  | { view: 'module'; module: Module }
+  /** `example`: the card the address leads to (`#/grid/~grid-tray`). */
+  | { view: 'module'; module: Module; example?: string }
   | { view: 'symbol'; module: Module; symbol: ApiSymbol }
   | { view: 'missing' }
 
@@ -16,6 +17,8 @@ export function parse(hash: string): Route {
   if (!module || rest !== undefined) return { view: 'missing' }
   if (!name) return { view: 'module', module }
   const wanted = decodeSafe(name)
+  // No export starts with `~`: it names an example's card on the module's page.
+  if (wanted.startsWith('~')) return { view: 'module', module, example: wanted.slice(1) }
   const symbol = module.byName.get(wanted)
   if (symbol) return { view: 'symbol', module, symbol }
   // A name the entry only passes on leads to the page of the one that owns it.

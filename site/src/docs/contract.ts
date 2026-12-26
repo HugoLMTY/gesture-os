@@ -135,6 +135,8 @@ export interface ModuleDoc {
   needs?: Text
   /** The file of `/docs` that explains it: `panels.md`. */
   guide: string
+  /** What the page walks through instead of `guide`: guides (`commands`) or single examples (`grid/vue`). See walk.ts. */
+  examples?: string[]
   /** A first example for the module's page. */
   example?: Example
   /** Further examples of the module's page, for an entry whose symbols have their pages elsewhere (`gesture-os/server`). */

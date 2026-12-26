@@ -13,6 +13,7 @@
       />
     </div>
     <div class="s-live__tools">
+      <slot name="tools" />
       <button type="button" class="s-btn s-btn--quiet" @click="reset">
         <RotateCcw :size="16" aria-hidden="true" />
         {{ t.reset }}
@@ -70,16 +71,24 @@ function reset() {
 const box = ref<HTMLElement>()
 const near = ref(false)
 let observer: IntersectionObserver | undefined
+let waiting = 0
 onMounted(() => {
   observer = new IntersectionObserver(
     (entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return
-      near.value = true
-      observer!.disconnect()
+      // A moment's wait: a card only passed by while the page scrolls to another one loads nothing.
+      clearTimeout(waiting)
+      if (!entries.at(-1)?.isIntersecting) return
+      waiting = window.setTimeout(() => {
+        near.value = true
+        observer!.disconnect()
+      }, 150)
     },
     { rootMargin: '240px' },
   )
   observer.observe(box.value!)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  clearTimeout(waiting)
+  observer?.disconnect()
+})
 </script>

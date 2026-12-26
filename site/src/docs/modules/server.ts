@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'Node', fr: 'Node' },
   guide: 'relay.md',
+  examples: ['relay/server', 'relay/origin', 'relay/proxy', 'relay/socket-server', 'relay/complete'],
   example: { file: 'relay/server' },
   more: [
     { file: 'relay/socket-server', title: { en: 'The socket hub', fr: 'Le concentrateur de sockets' } },

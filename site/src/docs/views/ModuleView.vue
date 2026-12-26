@@ -8,10 +8,7 @@
     <ImportLine v-if="line" :code="line" />
     <p v-if="module.needs" class="s-needs"><strong>{{ t.needs }}</strong> <Inline :text="tr(module.needs)" /></p>
 
-    <section v-if="module.example" class="s-demos" :aria-label="t.example">
-      <ExampleCard :example="module.example" :link="link" />
-      <ExampleCard v-for="(example, i) in module.more ?? []" :key="i" :example="example" :link="link" />
-    </section>
+    <ExampleWalk v-if="module.example || module.examples || module.guide" :module="module" :link="link" />
 
     <section v-for="section in sections" :key="section.id" class="s-group">
       <div class="s-group__head">
@@ -52,7 +49,7 @@ import type { ApiSymbol } from '../contract'
 import { kindName, t, tr } from '../i18n'
 import ApiTable, { type Key, type Row } from '../parts/ApiTable.vue'
 import Chips from '../parts/Chips.vue'
-import ExampleCard from '../parts/ExampleCard.vue'
+import ExampleWalk from '../parts/ExampleWalk.vue'
 import ImportLine from '../parts/ImportLine.vue'
 import Inline from '../parts/Inline.vue'
 import Pager from '../parts/Pager.vue'

@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'Vite', fr: 'Vite' },
   guide: 'configuration.md',
+  examples: ['configuration/vite', 'configuration/virtual'],
   example: {
     file: 'configuration/vite',
     title: { en: 'vite.config.ts', fr: 'vite.config.ts' },

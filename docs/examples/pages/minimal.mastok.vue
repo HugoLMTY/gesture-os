@@ -4,7 +4,6 @@ import { MPages, MPagesNav } from 'mastok/pages'
 
 providePages({
   pages: [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'photos', name: 'Photos' }],
-  config: { idleMs: 60_000, idlePage: 'home' },         // back to the home page after a minute without input
 })
 </script>
 

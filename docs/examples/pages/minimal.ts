@@ -1,14 +1,13 @@
-declare const viewport: HTMLElement
-declare const track: HTMLElement
+declare const viewport: HTMLElement                     // the visible window
+declare const track: HTMLElement                        // inside it: the pages side by side
 // ---8<---
 import { createPages, attachPager } from 'gesture-os/pages'
 
 const pages = createPages({
   pages: [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'photos', name: 'Photos' }],
-  config: { idleMs: 60_000, idlePage: 'home' },         // back to the home page after a minute without input
 })
 
-const detach = attachPager(viewport, pages)             // drag with a mouse, a finger, a pen
+attachPager(viewport, pages)                            // drag with a mouse, a finger, a pen
 
 const render = () => {
   const x = -(pages.index + pages.drag.offset) * 100    // the track follows the finger while dragging
@@ -17,6 +16,4 @@ const render = () => {
 }
 pages.on('change', render)
 pages.on('drag', render)
-
-pages.next()
-pages.go('photos')
+render()

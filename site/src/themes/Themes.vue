@@ -1,6 +1,6 @@
 <!-- AnubisUI: one small application, two dozen themes, and a few settings to make another. -->
 <template>
-  <section id="themes" ref="root" class="d-themes" tabindex="-1">
+  <section id="themes" ref="root" class="d-themes" tabindex="-1" @click.capture="holdControl" @input.capture="holdControl">
     <h2>{{ fr ? 'Et à vos couleurs.' : 'And in your colours.' }}</h2>
     <p>{{ fr
       ? 'Un musée, une école et une salle de sport n’ont pas le même visage. Avec AnubisUI, les couleurs se choisissent à un seul endroit, et toute l’interface suit, en clair comme en sombre.'
@@ -91,6 +91,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Moon, Pipette, Sun } from '@lucide/vue'
+import { holdControl } from '../shell/hold'
 import { tr } from '../shell/i18n'
 import { locale, theme as pageTheme } from '../shell/prefs'
 import { still, stopped } from '../stage/beats'

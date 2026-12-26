@@ -1,0 +1,26 @@
+declare const viewport: HTMLElement
+declare const track: HTMLElement
+// ---8<---
+import { createPages, attachPager } from 'gesture-os/pages'
+
+const pages = createPages({ pages: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] })
+
+const detach = attachPager(viewport, pages, {
+  axis: 'y',                              // pages one under the other
+  grab: '[data-pages-grab]',              // a drag starts only inside such an element
+  noGrab: '.map, .editor',                // and never here (nor on a button, a slider, a canvas…)
+  size: () => track.clientHeight / 3,     // the length of one page in px; default the element's
+})
+
+// another source (a wheel, a hand, a gamepad) drives the same drag itself, in pages
+let turned = 0
+let release: ReturnType<typeof setTimeout>
+viewport.addEventListener('wheel', (event) => {
+  if (!pages.drag.active) { turned = 0; pages.beginDrag() }
+  turned += event.deltaY / viewport.clientHeight
+  pages.dragTo(turned)                    // positive: towards the next page
+  clearTimeout(release)
+  release = setTimeout(() => pages.endDrag(), 150)
+})
+
+export const stop = () => detach()

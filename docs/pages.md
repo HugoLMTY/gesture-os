@@ -8,206 +8,555 @@
 
 <code>import { createPages } from 'gesture-os/pages'</code>
 
-[Quick start](#quick-start) · [The model](#the-model) · [Idle return](#idle-return) · [Dragging the track](#dragging-the-track) · [Commands](#commands) · [Vue](#vue) · [Config](#config) · [API](#api-reference)
+[Minimal](#minimal) · [Step by step](#step-by-step) · [Complete example](#complete-example) · [With Mastok](#with-mastok) · [Reference](#reference) · [Rules and limits](#rules-and-limits)
 
 </div>
 
 ---
 
-`gesture-os/pages` keeps a list of pages and which one is current. It draws nothing and owns no layout: you render the
-pages (a row of screens, tabs, a carousel) from `pages.list`, `pages.current` and the live drag offset. What it takes
-off your hands is the logic that is always rewritten: stepping with or without a loop, a list that changes under the
-current page, going back after nobody touched the screen, and a pointer drag that turns into "stay" or "next".
+`gesture-os/pages` keeps a list of pages and which one is current, for a row of screens, tabs or a carousel. It draws
+nothing and owns no layout: you render from `pages.list`, `pages.current` and the live drag offset.
 
 > [!TIP]
-> Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/pages/` (drag the
-> track, flick, the arrow buttons, an idle return after 6 s, a page hidden and shown, a list that changes live).
+> To try it, run `npm ci && npm run build`, serve the repository root (`npx serve .`) and open
+> [`/examples/pages/`](../examples/pages/) (drag, flick, idle return after 6 s, a page hidden and shown, a live list).
 
-## Quick start
+## Minimal
 
+<!-- example: pages/minimal -->
 ```ts
 import { createPages, attachPager } from 'gesture-os/pages'
 
 const pages = createPages({
-  pages: [{ id: 'home', name: 'Home' }, { id: 'media', name: 'Media' }, { id: 'ambient', name: 'Ambient', on: false }],
-  config: { idleMs: 60_000, idlePage: 'home' },   // back to Home after a minute
+  pages: [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'photos', name: 'Photos' }],
 })
 
-const track = document.querySelector<HTMLElement>('#track')!
-const draw = () => {
-  // the track moves by whole pages: the current index plus what the finger has dragged (in pages)
-  const at = pages.index + pages.drag.offset
-  track.style.transition = pages.drag.active ? 'none' : 'transform .3s'
-  track.style.transform = `translateX(${-at * 100}%)`
+attachPager(viewport, pages)                            // drag with a mouse, a finger, a pen
+
+const render = () => {
+  const x = -(pages.index + pages.drag.offset) * 100    // the track follows the finger while dragging
+  track.style.transform = `translateX(${x}%)`
+  track.style.transition = pages.drag.active ? 'none' : 'transform 300ms'
 }
+pages.on('change', render)
+pages.on('drag', render)
+render()
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { providePages } from 'gesture-os/pages/vue'
+import { MPages, MPagesNav } from 'mastok/pages'
+
+providePages({
+  pages: [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'photos', name: 'Photos' }],
+})
+</script>
+
+<template>
+  <div style="display: grid; grid-template-rows: 1fr auto; justify-items: center; height: 400px">
+    <MPages>                                              <!-- drag with a mouse, a finger, a pen -->
+      <template #default="{ page }">
+        <h2>{{ page.name }}</h2>
+      </template>
+    </MPages>
+    <MPagesNav />
+  </div>
+</template>
+```
+
+</details>
+<!-- /example -->
+
+```css
+#viewport { overflow: hidden }
+#track { display: flex }
+#track > * { flex: 0 0 100% }
+```
+
+The controller keeps the pages' order; put your page elements in the track in that order.
+
+## Step by step
+
+### Pages that change
+
+Pass the whole list again with `setPages`; identical lists emit nothing.
+
+<!-- example: pages/list -->
+```ts
+import { createPages, type PageDef } from 'gesture-os/pages'
+
+const drafts: PageDef = { id: 'drafts', name: 'Drafts', on: false }      // in `all`, not in `list`
+const pages = createPages({ pages: [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, drafts] })
+
+const draw = () => tabs.replaceChildren(...pages.list.map((page) => {
+  const button = document.createElement('button')
+  button.textContent = page.name ?? page.id
+  button.ariaCurrent = page.id === pages.current ? 'page' : null
+  button.onclick = () => pages.go(page.id)
+  return button
+}))
+pages.on('list', draw)                                  // pages added, removed, renamed, shown, hidden
 pages.on('change', draw)
-pages.on('drag', draw)
-pages.on('list', draw)
 draw()
 
-const detach = attachPager(document.querySelector('#viewport')!, pages)   // a pointer drag moves the track
-// document.querySelector('#next').onclick = () => pages.next()
+// always the whole list again; when the current page goes, the one now at its rank takes over
+pages.setPages(pages.all.map((page) => ({ ...page, on: page.id !== 'home' })))
+pages.current                                           // 'music'
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { providePages } from 'gesture-os/pages/vue'
+import { MPages, MPagesNav } from 'mastok/pages'
+
+const names = [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'drafts', name: 'Drafts' }]
+const pages = providePages({ pages: names.map((p) => ({ ...p, on: p.id !== 'drafts' })) })
+
+const drafts = ref(false)
+const toggle = () => {
+  drafts.value = !drafts.value
+  pages.setPages(names.map((p) => ({ ...p, on: p.id !== 'drafts' || drafts.value })))
+}
+</script>
+
+<template>
+  <div style="display: grid; grid-template-rows: auto 1fr auto; justify-items: center; height: 400px">
+    <button type="button" @click="toggle">{{ drafts ? 'Hide' : 'Show' }} drafts</button>
+    <MPages>
+      <template #default="{ page }"><h2>{{ page.name }}</h2></template>
+    </MPages>
+    <MPagesNav />                                         <!-- follows the list -->
+  </div>
+</template>
 ```
 
-## The model
+</details>
+<!-- /example -->
 
-- **A page** is `{ id, name?, icon?, kind?, on? }`. Only `id` matters to the controller; the rest is yours (a label, an
-  icon, the kind of widget it shows). `on: false` keeps the page in `pages.all` but out of `pages.list`: it can be neither
-  reached nor stepped onto. Entries without a string id, and repeated ids (the first wins), are dropped.
-- **The current page** is always one of `list`, or `null` when `list` is empty. `index` is its rank in `list` (`-1`
-  without).
-- **`go(id)`** returns `true` when it changed the page. For the page you are already on, or an id that is not shown,
-  it returns `false` and emits nothing. `next()` / `prev()` step through `list`; with `loop` (default) they wrap round,
-  without it they stop at the ends (`false`). With one page they do nothing.
-- **`change`** is `{ current, previous, why }`; `why` says what moved the page: `api` (`go`, `next`, `prev`), `drag`,
-  `idle`, `list` (the current page left the list) or `restore`.
-- **A live list.** `setPages(next)` replaces the list. If the current page is still shown, it stays. If not, the page
-  that now sits at its old rank takes over, or the last one when the list got shorter (`why: 'list'`). The `list` event
-  fires when anything about the pages changed. Pass the whole list again; identical lists emit nothing.
-- **Save and restore.** `snapshot()` gives `{ v: 1, current }` (JSON), `restore(snapshot)` goes there if that page is
-  shown and ignores anything else.
+- A page is `{ id, name?, icon?, kind?, on? }`. Only `id` matters to the controller.
+- `on: false` keeps a page in `all` but out of `list`, so it cannot be reached or stepped onto.
+- Entries without a string id, and repeated ids after the first, are dropped.
 
+### Moving
+
+<!-- example: pages/move -->
 ```ts
-pages.on('change', ({ current, previous, why }) => ...)   // the page changed
-pages.on('list', ({ list, all }) => ...)                  // the pages (or which are shown) changed
-pages.on('drag', ({ active, offset }) => ...)             // the track is being dragged
-pages.on('idle', ({ page, idleFor }) => ...)              // the idle return fired (after its `change`)
+import { createPages } from 'gesture-os/pages'
+
+const pages = createPages({
+  pages: [{ id: 'one' }, { id: 'two' }, { id: 'three' }],
+  current: 'two',                                       // default: the first shown page
+  config: { loop: false },                              // stop at the ends instead of wrapping
+})
+
+next.onclick = () => pages.next()
+back.onclick = () => pages.prev()
+
+pages.on('change', ({ current, previous, why }) => {
+  label.textContent = `${previous} → ${current} (${why})`
+  back.disabled = pages.index === 0
+  next.disabled = pages.index === pages.list.length - 1
+})
+
+pages.go('three')          // true
+pages.next()               // false: the last page, and no loop
+pages.go('nowhere')        // false, and nothing is emitted
 ```
+<!-- /example -->
 
-## Idle return
+The `why` of `change` is `api`, `drag`, `idle`, `list` (the current page left the list) or `restore`.
 
-With `idleMs > 0` the controller goes back to `idlePage` (the first shown page when it is `null`, or not shown) once
-`idleMs` pass without activity. Activity is `pages.touch()`, a `go`, `next` or `prev`, a change of the list and the end
-of a drag; `attachPager` calls `touch()` on every press. Call `touch()` yourself for what the pager does not see (a tap
-on a widget, a hand in front of the camera). The timer waits while a drag is in progress, and arriving by idle does not
-start it again: it stays there until something happens.
+### Dragging the track
 
-**With applications.** Give the pages the applications (`createPages({ apps })`, or `pages.setApps(apps)`; structurally,
-`{ front(), on('front', fn) }` is enough) and the idle return **waits while an application is in front**: no timer runs, and
-when the application leaves the front the wait starts again from that moment. `idleInApp: true` (config, live with
-`configure`) goes back to `idlePage` anyway. Without `apps` nothing changes. A `createHome` that makes its own pages wires
-them to its applications; a `Pages` you give it is left as it is: give it `apps` yourself.
+`attachPager` turns a pointer drag into a drag of the pages, and another source can drive the same drag.
 
-Time is injectable: `createPages({ now, setTimer, clearTimer })`, so a test advances a fake clock instead of waiting.
-
-## Changing the configuration live
-
-`pages.configure(patch)` changes what `createPages({ config })` fixed: `loop`, `idleMs`, `idlePage`, `idleInApp` and the drag
-tunables. Invalid values and unknown keys are ignored (the old value stays). The idle timer restarts. It answers `true`
-when something changed, and then `pages.config` is a new frozen object (the same one until the next change) and the
-`config` event (`{ config, changed }`, the keys that really changed) fires. The list and its order are `setPages`.
-
-## Dragging the track
-
-The controller keeps the **drag in pages**, whatever moves it: `beginDrag()`, then `dragTo(offset)` (positive towards the
-next page: dragging the track to the left), then `endDrag({ velocity, cancel })`.
-
-- Past the first or last page the offset is multiplied by `edgeResistance`: the track resists, and **a drag never loops**.
-- On release, the page changes by one when `|offset| > dragShare` (a share of a page), or when `|velocity| > flickSpeed`
-  (pages per second), in the direction of the offset, else of the velocity. Otherwise it springs back; `cancel: true`
-  always springs back. `pages.drag` is `{ active, offset }` and the `drag` event follows it.
-
-`attachPager(el, pages, options?)` feeds it from a pointer:
-
+<!-- example: pages/drag -->
 ```ts
+import { createPages, attachPager } from 'gesture-os/pages'
+
+const pages = createPages({ pages: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] })
+
 const detach = attachPager(viewport, pages, {
-  axis: 'x',                     // or 'y'
-  grab: '[data-pages-grab]',     // a drag starts only from inside such an element (default: anywhere)
-  noGrab: '.map, .editor',       // more places a drag never starts from
-  size: () => viewport.clientWidth,   // the length of one page in px (default the element's client size)
+  axis: 'y',                              // pages one under the other
+  grab: '[data-pages-grab]',              // a drag starts only inside such an element
+  noGrab: '.map, .editor',                // and never here (nor on a button, a slider, a canvas…)
+  size: () => track.clientHeight / 3,     // the length of one page in px; default the element's
+})
+
+// another source (a wheel, a hand, a gamepad) drives the same drag itself, in pages
+let turned = 0
+let release: ReturnType<typeof setTimeout>
+viewport.addEventListener('wheel', (event) => {
+  if (!pages.drag.active) { turned = 0; pages.beginDrag() }
+  turned += event.deltaY / viewport.clientHeight
+  pages.dragTo(turned)                    // positive: towards the next page
+  clearTimeout(release)
+  release = setTimeout(() => pages.endDrag(), 150)
+})
+
+export const stop = () => detach()
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { providePages } from 'gesture-os/pages/vue'
+import { MPages, MPagesNav } from 'mastok/pages'
+
+providePages({ pages: [{ id: 'a', name: 'First' }, { id: 'b', name: 'Second' }, { id: 'c', name: 'Third' }] })
+</script>
+
+<template>
+  <div style="display: grid; grid-template-rows: 1fr auto; justify-items: center; height: 400px">
+    <!-- a track going down, dragged by its titles only -->
+    <MPages axis="y" :pager="{ grab: '.grab', noGrab: '.map' }">
+      <template #default="{ page }">
+        <h2 class="grab">{{ page.name }}</h2>
+        <div class="map">A map keeps its own drags</div>
+      </template>
+    </MPages>
+    <MPagesNav />
+  </div>
+</template>
+```
+
+</details>
+<!-- /example -->
+
+- It starts after `dragPx` along the axis, and gives up when the other axis goes further first, so a page that scrolls
+  keeps its scroll.
+- It never starts from a control (`PAGER_NO_DRAG`) or from an element that scrolls.
+- It captures the pointer, sets `touch-action` to `pan-y` (`pan-x` for `axis: 'y'`) and swallows the click that follows
+  a real drag.
+
+### Idle return
+
+With `idleMs` above 0, the pages go back to `idlePage` after that long without activity.
+
+<!-- example: pages/idle -->
+```ts
+import { createPages } from 'gesture-os/pages'
+
+const pages = createPages({
+  pages: [{ id: 'home' }, { id: 'music' }],
+  config: { idleMs: 60_000, idlePage: 'home' },         // back to 'home' after a minute without activity
+})
+
+// go, next, prev, a new list, a drag and a press the pager sees all count; report the rest yourself
+widget.addEventListener('pointerdown', () => pages.touch())
+
+pages.on('idle', ({ page, idleFor }) => logIdle(page, idleFor))   // after its `change`
+```
+<!-- /example -->
+
+### Applications in front
+
+Give the pages your [applications](apps.md) and the idle return waits while one is in front. Anything with
+`front()` and `on('front', fn)` fits.
+
+<!-- example: pages/in-apps -->
+```ts
+import { createPages } from 'gesture-os/pages'
+
+const pages = createPages({
+  pages: [{ id: 'home' }, { id: 'music' }],
+  config: { idleMs: 60_000 },
+  apps,                                 // the wait stops while an application is in front, and restarts when it leaves
+})
+
+pages.setApps(null)                     // unplug the applications; setApps(apps) plugs them back
+pages.configure({ idleInApp: true })    // or go back to the idle page even under an application
+```
+<!-- /example -->
+
+A `createHome` that makes its own pages wires this itself; a `Pages` you give it is left alone.
+
+### Settings, live
+
+The options are read once, at creation, and `pages.config` is frozen. `configure` is how you change it.
+
+<!-- example: pages/config -->
+```ts
+import { checkPagesConfig, createPages, resolvePagesConfig } from 'gesture-os/pages'
+
+for (const message of checkPagesConfig(userSettings)) warn(message)    // unknown keys, bad values
+
+const pages = createPages({
+  pages: [{ id: 'home' }, { id: 'music' }],
+  config: resolvePagesConfig(appFile, userSettings),     // defaults < app < user, always complete
+})
+
+// `pages.config` is frozen: change it with `configure`
+loopSwitch.onchange = () => pages.configure({ loop: loopSwitch.checked })
+
+pages.on('config', ({ config, changed }) => {
+  if (changed.includes('loop')) loopSwitch.checked = config.loop
 })
 ```
+<!-- /example -->
 
-It starts after `dragPx` along the axis and gives up when the other axis goes further first (a page that scrolls
-vertically keeps its scroll). It **never starts from** `button, a, input, select, textarea, label, canvas, [role="slider"],
-[role="switch"], [data-gos-no-drag]` (`PAGER_NO_DRAG`), nor from an element that scrolls, so a slider on a page stays a
-slider. It captures the pointer, sets `touch-action` to `pan-y` (`pan-x` for the y axis) and swallows the click that
-follows a drag. The offset follows the finger from where the drag started, so there is no jump at `dragPx`.
+### Commands
 
-Another source (a hand, a gamepad) calls `beginDrag` / `dragTo` / `endDrag` itself.
-
-## Commands
-
+<!-- example: pages/commands -->
 ```ts
-import { createCommands } from 'gesture-os'
+import { attachKeys, createCommands } from 'gesture-os'
 import { pageCommands } from 'gesture-os/pages'
 
-const os = createCommands({ bindings })
-const off = pageCommands(pages, os, { prefix: 'pages', choice: true })   // off() unregisters
+const os = createCommands({
+  bindings: { 'pages.next': ['key:ArrowRight'], 'pages.prev': ['key:ArrowLeft'] },   // none are added for you
+})
+const off = pageCommands(pages, os, { choice: true })   // pages.next, pages.prev, pages.go and the choice pages.page
+attachKeys(window, os)
+
+os.run('pages.go', { id: 'music' })                     // from a button, a voice command…
+
+export const stop = () => off()
 ```
+<!-- /example -->
 
-This registers `pages.next`, `pages.prev` and `pages.go` (argument `id`), each returning whether it moved, so a command
-that cannot move is not taken. With `choice: true` it also registers the choice `pages.page`, whose options are the shown
-ids (read at each use, so it follows the live list). **No binding is added**: put them in the
-[bindings config](commands.md#bindings-in-json), for example `"pages.next": ["key:ArrowRight", "hand:flickLeft"]`.
+### Save and restore
 
-## Vue
-
+<!-- example: pages/snapshot -->
 ```ts
-// the component that owns the pages
+const saved = localStorage.getItem('pages')
+if (saved) pages.restore(JSON.parse(saved))     // ignored when that page is not shown
+
+pages.on('change', () => localStorage.setItem('pages', JSON.stringify(pages.snapshot())))   // { v: 1, current }
+```
+<!-- /example -->
+
+### Vue
+
+`gesture-os/pages/vue` shares one controller with a component tree.
+
+<!-- example: pages/vue -->
+```ts
+import { createApp, defineComponent, h, watch, ref } from 'vue'
+import { providePages, usePages } from 'gesture-os/pages/vue'
+
+const Track = defineComponent(() => {
+  const { pages, list, current, index, drag } = usePages()       // all but `pages` are refs
+  return () => h('div', [
+    h('div', { style: { transform: `translateX(${-(index.value + drag.value.offset) * 100}%)`, display: 'flex' } },
+      list.value.map((p) => h('section', { key: p.id, style: { flex: '0 0 100%' } }, p.name))),
+    h('button', { onClick: () => pages.next() }, `Next (${current.value})`),
+  ])
+})
+
+createApp(defineComponent(() => {
+  const list = ref([{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }])
+  const pages = providePages({ pages: list.value })              // destroyed with this component
+  watch(list, (next) => pages.setPages(next), { deep: true })    // the options are read once: tell it about changes
+  return () => h(Track)
+})).mount(root)
+```
+<!-- /example -->
+
+## Complete example
+
+Pages, a drag from the titles only, dots, arrow keys, a remembered page and the idle return waiting for applications.
+
+<!-- example: pages/complete -->
+```ts
+import { attachKeys, createCommands } from 'gesture-os'
+import { attachPager, createPages, pageCommands, resolvePagesConfig, type PageDef } from 'gesture-os/pages'
+
+const LIST: PageDef[] = [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'photos', name: 'Photos' }]
+const pages = createPages({ pages: LIST, config: resolvePagesConfig(settings), apps })
+const cleanup: (() => void)[] = [attachPager(viewport, pages, { grab: '[data-pages-grab]' })]
+
+// only on a list change: a canvas or a video in a page is not rebuilt at every move
+const build = () => {
+  track.replaceChildren(...pages.list.map((p) => renderPage(p.id)))
+  dots.replaceChildren(...pages.list.map((p) => {
+    const dot = document.createElement('button')
+    dot.textContent = p.name ?? p.id
+    dot.onclick = () => pages.go(p.id)
+    return dot
+  }))
+}
+const move = () => {
+  track.style.transform = `translateX(${-(pages.index + pages.drag.offset) * 100}%)`
+  track.style.transition = pages.drag.active ? 'none' : 'transform 300ms'
+  ;Array.from(dots.children).forEach((dot, i) => dot.toggleAttribute('data-current', i === pages.index))
+  ;Array.from(track.children).forEach((page, i) => page.toggleAttribute('inert', i !== pages.index))
+}
+
+build()
+const saved = localStorage.getItem('pages')
+if (saved) pages.restore(JSON.parse(saved))
+move()
+
+pages.on('list', () => { build(); move() })
+pages.on('drag', move)
+pages.on('change', () => {
+  move()
+  localStorage.setItem('pages', JSON.stringify(pages.snapshot()))
+})
+
+const os = createCommands({ bindings: { 'pages.next': ['key:ArrowRight'], 'pages.prev': ['key:ArrowLeft'] } })
+cleanup.push(pageCommands(pages, os), attachKeys(window, os))
+
+export function stop() {
+  for (const off of cleanup) off()
+  pages.destroy()
+}
+```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
+import { attachKeys, createCommands } from 'gesture-os'
+import type { Apps } from 'gesture-os/apps'
+import { pageCommands, resolvePagesConfig, type PageDef } from 'gesture-os/pages'
 import { providePages } from 'gesture-os/pages/vue'
-const pages = providePages({ pages: list.value, config: { idleMs: 60_000 } })   // destroyed with the component
-watch(list, (next) => pages.setPages(next))
+import { MPages, MPagesNav } from 'mastok/pages'
+
+const { apps, settings } = defineProps<{ apps: Apps; settings: unknown }>()
+
+const LIST: PageDef[] = [{ id: 'home', name: 'Home' }, { id: 'music', name: 'Music' }, { id: 'photos', name: 'Photos' }]
+const pages = providePages({ pages: LIST, config: resolvePagesConfig(settings), apps })
+
+const saved = localStorage.getItem('pages')
+if (saved) pages.restore(JSON.parse(saved))
+pages.on('change', () => localStorage.setItem('pages', JSON.stringify(pages.snapshot())))
+
+const os = createCommands({ bindings: { 'pages.next': ['key:ArrowRight'], 'pages.prev': ['key:ArrowLeft'] } })
+const off = [pageCommands(pages, os), attachKeys(window, os)]
+onBeforeUnmount(() => off.forEach((undo) => undo()))
+</script>
+
+<template>
+  <div style="display: grid; grid-template-rows: 1fr auto; justify-items: center; height: 100vh">
+    <MPages :pager="{ grab: '.grab' }">
+      <template #default="{ page }">
+        <h2 class="grab">{{ page.name }}</h2>
+      </template>
+    </MPages>
+    <MPagesNav />
+  </div>
+</template>
 ```
 
-```ts
-// a descendant
-import { usePages } from 'gesture-os/pages/vue'
-const { pages, list, current, index, drag } = usePages()   // the last four are refs
-```
+</details>
+<!-- /example -->
 
-`providePages` also takes a controller you made yourself (you destroy it). `usePages` throws when no `providePages` is
-above it. Draw from `list`, `index` and `drag`; call `pages.go`, `pages.next`... for the actions.
+## With Mastok
 
-## Config
+| Component | What it draws and does |
+| --- | --- |
+| [`MPages`](https://mastok.gesture-os.com/) | The track: drag (`pager`, `axis`), glide (`ms`), off-screen pages `inert`, a list that changes live. Default slot `{ page, index, active }`. `keepMounted: false` mounts only the neighbours. |
+| [`MPagesNav`](https://mastok.gesture-os.com/) | A bar of dots, one button per shown page, with slots `icon` and `after`. You place it. |
+| [`provideMPagesTexts`](https://mastok.gesture-os.com/) | Their texts. |
 
-Under `pages` in the [config file](configuration.md). `resolvePagesConfig(...layers)` reads `layer.pages` of each layer;
-`checkPagesConfig(layer)` returns the warnings. Neither throws.
+The list, the commands, persistence and the content stay yours. `MPages` and `MPagesNav` take a `pages` prop or use
+`providePages`.
+
+## Reference
+
+### Options
+
+| `createPages(options)` | Default | |
+| --- | --- | --- |
+| `pages` | `[]` | The `PageDef`s. |
+| `current` | first shown page | Ignored when that page is not shown. |
+| `config` | see [Config](#config) | `Partial<PagesConfig>`; invalid values are ignored. |
+| `apps` | none | `{ front(), on('front', fn) }`; an `Apps` fits. |
+| `now` · `setTimer` · `clearTimer` | the real clock | Inject them to test the idle return without waiting. |
+
+### `Pages`
+
+| Member | |
+| --- | --- |
+| `all` · `list` · `current` · `index` | Every page; the shown ones (the same array until they change); the current id or `null`; its rank in `list`, `-1` without a page. |
+| `drag` · `config` | `{ active, offset }`, the offset in pages, positive towards the next one; the settings, frozen. |
+| `setPages(pages)` | Replace the list. The current page stays if shown; else the page now at its rank, or the last one. |
+| `go(id, why?)` | `true` when the page changed. `false`, and nothing emitted, for the current page or one not shown. |
+| `next()` · `prev()` | Step through `list`; wrap with `loop`, else `false` at the ends, and with fewer than two pages. |
+| `touch()` | Activity: restarts the idle timer. |
+| `configure(patch)` | Change settings; `true` when something changed (then `config` fires). |
+| `setApps(apps \| null)` | Plug the applications in or out. |
+| `beginDrag()` · `dragTo(offset)` · `endDrag({ velocity?, cancel? })` | The track drag, in pages. `velocity` is in pages per second. |
+| `snapshot()` · `restore(s)` | `{ v: 1, current }` and back. |
+| `on(type, fn)` · `destroy()` | Returns its undo; stops the timer and drops the listeners. |
+
+### Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `change` | `{ current, previous, why }` | The current page changed. |
+| `list` | `{ list, all }` | A page was added or removed, or its `name`, `icon`, `kind` or `on` changed. |
+| `drag` | `{ active, offset }` | The drag moved, started or ended. |
+| `idle` | `{ page, idleFor }` | The idle return fired, after its `change`. |
+| `config` | `{ config, changed }` | `configure` changed something; `changed` lists the keys. |
+
+### `attachPager(el, pages, options?)`
+
+Returns a function that detaches it and restores `touch-action`.
+
+| Option | Default | |
+| --- | --- | --- |
+| `axis` | `'x'` | `'y'` for pages one under the other. |
+| `grab` | anywhere | A drag starts only from inside a matching element. |
+| `noGrab` | none | More selectors where a drag never starts. |
+| `size` | the element's width or height | Length of one page in px. |
+| `window` | the global | The window whose events are read. |
+
+`PAGER_NO_DRAG` is `button, a, input, select, textarea, label, canvas, [role="slider"], [role="switch"], [data-gos-no-drag]`.
+
+### Commands
+
+`pageCommands(pages, commands, { prefix, choice })` registers `<prefix>.next`, `.prev` and `.go` (argument `id`), each
+returning whether it moved, so a command that cannot move is not taken. `prefix` is `pages`; `choice: true` adds the
+choice `<prefix>.page`, whose options are the shown ids, read at each use. It returns the undo. Bindings are yours
+([bindings config](commands.md#bindings-in-json)).
+
+### Vue
+
+| | |
+| --- | --- |
+| `providePages(optionsOrPages?)` | Creates the controller, destroyed with the component, or shares yours (you destroy it). |
+| `usePages()` | `{ pages, list, current, index, drag }`, the last four refs. Throws with no `providePages` above. |
+| `pagesKey` | The injection key, for `app.provide`. |
+
+### Config
+
+Under `pages` in the [config file](configuration.md). `resolvePagesConfig(...layers)` reads each layer's `pages` and
+`checkPagesConfig(layer)` returns warnings; neither throws.
 
 | Key | Default | Meaning |
 | --- | ---: | --- |
-| `loop` | `true` | `next()` after the last page goes to the first (and `prev()` the other way). A drag never loops. |
-| `idleMs` | `null` | Idle return after this long without activity (ms). `null` or `0`: never. |
-| `idlePage` | `null` | The page to return to; `null`: the first page shown. |
-| `idleInApp` | `false` | With `apps` given to the pages: `false` waits while an application is in front, `true` goes back anyway. |
-| `dragPx` | 12 | Movement along the axis before a press becomes a page drag (px). |
-| `dragShare` | 0.12 | Share of a page a drag must pass to change page (0 to 1). |
+| `loop` | `true` | `next()` after the last page goes to the first, and `prev()` the other way. A drag never loops. |
+| `idleMs` | `null` | Idle return after this long (ms). `null` or `0`: never. |
+| `idlePage` | `null` | The page to return to; `null`, or a page not shown: the first one. |
+| `idleInApp` | `false` | `false` waits while an application is in front; `true` returns anyway. |
+| `dragPx` | 12 | Movement along the axis before a press becomes a drag (px). |
+| `dragShare` | 0.12 | A drag past this share of a page changes page (0 to 1). |
 | `flickSpeed` | 0.5 | A release faster than this (pages per second) changes page whatever the distance. |
 | `edgeResistance` | 0.3 | Past the first or last page the track follows by this share (0 to 1). |
 
-## API reference
+Exports: `createPages`, `attachPager`, `PAGER_NO_DRAG`, `pageCommands`, `DEFAULT_PAGES`, `resolvePagesConfig`,
+`checkPagesConfig`; types `Pages`, `PagesOptions`, `PageDef`, `PageWhy`, `PagesDrag`, `PagesApps`, `PagesEvents`,
+`PagesConfig`, `PagerOptions`, `PageCommandsHost`, `PageCommandsOptions`.
+[Generated reference](https://gesture-os.com/docs/#/pages).
 
-```ts
-function createPages(options?: PagesOptions): Pages
-interface PagesOptions {
-  pages?: readonly PageDef[]
-  current?: string                       // default: the first shown page
-  config?: Partial<PagesConfig>
-  apps?: PagesApps | null              // `{ front(), on('front', fn) }`: an `Apps` fits
-  now?: () => number
-  setTimer?: (fn: () => void, ms: number) => unknown
-  clearTimer?: (handle: unknown) => void
-}
-interface PageDef { id: string; name?: string; icon?: string; kind?: string; on?: boolean }
-type PageWhy = 'api' | 'drag' | 'idle' | 'list' | 'restore'
-```
+## Rules and limits
 
-| `Pages` member | Description |
-| --- | --- |
-| `all` · `list` · `current` · `index` · `drag` · `config` | Read-only state. `list` is the same array until the shown pages change. |
-| `setPages(pages)` | Replace the list (the current page stays, or the one at its rank). |
-| `go(id, why?)` · `next()` · `prev()` | Change page; `false` when nothing changed. |
-| `touch()` | Activity: restart the idle timer. |
-| `configure(patch)` | Change the configuration live; `true` when something changed (`config` event). |
-| `setApps(apps \| null)` | Plug the applications in or out for the idle return. |
-| `beginDrag()` · `dragTo(offset)` · `endDrag({ velocity?, cancel? })` | The track drag, in pages. |
-| `snapshot()` · `restore(snapshot)` | `{ v: 1, current }`, and back. |
-| `on(type, fn)` · `destroy()` | `change`, `list`, `drag`, `idle`, `config`; tear down (timer and listeners). |
-
-```ts
-function attachPager(el: HTMLElement, pages: Pages, o?: PagerOptions): () => void   // PagerOptions: axis, grab, noGrab, size, window
-function pageCommands(pages: Pages, commands: PageCommandsHost, o?: { prefix?: string; choice?: boolean }): () => void
-```
-
-Vue (`gesture-os/pages/vue`): `providePages(optionsOrPages)`, `usePages()` → `{ pages, list, current, index, drag }`,
-`pagesKey`. Config: `DEFAULT_PAGES`, `resolvePagesConfig(...layers)`, `checkPagesConfig(layer)`, type `PagesConfig`.
+- The offset follows the finger from where the drag started, so nothing jumps at `dragPx`.
+- A drag never loops. Past an end the offset is multiplied by `edgeResistance`.
+- On release the page changes by one, when the offset passes `dragShare` or the velocity passes `flickSpeed`;
+  `cancel: true` always springs back.
+- Arriving by idle does not restart the timer: the page stays until something happens. The timer waits during a drag.
+- `attachPager` calls `touch()` only on a press where a drag may start, not on a button or a scrolling area: call
+  `touch()` yourself for those.
+- A list change that only touches your own fields on a `PageDef` emits nothing.
+- A change of page ends a drag in progress.

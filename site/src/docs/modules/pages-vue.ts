@@ -10,16 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'pages.md',
-  example: {
-    code: `// the component that owns the pages (script setup)
-import { providePages } from 'gesture-os/pages/vue'
-const pages = providePages({ pages: [{ id: 'home' }, { id: 'media' }] })
-
-// a descendant component (script setup)
-import { usePages } from 'gesture-os/pages/vue'
-const { list, current, index, drag } = usePages()
-// template: :style="{ transform: \`translateX(\${-(index + drag.offset) * 100}%)\` }"`,
-  },
+  example: { file: 'pages/vue' },
   featured: ['providePages', 'usePages', 'pagesKey'],
   groups: [
     { title: { en: 'Providing', fr: 'Fournir' }, names: ['providePages', 'pagesKey'], guide: 'pages.md#vue' },

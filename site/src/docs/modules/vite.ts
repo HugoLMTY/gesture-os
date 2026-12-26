@@ -11,13 +11,8 @@ export default {
   needs: { en: 'Vite', fr: 'Vite' },
   guide: 'configuration.md',
   example: {
+    file: 'configuration/vite',
     title: { en: 'vite.config.ts', fr: 'vite.config.ts' },
-    code: `import { defineConfig } from 'vite'
-import gestureOS from 'gesture-os/vite'
-
-export default defineConfig({
-  plugins: [gestureOS()],
-})`,
     note: {
       en: 'In the app, `import app from \'virtual:gesture-os-config\'` gives the file’s content, `{}` when there is no file.',
       fr: 'Dans l’application, `import app from \'virtual:gesture-os-config\'` donne le contenu du fichier, `{}` quand il n’y en a pas.',
@@ -38,21 +33,7 @@ export default defineConfig({
         en: 'The default export. Add it to the Vite plugins to edit gesture delays, tolerances and shortcuts in a JSON file; `file` changes its path.',
         fr: 'L’export par défaut. Ajoutez-le aux plugins Vite pour régler les délais, les tolérances et les raccourcis dans un fichier JSON ; `file` change son chemin.',
       },
-      examples: [{
-        code: `// vite.config.ts
-import { defineConfig } from 'vite'
-import gestureOS from 'gesture-os/vite'
-
-export default defineConfig({
-  plugins: [gestureOS({ file: 'config/gestures.json' })],
-})
-
-// in the app
-import app from 'virtual:gesture-os-config'
-import { createGestures, resolveConfig } from 'gesture-os'
-
-const gestures = createGestures({ config: () => resolveConfig(app).press })`,
-      }],
+      examples: [{ file: 'configuration/vite' }, { file: 'configuration/virtual' }],
       related: ['resolveConfig', 'checkConfig'],
       guide: 'configuration.md#the-vite-plugin',
     },

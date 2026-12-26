@@ -1,8 +1,18 @@
-import type { Commands } from 'gesture-os'
 import type { Hands } from 'gesture-os/hands'
 declare const hands: Hands
-declare const os: Commands
 // ---8<---
+import { createCommands } from 'gesture-os'
 import { bindHands } from 'gesture-os/hands'
 
-bindHands(hands, os)        // hand gestures become triggers: "undo": ["hand:thumbupHold"]
+const os = createCommands({
+  bindings: {
+    menu: ['mouse:rightClick', 'touch:hold', 'hand:fist'],
+    explode: ['key:E', { trigger: 'hands:spread', map: 'distance' }],
+    'panel.opacity': [{ trigger: 'hand:pinchDrag', map: 'x', gain: 2 }],
+  },
+})
+let opacity = 1
+os.command('menu', () => { console.info('menu'); return true })
+os.value('panel.opacity', { range: [0.2, 1], get: () => opacity, set: (v) => { opacity = v } })
+
+bindHands(hands, os)                                  // { priority?, screen?, toScreen?, actor? }

@@ -1,5 +1,9 @@
 # Builds the public page (site/) on every pull request that touches it, and puts it on GitHub Pages from main:
-# https://hugolmty.github.io/gesture-os/
+# https://gesture-os.com (https://hugolmty.github.io/gesture-os/ leads there).
+# Until 0.9.0 is released, what goes online is the site of the branch `next`: its guides and the live examples of its
+# reference page describe the 0.9 API (`npm install gesture-os@next`). A run on main (a push, the daily schedule, a run
+# by hand) checks out `next` and deploys it; a pull request still builds its own site. A change merged into `next` is
+# online at the next run. Take the `ref` line away when `next` is merged into main for the release.
 # Needs Settings > Pages > Source: "GitHub Actions". Nothing is put online while the repository is private (Pages needs a
 # public one on a free plan): once it is public, run it by hand from the Actions tab.
 name: Site
@@ -26,6 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Empty for a pull request: its own merge commit, as by default.
+          ref: ${{ github.event_name != 'pull_request' && 'next' || '' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24

@@ -10,21 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'layout.md',
-  example: {
-    code: `// the component that owns the layout (script setup)
-import { createLayout } from 'gesture-os/layout'
-import { provideLayout } from 'gesture-os/layout/vue'
-const host = document.querySelector<HTMLElement>('#app')!
-provideLayout(createLayout(host, spec))
-
-// a button component (script setup)
-import { ref } from 'vue'
-import { useLayoutItem } from 'gesture-os/layout/vue'
-const props = defineProps<{ id: string }>()
-const el = ref<HTMLButtonElement | null>(null)
-useLayoutItem(() => props.id, el)
-// template: <button ref="el" type="button">{{ id }}</button>`,
-  },
+  example: { file: 'layout/vue' },
   featured: ['provideLayout', 'useLayout', 'useLayoutItem', 'useLayoutZone', 'watchLayoutState', 'useLayoutObstacle'],
   groups: [
     { title: { en: 'The layout and its state', fr: 'Le layout et son état' }, names: ['provideLayout', 'useLayout', 'watchLayoutState', 'layoutKey'], types: ['UseLayout'], guide: 'layout.md#vue' },
@@ -36,14 +22,7 @@ useLayoutItem(() => props.id, el)
         en: 'Gives a layout you created to this component and its children. You own it: it is not destroyed with the component.',
         fr: 'Donne un layout que vous avez créé à ce composant et à ses enfants. Il reste à vous : il n’est pas détruit avec le composant.',
       },
-      examples: [{
-        code: `import { onUnmounted } from 'vue'
-import { createLayout } from 'gesture-os/layout'
-import { provideLayout } from 'gesture-os/layout/vue'
-
-const layout = provideLayout(createLayout(document.querySelector<HTMLElement>('#app')!, spec))
-onUnmounted(() => layout.destroy())`,
-      }],
+      examples: [{ file: 'layout/vue' }],
       related: ['useLayout', 'createLayout'],
       guide: 'layout.md#vue',
     },

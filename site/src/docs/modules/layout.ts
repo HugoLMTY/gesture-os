@@ -9,28 +9,14 @@ export default {
     fr: 'Vous décrivez docks, rails, bandes, lanceurs et tiroirs en JSON. Le module décide quoi afficher, transforme les appuis en commandes et écarte les fenêtres flottantes. C’est vous qui dessinez.',
   },
   guide: 'layout.md',
-  example: {
-    code: `import { createLayout } from 'gesture-os/layout'
-
-const spec = {
-  version: 1,
-  zones: { bottom: { kind: 'dock', items: ['save'] } },
-  items: { save: { type: 'action', icon: 'save', label: 'Save', key: 'Mod+S' } },
-}
-const host = document.querySelector<HTMLElement>('#app')!
-const layout = createLayout(host, spec, {
-  actions: { save: () => { saveDocument(); return true } },
-})
-layout.subscribe((view) => render(view))
-render(layout.view())`,
-  },
+  example: { file: 'layout/minimal' },
   featured: ['createLayout', 'createLayoutCore', 'parseLayout', 'checkLayout', 'layoutCommands', 'layoutKeepOut', 'LayoutSpec'],
   groups: [
     {
       title: { en: 'Creating a layout', fr: 'Créer un layout' },
       names: ['createLayout', 'createLayoutCore', 'layoutKeepOut', 'FIT_SPARE', 'NO_INSETS', 'ZONE_TOGGLE', 'POINTER_GESTURES', 'WINDOW_GESTURES'],
       types: ['Layout', 'LayoutOptions', 'HostSize', 'LayoutCore', 'LayoutCoreOptions', 'LayoutView', 'ZoneView', 'ItemView', 'EntryView', 'LayoutEvent', 'LayoutGesture', 'LayoutPhase', 'LayoutHandler', 'LayoutHandlerOptions', 'EmitInput', 'LayoutPanels', 'LayoutSnapshot', 'Insets', 'ObstacleOptions', 'FitMetrics'],
-      guide: 'layout.md#quick-start',
+      guide: 'layout.md#minimal',
     },
     {
       title: { en: 'Keyboard and hand navigation', fr: 'Navigation au clavier et à la main' },
@@ -56,36 +42,16 @@ render(layout.view())`,
         en: 'Creates a layout on a page element: it measures the zones, switches to the narrow variants on small screens and listens to taps and holds on the items you register.',
         fr: 'Crée un layout sur un élément de la page : il mesure les zones, passe aux variantes étroites sur petit écran et écoute les appuis simples et longs sur les éléments que vous enregistrez.',
       },
-      examples: [{
-        code: `import { createLayout } from 'gesture-os/layout'
-import spec from './layout.json'
-
-const state = { canUndo: false }
-const layout = createLayout(document.querySelector<HTMLElement>('#app')!, spec, {
-  state: () => state,
-  lang: 'en',
-})
-layout.zone(dockElement, 'bottom')            // measured
-layout.item(undoButton, 'undo', 'bottom')     // tap, hold, double tap
-state.canUndo = true
-layout.refresh()`,
-      }],
+      examples: [{ file: 'layout/state' }],
       related: ['createLayoutCore', 'parseLayout', 'layoutCommands', 'createPanels', 'provideLayout'],
-      guide: 'layout.md#quick-start',
+      guide: 'layout.md#minimal',
     },
     createLayoutCore: {
       summary: {
         en: 'The same layout without the page: what to show, what a tap does, navigation and room. Use it in tests, on a server or with a renderer that is not the DOM.',
         fr: 'Le même layout sans la page : quoi afficher, ce que fait un appui, la navigation et la place. Pour les tests, un serveur ou un rendu autre que le DOM.',
       },
-      examples: [{
-        code: `import { createLayoutCore } from 'gesture-os/layout'
-
-const core = createLayoutCore(spec, { state: () => ({ canUndo: true }) })
-core.on('undo:tap', () => { history.undo(); return true })
-core.emit('undo', 'tap')   // true: somebody took it
-core.view().zones          // what a renderer would draw`,
-      }],
+      examples: [{ file: 'layout/core' }],
       related: ['createLayout', 'checkLayout'],
       guide: 'layout.md#the-view-model',
     },
@@ -112,13 +78,7 @@ try {
         en: 'Lists the errors and warnings of a layout without throwing. Run it in a test so that a typo never reaches users.',
         fr: 'Liste les erreurs et les avertissements d’un layout sans lever d’erreur. À lancer dans un test pour qu’une faute de frappe n’arrive jamais aux utilisateurs.',
       },
-      examples: [{
-        code: `import { checkLayout } from 'gesture-os/layout'
-
-const { errors, warnings } = checkLayout(spec, { bindings })
-if (errors.length) throw new Error(errors.join('\\n'))
-warnings.forEach((w) => console.warn(w))`,
-      }],
+      examples: [{ file: 'layout/check' }],
       related: ['parseLayout', 'LayoutSpec'],
       guide: 'layout.md#checking-a-layout',
     },
@@ -127,19 +87,7 @@ warnings.forEach((w) => console.warn(w))`,
         en: 'Registers the six commands that move a focus through the menus, for keyboard and hand users.',
         fr: 'Enregistre les six commandes qui déplacent un focus dans les menus, pour le clavier et les mains.',
       },
-      examples: [{
-        code: `import { createCommands, resolveBindings, attachKeys } from 'gesture-os'
-import { createLayout, layoutCommands, LAYOUT_BINDINGS, type Layout } from 'gesture-os/layout'
-
-let layout: Layout | undefined
-const os = createCommands({
-  state: () => ({ ...layout?.layoutState() }),
-  bindings: () => resolveBindings(layout?.bindings(), LAYOUT_BINDINGS),
-})
-layout = createLayout(host, spec, { commands: os })
-layoutCommands(layout, os)
-attachKeys(window, os)`,
-      }],
+      examples: [{ file: 'layout/navigation' }],
       related: ['createLayout', 'LAYOUT_BINDINGS', 'createCommands', 'attachKeys'],
       guide: 'layout.md#commands-keys-navigation',
     },
@@ -148,14 +96,7 @@ attachKeys(window, os)`,
         en: 'Keeps floating panels away from the docked zones. It works whether the panels or the layout are created first.',
         fr: 'Écarte les fenêtres flottantes des zones ancrées. Fonctionne que les fenêtres ou le layout soient créés en premier.',
       },
-      examples: [{
-        code: `import { createPanels } from 'gesture-os/panels'
-import { createLayout, layoutKeepOut, type Layout } from 'gesture-os/layout'
-
-let layout: Layout | undefined
-const panels = createPanels({ keepOut: layoutKeepOut(() => layout) })
-layout = createLayout(host, spec, { panels })`,
-      }],
+      examples: [{ file: 'layout/panels' }],
       related: ['createLayout', 'createPanels'],
       guide: 'layout.md#panels-and-keepout',
     },

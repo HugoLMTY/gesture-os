@@ -1,14 +1,11 @@
-import type { IncomingMessage } from 'node:http'
-declare function sessionOf(req: IncomingMessage): Promise<{ accountId: string; userId: string } | null>
+declare function show(note: unknown): void
 // ---8<---
-// On the server (Node)
-import { createServer } from 'node:http'
-import { createRelay } from 'gesture-os/server'
+import { broadcastTransport } from 'gesture-os/transport'
 
-const relay = createRelay({
-  authenticate: async (req) => {                        // who is speaking? null: refused
-    const s = await sessionOf(req)
-    return s ? { account: s.accountId, user: s.userId } : null
-  },
+const link = broadcastTransport({ name: 'Desk' })          // the tabs of one browser: no server
+
+link.on('app:notes', (msg) => show(msg.body))
+link.onPeers((peers) => {
+  console.log(peers.map((p) => p.name))
+  if (peers.length) link.send({ channel: 'app:notes', type: 'add', body: { text: 'Hello' } })
 })
-createServer(relay.http('/api/gos')).listen(3000)

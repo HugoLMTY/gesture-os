@@ -1,19 +1,23 @@
 import type { Presence } from 'gesture-os/presence'
 declare const presence: Presence
-declare function redraw(): void
+declare function render(key: string, value: unknown): void
+declare function warn(text: string): void
 // ---8<---
-import { createShared, createCursorChat, createPings } from 'gesture-os/presence'
+import { createShared } from 'gesture-os/presence'
 
-// A shared key / value state: the last writer wins, the others receive 'change'
-const board = createShared({ presence, name: 'board' })
-board.on('change', redraw)
-board.set('note-1', { x: 40, y: 80, text: 'To do' })
+const shared = createShared({ presence, name: 'board:42' })   // screens with the same name share the document
 
-// Cursor chat (the / key, as in Figma)
-const chat = createCursorChat({ presence })
-chat.type('looking at this')
-chat.send()
+shared.on('change', ({ changes }) => { for (const c of changes) render(c.key, c.value) })   // undefined: deleted
+shared.on('refused', ({ reason, key }) => warn(`${reason}: ${key}`))
 
-// A ping: "look here"
-const pings = createPings({ presence })
-pings.ping({ x: 300, y: 200 })
+shared.set('note/a1/text', 'hello')                           // any JSON; false when refused here
+shared.batch(() => {                                          // one message, one event
+  shared.set('note/a2/text', 'two')
+  shared.delete('note/a1/text')
+})
+console.log(shared.keys('note/'), shared.get('note/a2/text'), shared.size)
+
+// Keep it between sessions: merged, never replacing what is newer here
+const saved = localStorage.getItem('board:42')
+if (saved) shared.load(JSON.parse(saved))
+addEventListener('pagehide', () => localStorage.setItem('board:42', JSON.stringify(shared.snapshot())))

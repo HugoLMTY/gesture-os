@@ -10,20 +10,7 @@ export default {
   },
   needs: { en: 'Node', fr: 'Node' },
   guide: 'relay.md',
-  example: {
-    code: `import { createServer } from 'node:http'
-import { createRelay } from 'gesture-os/relay'
-
-const relay = createRelay({
-  authenticate: async (req) => {
-    const user = await mySession(req)
-    return user ? { account: user.id, user: user.displayName } : null
-  },
-})
-const mount = relay.http('/api/gos')
-
-createServer((req, res) => { if (!mount(req, res)) myOtherRoutes(req, res) }).listen(8080)`,
-  },
+  example: { file: 'relay/server' },
   featured: ['createRelay', 'createRelayCore', 'normalizeAddress'],
   groups: [
     {
@@ -36,7 +23,7 @@ createServer((req, res) => { if (!mount(req, res)) myOtherRoutes(req, res) }).li
       title: { en: 'Without HTTP', fr: 'Sans HTTP' },
       names: ['createRelayCore'],
       types: ['RelayCore', 'RelayCoreOptions', 'RelayWho', 'RelaySink', 'Connection', 'SendResult', 'SendFailure'],
-      guide: 'relay.md#short-drops',
+      guide: 'relay.md#server',
     },
     {
       title: { en: 'Bridges', fr: 'Passerelles' },
@@ -56,21 +43,7 @@ createServer((req, res) => { if (!mount(req, res)) myOtherRoutes(req, res) }).li
         en: 'Adds the relay to a Node server or to Express. You say who each request belongs to, and the screens of that account can then reach each other.',
         fr: 'Ajoute le relais à un serveur Node ou à Express. Vous indiquez à qui appartient chaque requête, et les écrans de ce compte peuvent alors se joindre.',
       },
-      examples: [{
-        code: `import express from 'express'
-import { createRelay } from 'gesture-os/relay'
-
-const relay = createRelay({
-  authenticate: (req) => {
-    const user = sessionOf(req)
-    return user ? { account: user.id } : null // null: refused with a 401
-  },
-  address: (req) => req.headers['x-real-ip'] as string, // behind your own reverse proxy
-})
-
-const app = express()
-app.use(relay.http('/api/gos'))`,
-      }],
+      examples: [{ file: 'relay/origin' }],
       related: ['relayTransport', 'createRelayCore', 'normalizeAddress'],
       guide: 'relay.md#the-relay',
     },
@@ -80,7 +53,7 @@ app.use(relay.http('/api/gos'))`,
         fr: 'La logique du relais sans HTTP : comptes, appareils, passerelles et limites. Sert aux tests ou à exposer le relais avec un autre type de serveur.',
       },
       examples: [{
-        code: `import { createRelayCore } from 'gesture-os/relay'
+        code: `import { createRelayCore } from 'gesture-os/server'
 
 const core = createRelayCore()
 const sink = { peers: (list) => console.log(list), message: (env) => console.log(env) }
@@ -92,7 +65,7 @@ phone.send({ channel: 'app:notes', type: 'hello', to: wall.self.id, body: {} })
 console.log(core.stats())`,
       }],
       related: ['createRelay', 'createMemoryHub'],
-      guide: 'relay.md#the-relay',
+      guide: 'relay.md#server',
     },
     normalizeAddress: {
       summary: {
@@ -100,7 +73,7 @@ console.log(core.stats())`,
         fr: 'Met une adresse réseau sous la forme qui sert à regrouper les écrans voisins : une IPv4 écrite en IPv6 redevient IPv4, et les autres IPv6 gardent leur préfixe /64.',
       },
       examples: [{
-        code: `import { normalizeAddress } from 'gesture-os/relay'
+        code: `import { normalizeAddress } from 'gesture-os/server'
 
 normalizeAddress('::ffff:1.2.3.4') // '1.2.3.4'`,
       }],

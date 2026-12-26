@@ -9,17 +9,7 @@ export default {
     fr: 'Plusieurs personnes sur la même vue : qui est là, son rôle, son pointeur et quelle vue suivre, avec un document partagé, de courts messages près des curseurs et des signaux sur un point. Votre application dessine les avatars et les curseurs.',
   },
   guide: 'presence.md',
-  example: {
-    code: `import { createPresence, broadcastTransport } from 'gesture-os/presence'
-
-const presence = createPresence({ transport: broadcastTransport({ name: 'Studio tab' }), session: 'board-42', name: 'Ada' })
-
-presence.on('participants', (list) => renderAvatars(list))
-presence.on('cursor', ({ id, cursor }) => moveRemoteCursor(id, cursor))
-
-board.onpointermove = (e) => presence.cursor({ x: e.offsetX / board.clientWidth, y: e.offsetY / board.clientHeight })
-board.onpointerleave = () => presence.cursor(null)`,
-  },
+  example: { file: 'presence/minimal' },
   featured: ['createPresence', 'createShared', 'createCursorChat', 'createPings', 'createPlaces', 'attachCanvas', 'createSimulation'],
   groups: [
     {
@@ -65,18 +55,7 @@ board.onpointerleave = () => presence.cursor(null)`,
         en: 'Tells every screen of a session who is there, in what role and where their pointer is, and lets one person follow another. Start here: the other modules of presence build on it.',
         fr: 'Indique à chaque écran d’une session qui est là, avec quel rôle et où se trouve son pointeur, et permet de suivre quelqu’un. Commencez ici : les autres outils de présence s’appuient dessus.',
       },
-      examples: [{
-        code: `import { createPresence, broadcastTransport } from 'gesture-os/presence'
-
-const presence = createPresence({ transport: broadcastTransport({ name: 'Ada' }), session: 'board-42' })
-
-presence.view({ x: camera.x, y: camera.y, zoom: camera.zoom }) // what my view shows
-presence.follow(otherId)
-presence.on('view', ({ state }) => camera.set(state))
-
-presence.op('shape:add', shape) // to everybody, false if my role forbids it
-presence.on('op', ({ type, body }) => apply(type, body))`,
-      }],
+      examples: [{ file: 'presence/view' }, { file: 'presence/op' }],
       related: ['createShared', 'createPlaces', 'createCursorChat', 'broadcastTransport'],
       guide: 'presence.md#roles',
     },
@@ -85,17 +64,7 @@ presence.on('op', ({ type, body }) => apply(type, body))`,
         en: 'A document of keys and values that several people edit at the same time, kept in step on every screen. The last write of a key wins; it does not merge two edits of the same text.',
         fr: 'Un document de clés et de valeurs que plusieurs personnes modifient en même temps, identique sur chaque écran. La dernière écriture d’une clé l’emporte ; il ne fusionne pas deux saisies dans un même texte.',
       },
-      examples: [{
-        code: `import { createShared } from 'gesture-os/presence'
-
-const shared = createShared({ presence, name: 'board:42' })
-
-shared.on('change', ({ changes }) => {
-  for (const c of changes) render(c.key, c.value) // undefined: deleted
-})
-shared.set('note/a1/text', 'hello')
-shared.set('note/a1/pos', { x: 10, y: 20 })`,
-      }],
+      examples: [{ file: 'presence/shared' }],
       related: ['createPresence', 'canWriteKey', 'SHARED_LIMITS'],
       guide: 'presence.md#shared-document',
     },
@@ -104,18 +73,7 @@ shared.set('note/a1/pos', { x: 10, y: 20 })`,
         en: 'A short message next to each pointer, seen while it is typed and for a few seconds once sent. Nothing is kept: it is not a comment thread.',
         fr: 'Un court message près de chaque pointeur, visible pendant la saisie puis quelques secondes après l’envoi. Rien n’est conservé : ce n’est pas un fil de commentaires.',
       },
-      examples: [{
-        code: `import { createCursorChat } from 'gesture-os/presence'
-
-const chat = createCursorChat({ presence })
-
-input.oninput = () => chat.type(input.value)
-input.onkeydown = (e) => {
-  if (e.key === 'Enter') chat.send()
-  if (e.key === 'Escape') chat.clear()
-}
-chat.on('message', ({ id, message }) => drawBubble(id, message))`,
-      }],
+      examples: [{ file: 'presence/chat' }],
       related: ['createPresence', 'createPings', 'cleanChatText'],
       guide: 'presence.md#cursor-chat',
     },
@@ -124,17 +82,7 @@ chat.on('message', ({ id, message }) => drawBubble(id, message))`,
         en: 'Lets someone mark a point of the view for a few seconds, to say look here. Everyone sees it, and your app may move its camera to it.',
         fr: 'Permet de marquer un point de la vue pendant quelques secondes, pour dire regardez ici. Tout le monde le voit, et votre application peut y amener sa caméra.',
       },
-      examples: [{
-        code: `import { createPings } from 'gesture-os/presence'
-
-const pings = createPings({ presence })
-
-pings.on('ping', ({ ping }) => drawMark(ping))
-pings.on('gone', ({ ping }) => removeMark(ping.id))
-
-pings.ping() // at my cursor
-pings.ping({ x: 0.4, y: 0.2 }) // or at a chosen point`,
-      }],
+      examples: [{ file: 'presence/pings' }],
       related: ['createPresence', 'createCursorChat', 'readPingPoint'],
       guide: 'presence.md#pings',
     },
@@ -143,16 +91,7 @@ pings.ping({ x: 0.4, y: 0.2 }) // or at a chosen point`,
         en: 'Answers who is looking at the same thing as me, when an app has several pages, applications or surfaces. Following someone then brings your screen to where they are.',
         fr: 'Répond à la question « qui regarde la même chose que moi ? » quand une application a plusieurs pages, applications ou surfaces. Suivre quelqu’un amène alors votre écran là où il se trouve.',
       },
-      examples: [{
-        code: `import { createPlaces } from 'gesture-os/presence'
-
-const places = createPlaces({ presence })
-const view3d = places.canvas('view3d')
-
-view3d.show()
-view3d.on('here', (list) => drawAvatars(list))
-view3d.cursor({ x: 0.4, y: 0.6 })`,
-      }],
+      examples: [{ file: 'presence/places' }],
       related: ['createPresence', 'attachCanvas', 'spaceWithin', 'createPages'],
       guide: 'presence.md#places',
     },
@@ -175,16 +114,7 @@ const detach = attachCanvas(viewerEl, places.canvas('view3d'))`,
         en: 'Plays scripted participants who move, follow and act, to show or test a shared view without a second device.',
         fr: 'Joue des participants scénarisés qui bougent, suivent et agissent, pour montrer ou tester une vue partagée sans second appareil.',
       },
-      examples: [{
-        code: `import { createSimulation, createMemoryHub } from 'gesture-os/presence'
-
-const hub = createMemoryHub()
-const sim = createSimulation({ hub, participants: [{ name: 'Grace', loop: true, steps: [
-  { at: 0, cursor: { x: 0.2, y: 0.2 } },
-  { at: 800, cursor: { x: 0.6, y: 0.4, down: true } },
-] }] })
-sim.start()`,
-      }],
+      examples: [{ file: 'presence/simulate' }],
       related: ['createMemoryHub', 'createPresence'],
       guide: 'presence.md#simulation',
     },

@@ -73,8 +73,35 @@ test('resolveBindings: strings become specs, triggers normalised, invalid droppe
 })
 
 test('resolveBindings: invalid fields are dropped, the entry stays', () => {
-  const b = resolveBindings({ a: [{ trigger: 'key:E', gain: NaN, step: 0, smooth: -1, when: 3, bogus: 1 } as never] })
+  const b = resolveBindings({ a: [{ trigger: 'key:E', gain: NaN, step: 0, smooth: -1, bogus: 1 } as never] })
   assert.deepEqual(b.a, [{ trigger: 'key:E' }])
+})
+
+/** What was written to console.warn while `fn` ran. */
+const warnings = (fn: () => void): string[] => {
+  const real = console.warn
+  const seen: string[] = []
+  console.warn = (...a: unknown[]) => { seen.push(a.join(' ')) }
+  try { fn() } finally { console.warn = real }
+  return seen
+}
+
+test('resolveBindings: an entry with an unreadable when is skipped and warned about once, never kept without its condition', () => {
+  const layer = { paint: ['key:P', { trigger: 'mouse:tap', when: 3 } as never] }
+  let b = resolveBindings()
+  const seen = warnings(() => { b = resolveBindings(layer); resolveBindings(layer) })
+  assert.deepEqual(b.paint, [{ trigger: 'key:P' }])
+  assert.equal(seen.length, 1)
+  assert.match(seen[0], /^gesture-os: bindings\.paint\[1\]\.when must be a string or a list of strings; ignored$/)
+})
+
+test('resolveBindings: a list with nothing readable in it leaves the lower layer, and warns', () => {
+  const app = { save: ['key:Mod+S'] }
+  let b = resolveBindings()
+  const seen = warnings(() => { b = resolveBindings(app, { save: ['broken', 42 as never], extra: ['nope'] }) })
+  assert.deepEqual(b, { save: [{ trigger: 'key:Mod+S' }] })
+  assert.equal(seen.length, 3)
+  assert.match(seen[0], /bindings\.save\[0\]: malformed trigger "broken".*; ignored$/)
 })
 
 test('resolveBindings: a later layer replaces the whole list of a name; null and [] unbind', () => {

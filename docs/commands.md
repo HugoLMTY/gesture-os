@@ -126,9 +126,13 @@ The full order is in [Dispatch](#dispatch).
 
 <!-- example: commands/when -->
 ```ts
-import { createCommands } from 'gesture-os'
+import { createGestures, attach, createCommands } from 'gesture-os'
+
+const gestures = createGestures()
+attach(canvas, gestures)                                        // `mouse:tap` comes from here
 
 const os = createCommands({
+  gestures,
   state: () => ({ focus: app.focus, tool: app.tool }),
   bindings: {
     pick: [{ trigger: 'mouse:tap', when: '!tool:wire' }],
@@ -287,8 +291,10 @@ A layer as written in a [config file](configuration.md):
 
 - A later layer replaces the whole list of a name; `null` or `[]` unbinds it.
 - A string is a trigger, an object adds [options](#binding-fields).
-- An entry it cannot read (a malformed trigger, a wrong shape, a `when` that is not a string or a list of strings) is
+- An entry that cannot be read (a malformed trigger, a wrong shape, a `when` that is not a string or a list of strings) is
   skipped, warned about once on the console (`gesture-os: bindings.undo[1]: …; ignored`), and the others keep working.
+  `resolveBindings` and `createCommands` do the same. In `resolveBindings`, a list with no entry that can be read leaves the
+  lower layer's bindings in place: only `null` or `[]` unbinds.
 - An object edited in place is read again (a list changed, an entry added, removed or replaced). A field changed inside
   an entry object is not seen: replace the entry.
 - `checkBindings(layer)` warns about bad triggers, numbers and fields, and one trigger bound to two names with no `when`.
@@ -757,7 +763,7 @@ Returns the function that removes the listener.
 
 | Export | Meaning |
 | --- | --- |
-| `resolveBindings(...layers)` | Merges and normalises; invalid entries are dropped silently |
+| `resolveBindings(...layers)` | Merges and normalises; an entry that cannot be read is skipped, with a console warning |
 | `checkBindings(layer)` | Warnings as strings |
 | `normalizeTrigger(text)`, `parseTrigger(text)`, `normalizeKey(key)` | Canonical forms |
 | `evalWhen(when, state)` | The `when` rule |
@@ -768,9 +774,7 @@ Generated reference: <https://gesture-os.com/docs/#/core>
 
 ## Rules and limits
 
-- `resolveBindings` keeps an entry whose `when` is not readable, without its condition, so it always applies.
-  `createCommands` reading a raw layer skips it. Run `checkBindings` on layers you do not control.
-- A list in which every entry is invalid unbinds the name; a value that is not a list leaves the lower layer in place.
+- A value that is not a list leaves the lower layer in place, as does a list with no entry that can be read.
 - Bindings are not read again in the middle of a stream, and `when` is not checked again on `move`.
 - A new `start` on a stream that is running cancels the old one. A `move` or `end` for an unknown stream returns `false`.
 - `describe()` does not list implicit layout bindings.

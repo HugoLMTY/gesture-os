@@ -7,9 +7,9 @@ import {
 import { createLayout, type Layout } from 'gesture-os/layout'
 import { MLayout, MContextMenu } from 'mastok/layout'
 
-const appFile: { bindings?: BindingsLayer } = {}
-const view = { zoom: 1, grid: false, orbit: (_dx: number, _dy: number) => {}, redraw: () => {} }
-const history2 = { undo: () => {}, redo: () => {}, push: (_entry: unknown) => {} }
+declare const appFile: { bindings?: BindingsLayer }
+declare const view: { zoom: number; grid: boolean; orbit(dx: number, dy: number): void; redraw(): void }
+declare const history2: { undo(): void; redo(): void; push(entry: unknown): void }
 // ---8<---
 const defaults: BindingsLayer = {
   orbit: ['mouse:drag', 'touch:drag'],

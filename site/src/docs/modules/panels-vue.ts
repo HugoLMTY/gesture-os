@@ -10,21 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'panels.md',
-  example: {
-    code: `import { ref } from 'vue'
-import { usePanel } from 'gesture-os/panels/vue'
-
-// in a child of the component that called providePanels()
-const root = ref<HTMLElement | null>(null)
-const bar = ref<HTMLElement | null>(null)
-const grip = ref<HTMLElement | null>(null)
-
-const { panel, state } = usePanel(
-  { id: 'logs', width: 280, resize: 'xy' },
-  { root, bar, resize: grip },
-)
-// template: <section v-if="state.visible" ref="root">, ref="bar", ref="grip"`,
-  },
+  example: { file: 'panels/vue-child' },
   featured: ['providePanels', 'usePanel', 'usePanels', 'vPanelObstacle', 'vPanelOpener'],
   groups: [
     {
@@ -46,15 +32,7 @@ const { panel, state } = usePanel(
         en: 'Creates the windows controller of a zone. Call it in an ancestor of the windows: a component cannot use its own.',
         fr: 'Crée le contrôleur des fenêtres d’une zone. À appeler dans un composant parent des fenêtres : un composant ne peut pas utiliser le sien.',
       },
-      examples: [{
-        code: `import { providePanels } from 'gesture-os/panels/vue'
-import { localStorageStore } from 'gesture-os/panels'
-
-const panels = providePanels({
-  store: localStorageStore('app.panels.v1'),
-  autosave: false,
-})`,
-      }],
+      examples: [{ file: 'panels/vue' }],
       related: ['usePanel', 'usePanels', 'createPanels'],
       guide: 'panels.md#vue',
     },
@@ -63,18 +41,7 @@ const panels = providePanels({
         en: 'One window bound to a component: it is mounted while its root element exists (so `v-if` works) and its state is reactive.',
         fr: 'Une fenêtre liée à un composant : elle est montée tant que son élément racine existe (un `v-if` convient) et son état est réactif.',
       },
-      examples: [{
-        code: `import { ref } from 'vue'
-import { usePanel } from 'gesture-os/panels/vue'
-
-const root = ref<HTMLElement | null>(null)
-const bar = ref<HTMLElement | null>(null)
-
-const { panel, state } = usePanel({ id: 'logs', width: 280 }, { root, bar })
-
-const close = () => panel.hide()
-// state.value.collapsed, state.value.pinned, state.value.visible`,
-      }],
+      examples: [{ file: 'panels/vue-child' }],
       related: ['providePanels', 'usePanels', 'Panel'],
       guide: 'panels.md#vue',
     },

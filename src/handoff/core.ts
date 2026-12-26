@@ -258,13 +258,16 @@ export function createHandoff(o: HandoffOptions): Handoff {
     return { promise }
   }
 
+  const sendCancel = (t: Outgoing) => { tr.send({ channel: CHANNEL_HANDOFF, type: 'cancel', to: t.peer.id, body: { id: t.id } }) }
+
   const run = async (t: Outgoing) => {
     let state: HandoffState
     try { state = await captureReg(t.reg, { mode: t.mode, target: t.peer }) }
     catch (err) { console.error(err); t.finish(resultFail(t.id, 'failed', errMessage(err)), 'failed'); return }
     if (t.done) return                                     // cancelled while serializing
     // The timer starts before the send: a synchronous link can deliver the ack inside `send`.
-    t.timer = setTimer(() => t.finish(resultFail(t.id, 'timeout', `no answer in ${timeoutMs} ms`), 'failed'), timeoutMs)
+    // Giving up is told to the target, as by `cancel()`: an answer given there afterwards (a person asked) applies nothing.
+    t.timer = setTimer(() => { sendCancel(t); t.finish(resultFail(t.id, 'timeout', `no answer in ${timeoutMs} ms`), 'failed') }, timeoutMs)
     const ok = tr.send({ channel: CHANNEL_HANDOFF, type: 'offer', to: t.peer.id, body: t.via ? { id: t.id, mode: t.mode, state, via: t.via } : { id: t.id, mode: t.mode, state } })
     if (!ok) {
       if (!peerOf(t.peer.id)) t.finish(resultFail(t.id, 'no-target', 'the screen left'), 'failed')
@@ -422,7 +425,7 @@ export function createHandoff(o: HandoffOptions): Handoff {
     cancel(id) {
       for (const t of [...out.values()]) {
         if (id !== undefined && t.id !== id) continue
-        tr.send({ channel: CHANNEL_HANDOFF, type: 'cancel', to: t.peer.id, body: { id: t.id } })
+        sendCancel(t)
         t.finish(resultFail(t.id, 'cancelled'), 'cancelled')
       }
     },

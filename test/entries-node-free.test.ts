@@ -14,8 +14,8 @@ const specifiers = (code: string): string[] => {
   return out
 }
 
-test('browser entries never import a node: module or the relay server code', () => {
-  const server = (f: string) => f === join(SRC, 'vite.ts') || f.startsWith(join(SRC, 'relay') + sep)
+test('browser entries never import a node: module or the server code', () => {
+  const server = (f: string) => f === join(SRC, 'vite.ts') || f.startsWith(join(SRC, 'relay') + sep) || f.startsWith(join(SRC, 'server') + sep)
   const all = files(SRC)
   assert.ok(all.length > 20)
   const offenders: string[] = []
@@ -23,7 +23,7 @@ test('browser entries never import a node: module or the relay server code', () 
     if (server(file)) continue
     for (const spec of specifiers(readFileSync(file, 'utf8'))) {
       const target = spec.startsWith('.') ? resolve(dirname(file), spec) : ''
-      if (spec.startsWith('node:') || (target && server(target.endsWith('.ts') ? target : target + '.ts')) || target === join(SRC, 'relay')) {
+      if (spec.startsWith('node:') || (target && server(target.endsWith('.ts') ? target : target + '.ts')) || target === join(SRC, 'relay') || target === join(SRC, 'server')) {
         offenders.push(`${relative(SRC, file)} -> ${spec}`)
       }
     }

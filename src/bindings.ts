@@ -161,12 +161,17 @@ const validWhen = (v: unknown): v is string | string[] =>
 
 const FIELDS = ['trigger', 'when', 'priority', 'map', 'gain', 'step', 'smooth', 'repeat']
 
-function toSpec(entry: unknown): BindingSpec | null {
+/** One entry as a spec, or null when it cannot be read. Shared with `createCommands`; not exported by the package. */
+export function readBinding(entry: unknown): BindingSpec | null {
   const src: Record<string, unknown> = typeof entry === 'string' ? { trigger: entry } : isRecord(entry) ? entry : {}
   const t = typeof src.trigger === 'string' ? normalizeTrigger(src.trigger) : null
   if (t === null) return null
   const spec: BindingSpec = { trigger: t }
-  if (validWhen(src.when)) spec.when = Array.isArray(src.when) ? [...src.when] : src.when
+  // A condition that cannot be read drops the entry: kept without it, the binding would apply everywhere.
+  if (src.when !== undefined) {
+    if (!validWhen(src.when)) return null
+    spec.when = Array.isArray(src.when) ? [...src.when] : src.when
+  }
   if (finite(src.priority)) spec.priority = src.priority
   if (typeof src.map === 'string' && src.map !== '') spec.map = src.map
   if (finite(src.gain)) spec.gain = src.gain
@@ -176,8 +181,18 @@ function toSpec(entry: unknown): BindingSpec | null {
   return spec
 }
 
+// An app may resolve at each read: a bad entry is told once, not at each dispatch.
+const reported = new Set<string>()
+function reportEntry(name: string, entry: unknown, i: number): void {
+  const why = checkBindings({ [name]: [entry] }).join('; ').replaceAll(`bindings.${name}[0]`, `bindings.${name}[${i}]`)
+  if (reported.has(why) || reported.size >= 200) return
+  reported.add(why)
+  console.warn(`gesture-os: ${why}; ignored`)
+}
+
 /** Defaults < app json < user settings. A later layer replaces the whole list of a name; `null` or `[]` unbinds it.
- *  Invalid entries are dropped silently (see checkBindings). Never throws; returns fresh objects. */
+ *  An entry that cannot be read is skipped and warned about once; a list with none that can be read leaves the lower
+ *  layer in place. Never throws; returns fresh objects. */
 export function resolveBindings(...layers: (BindingsLayer | null | undefined)[]): Bindings {
   const out: Bindings = {}
   for (const layer of [DEFAULT_BINDINGS, ...layers]) {
@@ -186,9 +201,14 @@ export function resolveBindings(...layers: (BindingsLayer | null | undefined)[])
       const list = layer[name]
       if (list === null) { delete out[name]; continue }
       if (!Array.isArray(list)) continue   // not a list: ignored, the lower layer stays
-      const specs = list.map(toSpec).filter((s): s is BindingSpec => s !== null)
-      if (specs.length === 0) delete out[name]
-      else out[name] = specs   // an existing name keeps its place in the object
+      if (list.length === 0) { delete out[name]; continue }
+      const specs: BindingSpec[] = []
+      list.forEach((entry: unknown, i) => {
+        let spec: BindingSpec | null = null
+        try { spec = readBinding(entry); if (!spec) reportEntry(name, entry, i) } catch (err) { console.error(err) }
+        if (spec) specs.push(spec)
+      })
+      if (specs.length > 0) out[name] = specs   // an existing name keeps its place in the object
     }
   }
   return out

@@ -24,8 +24,9 @@ export type SpaceRefusal = 'unknown' | 'hidden' | 'edit' | 'profile' | 'max' | '
 export type SpaceCommitReason = 'move' | 'resize' | 'reorder' | 'raise' | 'max' | 'pin' | 'open' | 'close' | 'detach' | 'attach' | 'layout' | 'api'
 
 export interface SpaceOptions {
-  /** The page (anything: it is cleaned). Absent: an empty page. */
-  page?: unknown
+  /** The page. It is still cleaned (`sanitizeSpace`), so a stored or received one is safe. For stored JSON typed `unknown`,
+   *  `sanitizeSpace(stored, rules)` (exported by `gesture-os/space`) gives a `SpacePage`. Absent: an empty page. */
+  page?: SpacePage
   rules?: SpaceRules
   /** Default: `rules.profile`, else `SPACE_PROFILES.desktop`. */
   profile?: SpaceProfile | keyof typeof SPACE_PROFILES
@@ -123,8 +124,8 @@ export type SpaceHit = { id: string; part: 'bar' | 'body' | SpaceEdge }
 
 export interface Space {
   readonly page: SpacePage
-  /** Replaces the page (cleaned). Also forgets the rectangles kept since a drop (see below), even when the page is the same. */
-  setPage(page: unknown): void
+  /** Replaces the page (cleaned, as `options.page`). Also forgets the rectangles kept since a drop (see below), even when the page is the same. */
+  setPage(page: SpacePage): void
   /** Cleans the page and emits `commit` (reason `api`); nothing else changes. */
   propose(page: SpacePage): void
   readonly profile: SpaceProfile
@@ -467,6 +468,15 @@ export function createSpace(o: SpaceOptions = {}): Space {
 
   const placed = (id: string): SpacePlaced | undefined => resolved.elements.find((p) => p.id === id)
   const free = (): boolean => profile.windows === 'free' || hasOwnLayout(page, profile.id)
+
+  /** The rectangle of the element as it is when nothing fills the view with it: its own, also for a window that is maximised
+   *  or in front of a stack (which `resolved` shows as the whole view). */
+  const restoredRect = (p: SpacePlaced): Rect => {
+    if (p.element.kind !== 'window' || (p.element.max !== true && profile.windows !== 'stack')) return p.rect
+    const restored = withMax(shownPage(), p.id, false, ownList())
+    const r = resolve(restored, view, { ...profile, windows: 'free' }, { sizes: measured, rules: eff, rects: liveRects(), insets: insetsRaw })
+    return r.elements.find((q) => q.id === p.id)?.rect ?? p.rect
+  }
 
   /** Brings `resolved` and `budget` up to date; tells what changed; keeps the embeds in step. */
   function refresh(force = false): void {
@@ -1266,7 +1276,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (!settleHidden(what, p)) return false
       if (!free()) { refuse(what, id, 'profile'); return false }
       if (holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
-      const next = withPin(page, id, to, p.rect, view, ownList())
+      const next = withPin(page, id, to, restoredRect(p), view, ownList())
       if (next === page) return false
       commit(next, 'pin', id)
       return true

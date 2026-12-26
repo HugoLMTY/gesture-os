@@ -1,4 +1,9 @@
 import { checkBindings } from './bindings.ts'
+import { checkGridConfig } from './grid/config.ts'
+import { checkHandsConfig } from './hands/config.ts'
+import { checkPagesConfig } from './pages/config.ts'
+import { checkPanelsConfig } from './panels/config.ts'
+import { checkViewConfig } from './view/config.ts'
 import type { PressConfig, GestureOSConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
 
 export type { PressConfig, GestureOSConfig, GestureKitConfig, MarqueeConfig, Crossing } from './types.ts'
@@ -27,10 +32,13 @@ const NULLABLE_PRESS = ['holdPx', 'holdTouchPx', 'holdDragPx']
 const PRESS_KEYS = [...Object.keys(DEFAULT_PRESS), ...NULLABLE_PRESS] as (keyof PressConfig)[]
 const MARQUEE_KEYS = Object.keys(DEFAULT_MARQUEE) as (keyof MarqueeConfig)[]
 const CROSSINGS: readonly string[] = ['leftward-or-shift', 'leftward', 'shift', 'never', 'always']
-// `panels`, `grid`, `pages`, `hands` and `view` are reserved for their layers (src/panels/, src/grid/, src/pages/, src/hands/, src/view/): accepted without a warning, ignored by resolveConfig
-// (the Vite virtual module still passes it through untouched), so an app can already carry it in its config file.
-// `bindings` is the same: validated by checkBindings (src/bindings.ts), resolved by resolveBindings, ignored here.
-const TOP_KEYS = ['press', 'marquee', 'panels', 'grid', 'pages', 'bindings', 'hands', 'view']
+// `panels`, `grid`, `pages`, `hands` and `view` belong to their layers (src/panels/, src/grid/, src/pages/, src/hands/, src/view/):
+// resolveConfig ignores them (the Vite virtual module passes them through untouched) and checkConfig hands each one to its
+// layer's own checker. `bindings` is the same: checked by checkBindings (src/bindings.ts), resolved by resolveBindings.
+const SECTION_CHECKS: Record<string, (layer: unknown) => string[]> = {
+  panels: checkPanelsConfig, grid: checkGridConfig, pages: checkPagesConfig, hands: checkHandsConfig, view: checkViewConfig,
+}
+const TOP_KEYS = ['press', 'marquee', 'bindings', ...Object.keys(SECTION_CHECKS)]
 
 function validCrossing(v: unknown): v is Crossing {
   return typeof v === 'string' && CROSSINGS.includes(v)
@@ -70,7 +78,7 @@ export function resolveConfig(...layers: (DeepPartial<GestureOSConfig> | null | 
   return { press, marquee }
 }
 
-/** Human-readable warnings (unknown keys, bad values); [] when clean. */
+/** Human-readable warnings (unknown keys, bad values) about every section of the file; [] when clean. */
 export function checkConfig(layer: unknown): string[] {
   const out: string[] = []
   if (layer === null || layer === undefined) return out
@@ -79,6 +87,9 @@ export function checkConfig(layer: unknown): string[] {
     if (!TOP_KEYS.includes(key)) out.push(`unknown key "${key}"`)
   }
   if ('bindings' in layer && layer.bindings !== undefined) out.push(...checkBindings(layer.bindings))
+  for (const [key, check] of Object.entries(SECTION_CHECKS)) {
+    if (layer[key] !== undefined) out.push(...check(layer))
+  }
   if ('press' in layer) {
     const press = layer.press
     if (!isRecord(press)) {

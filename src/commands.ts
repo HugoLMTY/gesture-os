@@ -2,8 +2,8 @@
 // The app registers a function under a command name, the bindings say which triggers call it. A value is a
 // continuous setting whose stream GestureOS owns: every writer goes through it, every reader watches it. A toggle
 // (on/off) and a choice (one of a list) are the discrete settings: same events, same watchers, same snapshot.
-import { evalWhen, normalizeKey, normalizeTrigger, parseTrigger, RESERVED_ORIGINS } from './bindings.ts'
-import type { Bindings, BindingSpec, ParsedTrigger } from './bindings.ts'
+import { checkBindings, evalWhen, normalizeKey, normalizeTrigger, parseTrigger, readBinding, RESERVED_ORIGINS } from './bindings.ts'
+import type { Bindings, BindingsLayer, BindingSpec, ParsedTrigger } from './bindings.ts'
 import type { Gestures } from './gestures.ts'
 import type { GestureEvent, GestureType, Mods } from './types.ts'
 
@@ -92,7 +92,11 @@ export interface TriggerInput {
 
 export interface CommandsOptions {
   gestures?: Gestures                     // the layer listens on it
-  bindings?: Bindings | (() => Bindings)  // a function is read at each dispatch (live settings)
+  /** Resolved bindings or a layer as written in the settings. A function is read at each dispatch (live settings).
+   *  An object edited in place is read again (a list changed, an entry added, removed or replaced); a field changed
+   *  inside an entry object is not seen: replace the entry. An entry that cannot be read is skipped and warned
+   *  about once. */
+  bindings?: Bindings | BindingsLayer | (() => Bindings | BindingsLayer)
   state?: () => Record<string, unknown>   // for `when`; default () => ({})
   priority?: number                       // priority of the handlers registered on `gestures` (default 0)
   scale?: () => number                    // pointer measures: px per unit (default globalThis.innerHeight || 1000)
@@ -198,8 +202,82 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     if (!parsed.has(text)) parsed.set(text, parseTrigger(text))
     return parsed.get(text) ?? null
   }
+  // ---- bindings: either form, read entry by entry with the reader of resolveBindings ----
+
+  const reported = new Set<string>()
+  const report = (key: string, message: string) => {
+    if (reported.has(key)) return
+    reported.add(key)
+    console.warn(`gesture-os: ${message}; ignored`)
+  }
+  const entryKey = (name: string, entry: unknown): string =>
+    `${name}\u0000${safe(() => JSON.stringify(entry) ?? String(entry), '?')}`
+  /** One entry, or null when it cannot be read (a bad `when` counts). */
+  const readEntry = (name: string, entry: unknown, i: number): BindingSpec | null => {
+    const spec = readBinding(entry)
+    if (spec) return spec
+    const why = checkBindings({ [name]: [entry] }).join('; ').replaceAll(`bindings.${name}[0]`, `bindings.${name}[${i}]`)
+    report(entryKey(name, entry), why)
+    return null
+  }
+  const resolve = (raw: unknown): Bindings => {
+    const out: Bindings = {}
+    if (raw === undefined || raw === null) return out
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+      report(entryKey('', raw), checkBindings(raw).join('; '))
+      return out
+    }
+    for (const name of Object.keys(raw)) {
+      safe(() => {
+        const list = (raw as Record<string, unknown>)[name]
+        if (list === undefined || list === null) return
+        if (!Array.isArray(list)) { report(entryKey(name, list), checkBindings({ [name]: list }).join('; ')); return }
+        const specs: BindingSpec[] = []
+        list.forEach((entry, i) => {
+          const spec = safe(() => readEntry(name, entry, i), null)
+          if (spec) specs.push(spec)
+        })
+        if (specs.length > 0) out[name] = specs
+      }, undefined)
+    }
+    return out
+  }
+  // What was last read and what it gave. The object is compared entry by entry (identity), so that an object
+  // edited in place (a list pushed to, an entry replaced, a reactive settings object) is read again; only a field
+  // changed inside an entry object is not seen.
+  let readFrom: unknown
+  let seen = new Map<string, unknown>()
+  let resolved: Bindings = {}
+  const lists = (raw: unknown): Map<string, unknown> => {
+    const out = new Map<string, unknown>()
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out
+    for (const name of Object.keys(raw)) {
+      const list = (raw as Record<string, unknown>)[name]
+      out.set(name, Array.isArray(list) ? [...list] : list)
+    }
+    return out
+  }
+  const unchanged = (raw: unknown): boolean => {
+    if (raw !== readFrom) return false
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return true
+    const names = Object.keys(raw)
+    if (names.length !== seen.size) return false
+    for (const name of names) {
+      if (!seen.has(name)) return false
+      const was = seen.get(name)
+      const list = (raw as Record<string, unknown>)[name]
+      if (!Array.isArray(list) || !Array.isArray(was)) { if (was !== list) return false; continue }
+      if (was.length !== list.length) return false
+      for (let i = 0; i < list.length; i++) if (was[i] !== list[i]) return false
+    }
+    return true
+  }
   const bindings = (): Bindings =>
-    safe(() => (typeof opts.bindings === 'function' ? opts.bindings() : opts.bindings) ?? {}, {})
+    safe(() => {
+      const raw = typeof opts.bindings === 'function' ? opts.bindings() : opts.bindings
+      if (!unchanged(raw)) { resolved = resolve(raw); seen = lists(raw); readFrom = raw }
+      return resolved
+    }, {})
   const stateNow = (): Record<string, unknown> => safe(() => opts.state?.() ?? {}, {})
 
   const bounds = (def: ValueDef): [number, number] => {
@@ -327,10 +405,9 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     let order = 0
     for (const name of Object.keys(b)) {
       const reg = regs.get(name)
-      const list = Array.isArray(b[name]) ? b[name] : []
-      for (const spec of list) {
+      for (const spec of b[name]) {
         const o = order++
-        if (!reg || !spec || typeof spec.trigger !== 'string') continue
+        if (!reg) continue
         const bp = parse(spec.trigger)
         if (!bp || !matches(bp, T)) continue
         out.push({ reg, spec, listed: bp.mods.length, prio: spec.priority ?? regPriority(reg), order: o })

@@ -129,11 +129,20 @@ test('hold keys: bad values are ignored and warned', () => {
 })
 
 test('a top-level "panels" key is accepted without a warning and ignored by resolveConfig', () => {
-  const layer = { press: { holdMs: 400 }, panels: { menu: { side: 'left' } } }
+  const layer = { press: { holdMs: 400 }, panels: { snapPx: 20 } }
   assert.deepEqual(checkConfig(layer), [])
-  assert.deepEqual(checkConfig({ panels: 3 }), [])
+  assert.deepEqual(checkConfig({ panels: 3 }), ['"panels" must be an object'])
   assert.deepEqual(checkConfig({ nope: 1 }), ['unknown key "nope"'])
   const c = resolveConfig(layer as never)
   assert.equal(c.press.holdMs, 400)
   assert.deepEqual(Object.keys(c).sort(), ['marquee', 'press'])
+})
+
+test('checkConfig looks inside panels, grid, pages, hands and view', () => {
+  const w = checkConfig({ panels: { snapPxx: 1 }, grid: { gapp: 1 }, pages: { loop: 'yes' }, hands: { wall: { pinchOnn: 1 } }, view: { drag: 'spin' } })
+  for (const key of ['panels.snapPxx', 'grid.gapp', 'pages.loop', 'hands.wall.pinchOnn', 'view.drag']) {
+    assert.ok(w.some((line) => line.includes(key)), `${key} in ${JSON.stringify(w)}`)
+  }
+  assert.equal(w.length, 5)
+  assert.deepEqual(checkConfig({ panels: { snapPx: 20 }, grid: { touchHoldMs: 250 }, pages: { idleMs: 60000 }, view: { drag: 'pan' }, hands: { dominant: 'right' } }), [])
 })

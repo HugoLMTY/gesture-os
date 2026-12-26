@@ -1,0 +1,365 @@
+// The hours of the day, and the day hidden behind them.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);
+$light: #7fe0ff;
+// GestureOS's cobalt, as it reads on the dark grounds of the scenes.
+$brand: #6fa8ff;
+$app: #0c1013;
+$accent: #edf24a;
+
+.d-key {
+  position: relative;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-foreground);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  time,
+  i {
+    display: block;
+    padding: 4px 12px;
+    border-radius: calc(var(--k-radius, 18px) * 8 / 9);
+    background: linear-gradient(var(--held), var(--held)) no-repeat 0 0 / 0 100% var(--primary);
+    // Away from the text colour, so that it stays readable while the key fills.
+    --held: color-mix(in srgb, var(--primary) 60%, var(--foreground));
+    font-style: normal;
+    transition: background-size 0.25s;
+  }
+  i {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    background: #14182b;
+    color: $light;
+    opacity: 0;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  &.held time {
+    background-size: 100% 100%;
+    transition: background-size 0.8s linear;
+  }
+  // Now and then, the last hour slips.
+  &.hint i {
+    animation: d-slip 7s steps(1) infinite;
+  }
+  &:focus-visible {
+    outline-offset: 0;
+    border-radius: calc(var(--k-radius, 18px) * 8 / 9);
+  }
+}
+@keyframes d-slip {
+  0%,
+  92%,
+  94%,
+  100% {
+    opacity: 0;
+  }
+  91%,
+  93%,
+  95% {
+    opacity: 1;
+  }
+  98% {
+    opacity: 0;
+  }
+}
+
+.d-day {
+  position: relative;
+}
+// The light that covers the page while one day takes the place of the other.
+.d-day--turn::after {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: linear-gradient(transparent, rgb(127 224 255 / 0.35) 20%, #e9fbff 45%, #e9fbff 55%, rgb(127 224 255 / 0.35) 80%, transparent) 0 0 / 100% 300%;
+  content: '';
+  animation: d-sweep 1.05s cubic-bezier(0.5, 0, 0.5, 1) both;
+  pointer-events: none;
+}
+@keyframes d-sweep {
+  from {
+    background-position: 0 100%;
+    opacity: 0;
+  }
+  36%,
+  50% {
+    background-position: 0 50%;
+    opacity: 1;
+  }
+  to {
+    background-position: 0 0;
+    opacity: 0;
+  }
+}
+
+.d-day.d-day--lab {
+  // The line grid of ground.scss, restated over the day's sky. The lab is dark in both themes.
+  --g-ink: #e6f4fa;
+  --g-line-alpha: 5%;
+  background: var(--g-layers), var(--g-grain) #0a0f1c;
+  color: #e6f4fa;
+
+  .d-moment {
+    --card: #111a2b;
+    --card-foreground: #e6f4fa;
+    --foreground: #e6f4fa;
+    --background: #0a0f1c;
+    --primary: #{$brand};
+    --primary-foreground: #04163a;
+    --s-line: #28405a;
+    color: #e6f4fa;
+  }
+  .d-hand__palm,
+  .d-hand__flesh {
+    stroke: #29405c;
+  }
+  .d-hand__palm {
+    fill: #29405c;
+  }
+}
+.d-back {
+  background: #e6f4fa;
+  border-color: #e6f4fa;
+  color: #0a0f1c;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+// ---- the sets
+.d-set {
+  width: 100%;
+  height: 100%;
+}
+// What follows the model at each frame has no transition of its own.
+.l-live.l-live,
+.l-hold {
+  transition: opacity 0.3s;
+}
+
+// ---- Teardown and Foundry
+.l-app {
+  overflow: clip;
+  border-radius: u(16);
+  outline: u(7) solid #1b2126;
+  background: $app;
+  box-shadow: 0 u(30) u(60) rgb(0 0 0 / 0.4);
+  color: #eef1f2;
+  font-size: u(11);
+
+  svg {
+    width: u(14);
+    height: u(14);
+    stroke-width: 2;
+  }
+}
+.l-bar {
+  position: absolute;
+  inset: u(10) u(10) auto;
+  display: flex;
+  gap: u(6);
+
+  > i {
+    flex: 1;
+  }
+}
+.l-chip {
+  display: flex;
+  align-items: center;
+  gap: u(6);
+  height: u(32);
+  padding: 0 u(10);
+  border: 1px solid #262d32;
+  border-radius: u(10);
+  background: #13181b;
+  color: #eef1f2;
+  font: 600 u(11.5) var(--s-title);
+  white-space: nowrap;
+}
+.l-logo {
+  padding: 0 u(8);
+  color: $accent;
+}
+.l-tabs {
+  gap: u(2);
+  padding: 0 u(3);
+
+  b {
+    display: grid;
+    place-items: center;
+    height: u(26);
+    padding: 0 u(8);
+    border-radius: u(7);
+    font-weight: 600;
+  }
+}
+.l-tabs .on,
+.l-dock .on,
+.l-panel__tabs .on {
+  background: $accent;
+  color: #14170a;
+}
+.l-axes.l-axes {
+  position: absolute;
+  bottom: u(14);
+  left: u(16);
+  width: u(38);
+  height: u(38);
+  stroke-width: 3;
+
+  circle {
+    stroke: none;
+  }
+}
+.l-dock {
+  position: absolute;
+  bottom: u(10);
+  left: 50%;
+  display: flex;
+  gap: u(2);
+  padding: u(3);
+  border: 1px solid #262d32;
+  border-radius: u(12);
+  background: #13181b;
+  transform: translateX(-50%);
+
+  span {
+    display: grid;
+    justify-items: center;
+    gap: u(2);
+    min-width: u(54);
+    padding: u(5) u(6) u(4);
+    border-radius: u(9);
+    font-size: u(9.5);
+    white-space: nowrap;
+    transition: background 0.3s, color 0.3s;
+  }
+}
+.l-panel {
+  overflow: clip;
+  border: 1px solid #262d32;
+  border-radius: u(12);
+  background: #12171aee;
+  font-size: u(11.5);
+  line-height: 1.35;
+
+  &__top {
+    display: flex;
+    align-items: center;
+    gap: u(7);
+    padding: u(9) u(12);
+    border-bottom: 1px solid #262d32;
+    background: #171d1f;
+    font: 600 u(12.5) var(--s-title);
+  }
+  &__tabs {
+    display: flex;
+    gap: u(4);
+    align-items: center;
+    padding: u(9) u(10) u(2);
+
+    > * {
+      padding: u(5) u(8);
+      border-radius: u(7);
+    }
+    em {
+      margin-left: u(5);
+      padding: 0 u(5);
+      border-radius: u(8);
+      background: #ff5c5c;
+      color: #fff;
+      font-style: normal;
+    }
+  }
+  &__line {
+    display: flex;
+    gap: u(7);
+    padding: u(10) u(12);
+
+    svg {
+      flex: none;
+    }
+    &.warn svg {
+      stroke: #f08a24;
+    }
+    &.good svg {
+      stroke: #6fdc8c;
+    }
+  }
+  &__part {
+    display: flex;
+    align-items: center;
+    gap: u(8);
+    padding: u(9) u(12) 0;
+
+    i {
+      display: grid;
+      place-items: center;
+      width: u(15);
+      height: u(15);
+      border-radius: u(4);
+      background: #b9bd38;
+      color: #14170a;
+    }
+    i svg {
+      width: u(11);
+      stroke-width: 3;
+    }
+    span {
+      margin-left: auto;
+      color: #99a4aa;
+      font: 500 u(10.5) var(--s-mono);
+    }
+  }
+}
+.l-size {
+  height: u(26);
+  font: 500 u(10.5) var(--s-mono);
+
+  span {
+    padding-left: u(7);
+    border-left: 1px solid #39434a;
+    color: #99a4aa;
+  }
+}
+// The time a finger has to stay.
+.l-hold {
+  z-index: 49;
+
+  &::before {
+    content: '';
+    position: absolute;
+    width: u(64);
+    height: u(64);
+    margin: u(-32);
+    border: u(4) solid $brand;
+    border-radius: 50%;
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  &.on::before {
+    opacity: 1;
+    transform: none;
+    transition: transform 1.1s linear, opacity 0.3s;
+  }
+}
+.l-phone {
+  background: $app;
+  outline-color: #2a3238;
+}
+@media (prefers-reduced-motion: reduce) {
+  .d-key time {
+    transition: none !important;
+  }
+}

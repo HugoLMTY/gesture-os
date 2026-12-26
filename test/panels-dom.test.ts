@@ -1067,3 +1067,14 @@ test("measure cache: without a MutationObserver minWidth 'content' is measured a
   r.drag(r.handle, 20, 0)
   assert.equal(r.m.max, 2)
 })
+
+test('a default width wider than the host is capped to it, and let go when the host has room again', () => {
+  const r = rig({}, { width: 320 })
+  const small = new FakeEl('div', { clientWidth: 294, clientHeight: 500 })
+  assert.equal(r.root.style.maxWidth ?? '', '')
+  r.panels.setHost(small as any)
+  assert.equal(r.root.style.width, '320px')
+  assert.equal(r.root.style.maxWidth, 'calc(100% - 16px)')
+  r.panels.setHost(r.host as any)
+  assert.equal(r.root.style.maxWidth, '')
+})

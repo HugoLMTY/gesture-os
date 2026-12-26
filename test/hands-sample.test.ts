@@ -203,3 +203,13 @@ describe('handsSample', () => {
     assert.equal(mainHand([{ x: 0.2, y: 0.5, size: 0.3 }, { x: 0.8, y: 0.5, size: 0.1 }], A, { x: 0.78, y: 0.5 }), 1)
   })
 })
+
+describe('drawnHand (the testing guide\'s drawn hands)', () => {
+  it('draws a thumbs-up that the classifier reads as one', async () => {
+    // By URL: the file imports `gesture-os/hands`, which only `tsconfig.examples.json` resolves.
+    const { drawnHand } = await import(new URL('../docs/examples/testing/drawn-hand.ts', import.meta.url).href)
+    for (const [shape, pose] of [['open', 'open'], ['fist', 'fist'], ['pinch', 'pinch'], ['thumbup', 'thumbup']] as const) {
+      assert.equal(classifyPose(drawnHand(0.5, 0.6, shape), 1).pose, pose, shape)
+    }
+  })
+})

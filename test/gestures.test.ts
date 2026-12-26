@@ -795,6 +795,23 @@ test('destroy: stops timers, drops handlers, ignores later input', () => {
   assert.deepEqual(r.g.describe(), [])
 })
 
+test('destroy: the owner of a drag or a holdDrag gets a cancelled end with reason api, once', () => {
+  for (const type of ['drag', 'holdDrag'] as const) {
+    const r = rig()
+    r.watch(type, true); r.watch('cancel')
+    down(r.g)
+    if (type === 'holdDrag') r.advance(baseCfg.holdMs!)
+    move(r.g, 150, 100)
+    r.g.destroy()
+    assert.deepEqual(r.names(), [`${type}:start`, `${type}:end`])
+    const end = r.events[1]
+    assert.deepEqual([end.cancelled, end.reason, end.x], [true, 'api', 150])
+    r.g.destroy()
+    up(r.g, 150, 100)
+    assert.equal(r.events.length, 2)
+  }
+})
+
 test('busy and active reflect an owned drag only', () => {
   const r = rig()
   const seen: boolean[] = []
@@ -943,4 +960,60 @@ test('keepOnMultitouch: asked when a second finger arrives; true keeps the press
       assert.equal(r.events.length, kept ? 0 : 1)
     } finally { console.error = quiet }
   }
+})
+
+// ---- defaults of the inputs ----
+
+test('input: x and y are enough, the handler gets every field', () => {
+  const r = rig()
+  r.watch('press'); r.watch('tap', true)
+  r.g.pointerDown({ x: 10, y: 20 })
+  assert.equal(r.g.pressed(1), true)
+  r.g.pointerUp({ x: 10, y: 20 })
+  const [tap] = r.of('tap')
+  assert.equal(tap.pointerId, 1)
+  assert.equal(tap.kind, 'mouse')
+  assert.equal(tap.button, 'left')
+  assert.deepEqual(tap.mods, NO)
+  assert.deepEqual(r.of('press')[0].mods, NO)
+})
+
+test('input: partial mods are completed, and `when` matches them', () => {
+  const r = rig()
+  r.watch('tap', true, { when: { mods: { shift: true, ctrl: false } } })
+  r.g.pointerDown({ x: 10, y: 10, mods: { shift: true } })
+  r.g.pointerUp({ x: 10, y: 10, mods: { shift: true } })
+  assert.deepEqual(r.of('tap')[0].mods, { ...NO, shift: true })
+})
+
+test('input: mods left out are up, at each input', () => {
+  const r = rig()
+  r.watch('press'); r.watch('tap', true)
+  r.g.pointerDown({ x: 10, y: 10, mods: { alt: true } })
+  r.g.pointerUp({ x: 10, y: 10 })
+  assert.equal(r.of('press')[0].mods.alt, true)
+  assert.deepEqual(r.of('tap')[0].mods, NO)
+})
+
+test('input: a short drag, and a touch given only its kind', () => {
+  const r = rig()
+  r.watch('drag', true)
+  r.g.pointerDown({ x: 10, y: 10, kind: 'touch' })
+  r.g.pointerMove({ x: 80, y: 10 })
+  r.g.pointerMove({ x: 90, y: 10 })
+  r.g.pointerUp({ x: 90, y: 10 })
+  assert.deepEqual(r.names(), ['drag:start', 'drag:move', 'drag:end'])
+  assert.equal(r.of('drag')[0].kind, 'touch')
+  assert.equal(r.of('drag')[0].pointerId, 1)
+})
+
+test('input: the full form keeps its values', () => {
+  const r = rig()
+  r.watch('tap', true)
+  const mods: Mods = { shift: false, ctrl: true, alt: false, meta: true }
+  r.g.pointerDown({ pointerId: 7, kind: 'pen', button: 'right', x: 1, y: 2, mods })
+  r.g.pointerUp({ pointerId: 7, x: 1, y: 2, mods })
+  const [tap] = r.of('tap')
+  assert.deepEqual([tap.pointerId, tap.kind, tap.button], [7, 'pen', 'right'])
+  assert.deepEqual(tap.mods, mods)
 })

@@ -1,0 +1,84 @@
+/* The page a live example runs in: the site's tokens (css/theme.css) and as little as possible of its own. */
+:root {
+  font-family: 'IBM Plex Sans Variable', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+body.body--light {
+  color-scheme: light;
+  --glass-filter: blur(18px) saturate(160%) brightness(1.08);
+  --glass-shadow: 0 12px 32px rgb(0 0 0 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+body.body--dark {
+  color-scheme: dark;
+  --glass-filter: blur(18px) saturate(160%) brightness(0.72);
+  --glass-shadow: 0 12px 32px rgb(0 0 0 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.07);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+#demo {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+/* A row of its own under the demo, so that nothing is covered. */
+#say {
+  flex: none;
+  margin: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+  font: 12px/35px 'IBM Plex Mono', ui-monospace, monospace;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#say[hidden] {
+  display: none;
+}
+.stage-error {
+  position: fixed;
+  inset: 8px 8px auto;
+  z-index: 2000;
+  display: grid;
+  gap: 6px;
+  max-height: calc(100% - 16px);
+  padding: 12px 16px;
+  overflow: auto;
+  border: 1px solid var(--destructive);
+  border-radius: 12px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

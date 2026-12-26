@@ -1,0 +1,498 @@
+// The class at 14:00 (scenes/ClassScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jcl-`.
+@use 'beyond-mini' as *;
+
+.d-stage {
+  --d-jcl-ink: color-mix(in srgb, var(--foreground) 62%, var(--card));
+  --d-jcl-wood: color-mix(in srgb, var(--s-coral) 52%, #5a4030);
+}
+.body--dark .d-stage {
+  --d-jcl-wood: color-mix(in srgb, var(--s-coral) 45%, #e8c9a0);
+}
+
+// ---- the class's screen
+.d-stage .d-jcl-screen {
+  box-sizing: border-box;
+  border: u(6) solid #16191b;
+  border-radius: u(16);
+  background: color-mix(in srgb, var(--card) 58%, transparent);
+  box-shadow: 0 u(18) u(40) rgb(0 0 0 / 0.14);
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+}
+.d-stage .d-jcl-grid {
+  stroke: color-mix(in srgb, var(--foreground) 9%, transparent);
+  stroke-width: 1.5;
+}
+.d-stage .d-jcl-cam {
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: u(8);
+  box-sizing: border-box;
+  padding: 0 u(8);
+  border-radius: u(15);
+  background: #16191b;
+  color: #fff;
+  font: 600 u(15) / 1 var(--s-sans);
+  white-space: nowrap;
+
+  span {
+    opacity: 0.45;
+    transition: opacity 0.3s;
+
+    &.on {
+      opacity: 1;
+    }
+    &.on::after {
+      content: '';
+      display: inline-block;
+      width: u(8);
+      height: u(8);
+      margin-left: u(7);
+      border-radius: 50%;
+      corner-shape: round;
+      background: var(--s-mint);
+      animation: d-jcl-blink 2.2s ease-in-out infinite;
+    }
+  }
+}
+.d-stage .d-jcl-cam__lens {
+  width: u(14);
+  height: u(14);
+  border: u(2) solid #fff;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--s-blue);
+}
+@keyframes d-jcl-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+// ---- the spread
+.d-stage .d-jcl-line {
+  z-index: 5;
+  border-top: u(3) dashed var(--primary);
+}
+.d-stage .d-jcl-gauge {
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(8);
+  border-radius: u(17);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 650 u(19) / 1 var(--s-mono);
+  box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.2);
+
+  svg {
+    width: u(20);
+    height: u(20);
+    stroke: currentColor;
+  }
+}
+
+// ---- the model
+.d-stage .d-jcl-shade {
+  z-index: 6;
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgb(0 0 0 / 0.13);
+  filter: blur(u(10));
+}
+.d-stage .d-jcl-layer {
+  overflow: visible;
+
+  path,
+  circle {
+    stroke: var(--d-jcl-ink);
+    stroke-width: 1.6;
+    transition:
+      d var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1),
+      opacity 0.4s ease;
+  }
+}
+.d-stage .d-jcl-found {
+  z-index: 10;
+}
+.d-stage .d-jcl-rooms {
+  z-index: 11;
+}
+.d-stage .d-jcl-timber {
+  z-index: 12;
+}
+.d-stage .d-jcl-roof {
+  z-index: 13;
+}
+.d-stage .d-jcl-rooms--up {
+  z-index: 20;
+  filter: drop-shadow(0 u(22) u(16) rgb(0 0 0 / 0.26));
+}
+// The house closes from the bottom up.
+.d-stage .s-o.d-jcl-late {
+  transition-delay: calc(var(--beat) * 0.08);
+}
+.d-stage .s-o.d-jcl-later {
+  transition-delay: calc(var(--beat) * 0.18);
+}
+.d-stage .d-jcl-fade {
+  transition: opacity calc(var(--beat) * 0.5) ease;
+
+  &.off {
+    opacity: 0.14;
+  }
+}
+
+// Under a closed roof the frame is not seen.
+.d-stage .d-jcl-fade--in {
+  opacity: 0;
+  transition-delay: calc(var(--beat) * 0.5);
+}
+
+// foundations
+.d-stage .d-jcl-layer .d-jcl-fl {
+  fill: color-mix(in srgb, var(--foreground) 24%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-fr {
+  fill: color-mix(in srgb, var(--foreground) 36%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-ft {
+  fill: color-mix(in srgb, var(--foreground) 13%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-footing {
+  fill: none;
+  stroke: color-mix(in srgb, var(--foreground) 34%, var(--card));
+  stroke-width: 7;
+}
+.d-stage .d-jcl-layer .d-jcl-hatch {
+  fill: none;
+  opacity: 0.6;
+}
+.d-stage .d-jcl-layer .d-jcl-pipe {
+  fill: none;
+  stroke: var(--s-blue);
+  stroke-width: 4;
+}
+
+// rooms
+.d-stage .d-jcl-layer .d-jcl-wl {
+  fill: color-mix(in srgb, var(--foreground) 5%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-wr {
+  fill: color-mix(in srgb, var(--foreground) 16%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-glass {
+  fill: color-mix(in srgb, var(--s-blue) 55%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-door {
+  fill: var(--s-violet);
+}
+.d-stage .d-jcl-layer .d-jcl-wall {
+  fill: color-mix(in srgb, var(--foreground) 56%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-floor {
+  fill: color-mix(in srgb, var(--s-coral) 13%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-behind {
+  fill: color-mix(in srgb, var(--primary) 26%, var(--card));
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .d-jcl-inside path {
+  --d-jcl-c: var(--card);
+  fill: var(--d-jcl-c);
+  stroke-width: 1.1;
+
+  &.d-jcl-l {
+    fill: color-mix(in srgb, var(--d-jcl-c), #000 14%);
+  }
+  &.d-jcl-r {
+    fill: color-mix(in srgb, var(--d-jcl-c), #000 28%);
+  }
+  &.d-jcl-stair {
+    --d-jcl-c: color-mix(in srgb, var(--d-jcl-wood) 55%, var(--card));
+  }
+  &.d-jcl-sofa {
+    --d-jcl-c: var(--s-blue);
+  }
+  &.d-jcl-part {
+    --d-jcl-c: color-mix(in srgb, var(--foreground) 38%, var(--card));
+  }
+  &.d-jcl-table {
+    --d-jcl-c: color-mix(in srgb, var(--d-jcl-wood) 80%, var(--card));
+  }
+  &.d-jcl-bed {
+    --d-jcl-c: var(--s-violet);
+  }
+  &.d-jcl-pillow {
+    --d-jcl-c: color-mix(in srgb, var(--s-violet) 22%, #fff);
+  }
+  &.d-jcl-counter {
+    --d-jcl-c: var(--s-mint);
+  }
+}
+// The wall the question is about.
+.d-stage .d-jcl-layer .d-jcl-that {
+  fill: color-mix(in srgb, var(--primary) 38%, transparent);
+  stroke: var(--primary);
+  stroke-width: 3;
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .d-jcl-layer .d-jcl-hold {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 4;
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .d-jcl-names {
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  &.on {
+    opacity: 1;
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+  g {
+    transition: transform var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
+  }
+  text {
+    fill: var(--foreground);
+    stroke: var(--card);
+    stroke-width: 4;
+    paint-order: stroke;
+    font: 650 12.5px var(--s-sans);
+    text-anchor: middle;
+  }
+}
+
+// frame
+.d-stage .d-jcl-layer .d-jcl-beam {
+  fill: none;
+  stroke: var(--d-jcl-wood);
+  stroke-width: 6;
+
+  &--back {
+    opacity: 0.6;
+  }
+  &--thin {
+    stroke-width: 3;
+  }
+}
+
+// roof
+.d-stage .d-jcl-layer .d-jcl-slope {
+  fill: var(--s-coral);
+
+  &--back {
+    fill: color-mix(in srgb, var(--s-coral), #000 34%);
+  }
+}
+.d-stage .d-jcl-layer .d-jcl-gable {
+  fill: color-mix(in srgb, var(--foreground) 16%, var(--card));
+}
+.d-stage .d-jcl-layer .d-jcl-tiles {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.2);
+}
+.d-stage .d-jcl-layer .d-jcl-verge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--s-coral), #000 42%);
+  stroke-width: 6;
+}
+.d-stage .d-jcl-layer .d-jcl-chimney {
+  fill: color-mix(in srgb, var(--s-coral), #000 24%);
+}
+.d-stage .d-jcl-layer .d-jcl-smoke {
+  fill: color-mix(in srgb, var(--foreground) 22%, transparent);
+  stroke: none;
+  opacity: 0;
+  animation: d-jcl-smoke 3.3s ease-out infinite;
+}
+@keyframes d-jcl-smoke {
+  from {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate(20px, -44px) scale(1.7);
+    opacity: 0;
+  }
+}
+
+// ---- words
+.d-stage .d-jcl-ask {
+  z-index: 24;
+
+  b {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border: u(3) solid var(--primary-foreground);
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 700 u(24) / 1 var(--s-title);
+    box-shadow: 0 u(6) u(14) rgb(0 0 0 / 0.25);
+    box-sizing: border-box;
+    animation: d-jcl-bob 2.4s ease-in-out infinite;
+  }
+}
+@keyframes d-jcl-bob {
+  50% {
+    transform: translateY(-12%) scale(1.08);
+  }
+}
+.d-stage .d-jcl-lead {
+  z-index: 24;
+  background: var(--d-jcl-ink);
+}
+// The line and the name come once their floor is on its way, and leave at once.
+.d-stage .s-o.d-jcl-in {
+  transition-delay: calc(var(--beat) * 0.55);
+}
+.d-stage .d-jcl-label {
+  z-index: 25;
+  display: flex;
+  justify-content: flex-end;
+
+  span {
+    display: flex;
+    align-items: center;
+    padding: 0 u(12);
+    border-radius: u(10);
+    background: var(--card);
+    color: var(--card-foreground);
+    font: 650 u(18) / 1 var(--s-sans);
+    white-space: nowrap;
+    box-shadow: 0 u(5) u(14) rgb(0 0 0 / 0.16);
+    transition:
+      background-color 0.3s,
+      color 0.3s;
+  }
+  &--on span {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+.d-stage .d-jcl-answer {
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(10);
+  border-radius: u(23);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 650 u(21) / 1 var(--s-title);
+  white-space: nowrap;
+  box-shadow: 0 u(10) u(22) rgb(0 0 0 / 0.24);
+
+  svg {
+    width: u(24);
+    height: u(24);
+    stroke: currentColor;
+  }
+}
+
+// ---- the pinch
+.d-stage .d-jcl-ring {
+  z-index: 62;
+
+  i,
+  span {
+    position: absolute;
+    box-sizing: border-box;
+    border-radius: 50%;
+    corner-shape: round;
+  }
+  i {
+    width: u(62);
+    height: u(62);
+    margin: u(-31);
+    border: u(4) solid var(--primary);
+    transition:
+      transform calc(var(--beat) * 0.6) $ease,
+      background-color 0.3s;
+  }
+  // It closes on the floor.
+  &--got i {
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+    transform: scale(0.55);
+    transition-delay: calc(var(--beat) * 0.45);
+  }
+  span {
+    width: u(62);
+    height: u(62);
+    margin: u(-31);
+    border: u(3) solid var(--primary);
+    opacity: 0;
+  }
+  &--got span {
+    animation: d-jcl-pulse calc(var(--beat) * 1.1) ease-out calc(var(--beat) * 0.55);
+  }
+}
+@keyframes d-jcl-pulse {
+  from {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+// A hand is never quite still.
+.d-stage .d-jcl-hand svg {
+  animation: d-jcl-float 3.4s ease-in-out infinite;
+}
+.d-stage .d-jcl-hand--b svg {
+  animation-delay: -1.7s;
+}
+@keyframes d-jcl-float {
+  50% {
+    translate: 0 -2%;
+  }
+}
+// On the night sky the shared hand is as dark as the screen behind it.
+.body--dark .d-stage .d-jcl-hand {
+  .d-hand__palm {
+    fill: #56636c;
+  }
+  .d-hand__palm,
+  .d-hand__flesh {
+    stroke: #56636c;
+  }
+}
+
+// A phone shows the whole stage on 390px: the few words are drawn larger.
+@media (max-width: 700px) {
+  .d-stage .d-jcl-label span {
+    padding: 0 u(8);
+    font-size: u(22);
+  }
+  .d-stage .d-jcl-gauge {
+    font-size: u(23);
+  }
+  .d-stage .d-jcl-answer {
+    font-size: u(25);
+  }
+}

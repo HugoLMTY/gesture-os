@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSpace, SPACE_PROFILES } from '../src/space/index.ts'
-import type { Space } from '../src/space/index.ts'
+import type { Space, SpacePage } from '../src/space/index.ts'
 import { makeApps, probeApp } from './apps-fixtures.ts'
 
 // A fixed-seed generator (mulberry32): every run sees the same sequences.
@@ -34,7 +34,9 @@ const element = (): unknown => {
   if (r < 0.85) return maybe({ ...base, kind: 'zone', owner: maybe(pick(IDS)), zone: 'dock', width: num(300), height: num(100) })
   return maybe({ ...base, kind: 'control', control: 'pages', width: null, height: null })
 }
-const rawPage = (): unknown => chance(0.03) ? pick(HOSTILE)() : {
+// typed as a page, hostile on purpose: the controller cleans whatever it gets
+const rawPage = (): SpacePage => junkPage()
+const junkPage = (): any => chance(0.03) ? pick(HOSTILE)() : {
   v: 1, elements: Array.from({ length: Math.floor(rng() * 8) }, element),
   ...(chance(0.3) ? { layouts: { tablet: Array.from({ length: 3 }, element) } } : {}),
   ...(chance(0.1) ? { overlap: false } : {}),

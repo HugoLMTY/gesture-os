@@ -2,6 +2,10 @@
 // the validation of every target and the open-on-hover timer. No DOM, no Date: timers are injectable.
 // `S` is a source and `T` a target; the core only ever compares them with `===` (the DOM layer uses elements).
 import { edgeScrollSpeed } from '../grid/geometry.ts'
+import { edgesOf } from '../rect.ts'
+import type { Rect } from '../panels/geometry.ts'
+
+export type { Rect } from '../panels/geometry.ts'
 
 export type DragPhase = 'idle' | 'pending' | 'dragging'
 
@@ -200,16 +204,18 @@ export function createDragCore<S, T>(opts: DragCoreOptions<S, T> = {}): DragCore
 
 // ---- scrolling and the ghost, as numbers
 
+/** @deprecated Pass a `Rect`, `{ x, y, width, height }`. Still accepted. */
 export interface ScrollBand { left: number; top: number; right: number; bottom: number }
 
 /**
  * Scroll (px per frame) a scroller whose visible band is `band` takes while a drag is at (`x`, `y`): negative towards the
  * top / left, positive towards the bottom / right, 0 in the middle; it grows towards the edge up to `speed`.
  */
-export function dragScrollDelta(x: number, y: number, band: ScrollBand, zone = 60, speed = 18): { x: number; y: number } {
+export function dragScrollDelta(x: number, y: number, band: Rect | ScrollBand, zone = 60, speed = 18): { x: number; y: number } {
+  const e = edgesOf(band)
   return {
-    x: edgeScrollSpeed(x, band.left, band.right, zone, speed),
-    y: edgeScrollSpeed(y, band.top, band.bottom, zone, speed),
+    x: edgeScrollSpeed(x, e.left, e.right, zone, speed),
+    y: edgeScrollSpeed(y, e.top, e.bottom, zone, speed),
   }
 }
 

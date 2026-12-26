@@ -1,0 +1,50 @@
+name: "Feature request"
+description: "Suggest something new or a change of behaviour."
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What are you trying to do?"
+      description: "The need, before the solution."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "What would you like to see?"
+      description: "An example of the code you would write helps."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: input
+    attributes:
+      label: "Input types concerned"
+      multiple: true
+      options:
+        - "Mouse"
+        - "Touch"
+        - "Pen"
+        - "Hands (camera)"
+        - "Gamepad or virtual pointer"
+        - "Keyboard"
+        - "Not related to input"
+
+  - type: input
+    id: version
+    attributes:
+      label: "Version you use"
+      placeholder: "0.8.3"
+
+  - type: input
+    id: environment
+    attributes:
+      label: "Browser and device"
+      placeholder: "Chrome on Android"
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: "How do you do it today?"

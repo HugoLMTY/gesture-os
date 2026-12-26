@@ -8,6 +8,9 @@ export * from './marquee.ts'
 export * from './virtual.ts'
 export * from './air.ts'
 export * from './field.ts'
-export * from './bindings.ts'
+export {
+  checkBindings, DEFAULT_BINDINGS, evalWhen, normalizeKey, normalizeTrigger, parseTrigger, RESERVED_ORIGINS, resolveBindings,
+} from './bindings.ts'
+export type { BindingEntry, Bindings, BindingsLayer, BindingSpec, ParsedTrigger } from './bindings.ts'
 export * from './commands.ts'
 export * from './keys.ts'

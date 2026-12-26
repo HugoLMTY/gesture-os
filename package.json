@@ -1,9 +1,23 @@
 {
   "name": "gesture-os",
-  "version": "0.9.0-rc.16",
+  "version": "0.9.0-rc.17",
   "sideEffects": false,
   "license": "MIT",
-  "description": "One pointer press, three actions (tap, hold, hold+drag), events with a single taker.",
+  "description": "Tap, long press and hold-and-drag from one pointer, with a single owner per gesture. Mouse, touch, gamepad or bare hands: the same handlers. Zero dependencies.",
+  "keywords": [
+    "gestures",
+    "pointer-events",
+    "touch",
+    "long-press",
+    "drag",
+    "hand-tracking",
+    "mediapipe",
+    "canvas",
+    "typescript",
+    "framework-agnostic"
+  ],
+  "homepage": "https://hugolmty.github.io/gesture-os/",
+  "bugs": "https://github.com/HugoLMTY/gesture-os/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HugoLMTY/gesture-os.git"
@@ -104,6 +118,10 @@
       "types": "./dist/relay/index.d.ts",
       "default": "./dist/relay/index.js"
     },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
     "./virtual": {
       "types": "./virtual.d.ts"
     }
@@ -113,13 +131,15 @@
     "skill",
     "docs",
     "!docs/media",
+    "!docs/examples",
     "README.md",
     "virtual.d.ts",
     "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json",
+    "docs:examples": "node scripts/docs-examples/sync.mjs",
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build"
   },

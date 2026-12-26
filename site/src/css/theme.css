@@ -1,0 +1,52 @@
+/* The theme mastok draws with: plain CSS variables, one set per body class. */
+body.body--light {
+  --accent: #FAFAFA;
+  --accent-foreground: #15181A;
+  --background: #FFFFFF;
+  --border: #E4E6E8;
+  --card: #FFFFFF;
+  --card-foreground: #080A0B;
+  --destructive: #D33730;
+  --destructive-foreground: #FBF1F0;
+  --foreground: #080A0B;
+  --muted: #F4F5F5;
+  --muted-foreground: #6F777D;
+  --popover: #FFFFFF;
+  --popover-foreground: #080A0B;
+  --primary: #1F5FD1;
+  --primary-foreground: #FFFFFF;
+  --ring: #9FA7AD;
+  --chart-1: #1F5FD1;
+  --chart-2: #1B51B3;
+  --chart-3: #164496;
+  --chart-4: #123778;
+  --chart-5: #0D295B;
+}
+body.body--dark {
+  --accent: #242A2D;
+  --accent-foreground: #ECEEF0;
+  --background: #090B0C;
+  --border: #333B3F;
+  --card: #15181A;
+  --card-foreground: #ECEEF0;
+  --destructive: #F1565C;
+  --destructive-foreground: #FFD1CE;
+  --foreground: #ECEEF0;
+  --muted: #1E2325;
+  --muted-foreground: #ABB5BB;
+  --popover: #1E2325;
+  --popover-foreground: #ECEEF0;
+  --primary: #6FA8FF;
+  --primary-foreground: #04163A;
+  --ring: #55636A;
+  --chart-1: #6FA8FF;
+  --chart-2: #5AD151;
+  --chart-3: #00F4C4;
+  --chart-4: #F0965E;
+  --chart-5: #57C0F3;
+}
+
+/* The three utility classes MFloat uses (mastok/anubis.force.json). */
+.bg-popover { background: var(--popover) !important; }
+.text-popover-foreground { color: var(--popover-foreground) !important; }
+.text-muted-foreground { color: var(--muted-foreground) !important; }

@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.9.0-rc.17 (2026-12-26)
+
+The API after a pass over the shortest code of every block: what did not compile at the first try, or did not do what one expects, is fixed, and so are the defects met while the examples of the guides were made to run in a page. Three changes can break an application, they are marked. Everything else of rc.16 below is unchanged.
+
+- **Breaking**, pointer field: in `field.sync([...])` an entry without `down` now releases, like `down: false`. Keep sending `down: true` at every frame to stay pressed. A press opened with `field.down()` is released by a later `sync` that does not say `down: true`.
+- **Breaking (types)**, space: `createSpace({ page })` and `space.setPage(page)` take a `SpacePage` instead of `unknown`. A page of the wrong shape used to compile and come out empty. Stored JSON goes through `sanitizeSpace(raw, rules)`; the page is still cleaned at run time.
+- **Breaking (types)**, hands: `hands.on(trigger, handler)` types the event by its trigger (`HandTrigger`, `HandEventOf<K>`, `HandEventMap` and the detail types, from `gesture-os/hands`). `e.detail.page` of a `hand:flick` is `'next' | 'previous'`, `e.x` and `e.y` of a `hand:pinch` are numbers. A handler that reads a field its gesture never carries no longer compiles (`e.detail.dx` of a `hand:threeDrag`, which carries `ratio`). `'*'`, a trigger held in a `string` and handlers annotated `(e: HandEvent)` are unchanged. Nothing changes at run time.
+- Pointer field: the handlers of `field.on` receive `target: T | null` and `actor: string` (`FieldEvent<T>`, `FieldHandler<T>`), with the `T` of `createPointerField<T>`.
+- Commands: `createCommands({ bindings })` takes the layer form as written in the settings (`{ undo: ['key:Mod+Z'], save: null }`) as well as the resolved one, or a function that returns either. `resolveBindings` is only needed to merge layers. An entry that cannot be read is skipped and warned about once on the console, the others keep working. An object edited in place is read again; a field changed inside an entry object is not seen. Resolved bindings written by hand are now normalised like the others (`key:mod+z` reads `key:Mod+Z`).
+- Rectangles are `{ x, y, width, height }` everywhere (`Rect`, exported from the root). The result of `marquee()` carries `x` and `y`; `rectContains`, `rectIntersects`, `marqueeTakes` and `dragScrollDelta` take either shape (`AnyRect`). `left`, `top`, `right`, `bottom`, `Box` and `ScrollBand` still work and are deprecated; on an object that carries both sets the old edges are the ones read.
+- Home: a `change` event (`{ why: 'doc' | 'view' | 'embeds' | 'opened' }`), sent after each of those events: `home.on('change', render)` redraws on anything but the page drag, which stays on `home.pages`.
+- Gestures: `pointerDown`, `pointerMove` and `pointerUp` only need `x` and `y`. `pointerId` defaults to 1, `kind` to `'mouse'`, `button` to `'left'`, `mods` to none held, and `mods` may be partial. A test reads `gestures.pointerDown({ x: 10, y: 10 })`.
+- A `gesture-os/server` entry: everything a server imports, `createRelay` (all of `gesture-os/relay`) and `createSocketHub`. The former paths are unchanged.
+- Grid: `createGridStage(host, grid, o?)`, a default DOM renderer: one element per tile of the plan, mounted and placed, the dragged tile following the pointer, commits applied unless `apply: false`.
+- Grid: a `tiles` event, sent by `setTiles` when the plan really changed. A `switch` over `GridEventType` that lists every type has one more to handle.
+- Home: `createHomeStage(host, home, o?)`, a default DOM renderer: the current page, its tiles on the grid, its application and backdrop, the orientation from the host.
+- Layout: a `confirm` item no longer stays on "Sure?" after the second press or when its menu closes: every change of its armed state reaches subscribers.
+- Layout: `createPanels({ keepOut: layoutKeepOut(() => layout) })` with a panel item no longer recurses until a `RangeError`; the guard around it is not needed any more.
+- Layout: the default menu target is the element under the pointer, so the context menu works on a view wired with `attach()`.
+- Panels: a panel whose `width` is wider than its host is capped to the host.
+- Panels (Vue): `usePanelObstacle` and `v-panel-obstacle` apply a change of `pass` alone.
+- Handoff: a source that stops waiting after `timeoutMs` now tells the target, so a late yes applies nothing and a move no longer ends up on both screens.
+- Handoff: `spatial.throwTo` returns `false` when the send is refused at once, and announces no `aim` or `drop`.
+- Handoff: the pairing events come in the same order whether the transport delivers at once or later.
+- Gestures: `destroy()` during a `drag` or a `holdDrag` gives its owner a cancelled `end` with the reason `'api'`, as for `multiDrag`.
+- Commands: `resolveBindings` skips an unreadable entry with a warning, like `createCommands`, and a list with nothing readable keeps the default binding.
+- Hands: a value bound to `threeDrag` gets `x` and `y` at 0 instead of reading fields the event never had; bind it with `map: 'ratio'`.
+- Hands: the camera and MJPEG sources use the `flipped` of the detector when they are given none. An application that swapped the sides itself to make up for it must stop.
+- Space: pinning a maximised window anchors it from its restored rectangle, not from the maximised one.
+- View: a rotation turns about the target when the point under the pointer is more than three times as far, so a drag from near the horizon no longer throws the scene out of view.
+- Config: `checkConfig`, and so the Vite plugin, looks inside `panels`, `grid`, `pages`, `hands` and `view`. A typo there now warns; an application that also runs the block checkers sees those warnings twice.
+- Types: `gesture-os/virtual` declares `view`.
+- Grid: `createGrid` takes its `ResizeObserver` from `options.window`.
+- Grid: `createGridStage` has a `grip` option (off by default); its handles are named and, when the grid reads keys, are tab stops.
+- Home: `createHomeStage` draws a tile again when its options change, fills a page again when its data change, and keeps the page sections in the order of the document.
+- Docs: every guide is rewritten around compiled examples (`docs/examples/`, with a Mastok variant where a component draws the block), the gaze and community guides included.
+- Docs site: the examples of the guides run on the reference page, above their code, in the GestureOS or the GestureOS × Mastok variant.
+
 ## 0.9.0-rc.16 (2026-12-24)
 
 The mouse cursor goes to the screen next door, as an experiment. Everything else of rc.15 below is unchanged.

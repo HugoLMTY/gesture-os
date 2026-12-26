@@ -4,9 +4,10 @@
 // adaptation to a screen profile, separation, the magnet), the pure operations, the ceilings of what runs, the hooks
 // for `HomeRules.kinds`, the controller (`createSpace`: grabs, intentions, the embeds of the windows) and its
 // connections (to a home, to a pointer field, to the other screens that show the same page: `connectSpaceLive`, to another screen that takes a window: `spaceWindowView`, `connectSpaceHandoff`), and the DOM stage (`createSpaceStage`: one node per element, the embeds attached,
-// the pointers driving the grabs). Only `createSpaceStage` touches a DOM, and nothing happens at import time. No component.
+// the pointers driving the grabs). Only `createSpaceStage` touches a DOM, and nothing happens at import time. This
+// package draws no component: a UI kit can put one over the stage.
 //
-// EXPERIMENTAL: this module is new and its API may change before gesture-os 0.8.0.
+// EXPERIMENTAL: the API of this module may change before gesture-os 0.9.0.
 export {
   SPACE_PROFILES, resolveSpaceProfile, checkSpaceProfile, spaceProfileFor,
   emptySpace, sanitizeSpace, sameSpace, layoutOf, hasOwnLayout,

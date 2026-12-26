@@ -1,0 +1,6 @@
+// What the three small scenes of the block « Spatial, shared, from one screen to the next » share: the unit and the ease.
+// A small scene is 360 × 210 units (stage/Mini.vue): `u(n)` is n of them, at any real size.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+$ease: cubic-bezier(0.3, 1.15, 0.4, 1);

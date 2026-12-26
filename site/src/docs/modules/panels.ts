@@ -1,0 +1,163 @@
+import type { ModuleDoc } from '../contract'
+
+export default {
+  id: 'panels',
+  path: 'gesture-os/panels',
+  title: { en: 'Floating windows', fr: 'Fenêtres flottantes' },
+  summary: {
+    en: 'Moves, collapses, resizes and pins windows you write yourself, keeps them inside their area and remembers where the person put them. You keep your markup and your CSS.',
+    fr: 'Déplace, replie, redimensionne et épingle des fenêtres que vous écrivez, les garde dans leur zone et retient où la personne les a mises. Vous gardez votre HTML et votre CSS.',
+  },
+  guide: 'panels.md',
+  example: { file: 'panels/minimal' },
+  featured: [
+    'createPanels',
+    'localStorageStore',
+    'layeredStore',
+    'markObstacle',
+    'markOpener',
+    'panelCommands',
+    'createPanelsCore',
+    'mergeLayouts',
+  ],
+  groups: [
+    {
+      title: { en: 'Panels', fr: 'Fenêtres' },
+      guide: 'panels.md',
+      names: ['createPanels', 'createPanelsCore', 'activePanel', 'contentMinWidth', 'panelCommands', 'panelZone'],
+      types: [
+        'Panels', 'Panel', 'PanelsOptions', 'PanelsSnapshot', 'PanelSnapshotEntry', 'PanelMount', 'PanelMountParts',
+        'UnmountOptions', 'PanelsCore', 'PanelCore', 'PanelsCoreOptions', 'PanelDef', 'PanelState', 'PanelStatus',
+        'PanelCanGrow', 'StepOptions', 'ResizeOptions', 'PanelEventType', 'PanelsEvents', 'PanelsEventType',
+        'PanelRefusal', 'PanelRefusalKind', 'PanelRefusalReason', 'PanelRefusalSource', 'PanelEdge',
+        'PanelCommandsTarget', 'PanelCommandsOptions', 'ContentMinWidthOptions',
+        'PanelPlace',
+      ],
+    },
+    {
+      title: { en: 'Saved layouts', fr: 'Dispositions enregistrées' },
+      guide: 'panels.md#persistence',
+      names: [
+        'localStorageStore', 'layeredStore', 'mergeLayouts', 'sanitizeLayouts', 'sanitizeLayout', 'isValidPanelId',
+        'isValidScope', 'PANEL_ID_PATTERN', 'SCOPE_PATTERN', 'MAX_PANELS_PER_SCOPE', 'clampWidth', 'clampHeight',
+        'clampOpacity', 'defaultLayout', 'pickLayout', 'sameLayout',
+      ],
+      types: [
+        'PanelStore', 'StoreResult', 'SaveOutcome', 'LocalStorageStoreOptions', 'LayeredStoreOptions', 'PanelLayout',
+        'StoredLayouts', 'LayoutBounds',
+      ],
+    },
+    {
+      title: { en: 'Configuration', fr: 'Configuration' },
+      guide: 'panels.md#config',
+      names: ['resolvePanelsConfig', 'checkPanelsConfig', 'DEFAULT_PANELS'],
+      types: ['PanelsConfig'],
+    },
+    {
+      title: { en: 'Obstacles and Escape', fr: 'Obstacles et Échap' },
+      guide: 'panels.md#obstacles',
+      names: ['markObstacle', 'markOpener', 'hasOpener'],
+      types: [
+        'PanelObstacleOptions', 'PanelsDismissal', 'PanelDismissSource', 'DismissOptions', 'HideReopenableOptions',
+      ],
+    },
+    {
+      title: { en: 'Geometry', fr: 'Géométrie' },
+      guide: 'panels.md#automatic-placement',
+      names: [
+        'arrangePanels', 'clampPosition', 'anchoredPosition', 'snapToEdges', 'avoidZones', 'snapToObstacles',
+        'obstacleBounds', 'coveredArea', 'passThrough', 'penetration',
+      ],
+      types: [
+        'Box', 'Point', 'Rect', 'Anchor', 'AnchoredDefault', 'ArrangeRequest', 'ArrangeOptions', 'ObstacleZone',
+        'ObstacleSnap', 'PassGuard', 'PassResult',
+      ],
+    },
+  ],
+  notes: {
+    createPanels: {
+      summary: {
+        en: 'The controller of the windows of one area: define a window, mount your element, and dragging, resizing, placement and saving are handled.',
+        fr: 'Le contrôleur des fenêtres d’une zone : définissez une fenêtre, montez votre élément, et le déplacement, la taille, le placement et l’enregistrement sont pris en charge.',
+      },
+      examples: [{ file: 'panels/persistence' }],
+      related: ['localStorageStore', 'panelCommands', 'providePanels', 'Panel'],
+      guide: 'panels.md#minimal',
+    },
+    localStorageStore: {
+      summary: {
+        en: 'Saves window layouts in the browser’s local storage under one key. The shortest way to keep them after a reload.',
+        fr: 'Enregistre la disposition des fenêtres dans le stockage local du navigateur, sous une seule clé. Le plus court pour la retrouver après un rechargement.',
+      },
+      examples: [{ file: 'panels/persistence' }],
+      related: ['layeredStore', 'createPanels', 'PanelStore'],
+      guide: 'panels.md#persistence',
+    },
+    layeredStore: {
+      summary: {
+        en: 'Puts a local cache in front of your server: windows appear at once, and a save the server missed is sent again.',
+        fr: 'Place un cache local devant votre serveur : les fenêtres s’affichent tout de suite, et un enregistrement que le serveur n’a pas reçu est renvoyé.',
+      },
+      examples: [{ file: 'panels/server-store' }],
+      related: ['localStorageStore', 'mergeLayouts', 'PanelStore'],
+      guide: 'panels.md#persistence',
+    },
+    markObstacle: {
+      summary: {
+        en: 'Marks an element that no window may cover, such as a toolbar: windows slide around it and stick to it. It returns the function that removes the mark.',
+        fr: 'Marque un élément qu’aucune fenêtre ne doit couvrir, comme une barre d’outils : les fenêtres le contournent et s’y aimantent. Renvoie la fonction qui retire la marque.',
+      },
+      examples: [{ file: 'panels/obstacles' }],
+      related: ['markOpener', 'createPanels', 'usePanelObstacle', 'vPanelObstacle'],
+      guide: 'panels.md#obstacles',
+    },
+    markOpener: {
+      summary: {
+        en: 'Says which button opens a window again, so that a third quick Escape may close it. It does not wire the click.',
+        fr: 'Indique quel bouton rouvre une fenêtre, pour qu’un troisième Échap rapide puisse la fermer. Le clic reste à brancher.',
+      },
+      examples: [{ file: 'panels/escape' }],
+      related: ['hasOpener', 'markObstacle', 'usePanelOpener'],
+      guide: 'panels.md#escape-collapse-then-close',
+    },
+    panelCommands: {
+      summary: {
+        en: 'Registers ready-made commands (pin, collapse, close, save…) so that keys or gestures can drive the windows. You choose the shortcuts.',
+        fr: 'Enregistre des commandes toutes prêtes (épingler, replier, fermer, enregistrer…) pour piloter les fenêtres au clavier ou par gestes. Les raccourcis restent à votre choix.',
+      },
+      examples: [{ file: 'panels/commands' }],
+      related: ['createCommands', 'activePanel', 'createPanels'],
+      guide: 'panels.md#panel-commands',
+    },
+    createPanelsCore: {
+      summary: {
+        en: 'The same engine without the DOM, for windows drawn on a canvas, in a game or in a test: you report sizes and draw the rectangles.',
+        fr: 'Le même moteur sans DOM, pour des fenêtres dessinées sur un canvas, dans un jeu ou dans un test : vous donnez les tailles et dessinez les rectangles.',
+      },
+      examples: [{ file: 'panels/core' }],
+      related: ['createPanels', 'PanelsCore', 'arrangePanels'],
+      guide: 'panels.md#without-the-dom',
+    },
+    mergeLayouts: {
+      summary: {
+        en: 'For your server: adds the layouts a client sends to the stored ones, window by window, after checking them.',
+        fr: 'Pour votre serveur : ajoute aux dispositions enregistrées celles qu’envoie un client, fenêtre par fenêtre, après les avoir vérifiées.',
+      },
+      examples: [{ file: 'panels/server' }],
+      related: ['sanitizeLayouts', 'isValidScope', 'layeredStore'],
+      guide: 'panels.md#on-the-server',
+    },
+    Panels: {
+      summary: {
+        en: 'What `createPanels` returns: define and look up windows, save or revert the arrangement, add obstacles, listen to changes.',
+        fr: 'Ce que renvoie `createPanels` : définir et retrouver les fenêtres, enregistrer la disposition ou revenir en arrière, ajouter des obstacles, écouter les changements.',
+      },
+    },
+    Panel: {
+      summary: {
+        en: 'One window: mount its element, then move, resize, collapse, pin, show or hide it from code.',
+        fr: 'Une fenêtre : montez son élément, puis déplacez-la, redimensionnez-la, repliez-la, épinglez-la, affichez-la ou masquez-la depuis le code.',
+      },
+    },
+  },
+} satisfies ModuleDoc

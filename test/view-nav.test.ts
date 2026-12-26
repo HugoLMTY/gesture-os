@@ -460,3 +460,28 @@ test('contextmenu: listeners are removed on destroy', () => {
   assert.equal(t.el.count(), 0)
   assert.equal(t.win.count(), 0)
 })
+
+// ---- the pivot of an orbit stays near what is looked at
+
+test('rotate: a drag starting on a far ground point turns about the target, the scene stays in view', () => {
+  // The camera looks 14 degrees below the horizon at a target 41 units away: the top of the canvas hits the ground far behind it.
+  const start: ViewPose = { pos: [0, 10, 40], target: [0, 0, 0] }
+  const s = setup({}, start)
+  const far = s.cam.anchor(200, 90)
+  assert.ok(dist(far, start.pos) > 3 * dist(start.target, start.pos), 'the point under the pointer is far away')
+  s.down(1, 200, 90)
+  s.move(1, 260, 90)
+  near(s.cam.pose().target, start.target, 1e-6)
+  near([dist(s.cam.pose().pos, start.target)], [dist(start.pos, start.target)], 1e-6)
+  assert.ok(dist(s.cam.pose().pos, start.pos) > 1, 'it did turn')
+  s.up(1, 260, 90)
+})
+
+test('rotate: a point under the pointer that is near enough is still the pivot', () => {
+  const s = setup()
+  const at = s.cam.anchor(120, 190)
+  const held = project(s.cam.pose(), at)
+  s.down(1, 120, 190)
+  s.move(1, 180, 190)
+  near(project(s.cam.pose(), at), held, 1e-6)
+})

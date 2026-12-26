@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPointerField } from '../src/field.ts'
-import type { PointerFieldOptions } from '../src/field.ts'
+import type { FieldEvent, FieldHandler, PointerFieldOptions } from '../src/field.ts'
+import type { FieldEvent as RootFieldEvent } from '../src/index.ts'
 import { createGauge } from '../src/gauge.ts'
 import type { GestureEvent, GestureType } from '../src/types.ts'
 
@@ -108,12 +109,27 @@ test('sync creates, moves and removes; an actor removed during a press gets a ca
   assert.equal(r.field.pointers().length, 0)
 })
 
-test('sync leaves the button alone when `down` is omitted', () => {
-  const r = rig()
+test('sync releases when `down` is omitted, as with down: false', () => {
+  const r = rig(); r.watch()
   r.field.sync([{ actor: 'ann', x: 10, y: 10, down: true }])
   r.field.sync([{ actor: 'ann', x: 12, y: 10 }])
-  assert.equal(r.field.pointers()[0].isDown, true)
-  assert.deepEqual([...r.field.pressed()], ['A'])
+  assert.equal(r.field.pointers()[0].isDown, false)
+  assert.equal(r.field.pressed().size, 0)
+  assert.equal(r.of('ann', 'tap').length, 1)
+  r.field.sync([{ actor: 'ann', x: 12, y: 10, down: true }])   // the button was released: a new press
+  assert.equal(r.of('ann', 'press').length, 2)
+})
+
+test('sync without `down` also releases a press opened by down(), and re-arms after one that ended on its own', () => {
+  const r = rig(); r.watch()
+  r.field.down('ann')
+  r.field.sync([{ actor: 'ann', x: 0, y: 0 }])
+  assert.equal(r.of('ann', 'tap').length, 1)
+  r.field.sync([{ actor: 'ann', x: 0, y: 0, down: true }])
+  r.field.cancel()
+  r.field.sync([{ actor: 'ann', x: 0, y: 0 }])
+  r.field.sync([{ actor: 'ann', x: 0, y: 0, down: true }])
+  assert.equal(r.of('ann', 'press').length, 3)
 })
 
 test('sync repeated with down: true opens one press, and never reopens one that ended on its own', () => {
@@ -286,4 +302,55 @@ test('with a holdProgress handler, destroy also leaves no frame pending', () => 
   r.field.destroy()
   assert.equal(frames.size, 0)
   assert.equal(r.timers.size, 0)
+})
+
+test('every event of a cursor carries its actor and the target of targetAt', () => {
+  let targets: 'A' | null = 'A'
+  const frames: (() => void)[] = []
+  const r = rig({ targetAt: () => targets, ticker: (cb) => { frames.push(() => cb(0)); return () => {} } })
+  const seen: FieldEvent<string>[] = []
+  const all: GestureType[] = ['press', 'held', 'holdProgress', 'tap', 'doubleTap', 'hold', 'drag', 'holdDrag', 'multiTap', 'multiDrag', 'cancel']
+  for (const t of all) r.field.on(t, (e) => { seen.push(e); return t === 'drag' || t === 'holdDrag' })
+  const press = () => { r.advance(1000); r.field.move('ann', 10, 10); r.field.down('ann'); frames.splice(0).forEach((f) => f()) }
+  const run = () => {
+    press(); r.field.up('ann'); r.field.down('ann'); r.field.up('ann')                 // tap, doubleTap
+    press(); r.advance(400); r.field.up('ann')                                        // held, hold
+    press(); r.field.move('ann', 80, 10); r.field.move('ann', 90, 10); r.field.up('ann')   // drag
+    press(); r.advance(400); r.field.move('ann', 80, 10); r.field.up('ann')           // holdDrag
+    press(); r.field.move('ann', 80, 10); r.field.cancel('ann')                       // cancel, a cancelled drag
+    press(); r.field.remove('ann')                                                    // cancel by removal
+  }
+  run()
+  // one pointer per instance: the two multi-finger events never come from a field's own cursors
+  assert.deepEqual([...new Set(seen.map((e) => e.type))].sort(), all.filter((t) => !t.startsWith('multi')).sort())
+  assert.equal(seen.every((e) => e.actor === 'ann' && e.target === 'A'), true)
+  seen.length = 0; targets = null; run()
+  assert.equal(seen.every((e) => e.actor === 'ann' && e.target === null), true)
+})
+
+test('without targetAt the target is null, for a touch field too', () => {
+  const field = createPointerField({ kind: 'touch' })
+  const seen: unknown[] = []
+  field.on('press', (e) => { seen.push([e.actor, e.target]) })
+  field.down('ann')
+  assert.deepEqual(seen, [['ann', null]])
+  field.destroy()
+})
+
+test('field.on types the target and the actor (checked by `npm run typecheck`)', () => {
+  interface Tile { id: string }
+  const field = createPointerField<Tile>()
+  field.on('tap', (e) => {
+    const target: Tile | null = e.target
+    const actor: string = e.actor
+    const id: string | undefined = e.target?.id
+    // @ts-expect-error the target may be null
+    e.target.id
+    return Boolean(target && actor && id)
+  })
+  const typed: FieldHandler<Tile> = (e: RootFieldEvent<Tile>) => e.target !== null
+  const plain: (e: GestureEvent) => void = () => {}   // a handler written for any instance still fits
+  field.on('tap', typed)
+  field.on('tap', plain)
+  field.destroy()
 })

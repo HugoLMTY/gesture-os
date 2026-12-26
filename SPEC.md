@@ -189,15 +189,17 @@ export function checkConfig(layer: unknown): string[]   // human-readable warnin
 
 ## marquee.ts  (pure, no DOM)
 ```ts
-export interface Box { left: number; top: number; right: number; bottom: number }
-export interface Marquee extends Box { width: number; height: number; crossing: boolean; empty: boolean; leftward: boolean }
+export interface Rect { x: number; y: number; width: number; height: number }
+/** @deprecated */ export interface Box { left: number; top: number; right: number; bottom: number }
+export type AnyRect = Rect | Box   // with both sets (a DOMRect), the edges are read
+export interface Marquee extends Rect { crossing: boolean; empty: boolean; leftward: boolean; left: number; top: number; right: number; bottom: number /* deprecated */ }
 export function marquee(p: { x0: number; y0: number; x: number; y: number; mods?: Partial<Mods> }, cfg?: Partial<MarqueeConfig>): Marquee
-export function rectContains(outer: Box, inner: Box): boolean     // inclusive edges
-export function rectIntersects(a: Box, b: Box): boolean           // inclusive edges (touching counts)
-export function marqueeTakes(m: Pick<Marquee, 'left'|'top'|'right'|'bottom'|'crossing'>, box: Box): boolean  // crossing ? intersects : contains
+export function rectContains(outer: AnyRect, inner: AnyRect): boolean     // inclusive edges
+export function rectIntersects(a: AnyRect, b: AnyRect): boolean           // inclusive edges (touching counts)
+export function marqueeTakes(m: AnyRect & Pick<Marquee, 'crossing'>, box: AnyRect): boolean  // crossing ? intersects : contains
 ```
 Selection rectangle drawn during a `drag`/`holdDrag`; a GestureEvent can be passed directly. Recompute on every
-move so the mode follows direction and Shift live. The box is normalized (left <= right, top <= bottom);
+move so the mode follows direction and Shift live. The rectangle is normalized (width, height >= 0);
 `leftward` = `x < x0` (strict). `crossing` (takes what it touches rather than what lies entirely inside) by
 `cfg.crossing`: `'leftward-or-shift'` (default) = leftward || shift; `'leftward'` = leftward; `'shift'` = shift;
 `'never'` = false; `'always'` = true. `empty` = width < minPx AND height < minPx (default 1): an armed rectangle

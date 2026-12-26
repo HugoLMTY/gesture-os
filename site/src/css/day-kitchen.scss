@@ -1,0 +1,772 @@
+// The kitchen at 07:30 (scenes/KitchenScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jkm-`.
+@use 'beyond-mini' as *;
+
+$flour: color-mix(in srgb, #fff 90%, var(--s-coral));
+$dough: color-mix(in srgb, #fff 72%, #e8a44a);
+$wood: color-mix(in srgb, var(--s-coral) 46%, var(--s-frame));
+
+// ---- the screen
+.d-stage .d-jkm-tablet {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.d-stage .d-jkm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: u(52);
+  padding: 0 u(22);
+  border-bottom: 1px solid var(--s-line);
+
+  b {
+    font: 650 u(17) var(--s-title);
+  }
+}
+.d-stage .d-jkm-steps {
+  display: flex;
+  align-items: center;
+  gap: u(6);
+
+  i {
+    width: u(10);
+    height: u(10);
+    border-radius: u(5);
+    background: color-mix(in srgb, var(--foreground) 18%, transparent);
+    transition: width var(--beat) ease, background-color calc(var(--beat) * 0.6);
+
+    &.done {
+      background: color-mix(in srgb, var(--primary) 55%, transparent);
+    }
+    &.on {
+      width: u(28);
+      background: var(--primary);
+    }
+  }
+  em {
+    min-width: u(36);
+    margin-left: u(6);
+    font: 600 u(14) var(--s-mono);
+    font-style: normal;
+    text-align: right;
+  }
+}
+.d-stage .d-jkm-pages {
+  position: absolute;
+  inset: u(52) 0 0;
+  overflow: clip;
+}
+.d-stage .d-jkm-art {
+  position: absolute;
+  left: u(20);
+  top: u(14);
+  width: u(200);
+  height: u(260);
+  border-radius: u(16);
+  background: color-mix(in srgb, var(--s-coral) 20%, var(--card));
+
+  svg {
+    width: 100%;
+    height: 100%;
+    stroke: none;
+  }
+  .shade {
+    fill: color-mix(in srgb, var(--s-coral) 28%, transparent);
+  }
+  .dough {
+    fill: $dough;
+  }
+  .bowl {
+    fill: var(--s-coral);
+  }
+  .rim {
+    stroke: color-mix(in srgb, var(--s-coral) 70%, #000);
+    stroke-width: 8;
+  }
+  .spoon {
+    stroke: color-mix(in srgb, var(--s-coral) 45%, #6b3417);
+    stroke-width: 11;
+  }
+  .egg,
+  .flour {
+    fill: #fff;
+  }
+  .board {
+    fill: color-mix(in srgb, var(--s-coral) 55%, #c9945f);
+  }
+  .sheet,
+  .end {
+    fill: $dough;
+  }
+  .roll {
+    fill: color-mix(in srgb, $dough 78%, #a5522a);
+  }
+  .swirl,
+  .coil {
+    stroke: #a5522a;
+    stroke-width: 9;
+  }
+  .coil {
+    stroke-width: 4.5;
+  }
+  .pin {
+    fill: color-mix(in srgb, #c9945f 75%, var(--card));
+  }
+  .grip {
+    stroke: color-mix(in srgb, #c9945f 60%, #6b3417);
+    stroke-width: 9;
+  }
+}
+.d-stage .d-jkm-text {
+  position: absolute;
+  left: u(242);
+  top: u(18);
+  width: u(284);
+
+  > b {
+    display: block;
+    font: 700 u(27) / 1.15 var(--s-title);
+    white-space: nowrap;
+  }
+  ul {
+    display: grid;
+    gap: u(10);
+    margin: u(18) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: u(11);
+    height: u(30);
+    font-size: u(17);
+    white-space: nowrap;
+  }
+  li span {
+    display: grid;
+    place-items: center;
+    width: u(24);
+    height: u(24);
+    border: u(2) solid color-mix(in srgb, var(--foreground) 30%, transparent);
+    border-radius: u(7);
+    transition: background-color 0.3s calc(var(--beat) * 0.4), border-color 0.3s calc(var(--beat) * 0.4);
+
+    svg {
+      width: u(17);
+      height: u(17);
+      stroke: var(--primary-foreground);
+      stroke-width: 3.4;
+      opacity: 0;
+      transform: scale(0.3);
+      transition: opacity 0.2s calc(var(--beat) * 0.4), transform 0.35s $ease calc(var(--beat) * 0.4);
+    }
+  }
+  li.on span {
+    border-color: var(--primary);
+    background: var(--primary);
+
+    svg {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+// ---- the button and the timer
+.d-stage .d-jkm-pill {
+  display: flex;
+  align-items: center;
+  gap: u(12);
+  border-radius: u(24);
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  color: var(--primary);
+  font: 650 u(16) var(--s-sans);
+  white-space: nowrap;
+
+  svg {
+    width: u(24);
+    height: u(24);
+    margin-left: u(12);
+    stroke-width: 2.2;
+  }
+  &.held {
+    background: color-mix(in srgb, var(--primary) 28%, var(--card));
+  }
+}
+.d-stage .d-jkm-card {
+  z-index: 3;
+}
+.d-stage .d-jkm-card__in {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  border-radius: u(46);
+  background: var(--card);
+  box-shadow: 0 u(10) u(26) rgb(0 0 0 / 0.22), 0 0 0 1px var(--s-line);
+  // It grows from the pinched point, the centre of its ring.
+  transform-origin: u(46) u(46);
+  transform: scale(0.25);
+  opacity: 0;
+  transition: transform calc(var(--beat) * 0.7) $ease, opacity 0.25s;
+
+  &.on {
+    transform: none;
+    opacity: 1;
+  }
+  > svg:first-child {
+    width: u(92);
+    height: u(92);
+    stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
+    stroke-width: 10;
+  }
+  .fill {
+    stroke: var(--s-coral);
+    transform: rotate(-90deg);
+    transition: stroke-dasharray var(--beat) linear;
+  }
+  p {
+    display: grid;
+    gap: u(2);
+    margin: 0 0 0 u(10);
+    white-space: nowrap;
+  }
+  b {
+    font: 650 u(40) / 1 var(--s-mono);
+  }
+  em {
+    font-size: u(14);
+    font-style: normal;
+    color: var(--muted-foreground);
+  }
+}
+.d-stage .d-jkm-card__icon {
+  position: absolute;
+  left: u(29);
+  top: u(29);
+  width: u(34);
+  height: u(34);
+}
+
+// ---- the echo of the hand
+.d-stage .d-jkm-echo {
+  z-index: 6;
+
+  > i,
+  > svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+}
+.d-stage .d-jkm-halo {
+  width: u(64);
+  height: u(64);
+  margin: u(-32);
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  animation: d-jkm-breathe 2.4s ease-in-out infinite;
+}
+.d-stage .d-jkm-dot {
+  width: u(22);
+  height: u(22);
+  margin: u(-11);
+  border: u(3) solid var(--primary-foreground);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--primary);
+  transition: transform 0.3s;
+}
+.d-stage .d-jkm-echo.pinch .d-jkm-dot {
+  transform: scale(0.75);
+}
+.d-stage .d-jkm-echo > svg {
+  width: u(100);
+  height: u(100);
+  margin: u(-50);
+  stroke: var(--primary);
+  stroke-width: 9;
+  opacity: 0;
+
+  circle {
+    stroke-dasharray: 0 100;
+    transform: rotate(-90deg);
+  }
+  &.on {
+    opacity: 1;
+
+    circle {
+      stroke-dasharray: 100 0;
+      transition: stroke-dasharray var(--beat) linear;
+    }
+  }
+  &.on.gone {
+    opacity: 0;
+    transition: opacity calc(var(--beat) * 0.4) calc(var(--beat) * 0.4);
+  }
+}
+.d-stage .d-jkm-ripple {
+  width: u(100);
+  height: u(100);
+  margin: u(-50);
+  border: u(4) solid var(--primary);
+  border-radius: 50%;
+  corner-shape: round;
+  opacity: 0;
+
+  &.on {
+    animation: s-ring calc(var(--beat) * 0.9) ease-out;
+  }
+}
+.d-stage .d-jkm-trail {
+  z-index: 5;
+
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: u(10);
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+    // Thin at the far end, thick where the hand is.
+    clip-path: polygon(0 0, 100% 42%, 100% 58%, 0 100%);
+    transform-origin: 100% 50%;
+  }
+  &.on i {
+    animation: d-jkm-trail var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1) both;
+  }
+}
+.d-stage .d-jkm-trail--back i {
+  clip-path: polygon(0 42%, 100% 0, 100% 100%, 0 58%);
+  transform-origin: 0 50%;
+}
+
+// ---- the camera
+.d-stage .d-jkm-lens {
+  z-index: 5;
+  border: u(3) solid #3a4145;
+  border-radius: 50%;
+  corner-shape: round;
+  background: #16191b;
+
+  &.on {
+    background: var(--s-mint);
+  }
+}
+
+// ---- the kitchen
+.d-stage .d-jkm-shelf {
+  .d-jkm-plank {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: u(10);
+    border-radius: u(5);
+    background: $wood;
+    box-shadow: 0 u(8) u(14) rgb(0 0 0 / 0.14);
+  }
+}
+.d-stage .d-jkm-jar {
+  position: absolute;
+  bottom: u(10);
+  border: u(2) solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  border-radius: u(10);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+
+  em {
+    position: absolute;
+    inset: auto u(3) u(3);
+    height: 62%;
+    border-radius: u(6);
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    inset: u(-9) u(5) auto;
+    height: u(9);
+    border-radius: u(3) u(3) 0 0;
+    background: color-mix(in srgb, var(--foreground) 50%, var(--s-frame));
+  }
+  &--a {
+    left: u(8);
+    width: u(42);
+    height: u(66);
+
+    em {
+      background: $flour;
+    }
+  }
+  &--b {
+    left: u(58);
+    width: u(34);
+    height: u(46);
+
+    em {
+      background: color-mix(in srgb, #a5522a 80%, var(--card));
+    }
+  }
+  &--c {
+    left: u(100);
+    width: u(28);
+    height: u(56);
+
+    em {
+      background: var(--s-mint);
+    }
+  }
+}
+.d-stage .d-jkm-stand {
+  background: color-mix(in srgb, var(--foreground) 62%, var(--s-frame));
+  clip-path: polygon(34% 0, 66% 0, 70% 78%, 100% 88%, 100% 100%, 0 100%, 0 88%, 30% 78%);
+}
+.d-stage .d-jkm-counter {
+  border-top: u(10) solid color-mix(in srgb, $wood 70%, var(--card));
+  border-radius: u(8);
+  background: $wood;
+}
+.d-stage .d-jkm-mug {
+  svg {
+    width: 100%;
+    overflow: visible;
+  }
+  .cup {
+    fill: var(--s-blue);
+    stroke: none;
+  }
+  .handle {
+    stroke: var(--s-blue);
+    stroke-width: 7;
+  }
+  .steam {
+    stroke: color-mix(in srgb, var(--foreground) 34%, transparent);
+    stroke-width: 4;
+    animation: d-jkm-steam 3s ease-in-out infinite;
+  }
+  .steam--b {
+    animation-delay: -1.4s;
+  }
+}
+.d-stage .d-jkm-bowl {
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    fill: var(--s-blue);
+    stroke: none;
+  }
+}
+.d-stage .d-jkm-bowl__dough {
+  position: absolute;
+  left: u(20);
+  top: u(12);
+  width: u(110);
+  height: u(46);
+  transform-origin: 50% 70%;
+  transition: transform var(--beat) ease;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 50%;
+    corner-shape: round;
+    background: $dough;
+  }
+  &.risen {
+    transform: scale(1.06, 1.3);
+  }
+  &.risen.pressed {
+    transform: translateY(#{u(8)}) scale(1.14, 0.8);
+  }
+}
+.d-stage .d-jkm-puff {
+  position: absolute;
+  left: 50%;
+  top: u(18);
+
+  i {
+    position: absolute;
+    width: u(9);
+    height: u(9);
+    border-radius: 50%;
+    corner-shape: round;
+    background: #fff;
+    opacity: 0;
+  }
+  @for $n from 1 through 6 {
+    i:nth-child(#{$n}) {
+      --dx: #{($n - 3.5) * 24};
+      --dy: #{-18 - ($n % 3) * 16};
+    }
+  }
+  &.on i {
+    animation: d-jkm-puff var(--beat) ease-out calc(var(--beat) * 0.5) both;
+  }
+}
+.d-stage .d-jkm-pin {
+  rect {
+    fill: color-mix(in srgb, #c9945f 75%, var(--card));
+    stroke: none;
+  }
+  .grip {
+    stroke: color-mix(in srgb, #c9945f 60%, #6b3417);
+    stroke-width: 11;
+  }
+}
+.d-stage .d-jkm-dust {
+  fill: $flour;
+  stroke: none;
+  opacity: 0.85;
+}
+
+// ---- the phone
+.d-stage .d-jkm-phone {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.d-stage .d-jkm-foot {
+  border-radius: u(7);
+  background: color-mix(in srgb, var(--foreground) 62%, var(--s-frame));
+}
+.d-stage .d-jkm-phone__in {
+  position: absolute;
+  inset: 0;
+
+  &.bump {
+    animation: d-jkm-bump calc(var(--beat) * 0.5) ease-out calc(var(--beat) * 0.6);
+  }
+}
+.d-stage .d-jkm-idle,
+.d-stage .d-jkm-mini {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: u(8);
+}
+.d-stage .d-jkm-idle {
+  transition: opacity 0.3s;
+
+  b {
+    font: 650 u(30) var(--s-title);
+  }
+  svg {
+    width: u(32);
+    height: u(32);
+    color: var(--s-coral);
+  }
+  &.off {
+    opacity: 0;
+    transition-delay: calc(var(--beat) * 0.6);
+  }
+}
+.d-stage .d-jkm-mini {
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.25s, transform 0.3s;
+
+  &.on {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.25s calc(var(--beat) * 0.65), transform 0.35s $ease calc(var(--beat) * 0.65);
+  }
+  svg {
+    width: u(74);
+    height: u(74);
+    stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
+    stroke-width: 11;
+  }
+  .fill {
+    stroke: var(--s-coral);
+    transform: rotate(-90deg);
+    transition: stroke-dasharray var(--beat) linear;
+  }
+  b {
+    font: 650 u(22) var(--s-mono);
+  }
+  em {
+    font-size: u(12);
+    font-style: normal;
+    color: var(--muted-foreground);
+  }
+}
+
+// ---- between the two screens
+.d-stage .d-jkm-edge {
+  z-index: 8;
+}
+.d-stage .d-jkm-wave {
+  z-index: 7;
+
+  &::before,
+  &::after {
+    width: u(150);
+    height: u(150);
+    margin: u(-75);
+    border-width: u(4);
+    corner-shape: round;
+  }
+}
+.d-stage .d-jkm-fly {
+  z-index: 40;
+
+  span {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: 0 u(12) u(20) rgb(0 0 0 / 0.28);
+    opacity: 0;
+
+    // Seen only on the way: it melts into the phone's timer as it lands.
+    &.on {
+      animation: d-jkm-fly var(--beat) linear both;
+    }
+  }
+  svg {
+    width: u(26);
+    height: u(26);
+  }
+}
+
+// ---- the hand
+// Two pushes into the dough: the drawing moves, not the box that `at()` places.
+.d-stage .d-jkm-kneading svg,
+.d-stage .d-jkm-kneading > div {
+  animation: d-jkm-knead calc(var(--beat) * 0.5) ease-in-out calc(var(--beat) * 0.2) 2;
+}
+.d-stage .d-jkm-floured > div {
+  position: absolute;
+  inset: 0;
+}
+.d-stage .d-jkm-floured {
+  z-index: 61;
+
+  i {
+    position: absolute;
+    border-radius: 50%;
+    corner-shape: round;
+    background: $flour;
+    opacity: 0.92;
+  }
+  b {
+    position: absolute;
+    width: u(6);
+    height: u(6);
+    border-radius: 50%;
+    corner-shape: round;
+    background: $flour;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--s-coral) 35%, transparent);
+    animation: d-jkm-fall 2.6s ease-in infinite;
+  }
+  .f1 {
+    left: u(102);
+    top: u(150);
+  }
+  .f2 {
+    left: u(128);
+    top: u(160);
+    animation-delay: -0.7s;
+  }
+  .f3 {
+    left: u(150);
+    top: u(120);
+    animation-delay: -1.3s;
+  }
+  .f4 {
+    left: u(84);
+    top: u(128);
+    animation-delay: -1.9s;
+  }
+}
+.d-stage .d-jkm-speed {
+  z-index: 55;
+
+  path {
+    stroke: var(--primary);
+    stroke-width: 6;
+  }
+}
+
+@keyframes d-jkm-breathe {
+  50% {
+    transform: scale(1.18);
+    opacity: 0.6;
+  }
+}
+@keyframes d-jkm-knead {
+  50% {
+    translate: 0 calc(var(--u) * 16);
+  }
+}
+@keyframes d-jkm-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  65% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.55);
+    opacity: 0;
+  }
+}
+@keyframes d-jkm-steam {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+@keyframes d-jkm-puff {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--u) * var(--dx)), calc(var(--u) * var(--dy)));
+    opacity: 0;
+  }
+}
+@keyframes d-jkm-bump {
+  40% {
+    transform: scale(1.07);
+  }
+}
+@keyframes d-jkm-fly {
+  0%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+@keyframes d-jkm-fall {
+  0% {
+    transform: none;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(calc(var(--u) * 56));
+    opacity: 0;
+  }
+}

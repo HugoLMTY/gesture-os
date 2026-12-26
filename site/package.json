@@ -1,0 +1,40 @@
+{
+  "name": "gesture-os-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "api": "node scripts/api.mjs",
+    "dev": "npm run api && vite",
+    "build": "npm run api && vite build && vite build --mode stage",
+    "test": "npm run api && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
+    "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.examples.json",
+    "preview": "vite preview",
+    "og": "node og/make.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/baloo-2": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/ibm-plex-sans": "^5.0.0",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource-variable/oswald": "^5.3.1",
+    "@fontsource-variable/playfair-display": "^5.3.1",
+    "@fontsource-variable/sora": "^5.0.0",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.0.0",
+    "@lucide/vue": "^1.0.0",
+    "@mediapipe/tasks-vision": "1.4.0",
+    "gesture-os": "0.9.0-rc.15",
+    "mastok": "0.6.0-rc.21",
+    "three": "^0.188.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "sass": "^1.90.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0",
+    "vue-tsc": "^3.0.0"
+  }
+}

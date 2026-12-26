@@ -1,0 +1,55 @@
+{
+  "card": 1,
+  "id": "fiverse",
+  "name": "Fiverse",
+  "status": "using",
+  "tagline": {
+    "en": "A platform game projected on a wall",
+    "fr": "Un jeu de plateforme projeté sur un mur"
+  },
+  "description": {
+    "en": "Platforms and obstacles follow the furniture and the decor of the wall, and each phone becomes a controller. Its shell is GestureOS: a home screen, three applications (calibrate, draw, play) and floating windows.",
+    "fr": "Les plateformes et les obstacles suivent les meubles et la déco du mur, et chaque téléphone devient une manette. Sa coque est GestureOS : un accueil, trois applications (calibrer, dessiner, jouer) et des fenêtres flottantes."
+  },
+  "uses": [
+    "apps",
+    "gestures",
+    "home",
+    "pages",
+    "panels"
+  ],
+  "with": [
+    "mastok",
+    "anubis-ui"
+  ],
+  "inputs": [
+    "mouse",
+    "touch",
+    "keyboard",
+    "phone",
+    "gamepad"
+  ],
+  "images": [
+    {
+      "file": "fiverse-1.jpg",
+      "alt": {
+        "en": "The game on a drawn living room wall: three phone players among platforms that follow the sofa, shelves and frame",
+        "fr": "Le jeu sur un salon dessiné : trois joueurs au téléphone sur des plateformes qui suivent canapé, étagères et cadre"
+      }
+    },
+    {
+      "file": "fiverse-2.jpg",
+      "alt": {
+        "en": "Two floating windows open over the game: the match settings and the list of the three phone players",
+        "fr": "Deux fenêtres flottantes sur le jeu : les réglages de la partie et la liste des trois joueurs au téléphone"
+      }
+    },
+    {
+      "file": "fiverse-3.jpg",
+      "alt": {
+        "en": "The drawing application: tool and edit windows over the wall, its platforms outlined on the furniture",
+        "fr": "L’application Dessiner : fenêtres d’outils et d’édition sur le mur, les plateformes tracées sur les meubles"
+      }
+    }
+  ]
+}

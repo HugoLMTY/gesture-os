@@ -1,0 +1,148 @@
+// The classes of the page start with `s-` or `d-`, and no bare element is styled below the base: the components look as in
+// an app.
+body.body--light {
+  color-scheme: light;
+  --s-frame: #eceeec;
+  --s-line: #dde1e2;
+  --s-dim: #5b6369;
+  --glass-filter: blur(18px) saturate(160%) brightness(1.08);
+  --glass-shadow: 0 12px 32px rgb(0 0 0 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+body.body--dark {
+  color-scheme: dark;
+  --s-frame: #0f1214;
+  --s-line: #2a3135;
+  --s-dim: #abb5bb;
+  --glass-filter: blur(18px) saturate(160%) brightness(0.72);
+  --glass-shadow: 0 12px 32px rgb(0 0 0 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.07);
+}
+
+:root {
+  --s-sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --s-title: 'Sora Variable', var(--s-sans);
+  --s-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --s-target: 36px;
+  -webkit-text-size-adjust: 100%;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --s-target: 44px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+// Every move the page makes by itself glides: a link to a block, a button that leads somewhere. What the visitor
+// scrolls stays theirs, and a call that asks for `instant` still jumps.
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+body {
+  margin: 0;
+  // The grain of ground.scss.
+  background: var(--g-grain, none), var(--background);
+  color: var(--foreground);
+  font-family: var(--s-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(a) {
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+.s-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// ---- controls
+.s-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--s-target);
+  padding: 0 14px;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  background: var(--card);
+  color: var(--foreground);
+  font: 500 14px/1 var(--s-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.s-btn:hover {
+  background: var(--muted);
+}
+.s-btn--icon {
+  min-width: var(--s-target);
+  padding: 0 10px;
+}
+
+// ---- header
+.s-header__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.s-langs {
+  display: flex;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  overflow: hidden;
+}
+.s-langs button {
+  min-width: var(--s-target);
+  height: calc(var(--s-target) - 2px);
+  border: 0;
+  background: transparent;
+  color: var(--s-dim);
+  font: 500 12px var(--s-mono);
+  cursor: pointer;
+}
+.s-langs button[aria-pressed='true'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.s-langs button:focus-visible {
+  outline-offset: -4px;
+  outline-color: var(--ring);
+}
+@media (max-width: 479px) {
+  .s-header__tools {
+    gap: 4px;
+  }
+}
+
+// ---- demos
+.s-error {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--destructive);
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-btn {
+    transition: none;
+  }
+}

@@ -1,0 +1,556 @@
+// The shop at 14:00 (scenes/class/ShopScene.vue): every rule starts with `.d-stage` and uses the prefix `d-jsh-`.
+@use 'beyond-mini' as *;
+
+.d-stage {
+  --d-jsh-wood: color-mix(in srgb, var(--s-coral) 45%, #5a4030);
+  --d-jsh-ink: color-mix(in srgb, var(--foreground) 55%, transparent);
+}
+.body--dark .d-stage {
+  --d-jsh-wood: color-mix(in srgb, var(--s-coral) 40%, #b98f66);
+}
+
+// ---- the aisle
+.d-stage .d-jsh-aisle {
+  overflow: visible;
+}
+.d-stage .d-jsh-floor {
+  stroke: var(--d-jsh-ink);
+  stroke-width: 3;
+}
+.d-stage .d-jsh-wood {
+  stroke: var(--d-jsh-wood);
+  stroke-width: 8;
+}
+.d-stage .d-jsh-roll {
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-roll__end {
+  fill: rgb(255 255 255 / 0.55);
+  stroke: rgb(0 0 0 / 0.35);
+}
+.d-stage .d-jsh-pot {
+  fill: color-mix(in srgb, var(--foreground) 22%, var(--card));
+  stroke: none;
+}
+.d-stage .d-jsh-leaf {
+  fill: color-mix(in srgb, var(--s-mint) 80%, #123);
+  stroke: none;
+}
+.d-stage .d-jsh-plant {
+  transform-origin: 107px 382px;
+  animation: d-jsh-sway 4.4s ease-in-out infinite;
+}
+.d-stage .d-jsh-cord,
+.d-stage .d-jsh-string {
+  stroke: var(--d-jsh-ink);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-hang {
+  transform-origin: 894px -30px;
+  animation: d-jsh-sway 5s ease-in-out -1.5s infinite;
+}
+.d-stage .d-jsh-sign {
+  fill: var(--foreground);
+  stroke: none;
+}
+.d-stage .d-jsh-sign__text {
+  fill: var(--background);
+  stroke: none;
+  font: 650 25px var(--s-title);
+  text-anchor: middle;
+}
+.d-stage .d-jsh-plinth {
+  fill: color-mix(in srgb, var(--foreground) 14%, var(--card));
+  stroke: var(--d-jsh-ink);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-tag {
+  transform-origin: 774px 366px;
+  animation: d-jsh-sway 3.2s ease-in-out infinite;
+
+  text {
+    fill: var(--card-foreground);
+    stroke: none;
+    font: 700 19px var(--s-mono);
+    text-anchor: middle;
+  }
+}
+.d-stage .d-jsh-tag__card {
+  fill: var(--card);
+  stroke: var(--d-jsh-ink);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-tag__hole {
+  fill: none;
+  stroke: var(--d-jsh-ink);
+}
+@keyframes d-jsh-sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+// ---- the armchair
+.d-stage .d-jsh-face {
+  fill: color-mix(in srgb, var(--d-jsh-fab), #000 var(--d-jsh-shade));
+  stroke: color-mix(in srgb, var(--d-jsh-fab), #000 var(--d-jsh-shade));
+  stroke-width: 0.8;
+}
+.d-stage .d-jsh-seam {
+  fill: none;
+  stroke: color-mix(in srgb, var(--d-jsh-fab), #000 36%);
+  stroke-width: 1.6;
+}
+.d-stage .d-jsh-hull {
+  fill: none;
+  stroke: color-mix(in srgb, var(--d-jsh-fab), #000 58%);
+  stroke-width: 2.4;
+}
+.d-stage .d-jsh-leg {
+  stroke: var(--d-jsh-wood);
+  stroke-width: 10;
+}
+.d-stage .d-jsh-weave {
+  stroke: rgb(255 255 255 / 0.28);
+  stroke-width: 1.4;
+}
+.d-stage .d-jsh-stripe {
+  stroke: rgb(255 255 255 / 0.36);
+  stroke-width: 5;
+}
+.d-stage .d-jsh-spot {
+  fill: rgb(255 255 255 / 0.55);
+  stroke: none;
+}
+
+// ---- the screen
+.d-stage .d-jsh-stand {
+  border-bottom: u(10) solid #16191b;
+  border-radius: u(4);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - #{u(9)});
+    width: u(18);
+    background: #16191b;
+  }
+}
+.d-stage .d-jsh-screen {
+  z-index: 8;
+  background: var(--card);
+}
+.d-stage .d-jsh-show {
+  z-index: 10;
+
+  text {
+    fill: var(--card-foreground);
+    stroke: none;
+  }
+}
+.d-stage .d-jsh-name {
+  font: 650 27px var(--s-title);
+}
+.d-stage .d-jsh-show .d-jsh-ref {
+  fill: color-mix(in srgb, var(--card-foreground) 68%, var(--card));
+  font: 500 16px var(--s-sans);
+}
+.d-stage .d-jsh-price {
+  font: 700 34px var(--s-mono);
+  text-anchor: end;
+}
+.d-stage .d-jsh-new {
+  animation: d-jsh-rise calc(var(--beat) * 0.4) ease-out calc(var(--beat) * 0.12) backwards;
+}
+@keyframes d-jsh-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+.d-stage .d-jsh-disc {
+  fill: color-mix(in srgb, var(--foreground) 8%, var(--card));
+  stroke: var(--d-jsh-ink);
+  stroke-width: 2;
+
+  &--side {
+    fill: color-mix(in srgb, var(--foreground) 28%, var(--card));
+  }
+}
+.d-stage .d-jsh-ticks {
+  fill: none;
+  stroke: color-mix(in srgb, var(--foreground) 34%, transparent);
+  stroke-width: 9;
+  stroke-linecap: butt;
+  stroke-dasharray: 2 13;
+}
+.d-stage .d-jsh-arc {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 7;
+}
+.d-stage .d-jsh-knob {
+  fill: var(--primary);
+  stroke: var(--card);
+  stroke-width: 3;
+}
+.d-stage .d-jsh-deg {
+  transition: opacity 0.3s;
+
+  rect {
+    fill: color-mix(in srgb, var(--foreground) 9%, var(--card));
+    stroke: none;
+    transition: fill 0.3s;
+  }
+  text {
+    font: 650 19px var(--s-mono);
+    text-anchor: middle;
+  }
+  &.on rect {
+    fill: var(--primary);
+  }
+}
+.d-stage .d-jsh-show .d-jsh-deg.on text {
+  fill: var(--primary-foreground);
+}
+.d-stage .d-jsh-chair {
+  transition: opacity calc(var(--beat) * 0.5);
+
+  &--dim {
+    opacity: 0.3;
+  }
+}
+.d-stage .d-jsh-gone {
+  visibility: hidden;
+}
+.d-stage .d-jsh-home {
+  animation: d-jsh-home var(--beat) steps(1, end);
+}
+@keyframes d-jsh-home {
+  0%,
+  80% {
+    visibility: hidden;
+  }
+}
+.d-stage .d-jsh-zip {
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 3;
+  stroke-dasharray: 3 4;
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .d-jsh-held {
+  fill: color-mix(in srgb, var(--primary) 22%, transparent);
+  stroke: var(--primary);
+  stroke-width: 4.5;
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+    transition: opacity 0.2s calc(var(--beat) * 0.7);
+  }
+}
+// The front of the spreading fabric.
+.d-stage .d-jsh-edge {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 4;
+  opacity: 0;
+  animation: d-jsh-fade var(--beat) ease-in;
+}
+@keyframes d-jsh-fade {
+  from {
+    opacity: 0.9;
+  }
+}
+.d-stage .d-jsh-swatch {
+  stroke: rgb(0 0 0 / 0.3);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-pick {
+  transition: opacity calc(var(--beat) * 0.4);
+
+  &.off {
+    opacity: 0;
+  }
+}
+.d-stage .d-jsh-pick__ring {
+  fill: none;
+  stroke: var(--card-foreground);
+  stroke-width: 3.5;
+  opacity: 0;
+  transition: opacity 0.3s calc(var(--beat) * 0.3);
+
+  &.on {
+    opacity: 1;
+  }
+}
+.d-stage .d-jsh-pick__chip {
+  transition:
+    transform calc(var(--beat) * 0.6) $ease,
+    opacity 0.3s;
+
+  &.hover {
+    transform: scale(1.18);
+    transition-delay: calc(var(--beat) * 0.5);
+  }
+  &.empty {
+    opacity: 0.25;
+  }
+}
+.d-stage .d-jsh-loupe {
+  opacity: 0;
+  transition: opacity 0.25s;
+
+  &.on {
+    opacity: 1;
+    transition: opacity 0.35s calc(var(--beat) * 0.55);
+  }
+}
+.d-stage .d-jsh-lead {
+  stroke: var(--primary);
+  stroke-width: 3;
+  stroke-dasharray: 7 7;
+}
+.d-stage .d-jsh-loupe__rim {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 6;
+}
+.d-stage .d-jsh-show .d-jsh-matter {
+  font: 700 23px var(--s-title);
+  text-anchor: middle;
+}
+.d-stage .d-jsh-out {
+  opacity: 0;
+  transition: transform var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
+
+  &.on {
+    opacity: 1;
+  }
+  // On its way home, it gives way to the one in the chair, which the arm is in front of.
+  &.back {
+    transition:
+      transform var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1),
+      opacity 0.2s calc(var(--beat) * 0.8);
+  }
+  &.up {
+    filter: drop-shadow(0 16px 12px rgb(0 0 0 / 0.3));
+  }
+}
+
+// ---- the camera
+.d-stage .d-jsh-cam {
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(8);
+  border-radius: u(17);
+  background: #16191b;
+  color: #fff;
+  font: 600 u(16) / 1 var(--s-sans);
+  white-space: nowrap;
+}
+.d-stage .d-jsh-cam__lens {
+  width: u(14);
+  height: u(14);
+  box-sizing: border-box;
+  border: u(2) solid #fff;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--s-blue);
+}
+.d-stage .d-jsh-cam__dot {
+  width: u(9);
+  height: u(9);
+  border-radius: 50%;
+  corner-shape: round;
+  background: rgb(255 255 255 / 0.3);
+  transition: background-color 0.3s;
+
+  &.on {
+    background: var(--s-mint);
+    animation: d-jsh-blink 2.2s ease-in-out infinite;
+  }
+}
+@keyframes d-jsh-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+// ---- the hand with the bag: not one the camera follows
+.d-stage .d-jsh-bag {
+  z-index: 58;
+  overflow: visible;
+}
+.d-stage .d-jsh-swing {
+  transform-origin: 114px 62px;
+  animation: d-jsh-sway 3.6s ease-in-out -1s infinite;
+}
+.d-stage .d-jsh-handle {
+  stroke: var(--d-jsh-wood);
+  stroke-width: 5;
+}
+.d-stage .d-jsh-paper {
+  fill: color-mix(in srgb, #d9a878 85%, var(--card));
+  stroke: rgb(0 0 0 / 0.4);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-fold {
+  stroke: rgb(0 0 0 / 0.22);
+  stroke-width: 2;
+}
+.d-stage .d-jsh-sleeve {
+  stroke: var(--s-violet);
+  stroke-width: 40;
+}
+.d-stage .d-jsh-cuff {
+  stroke: color-mix(in srgb, var(--s-violet), #000 30%);
+  stroke-width: 42;
+  stroke-linecap: butt;
+}
+.d-stage .d-jsh-palm,
+.d-stage .d-jsh-finger,
+.d-stage .d-jsh-thumb {
+  stroke: #1d2225;
+}
+.d-stage .d-jsh-palm {
+  stroke-width: 30;
+}
+.d-stage .d-jsh-finger {
+  stroke-width: 9;
+}
+.d-stage .d-jsh-thumb {
+  stroke-width: 11;
+}
+
+// ---- the free hand
+.d-stage .d-jsh-hand svg {
+  animation: d-jsh-float 3.4s ease-in-out infinite;
+}
+@keyframes d-jsh-float {
+  50% {
+    translate: 0 -2%;
+  }
+}
+.body--dark .d-stage .d-jsh-hand {
+  .d-hand__palm {
+    fill: #56636c;
+  }
+  .d-hand__palm,
+  .d-hand__flesh {
+    stroke: #56636c;
+  }
+}
+.body--dark .d-stage :is(.d-jsh-palm, .d-jsh-finger, .d-jsh-thumb) {
+  stroke: #56636c;
+}
+.d-stage .d-jsh-wrist {
+  z-index: 61;
+  overflow: visible;
+}
+.d-stage .d-jsh-wrist__arc,
+.d-stage .d-jsh-wrist__tip {
+  stroke: var(--primary);
+  stroke-width: 7;
+}
+.d-stage .d-jsh-wrist__arc {
+  stroke-dasharray: 1;
+  animation: d-jsh-draw var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1);
+}
+.d-stage .d-jsh-wrist__tip {
+  animation: d-jsh-show var(--beat) steps(1, end);
+}
+@keyframes d-jsh-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes d-jsh-show {
+  from {
+    opacity: 0;
+  }
+}
+.d-stage .d-jsh-chip {
+  z-index: 61;
+  filter: drop-shadow(0 u(10) u(8) rgb(0 0 0 / 0.3));
+}
+
+// ---- where the hand takes hold
+.d-stage .d-jsh-ring {
+  z-index: 62;
+
+  i,
+  span {
+    position: absolute;
+    box-sizing: border-box;
+    width: u(66);
+    height: u(66);
+    margin: u(-33);
+    border-radius: 50%;
+    corner-shape: round;
+  }
+  i {
+    border: u(4) solid var(--primary);
+    transition:
+      transform calc(var(--beat) * 0.6) $ease,
+      background-color 0.3s;
+  }
+  span {
+    border: u(3) solid var(--primary);
+    opacity: 0;
+  }
+  &--got i {
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+    transform: scale(0.5);
+    transition-delay: calc(var(--beat) * 0.55);
+  }
+  &--got span {
+    animation: d-jsh-pulse var(--beat) ease-out calc(var(--beat) * 0.7);
+  }
+  &--drop i {
+    transform: scale(1.3);
+    opacity: 0;
+    transition:
+      transform calc(var(--beat) * 0.6) ease-out,
+      opacity calc(var(--beat) * 0.6);
+  }
+  &--drop span {
+    animation: d-jsh-pulse var(--beat) ease-out;
+  }
+}
+@keyframes d-jsh-pulse {
+  from {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+// A phone draws the middle of the stage: the few words are drawn larger.
+@media (max-width: 700px) {
+  .d-stage .d-jsh-name {
+    font-size: 30px;
+  }
+  .d-stage .d-jsh-show .d-jsh-ref {
+    font-size: 21px;
+  }
+  .d-stage .d-jsh-cam {
+    font-size: u(20);
+  }
+}

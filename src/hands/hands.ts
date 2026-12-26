@@ -8,6 +8,7 @@ import { createHandBus } from './bus.ts'
 import type { HandBus, HandEvent, HandHandler, HandHandlerOptions } from './bus.ts'
 import { defaultHandsConfig } from './config.ts'
 import type { HandsConfig } from './config.ts'
+import type { HandEventHandler, HandTrigger } from './events.ts'
 import { normalizeFrame } from './frame.ts'
 import { createRoles } from './roles.ts'
 import type { Roles } from './roles.ts'
@@ -39,7 +40,9 @@ export interface FinderState { active: boolean; x: number; y: number; two: boole
 export interface ViewState { mode: GestureMode; hold: number; pick: number }
 
 export interface HandsOptions {
-  /** Resolved config (`resolveHandsConfig(...)`), or a function read at every frame (live settings). Default: the defaults. */
+  /** Resolved config (`resolveHandsConfig(...)`), or a function read again as frames arrive (live settings). Default: the
+   *  defaults. Three values are read only once, at creation: `dominant` (set `hands.dominant` to change it), `graceMs` and,
+   *  for the choice of the main hand, `poses.minScore`. */
   config?: HandsConfig | (() => HandsConfig)
   /** The pointer the viewfinder drives (`createVirtualPointer(gestures)`, or `createAirPointer()` to act on the page); the `finder` recognizer and `view`'s L need it. */
   pointer?: VirtualPointer
@@ -57,6 +60,9 @@ export interface FinderUse { pointer?: VirtualPointer; screen?: () => { width: n
 export interface Hands {
   /** Feed one frame (from `attach(source)`, or by hand: a network message already turned into a frame). */
   push(frame: HandFrame): void
+  /** A known trigger gives a typed event (`e.detail`, and `e.x` / `e.y` when the gesture always has a place); `'*'` and
+   *  any other string give a `HandEvent`. */
+  on<K extends HandTrigger>(trigger: K, handler: HandEventHandler<K>, opts?: HandHandlerOptions): () => void
   on(trigger: string, handler: HandHandler, opts?: HandHandlerOptions): () => void
   /** Enable a recognizer; returns the function that disables it. Enabling twice replaces its settings. */
   use(name: 'view', opts?: ViewUse): () => void
@@ -346,7 +352,7 @@ export function createHands(options: HandsOptions = {}): Hands {
 
   const api: Hands = {
     push,
-    on: (trigger, handler, opts) => bus.on(trigger, handler, opts),
+    on: ((trigger: string, handler: HandHandler, opts?: HandHandlerOptions) => bus.on(trigger, handler, opts)) as Hands['on'],
     use(name: RecognizerName, opts?: ViewUse & WallUse & FinderUse): () => void {
       if (name === 'view') {
         dropAim(view)

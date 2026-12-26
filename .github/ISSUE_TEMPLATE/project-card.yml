@@ -1,0 +1,27 @@
+name: Project card
+description: Propose a project for the Community page
+title: "Project card: "
+labels: ["community"]
+body:
+  - type: textarea
+    id: card
+    attributes:
+      label: Card
+      description: The content of gesture-os.card.json.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: screens
+    attributes:
+      label: Screens
+      description: Drag the files of gesture-os.card/ here, 1 to 4.
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Permission
+      options:
+        - label: I own this project or have its owner's say, and the screens show demo data only
+          required: true

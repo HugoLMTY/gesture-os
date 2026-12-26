@@ -2,6 +2,7 @@
 import type { Home } from '../home/core.ts'
 import { withPage } from '../home/doc.ts'
 import type { Space } from './core.ts'
+import type { SpacePage } from './model.ts'
 
 /**
  * Keeps a space in step with a page of kind `space` of a home: the page's data, the proposals, which page is shown, the
@@ -16,7 +17,8 @@ import type { Space } from './core.ts'
  * refuses a proposal it calls `space.setPage(space.page)` so the rectangles kept since the drop are forgotten.
  */
 export function connectSpace(space: Space, home: Home, pageId: string): () => void {
-  const dataOf = (): unknown => home.doc.pages.find((p) => p.id === pageId)?.data
+  // the data is whatever the document holds: `setPage` cleans it (nothing there is an empty page)
+  const dataOf = () => home.doc.pages.find((p) => p.id === pageId)?.data as SpacePage
   const sync = () => {
     space.setPage(dataOf())
     space.setActive(home.pages.current === pageId)

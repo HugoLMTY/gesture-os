@@ -6,6 +6,7 @@ import {
   createLayoutCore, layoutKeepOut, LAYOUT_NAV_BINDINGS, ZONE_TOGGLE,
   type LayoutCore, type LayoutCoreOptions, type LayoutEvent, type LayoutPanels, type LayoutView, type ZoneView,
 } from '../src/layout/index.ts'
+import { createPanelsCore } from '../src/panels/index.ts'
 
 const it = (type: string, over: Record<string, unknown> = {}) => ({ type, icon: 'circle', label: type, ...over })
 
@@ -870,4 +871,31 @@ test('destroy unregisters everything and silences the layout', async () => {
   layout.refresh()
   clock.advance(5000)
   await Promise.resolve()
+})
+
+test('confirm: the confirming press tells subscribers the item is no longer armed, even when nothing else changes', () => {
+  const { layout, clock } = rig()
+  layout.on('reset:tap', () => true)
+  let drawn: boolean | undefined
+  layout.subscribe((v) => { drawn = item(v, 'right', 'reset').armed })
+  layout.emit('reset', 'tap')
+  assert.equal(drawn, true)
+  layout.emit('reset', 'tap')
+  assert.equal(drawn, false)
+  assert.equal(clock.pending(), 0)
+})
+
+test('keepOut: a panel item read back from a real panels controller does not recurse', () => {
+  let layout: LayoutCore | undefined
+  const panels = createPanelsCore({ autosave: false, keepOut: layoutKeepOut(() => layout) })
+  const win = panels.define({ id: 'layers', width: 220 })
+  panels.setHostBox({ width: 800, height: 600 })
+  panels.reportGeometry('layers', { width: 220, height: 100 })
+  layout = rig({}, { panels }).layout
+  layout.setZoneRect('right', { x: 0, y: 0, width: 60, height: 600 })
+  assert.doesNotThrow(() => panels.relayout())
+  assert.equal(item(layout.view(), 'right', 'layers').active, true)
+  assert.equal(win.rect.x >= 60, true, 'the window keeps off the rail')
+  assert.deepEqual(layout.keepOut({ width: 800, height: 600 }), [{ x: 0, y: 0, width: 60, height: 600 }])
+  assert.equal(item(layout.view(), 'right', 'layers').active, true, 'keepOut did not leave a stale view')
 })

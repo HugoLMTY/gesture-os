@@ -41,9 +41,26 @@ export function formatKey(key: string, opts: { mac?: boolean } = {}): string {
   return [...mods.map((m) => PC_NAMES[m.toLowerCase()] ?? m), keyName].join('+')
 }
 
+/**
+ * A captured pointer (`attach`) makes the capturing element the event's target: the element under the pointer, when it is
+ * inside that target, is the one meant. Any other event keeps its own target.
+ */
+function pointedAt(native: unknown): unknown {
+  const e = native as { target?: unknown; clientX?: unknown; clientY?: unknown } | null | undefined
+  const target = e?.target as {
+    contains?: (n: unknown) => boolean
+    getRootNode?: () => { elementFromPoint?: (x: number, y: number) => unknown }
+  } | null | undefined
+  if (typeof e?.clientX !== 'number' || typeof e.clientY !== 'number' || typeof target?.contains !== 'function') return target
+  try {
+    const under = target.getRootNode?.().elementFromPoint?.(e.clientX, e.clientY)
+    return under && target.contains(under) ? under : target
+  } catch { return target }
+}
+
 /** The target an element stands for: the nearest `[data-gos-target]` (its value is the type, `data-gos-id` the id). SSR-safe. */
 export function targetOfEvent(native: unknown): MenuTarget | null {
-  const el = (native as { target?: unknown } | null | undefined)?.target as
+  const el = pointedAt(native) as
     { closest?: (sel: string) => { getAttribute(name: string): string | null } | null } | null | undefined
   if (!el || typeof el.closest !== 'function') return null
   let hit: { getAttribute(name: string): string | null } | null = null

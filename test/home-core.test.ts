@@ -403,3 +403,69 @@ test('homeCommands: home.tile.close closes the opened tile, and is not taken wit
   off()
   home.destroy()
 })
+
+// ---- change
+
+/** Every event a renderer cares about, `change` included, in the order sent. */
+const trace = (home: ReturnType<typeof createHome>) => {
+  const log: string[] = []
+  for (const t of ['doc', 'view', 'embeds', 'opened'] as const) home.on(t, () => { log.push(t) })
+  home.on('change', (e) => { log.push(`change:${e.why}`) })
+  return { take: () => log.splice(0) }
+}
+
+test('change: once after each doc, view and opened, right after it', () => {
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null })
+  const t = trace(home)
+  home.openTile('a', 'w')
+  assert.deepEqual(t.take(), ['opened', 'change:opened'])
+  home.closeTile()
+  assert.deepEqual(t.take(), ['opened', 'change:opened'])
+  home.setLandscape(true)
+  assert.deepEqual(t.take(), ['view', 'change:view'])
+  home.pages.go('b')
+  assert.deepEqual(t.take(), ['view', 'change:view'])
+  home.setDoc({ v: 1, pages: [{ id: 'b', tiles: [tile('k', 1, 1)] }] })
+  assert.deepEqual(t.take(), ['doc', 'change:doc'])
+  home.setDoc(home.doc)
+  home.setLandscape(true)
+  home.propose(home.doc)
+  home.activate('b', 'k')
+  assert.deepEqual(t.take(), [])                       // nothing happened to what is drawn
+  home.destroy()
+})
+
+test('change: once after each embeds, and for each of several causes of one call', () => {
+  const apps = createApps()
+  apps.register(probeApp('clock').def)
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null })
+  const t = trace(home)
+  home.setApps(apps)
+  assert.deepEqual(t.take(), ['embeds', 'change:embeds'])
+  home.openTile('a', 'w')
+  t.take()
+  home.setDoc({ v: 1, pages: [{ id: 'b', tiles: [] }] })   // the page of the opened tile and the app page both go
+  const log = t.take()
+  const causes = log.filter((x) => !x.startsWith('change:'))
+  assert.deepEqual([...causes].sort(), ['doc', 'embeds', 'opened', 'view'])
+  assert.deepEqual(log, causes.flatMap((c) => [c, `change:${c}`]))
+  home.destroy()
+})
+
+test('change: a throwing listener does not stop it, and nothing comes after destroy', () => {
+  const home = createHome({ doc: raw(), rules: rules(), tileIdleMs: null })
+  const t = trace(home)
+  home.on('view', () => { throw new Error('boom') })
+  home.pages.go('b')
+  assert.deepEqual(t.take(), ['view', 'change:view'])
+  home.pages.go('a')
+  home.openTile('a', 'w')
+  t.take()
+  home.destroy()
+  assert.deepEqual(t.take(), ['opened', 'change:opened'])   // the opened tile closing is part of `destroy()`
+  home.setDoc({ v: 1, pages: [] })
+  home.setLandscape(true)
+  home.openTile('a', 'w')
+  home.on('change', () => { throw new Error('never') })()
+  assert.deepEqual(t.take(), [])
+})

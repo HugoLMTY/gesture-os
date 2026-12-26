@@ -3,7 +3,7 @@
 // sharing the handlers registered on the field. No DOM, no clock of its own, no timers of its own.
 import { createGestures } from './gestures.ts'
 import type { Gestures, GesturesOptions } from './gestures.ts'
-import type { Button, GestureType, Handler, HandlerOptions, Mods, PointerKind, PressConfig } from './types.ts'
+import type { Button, GestureEvent, GestureType, Handler, HandlerOptions, HandlerResult, Mods, PointerKind, PressConfig } from './types.ts'
 import { createVirtualPointer } from './virtual.ts'
 import type { VirtualPointer } from './virtual.ts'
 
@@ -33,9 +33,19 @@ export interface FieldPointer {
   /** The cursor is on the surface (always true without `map`). */
   readonly inside: boolean
 }
+/** A `GestureEvent` as a field's cursors send it: it always says who acts, and its target is what `targetAt` gave at the
+ *  press (`null`: nothing there, or no `targetAt`). A press fed by hand into `gesturesOf(actor)` carries whatever it was
+ *  given as target. */
+export interface FieldEvent<T = unknown> extends GestureEvent {
+  target: T | null
+  actor: string
+}
+/** A handler registered with `field.on`. A plain `Handler` is one too. */
+export type FieldHandler<T = unknown> = (e: FieldEvent<T>) => HandlerResult
+
 export interface PointerField<T = unknown> {
   /** Register on every instance, present and future. The returned function unregisters everywhere. */
-  on(type: GestureType, handler: Handler, opts?: HandlerOptions): () => void
+  on(type: GestureType, handler: FieldHandler<T>, opts?: HandlerOptions): () => void
   /** Move an actor's cursor, creating it on first contact. While up it only updates the position. */
   move(actor: string, x: number, y: number): void
   /** Press at the actor's current position (0, 0 for an actor that never moved). Ignored while already down or
@@ -47,9 +57,9 @@ export interface PointerField<T = unknown> {
   cancel(actor?: string): void
   /** Set the whole field: the listed cursors are created or moved, the absent ones are removed (their press, if
    *  any, is cancelled). `down` is the state of the actor's button, safe to repeat at every frame: a press opens
-   *  when it goes from false to true and the cursor is on the surface, and `false` releases. A press that ended
-   *  on its own (the cursor left the surface, `cancel()`, an escape) is not opened again while the button stays
-   *  down. `down` omitted leaves the button alone. */
+   *  when it goes from false to true and the cursor is on the surface; `false` or omitted releases, so keep
+   *  sending `down: true` to stay pressed. A press that ended on its own (the cursor left the surface,
+   *  `cancel()`, an escape) is not opened again while the button stays down. */
   sync(cursors: readonly { actor: string; x: number; y: number; down?: boolean }[]): void
   /** Take an actor away: its press is cancelled (reason 'api'), its instance destroyed. */
   remove(actor: string): void
@@ -125,9 +135,10 @@ export function createPointerField<T = unknown>(o: PointerFieldOptions<T> = {}):
   const api: PointerField<T> = {
     on(type, handler, opts) {
       if (destroyed) return () => {}
-      const reg: Reg = { type, handler, opts, offs: new Map() }
+      // every event of a cursor's instance has the actor and the target of `FieldEvent`
+      const reg: Reg = { type, handler: handler as Handler, opts, offs: new Map() }
       regs.push(reg)
-      for (const c of cursors.values()) reg.offs.set(c.actor, c.gestures.on(type, handler, opts))
+      for (const c of cursors.values()) reg.offs.set(c.actor, c.gestures.on(type, reg.handler, opts))
       return () => {
         const i = regs.indexOf(reg)
         if (i < 0) return
@@ -168,7 +179,7 @@ export function createPointerField<T = unknown>(o: PointerFieldOptions<T> = {}):
           // Only the button going down opens a press: a list repeated at every frame must not reopen one that
           // GestureOS ended (leave, cancel, escape) while the button is still held.
           if (!c.button) { c.button = true; if (c.inside) c.pointer.down() }
-        } else if (s.down === false) {
+        } else {
           c.button = false
           c.pointer.up()
         }

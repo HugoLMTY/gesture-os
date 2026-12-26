@@ -107,3 +107,51 @@ test('marqueeTakes: inside vs crossing', () => {
   assert.equal(marqueeTakes(marquee({ x0: 0, y0: 0, x: 100, y: 100 }), half), false)
   assert.equal(marqueeTakes(marquee({ x0: 100, y0: 0, x: 0, y: 100 }), half), true)
 })
+
+test('the result carries x, y, width, height and the old edges, and they agree', () => {
+  for (const p of [right, left, { x0: 50, y0: 40, x: -10, y: 5 }]) {
+    const m = marquee(p)
+    assert.equal(m.x, m.left)
+    assert.equal(m.y, m.top)
+    assert.equal(m.x + m.width, m.right)
+    assert.equal(m.y + m.height, m.bottom)
+  }
+  const m = marquee(left)
+  assert.deepEqual([m.x, m.y, m.width, m.height], [10, 10, 40, 30])
+})
+
+test('both rectangle shapes, and a DOMRect-like object, give the same answers', () => {
+  type Sides = [number, number, number, number]
+  const asRect = ([x, y, w, h]: Sides) => ({ x, y, width: w, height: h })
+  const asBox = ([x, y, w, h]: Sides) => ({ left: x, top: y, right: x + w, bottom: y + h })
+  // Like a DOMRect: both sets, as getters on the prototype.
+  class Dom {
+    x: number; y: number; width: number; height: number
+    constructor([x, y, w, h]: Sides) { this.x = x; this.y = y; this.width = w; this.height = h }
+    get left() { return this.x }
+    get top() { return this.y }
+    get right() { return this.x + this.width }
+    get bottom() { return this.y + this.height }
+  }
+  const shapes = [asRect, asBox, (s: Sides) => new Dom(s)]
+  const outer: Sides = [0, 0, 100, 100]
+  const others: Sides[] = [[10, 10, 10, 10], [0, 0, 100, 100], [50, 50, 100, 100], [100, 100, 10, 10], [101, 0, 10, 10], [-20, -20, 10, 10]]
+  for (const other of others) {
+    const contains = rectContains(asBox(outer), asBox(other))
+    const intersects = rectIntersects(asBox(outer), asBox(other))
+    for (const a of shapes) {
+      for (const b of shapes) {
+        assert.equal(rectContains(a(outer), b(other)), contains, `contains ${other}`)
+        assert.equal(rectIntersects(a(outer), b(other)), intersects, `intersects ${other}`)
+        assert.equal(marqueeTakes({ ...asRect(outer), crossing: false }, b(other)), contains)
+        assert.equal(marqueeTakes({ ...asBox(outer), crossing: true }, b(other)), intersects)
+      }
+    }
+  }
+})
+
+test('a rectangle with a negative size covers the same area; when both sets are there the edges are read', () => {
+  assert.equal(rectContains({ x: 100, y: 100, width: -100, height: -100 }, { x: 10, y: 10, width: 5, height: 5 }), true)
+  const both = { x: 500, y: 500, width: 1, height: 1, left: 0, top: 0, right: 20, bottom: 20 }
+  assert.equal(rectIntersects(both, { x: 10, y: 10, width: 5, height: 5 }), true)
+})

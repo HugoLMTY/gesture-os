@@ -32,46 +32,93 @@ The geometry is pure and runs on a server too, so the layout a client sends can 
 
 ## Quick start
 
+<!-- example: grid/minimal -->
 ```ts
-import { createGrid, type GridTile, type GridLimits } from 'gesture-os/grid'
+import { createGrid, type GridTile } from 'gesture-os/grid'
 
 let tiles: GridTile[] = [
-  { id: 'clock', col: 0, row: 0, width: 2, height: 1 },
-  { id: 'weather', col: 2, row: 0, width: 2, height: 2 },
-  { id: 'music', col: 0, row: 1, width: 2, height: 2 },
+  { id: 'clock', col: 0, row: 0, width: 2, height: 2 },
+  { id: 'music', col: 2, row: 0, width: 4, height: 2 },
 ]
 
-const limits: GridLimits = {
-  columns: 4,
-  rows: 12,
-  sizeOf: (id) => ({ min: { w: 1, h: 1 }, max: { w: 4, h: 4 } }),   // sizes in cells: { w, h }
-}
+const grid = createGrid({ limits: { columns: 6, rows: 8 }, tiles })
+grid.setHost(board)                                     // its size gives the cells theirs
 
-const grid = createGrid({ limits, tiles, cells: 'square' })
-grid.setHost(document.querySelector('#board')!)
+for (const t of tiles) grid.mount({ id: t.id, root: nodeOf(t.id) })   // add grip and resize for handles
 
-for (const t of tiles) {
-  const el = document.querySelector<HTMLElement>(`[data-tile="${t.id}"]`)!
-  grid.mount({ id: t.id, root: el, grip: el.querySelector('.grip')!, resize: el.querySelector('.corner')! })
-}
-
+// the grid computes, you place the tiles
 const render = (plan: readonly GridTile[]) => {
   for (const t of plan) {
-    const box = grid.box(t)                                         // { x, y, width, height } in host px
+    const box = grid.box(t)                             // px in the host, null until it is measured
     if (!box) continue
-    Object.assign(document.querySelector<HTMLElement>(`[data-tile="${t.id}"]`)!.style, {
+    Object.assign(nodeOf(t.id).style, {
       transform: `translate(${box.x}px, ${box.y}px)`, width: `${box.width}px`, height: `${box.height}px`,
     })
   }
 }
+grid.on('metrics', () => render(tiles))                 // the host was measured or resized
+grid.on('preview', (plan) => render(plan ?? tiles))     // while dragging: where everything would land
 
-grid.on('metrics', () => render(tiles))                            // the host was measured or resized
-grid.on('preview', (plan) => render(plan ?? tiles))                // live: where everything would land
-grid.on('commit', ({ tiles: next }) => { tiles = next; grid.setTiles(next); render(next); save(next) })
-grid.on('refused', ({ id, reason, fresh }) => fresh && flash(id, reason))
-grid.on('select', ({ id, double }) => (double ? openSettings(id) : focus(id)))
-grid.on('cell', ({ col, row }) => openPicker(col, row))           // a tap on an empty cell
+grid.on('commit', ({ tiles: next }) => {                // controlled: nothing changes until you give it back
+  tiles = next
+  grid.setTiles(next)
+  render(next)
+  save(next)
+})
 ```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { createGrid, type GridTile, type GridTrack } from 'gesture-os/grid'
+import { MGridView } from 'mastok/home'
+
+const limits = { columns: 6, rows: 8 }
+const tiles = shallowRef<GridTile[]>([
+  { id: 'clock', col: 0, row: 0, width: 2, height: 2 },
+  { id: 'music', col: 2, row: 0, width: 4, height: 2 },
+])
+const preview = shallowRef<GridTile[] | null>(null)     // where everything would land
+const held = shallowRef<GridTrack | null>(null)         // the tile under the pointer
+
+const grid = createGrid({ limits, tiles: tiles.value })
+grid.on('preview', (plan) => { preview.value = plan })
+grid.on('track', (track) => { held.value = track })
+grid.on('commit', ({ tiles: next }) => {
+  tiles.value = next
+  grid.setTiles(next)
+})
+
+const board = useTemplateRef('board')
+onMounted(() => {
+  grid.setHost(board.value)
+  grid.setGap(8)                                        // the same gap as MGridView
+  // MGridView draws the tiles and their handles, the grid reads the pointer on them
+  for (const el of board.value!.querySelectorAll<HTMLElement>('[data-mhm-tile]')) {
+    grid.mount({
+      id: el.dataset.mhmTile!,
+      root: el,
+      grip: el.querySelector<HTMLElement>('[data-mhm-grip]')!,
+      resize: el.querySelector<HTMLElement>('[data-mhm-resize]')!,
+    })
+  }
+})
+onUnmounted(() => grid.destroy())
+</script>
+
+<template>
+  <div ref="board" style="height: 480px">
+    <MGridView :tiles="preview ?? tiles" :limits="limits" gap="8px" edit :held="held">
+      <template #tile="{ tile }">{{ tile.id }}</template>
+    </MGridView>
+  </div>
+</template>
+```
+
+</details>
+<!-- /example -->
 
 ```css
 #board { position: relative }

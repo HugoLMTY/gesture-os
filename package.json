@@ -131,13 +131,15 @@
     "skill",
     "docs",
     "!docs/media",
+    "!docs/examples",
     "README.md",
     "virtual.d.ts",
     "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json",
+    "docs:examples": "node scripts/docs-examples/sync.mjs",
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build"
   },

@@ -2,11 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import type { Api, ModuleDoc, SymbolNotes, Text } from './contract.ts'
+import type { Api, Example, ModuleDoc, SymbolNotes, Text } from './contract.ts'
+import { strip } from './strip.ts'
 
 const apiFile = new URL('../generated/api.json', import.meta.url)
 const folder = new URL('./modules/', import.meta.url)
 const guides = new URL('../../../docs/', import.meta.url)
+const examples = new URL('examples/', guides)
 
 const skip = existsSync(apiFile) ? false : 'src/generated/api.json is missing: run `node scripts/api.mjs` first'
 
@@ -52,6 +54,16 @@ function checkImports(code: string, where: string) {
   }
 }
 
+/** A hand-written example, or the file it names, with its Mastok variant: every `gesture-os` import is checked. */
+function checkExample(example: Example, where: string) {
+  if (example.file === undefined) return checkImports(example.code, where)
+  const ts = new URL(`${example.file}.ts`, examples)
+  assert.ok(existsSync(ts), `${where}: no docs/examples/${example.file}.ts`)
+  checkImports(strip(readFileSync(ts, 'utf8'), 'ts')!, where)
+  const vue = new URL(`${example.file}.mastok.vue`, examples)
+  if (existsSync(vue)) checkImports(strip(readFileSync(vue, 'utf8'), 'vue')!, `${where} (Mastok)`)
+}
+
 test('each module file has its own id', { skip }, async () => {
   const ids = new Set<string>()
   for (const file of files) {
@@ -72,7 +84,7 @@ for (const file of files) {
 
     checkTexts(doc, file)
     checkGuide(doc.guide, file)
-    if (doc.example) checkImports(doc.example.code, `${file} example`)
+    if (doc.example) checkExample(doc.example, `${file} example`)
     for (const name of doc.featured) known(name, 'featured')
 
     const grouped = new Set<string>()
@@ -93,7 +105,7 @@ for (const file of files) {
     for (const [name, note] of Object.entries(notes)) {
       known(name, 'notes')
       checkGuide(note.guide, `note ${name}`)
-      for (const example of note.examples ?? []) checkImports(example.code, `note ${name}`)
+      for (const example of note.examples ?? []) checkExample(example, `note ${name}`)
       for (const related of note.related ?? []) assert.ok(everyName.has(related), `note ${name}: no symbol ${related}`)
     }
 

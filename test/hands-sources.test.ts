@@ -283,3 +283,50 @@ test('hands : attach follows a source and cancels what is in progress when it go
   src.push(frame(900, [{ x: 0.5, y: 0.5, shape: OPEN, side: 'right' }]))
   assert.equal(hands.pose('hand'), null, 'detached: nothing arrives after the stop')
 })
+
+// ---- a detector made for flipped pictures says so, and every source that reads pictures keeps its labels
+
+const flippedDetector = () => createMediaPipeDetector({ flipped: true, load: async () => TASKS })
+
+test('handedness : a detector made with `flipped` keeps its labels through the camera source', async () => {
+  const video = { srcObject: null as unknown, muted: false, playsInline: false, videoWidth: 640, videoHeight: 480, readyState: 4, currentTime: 0, play: async () => {} }
+  let fire: () => void = () => {}
+  const cam = createCameraSource({
+    detector: flippedDetector(),
+    env: {
+      getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      createVideo: () => video,
+      schedule: (_v, fn) => { fire = fn; return () => {} },
+      now: () => 100,
+    },
+  })
+  const got: HandFrame[] = []
+  cam.onFrame((f) => got.push(f))
+  await cam.start()
+  video.currentTime = 1
+  fire()
+  await until(() => got.length === 1, 'a frame')
+  assert.equal(got[0]!.hands[0]!.handedness, 'left')
+  cam.stop()
+})
+
+test('handedness : a detector made with `flipped` keeps its labels through the MJPEG source', async () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9])
+  const chunk = new Uint8Array([...partHead(jpeg.length), ...jpeg])
+  let sent = false
+  const src = createMjpegSource({
+    url: 'http://cam/stream', detector: flippedDetector(),
+    env: {
+      fetch: async () => ({ ok: true, status: 200, body: { getReader: () => ({ read: async () => (sent ? new Promise<never>(() => {}) : ((sent = true), { value: chunk, done: false })) }) } }),
+      decode: async () => ({ width: 320, height: 240 }),
+      wait: async () => {},
+      now: () => 50,
+    },
+  })
+  const got: HandFrame[] = []
+  src.onFrame((f) => got.push(f))
+  await src.start()
+  await until(() => got.length === 1, 'a frame from the stream')
+  assert.equal(got[0]!.hands[0]!.handedness, 'left')
+  src.stop()
+})

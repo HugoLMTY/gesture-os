@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SPACE_PROFILES, createSpace, hasOwnLayout, layoutOf, resolveSpaceProfile, sanitizeSpace } from '../src/space/index.ts'
+import { SPACE_PROFILES, createSpace, nearestAnchor, hasOwnLayout, layoutOf, resolveSpaceProfile, sanitizeSpace } from '../src/space/index.ts'
 import type { Space, SpaceEvents, SpacePage } from '../src/space/index.ts'
 import { control, ids, page, win, zone } from './space-fixtures.ts'
 
@@ -1006,4 +1006,22 @@ test('a resize grab or a detach grab that has not moved proposes nothing', () =>
   z.move({ x: 30, y: 110 })
   assert.equal(z.drop(), false)
   assert.equal(w.of('commit').length, 0)
+})
+
+test('pin on a maximised window anchors its restored rectangle, not the maximised one, and it stays maximised', () => {
+  for (const profile of ['desktop', 'phone'] as const) {
+    const base = page([win('a', { at: at(120, 90) })])
+    const { space, w } = make({ ...base, layouts: { [profile]: base.elements } }, { profile })
+    const before = { ...space.resolved.elements[0]!.rect }
+    assert.equal(space.max('a', true), true)
+    apply(space, w)
+    assert.equal(space.pin('a', 'view'), true, profile)
+    const pinned = apply(space, w).page.layouts![profile]![0] as any
+    assert.equal(pinned.max, true)
+    assert.equal(pinned.at.to, 'view')
+    assert.equal(space.max('a', false), true)
+    apply(space, w)
+    if (profile === 'desktop') assert.deepEqual({ ...space.resolved.elements[0]!.rect }, before)
+    else assert.deepEqual(pinned.at, nearestAnchor({ x: 120, y: 90, width: pinned.width, height: pinned.height }, view, 'view'))
+  }
 })

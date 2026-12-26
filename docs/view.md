@@ -118,6 +118,10 @@ const nav = createViewNav(canvas, camera, {
 
 `pivot` applies to rotation, the wheel and Safari's rotation; a pan still holds the point pressed.
 
+Without a `pivot`, a rotation turns about the point returned by `anchor` only when it is no further from the camera
+than three times the distance to the target. Past that (the ground near the horizon, say) it turns about the target, so
+the scene stays in view. Pan and zoom hold the point whatever its distance.
+
 ### Keeping a press for your app
 
 When a drag on an object must move the object, not the view. `allow` vetoes a gesture before it starts; `cancel` takes back
@@ -424,7 +428,7 @@ addEventListener('pagehide', () => write('view.pose', scene3d.pose()))   // the 
 | `pose()` | The camera now: `{ pos, target }`. |
 | `setPose(pose)` | Put it there at once; `ray` must see the new pose right away. |
 | `ray(x, y)` | `{ origin, dir }` under a client point, `dir` a unit vector. |
-| `anchor(x, y)` | The point a gesture holds: the surface, or a sensible point in the void. |
+| `anchor(x, y)` | The point a gesture holds: the surface, or a sensible point in the void. A rotation ignores one more than three times as far as the target. |
 | `stop?()` | Stop your own camera animation; called when a gesture takes the camera. |
 
 | Option | Default | Meaning |

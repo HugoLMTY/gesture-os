@@ -469,6 +469,15 @@ export function createSpace(o: SpaceOptions = {}): Space {
   const placed = (id: string): SpacePlaced | undefined => resolved.elements.find((p) => p.id === id)
   const free = (): boolean => profile.windows === 'free' || hasOwnLayout(page, profile.id)
 
+  /** The rectangle of the element as it is when nothing fills the view with it: its own, also for a window that is maximised
+   *  or in front of a stack (which `resolved` shows as the whole view). */
+  const restoredRect = (p: SpacePlaced): Rect => {
+    if (p.element.kind !== 'window' || (p.element.max !== true && profile.windows !== 'stack')) return p.rect
+    const restored = withMax(shownPage(), p.id, false, ownList())
+    const r = resolve(restored, view, { ...profile, windows: 'free' }, { sizes: measured, rules: eff, rects: liveRects(), insets: insetsRaw })
+    return r.elements.find((q) => q.id === p.id)?.rect ?? p.rect
+  }
+
   /** Brings `resolved` and `budget` up to date; tells what changed; keeps the embeds in step. */
   function refresh(force = false): void {
     const next = compute()
@@ -1267,7 +1276,7 @@ export function createSpace(o: SpaceOptions = {}): Space {
       if (!settleHidden(what, p)) return false
       if (!free()) { refuse(what, id, 'profile'); return false }
       if (holdsBy.has(id)) { refuse(what, id, 'busy'); return false }
-      const next = withPin(page, id, to, p.rect, view, ownList())
+      const next = withPin(page, id, to, restoredRect(p), view, ownList())
       if (next === page) return false
       commit(next, 'pin', id)
       return true

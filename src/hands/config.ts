@@ -3,7 +3,7 @@
 // classifier and of the two recognizers is here: they were guesses, to be tuned in front of the screen.
 import type { Dominant } from './types.ts'
 
-/** The shared pose classifier (`classifyHand`). Ratios are wrist-to-tip over wrist-to-PIP of a finger, sizes are in hand sizes. */
+/** The shared pose classifier (`classifyPose`). Ratios are wrist-to-tip over wrist-to-PIP of a finger, sizes are in hand sizes. */
 export interface PoseConfig {
   extended: number      // 1.25: a finger whose ratio is at least this is out (an extended finger gives 1.5 to 1.9)
   folded: number        // 1.05: at most this is folded (folded gives 0.6 to 0.95); between the two it is undecided

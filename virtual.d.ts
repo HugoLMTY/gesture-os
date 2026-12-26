@@ -28,6 +28,8 @@ declare module 'virtual:gesture-os-config' {
     pages?: unknown
     /** Read by the hands layer: `resolveHandsConfig(config.hands, …)`. */
     hands?: unknown
+    /** Read by the view layer: `resolveViewConfig(config, …)`. */
+    view?: unknown
   }
   export default config
 }

@@ -118,11 +118,26 @@ test('configureServer watches the path and reloads when the file is added or rem
 
 test('panels in the config file: no warning, passed through the virtual module', () => {
   const root = mkdtempSync(join(tmpdir(), 'gesture-os-'))
-  writeFileSync(join(root, 'gesture-os.config.json'), JSON.stringify({ panels: { a: 1 } }))
+  writeFileSync(join(root, 'gesture-os.config.json'), JSON.stringify({ panels: { snapPx: 1 } }))
   const plugin = gestureOS()
   plugin.configResolved({ root })
   const warnings: string[] = []
   const out = plugin.load.call({ warn: (m: string) => warnings.push(m) }, '\0virtual:gesture-os-config')
   assert.deepEqual(warnings, [])
-  assert.equal(out, 'export default {"panels":{"a":1}}')
+  assert.equal(out, 'export default {"panels":{"snapPx":1}}')
 })
+
+test('the plugin warns about a typo inside a block section', () => {
+  const s = setup(JSON.stringify({ hands: { dominnant: 'left' }, view: { dragg: 'pan' } }))
+  try {
+    s.load()
+    assert.equal(s.warnings.length, 2)
+    assert.match(s.warnings.join('\n'), /hands\.dominnant/)
+    assert.match(s.warnings.join('\n'), /view\.dragg/)
+  } finally { s.done() }
+})
+
+// Checked by `npm run typecheck`: the virtual module declares every section, `view` included.
+type VirtualConfig = (typeof import('virtual:gesture-os-config'))['default']
+const declared: (keyof VirtualConfig)[] = ['press', 'marquee', 'bindings', 'panels', 'grid', 'pages', 'hands', 'view']
+test('virtual.d.ts declares every top-level section', () => assert.equal(declared.length, 8))

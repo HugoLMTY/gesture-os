@@ -208,8 +208,11 @@ hands.dominant = 'right'                             // 'auto' (default) | 'left
 
 hands.on('offhand:fist', () => { lightsOff(); return true })     // the other hand
 
-const main = hands.pose('hand')                      // null when no hand holds the role
-if (main) show(`${main.pose} (${Math.round(main.score * 100)} %) for ${Math.round(main.since)} ms`)
+hands.attach(camera)
+camera.onFrame(() => {                               // after `attach`, so the poses are up to date
+  const main = hands.pose('hand')                    // null when no hand holds the role
+  show(main ? `${main.pose} (${Math.round(main.score * 100)} %) for ${Math.round(main.since)} ms` : 'no hand')
+})
 ```
 <!-- /example -->
 
@@ -223,7 +226,7 @@ if (main) show(`${main.pose} (${Math.round(main.score * 100)} %) for ${Math.roun
 
 <!-- example: hands/view -->
 ```ts
-hands.use('view', { modes: ['rotate', 'zoom', 'explode'] })     // omit `modes` for all, aiming included
+hands.use('view', { modes: ['rotate', 'zoom', 'explode', 'reset'] })     // omit `modes` for all, aiming included
 
 let at = { dx: 0, dy: 0 }
 hands.on('hand:pinchDrag', (e) => {
@@ -243,7 +246,7 @@ hands.on('hands:spread', (e) => {                     // two open hands moving a
   if (e.phase === 'move') scene.explode(e.detail.ds)
   return true
 })
-hands.on('hands:still', () => { scene.recenter(); return true })
+hands.on('hands:still', () => { scene.recenter(); return true })   // two open hands held still ('reset' mode)
 ```
 <!-- /example -->
 
@@ -694,7 +697,7 @@ the side.
 | `x`, `y` | `grab` | Travel of the grip's middle. |
 | `x`, `y` | events with a position | The position, 0..1, y up. |
 | `distance` | `spread` | Change of the gap. |
-| `ratio` | `threeDrag` | Zoom ratio, 1 at the start. |
+| `ratio` | `threeDrag` | Zoom ratio, 1 at the start. Its `x` and `y` stay 0: bind it with `map: 'ratio'`. |
 | `scale`, `turn` | `grab` | Gap ratio; radians. |
 | `offset`, `steps` | `wall`'s drags | Pages; volume steps summed. |
 | `at` | `dial` | Lever position, moves only: bind it to a command, not a value. |
@@ -835,7 +838,7 @@ Full signatures: [the API page](https://gesture-os.com/docs/#/hands).
 - `dominant`, `graceMs` and the roles' `poses.minScore` are read once: later, set `hands.dominant`.
 - `createHands` does not read `mediapipe`: pass it to the detector.
 - `attach` does not start a source, and `destroy()` does not stop one.
-- `flipped` is read from the source's options, not from the detector's.
+- The camera and MJPEG sources take `flipped` from their own options, else from the detector's.
 - A handler that throws is logged and skipped.
 - Pictures never leave the page; only points travel.
 

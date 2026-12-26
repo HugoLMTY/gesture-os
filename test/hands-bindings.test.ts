@@ -207,3 +207,12 @@ test('catch-all on the bus: priority order with exact handlers, single taker, a 
   r.hands.bus.emit(ev('start')); r.hands.bus.emit(ev('move')); r.hands.bus.emit(ev('end'))
   assert.deepEqual(log, ['any:hand:pinchDrag:start', 'exact:start', 'exact:move', 'exact:end'], 'the owner (exact) gets the rest, the others none')
 })
+
+test('handMeasures: a threeDrag carries only its ratio; x and y are 0 at every phase', () => {
+  const mk = (phase: 'start' | 'move', detail: HandEvent['detail']): HandEvent =>
+    ({ trigger: 'hand:threeDrag', role: 'hand', gesture: 'threeDrag', hand: 'right', hands: ['right'], t: 0, detail, data: {}, phase })
+  const s = { steps: 0 }
+  const start = handMeasures(mk('start', {}), s)
+  assert.deepEqual([start.x, start.y, start.ratio], [0, 0, 1])
+  assert.deepEqual(handMeasures(mk('move', { ratio: 1.4 }), s), { x: 0, y: 0, ratio: 1.4 })
+})

@@ -21,6 +21,7 @@ export default defineDemo({
       <div class="kit-bar">
         <button type="button" data-act="grab">${s.t('Two pinches', 'Deux pincements')}</button>
         <button type="button" data-act="spread">${s.t('Spread two hands', 'Écarter les mains')}</button>
+        <button type="button" data-act="still">${s.t('Two hands held still', 'Deux mains immobiles')}</button>
       </div>
     </div>`,
   css: `${KIT_CSS} ${HAND_CSS}
@@ -37,6 +38,7 @@ export default defineDemo({
     const hand = mouseHand(s, (f) => hands.push(f))
     onAct(s.root, 'grab', () => hand.play(2000, (u) => two(0.15 + 0.2 * Math.max(0, u - 0.3), 'pinch', 0.15 * Math.max(0, u - 0.3))))
     onAct(s.root, 'spread', () => hand.play(2000, (u) => two(0.12 + 0.3 * Math.max(0, u - 0.3), 'open')))
+    onAct(s.root, 'still', () => hand.play(2500, () => two(0.2, 'open')))
     const model = find(s.root, '.model')
     const log = find(s.root, '[data-log]')
     let angle = 0

@@ -31,7 +31,8 @@ export interface ViewCamera {
   /** The ray under a point of the window (client coordinates); `dir` is a unit vector. */
   ray(x: number, y: number): { origin: V3; dir: V3 }
   /** The scene point a gesture holds when it starts at (x, y): the surface under it, or a sensible point when there is
-   *  none (the last depth, the content's bubble: see `pivotInBubble`, `rayAtDepth`). */
+   *  none (the last depth, the content's bubble: see `pivotInBubble`, `rayAtDepth`). A rotation does not turn about one
+   *  farther than three times the camera-to-target distance: it turns about the target then. */
   anchor(x: number, y: number): V3
   /** Stop the app's own camera animation, if it has one (a gesture takes the camera from where it is). */
   stop?(): void
@@ -114,6 +115,8 @@ interface PinG { kind: 'pin'; ids: [number, number]; mode: 'pin' | 'zoom-pan'; s
 type Gesture = DragG | PinG
 
 const isTouch = (t: string) => t === 'touch'
+/** An orbit does not turn about a point farther from the camera than this many times the camera-to-target distance. */
+const MAX_PIVOT = 3
 const TAU = Math.PI * 2
 
 export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNavOptions = {}): ViewNav {
@@ -159,6 +162,12 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     put({ pos: p.pos, target: axisTarget(p.pos, fwdOf(p), at) })
   }
   const fixedPivot = () => opts.pivot?.() ?? null
+  /** The point an orbit turns about: the one under the pointer, or the target when that one is far behind what is looked
+   *  at (the ground near the horizon), which would swing the whole scene out of view. */
+  function orbitPoint(at: V3): V3 {
+    const p = camera.pose()
+    return length(sub(at, p.pos)) > MAX_PIVOT * length(sub(p.target, p.pos)) ? p.target : at
+  }
 
   // ---- one pointer (or the centre of three fingers) ----
   function actionOf(p: Ptr, c: ViewConfig): DragAction {
@@ -173,7 +182,8 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     stopAnim()
     camera.stop?.()
     const fixed = action === 'rotate' ? fixedPivot() : null
-    const anchor = camera.anchor(x0, y0)
+    const under = camera.anchor(x0, y0)
+    const anchor = action === 'rotate' && !fixed ? orbitPoint(under) : under
     if (!fixed) maybeRetarget(anchor)
     const n = facingPlane(fwdOf(camera.pose()), anchor).n
     g = { kind, ids, action, button, type, pivot: fixed ?? anchor, anchor, n, x: x0, y: y0, samples: [{ t: now(), x: x0, y: y0 }] }
@@ -402,7 +412,7 @@ export function createViewNav(el: HTMLElement, camera: ViewCamera, opts: ViewNav
     if (opts.allow && !opts.allow({ kind: 'pad-rotate', action: 'yaw', pointerIds: [], pointerType: 'mouse', button: -1, x, y, native: e })) return
     stopAnim()
     camera.stop?.()
-    padRot = { at: fixedPivot() ?? camera.anchor(x, y), last: e.rotation ?? 0 }
+    padRot = { at: fixedPivot() ?? orbitPoint(camera.anchor(x, y)), last: e.rotation ?? 0 }
     opts.onStart?.({ kind: 'pad-rotate', action: 'yaw' })
   }
   const onGestureChange = (ev: Event) => {

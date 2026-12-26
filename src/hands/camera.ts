@@ -40,7 +40,7 @@ export interface CameraSourceOptions {
   maxFps?: number
   /** The camera faces the person: x is flipped (default: the config's `mirror`, true). */
   mirror?: boolean
-  /** The detector reads a flipped picture's labels (see `frameOf`). Default false. */
+  /** The detector reads a flipped picture's labels (see `frameOf`). Default: the detector's `flipped`, else false. */
   flipped?: boolean
   env?: Partial<CameraEnv>
 }
@@ -162,7 +162,7 @@ export function createCameraSource(options: CameraSourceOptions): HandSource {
         const hands = await detector.detect(video, t)
         if (stopped) return
         base.set('live')
-        base.emit(frameOf(hands, t, video.videoWidth / Math.max(1, video.videoHeight), { mirror: options.mirror, flipped: options.flipped, source: 'camera' }))
+        base.emit(frameOf(hands, t, video.videoWidth / Math.max(1, video.videoHeight), { mirror: options.mirror, flipped: options.flipped ?? detector.flipped, source: 'camera' }))
       } catch { /* a picture missed: the next one */ } finally { busy = false }
     }
     cleanup.push(env.schedule(video, () => { void each() }))

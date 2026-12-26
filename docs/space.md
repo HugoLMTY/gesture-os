@@ -478,7 +478,11 @@ field.on('tap', (e) => {
   return false
 })
 
-field.sync(cursors)                                        // every frame: hands, controllers, other people
+const frame = () => {
+  field.sync(cursors)                                      // every frame: hands, controllers, other people
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
 ```
 <details>
 <summary>With Mastok</summary>
@@ -1157,7 +1161,7 @@ Module page: <https://gesture-os.com/docs/#/space>
 - The library reads no key: wire Escape to `space.cancel()` yourself.
 - The controller and the pure functions have no DOM and no timer and never throw; only `createSpaceStage` touches a DOM, and
   importing the module does nothing. `send.ts` has no run-time import of `gesture-os/handoff`.
-- Pinning a maximised window anchors it at the corner of the maximised rectangle, so it is restored there: pin first.
+- A maximised window can be pinned: it stays maximised, and it is anchored from the rectangle it has once restored.
 - `ownLayout()` while someone else holds a window copies the held position into the new list.
 - In live sharing, `by` is what the participant says; only the channel's roles limit who writes. Emptied keys still count
   toward the channel's 64 keys until your state is replaced.

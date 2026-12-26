@@ -277,13 +277,13 @@ Push frames of 21 points you draw yourself. This helper draws an open hand, a fi
 // test/drawn-hand.ts
 import type { HandFrame, Landmark } from 'gesture-os/hands'
 
-type Shape = 'open' | 'fist' | 'pinch'
+type Shape = 'open' | 'fist' | 'pinch' | 'thumbup'
 
 /** 21 points like MediaPipe's: a hand, fingers up, wrist at (cx, cy), in image fractions (0..1). */
 export function drawnHand(cx: number, cy: number, shape: Shape, size = 0.1): Landmark[] {
   const at = (along: number, across: number): Landmark => ({ x: cx + across * size, y: cy - along * size })
   const p: Landmark[] = Array.from({ length: 21 }, () => ({ x: cx, y: cy }))
-  const out = shape !== 'fist'
+  const out = shape === 'open' || shape === 'pinch'
   ;[-0.3, 0, 0.25, 0.5].forEach((across, i) => {
     const base = 5 + i * 4                               // index, middle, ring, little
     p[base] = at(1, across)
@@ -294,6 +294,7 @@ export function drawnHand(cx: number, cy: number, shape: Shape, size = 0.1): Lan
   p[1] = at(0.3, -0.3); p[2] = at(0.6, -0.5); p[3] = at(0.8, -0.55)      // thumb
   p[4] = shape === 'open' ? { x: p[5]!.x - 0.9 * size, y: p[5]!.y }
     : shape === 'pinch' ? { ...p[8]! }
+    : shape === 'thumbup' ? { x: p[5]!.x - 0.3 * size, y: p[5]!.y - 0.8 * size }
     : { x: p[5]!.x + 0.2 * size, y: p[5]!.y + 0.2 * size }
   return p
 }
@@ -411,27 +412,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { checkConfig } from 'gesture-os'
-import { checkGridConfig } from 'gesture-os/grid'
-import { checkHandsConfig } from 'gesture-os/hands'
 import { checkLayout } from 'gesture-os/layout'
-import { checkPanelsConfig } from 'gesture-os/panels'
 
 test('every config file is clean', () => {
   const app = JSON.parse(readFileSync('gesture-os.config.json', 'utf8'))
   const layout = JSON.parse(readFileSync('src/layout.json', 'utf8'))
-  assert.deepEqual([
-    ...checkConfig(app),                   // runs checkBindings on app.bindings too
-    ...checkPanelsConfig(app),
-    ...checkGridConfig(app),
-    ...checkHandsConfig(app),
-  ], [])
+  assert.deepEqual(checkConfig(app), [])   // every section, and checkBindings on app.bindings
   assert.deepEqual(checkLayout(layout, { bindings: app.bindings }), { errors: [], warnings: [] })
 })
 ```
 <!-- /example -->
 
-The module checkers take the whole config layer and read their own key. For a separate bindings file, call
-`checkBindings` on its bindings.
+`checkConfig` looks inside every section. The module checkers (`checkPanelsConfig`, `checkHandsConfig`…) take the whole
+config layer and read their own key. For a separate bindings file, call `checkBindings` on its bindings.
 
 ### In a real browser
 

@@ -1,7 +1,6 @@
 import type { Apps } from 'gesture-os/apps'
 declare const apps: Apps
 declare const rules: import('gesture-os/space').SpaceRules
-declare const host: HTMLElement
 declare const freeHost: HTMLElement
 // ---8<---
 import { createHome } from 'gesture-os/home'

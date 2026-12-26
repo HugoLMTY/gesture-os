@@ -4,7 +4,7 @@ import { defineDemo } from '../define'
 export default defineDemo({
   height: 340,
   html: (s) => `
-    <p class="hint">${s.t('One application, two places. The card was suspended, woken, then stopped; the backdrop still runs. No picture here: capture() ran before the mount had finished, and answered null.', 'Une application, deux endroits. La carte a été suspendue, réveillée, puis arrêtée ; le fond tourne toujours. Pas d’image ici : capture() est passée avant la fin du montage et a répondu null.')}</p>
+    <p class="hint">${s.t('One application, two places. The card was suspended, woken, then stopped; the backdrop still runs. The picture is the card as capture() took it, once mounted.', 'Une application, deux endroits. La carte a été suspendue, réveillée, puis arrêtée ; le fond tourne toujours. L’image est la carte telle que capture() l’a prise, une fois montée.')}</p>
     <div id="row"><div id="card"></div><img id="preview" alt="${s.t('Thumbnail of the card', 'Vignette de la carte')}" /></div>
     <div id="backdrop"></div>`,
   css: `

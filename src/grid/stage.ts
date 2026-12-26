@@ -9,6 +9,12 @@ export interface GridStageOptions {
   tile?: (el: HTMLElement, tile: GridTile) => void | (() => void)
   /** Adds a resize handle to each tile (`[data-gos-grid-resize]`, a child of the tile's element). Default false. */
   resize?: boolean
+  /**
+   * A grip, which drags its tile at once, even under a finger. `true`: the stage adds one to each tile
+   * (`[data-gos-grid-grip]`). A function: called once per tile, after `tile`, it gives your own element (appended to the
+   * tile when it is not already in it; `null`: no grip for this tile). Default false.
+   */
+  grip?: boolean | ((el: HTMLElement, tile: GridTile) => HTMLElement | null | undefined | void)
   /** Default true: an accepted commit becomes the plan (`grid.setTiles(commit.tiles)`). Pass false to keep the grid
    *  controlled (ask a server first), then call `grid.setTiles` yourself. */
   apply?: boolean
@@ -21,6 +27,10 @@ export interface GridStage {
   (): void
   /** The element of a tile of the plan. */
   el(id: string): HTMLElement | undefined
+}
+
+const ARROWS: Record<string, [number, number] | undefined> = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 }
 
 interface Node_ { el: HTMLElement; mount: GridMount | null; cleanup: (() => void) | null }
@@ -69,14 +79,45 @@ export function createGridStage(host: HTMLElement, grid: Grid, options: GridStag
       const undo = options.tile?.(node, tile)
       if (typeof undo === 'function') n.cleanup = undo
     } catch (err) { console.error(err) }
-    let handle: HTMLElement | undefined
     // After the content: `tile` may write `innerHTML`.
-    if (options.resize) {
-      handle = doc.createElement('div') as HTMLElement
-      handle.setAttribute('data-gos-grid-resize', '')
-      node.appendChild(handle)
+    const own: HTMLElement[] = []     // the grips the stage made: it names them
+    const add = (attr: string, name: string) => {
+      const part = doc.createElement('div') as HTMLElement
+      part.setAttribute(attr, '')
+      part.setAttribute('role', 'button')
+      part.setAttribute('aria-label', `${name} ${tile.id}`)
+      own.push(part)
+      return node.appendChild(part)
     }
-    try { n.mount = grid.mount({ id: tile.id, root: node, ...(handle ? { resize: handle } : {}) }) } catch (err) { console.error(err) }
+    let grip: HTMLElement | undefined
+    if (options.grip === true) grip = add('data-gos-grid-grip', 'Move')
+    else if (typeof options.grip === 'function') {
+      try {
+        grip = options.grip(node, tile) || undefined
+        if (grip) {
+          grip.setAttribute('data-gos-grid-grip', '')
+          if (!node.contains(grip)) node.appendChild(grip)
+        }
+      } catch (err) { console.error(err) }
+    }
+    const handle = options.resize ? add('data-gos-grid-resize', 'Resize') : undefined
+    try {
+      n.mount = grid.mount({ id: tile.id, root: node, ...(grip ? { grip } : {}), ...(handle ? { resize: handle } : {}) })
+    } catch (err) { console.error(err) }
+    // A grid that reads keys makes the tile focusable: the stage's own grips are then tab stops too. The grid reads the
+    // arrows on the resize handle, not on a grip, so those of the stage's grip are read here (the listener goes with it).
+    if (node.hasAttribute('tabindex')) {
+      for (const part of own) part.setAttribute('tabindex', '0')
+      if (grip && options.grip === true) {
+        grip.addEventListener('keydown', (e: KeyboardEvent) => {
+          const delta = ARROWS[e.key]
+          const now = grid.tiles.find((t) => t.id === tile.id)
+          if (!delta || !now || e.target !== grip) return
+          e.preventDefault()
+          grid.moveTo(tile.id, now.col + delta[0], now.row + delta[1])
+        })
+      }
+    }
     return n
   }
 

@@ -6,6 +6,7 @@ import {
   type GridLimits, type GridTile,
 } from '../grid/geometry.ts'
 import type { PageDef } from '../pages/core.ts'
+import { canonical } from './canonical.ts'
 
 export interface HomeTile extends GridTile {
   /** `app`: opens the application `ref`. `widget`: something the host draws, named by `ref`. */
@@ -383,15 +384,6 @@ export function withAutoLandscape(doc: HomeDoc, page: string): HomeDoc {
   if (!p || !p.landscape) return doc
   const { landscape: _own, ...rest } = p
   return withPageAt(doc, i, rest as HomePage)
-}
-
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
-  if (isRecord(v)) {
-    const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort()
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  }
-  return JSON.stringify(v) ?? 'null'
 }
 
 /** Same document: same pages in the same order with the same content, whatever the order of the keys. */

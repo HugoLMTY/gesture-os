@@ -25,6 +25,16 @@ export const player: AppDefinition = {
 // the host side
 embed.setPlacer({
   can: (zone) => zone === 'dock',
-  grab: (zone) => ({ move() {}, drop: () => { embed.place(zone, dockEl); return true }, cancel() {} }),
+  grab(zone) {
+    const end = new AbortController()             // a real host would follow the pointer in `move`
+    const drag = {
+      move() {},
+      drop: () => { end.abort(); embed.place(zone, dockEl); return true },
+      cancel: () => end.abort(),
+    }
+    addEventListener('pointerup', () => drag.drop(), { signal: end.signal })        // released: the host takes it
+    addEventListener('pointercancel', () => drag.cancel(), { signal: end.signal })
+    return drag
+  },
   home: (zone) => { embed.place(zone, null); return true },
 })

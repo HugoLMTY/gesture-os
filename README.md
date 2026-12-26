@@ -39,8 +39,9 @@
 - **Several people, several screens.** Live cursors, roles and a shared document put a team on one canvas, and a view
   moves to the screen next door with its content, its windows and its settings.
 - **Made for what comes after the mouse.** What people handle (windows, tiles, menus, pages) is state and rules held as
-  data, and the controllers draw nothing. The renderer is yours: the DOM today, a canvas or a 3D scene tomorrow. Grid
-  and Home ship a small default DOM renderer (`createGridStage`, `createHomeStage`), and Mastok draws the rest.
+  data, and the controllers draw nothing. The renderer is yours: the DOM today, a canvas or a 3D scene tomorrow. Grid,
+  Home, free pages and applications ship a small default DOM renderer (`createGridStage`, `createHomeStage`,
+  `createSpaceStage`, `createAppStage`), and Mastok draws the rest.
 - **Small, and yours to wire.** TypeScript, zero dependencies, no framework. The core weighs about 5 kB gzipped, and each
   of the 24 entry points is usable alone.
 

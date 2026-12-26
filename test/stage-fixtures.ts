@@ -18,6 +18,7 @@ export class FakeEl {
   get firstChild(): FakeEl | null { return this.children[0] ?? null }
   appendChild(c: FakeEl) { c.parentNode = this; this.children.push(c); return c }
   insertBefore(c: FakeEl, ref: FakeEl | null) {
+    c.parentNode?.removeChild(c)          // a node is in one place: inserting it moves it
     c.parentNode = this
     const i = ref ? this.children.indexOf(ref) : -1
     this.children.splice(i < 0 ? this.children.length : i, 0, c)

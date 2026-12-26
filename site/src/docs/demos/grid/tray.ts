@@ -7,7 +7,7 @@ const chips = `
 `
 
 export default defineDemo({
-  height: 600,
+  height: 440,
   // The names of the two widgets are data the example's buttons carry.
   html: `
     <div id="tray">
@@ -18,7 +18,7 @@ export default defineDemo({
   css: `
     #tray { margin-bottom: 32px; }
     [data-widget] { touch-action: none }
-    #board { position: relative; height: 480px }
+    #board { position: relative; height: 320px }
     [data-gos-grid-tile] { display: grid; place-items: center; background: #8882; border-radius: 12px; cursor: grab; transition: transform .2s, width .2s, height .2s; }
     [data-gos-dragging] { transition: none; z-index: 1; box-shadow: 0 12px 32px #0006; }
     [data-gos-grid-ghost] { z-index: 2; border: 2px dashed var(--primary); border-radius: 12px; }
@@ -31,5 +31,5 @@ export default defineDemo({
     const tray = s.root.querySelector<HTMLElement>('#tray')!
     return { board, limits, tiles, tray }
   },
-  mastok: { css: `[data-mhm-tile] { display: grid; place-items: center; } .chip { margin-right: 8px; } ${chips}` },
+  mastok: { height: 600, css: `[data-mhm-tile] { display: grid; place-items: center; } .chip { margin-right: 8px; } ${chips}` },
 })

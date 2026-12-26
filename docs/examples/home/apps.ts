@@ -1,8 +1,10 @@
 declare const host: HTMLElement                              // <div id="home">, with a size
 declare const appsHost: HTMLElement                          // <div id="apps">, over it, with a size
+declare const back: HTMLButtonElement                        // <button>Home</button>, over the applications
 // ---8<---
 import { createApps, createAppStage, elementBox } from 'gesture-os/apps'
 import { createHome, createHomeStage } from 'gesture-os/home'
+import { attachPager } from 'gesture-os/pages'
 
 const apps = createApps({ box: elementBox })
 for (const id of ['notes', 'particles', 'sky']) {
@@ -21,8 +23,8 @@ const home = createHome({
 })
 
 createHomeStage(host, home)                                  // draws the backdrop and the app page
+attachPager(host, home.pages)                                // swipe sideways to the 'particles' page
 createAppStage(appsHost, apps)                               // draws the application a tile opens
 appsHost.hidden = true
 apps.on('front', ({ front }) => (appsHost.hidden = front === null))   // back to the home: apps.home()
-
-home.activate('main', 'notes')                               // what a tap on the icon does
+back.onclick = () => apps.home()                             // a tap on the 'notes' icon opens it, this leaves it

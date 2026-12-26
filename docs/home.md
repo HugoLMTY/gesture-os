@@ -116,6 +116,7 @@ page's `backdrop` runs one behind the tiles. The front application is drawn by t
 ```ts
 import { createApps, createAppStage, elementBox } from 'gesture-os/apps'
 import { createHome, createHomeStage } from 'gesture-os/home'
+import { attachPager } from 'gesture-os/pages'
 
 const apps = createApps({ box: elementBox })
 for (const id of ['notes', 'particles', 'sky']) {
@@ -134,11 +135,11 @@ const home = createHome({
 })
 
 createHomeStage(host, home)                                  // draws the backdrop and the app page
+attachPager(host, home.pages)                                // swipe sideways to the 'particles' page
 createAppStage(appsHost, apps)                               // draws the application a tile opens
 appsHost.hidden = true
 apps.on('front', ({ front }) => (appsHost.hidden = front === null))   // back to the home: apps.home()
-
-home.activate('main', 'notes')                               // what a tap on the icon does
+back.onclick = () => apps.home()                             // a tap on the 'notes' icon opens it, this leaves it
 ```
 <details>
 <summary>With Mastok</summary>
@@ -412,10 +413,8 @@ const home = createHome({
 })
 
 createHomeStage(host, home, {
-  page(el, page) {                                           // fills a page of a declared type
-    const draw = () => (el.textContent = itemsOf(home.doc.pages.find((p) => p.id === page.id)?.data).join(', '))
-    draw()
-    return home.on('doc', draw)                              // the stage does not call `page` again for new data
+  page(el, page) {                                           // fills a page of a declared type, again when `data` changes
+    el.textContent = itemsOf(page.data).join(', ')
   },
 })
 home.on('commit', ({ doc }) => home.setDoc(doc))
@@ -812,7 +811,7 @@ Drag and idle events are on `home.pages`. A listener that throws stops nothing.
 | Option | Default | |
 | --- | --- | --- |
 | `tile(el, tile, page)` | the `ref` as text | Fills a tile; may return a cleanup |
-| `page(el, page)` | nothing | Fills a page of a declared kind; may return a cleanup |
+| `page(el, page)` | nothing | Fills a page of a declared kind, again when its `data` changes; may return a cleanup |
 | `gap` | 8 | px between tiles |
 | `orientation` | `true` | Calls `setLandscape` from the host's size |
 | `window` | the host's | |
@@ -844,7 +843,9 @@ Every name and type: [API reference](https://gesture-os.com/docs/#/home).
 - `setDoc` with a document that cleans to the same one does nothing.
 - The stage has no swipe and no editing.
 - `useHome` throws without a `provideHome` above it.
-- The stage calls `tile` again only when the tile's `type` or `ref` changes, and `page` only when the kind does:
-  follow the `doc` event for new `options` or `data`.
-- A new page is appended to the host and never reordered: the DOM order is not the page order.
+- A tile whose `type`, `ref` or `options` changed is made again: the cleanup runs, then `tile` on a new element.
+- When the `data` of a page of a declared kind changes, the cleanup runs, the page's element is emptied and `page` is
+  called again on it. What has to live through a change (a canvas, a scroll position) is kept outside that element.
+- The page sections follow the order of the pages. A moved section is the same element, but the browser reloads an
+  `iframe` inside it.
 - A hidden page's tiles are placed when it is shown.

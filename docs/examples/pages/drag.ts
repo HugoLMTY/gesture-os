@@ -12,6 +12,16 @@ const detach = attachPager(viewport, pages, {
   size: () => track.clientHeight / 3,     // the length of one page in px; default the element's
 })
 
+// you draw the track: `index` and, while dragging, `offset` are in pages
+const draw = () => {
+  const y = -(pages.index + pages.drag.offset) * (track.clientHeight / 3)
+  track.style.transform = `translateY(${y}px)`
+  track.style.transition = pages.drag.active ? 'none' : 'transform 300ms'
+}
+pages.on('drag', draw)
+pages.on('change', draw)
+draw()
+
 // another source (a wheel, a hand, a gamepad) drives the same drag itself, in pages
 let turned = 0
 let release: ReturnType<typeof setTimeout>

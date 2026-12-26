@@ -15,8 +15,14 @@ export default {
     {
       title: { en: 'Creating a layout', fr: 'Créer un layout' },
       names: ['createLayout', 'createLayoutCore', 'layoutKeepOut', 'FIT_SPARE', 'NO_INSETS', 'ZONE_TOGGLE', 'POINTER_GESTURES', 'WINDOW_GESTURES'],
-      types: ['Layout', 'LayoutOptions', 'HostSize', 'LayoutCore', 'LayoutCoreOptions', 'LayoutView', 'ZoneView', 'ItemView', 'EntryView', 'LayoutEvent', 'LayoutGesture', 'LayoutPhase', 'LayoutHandler', 'LayoutHandlerOptions', 'EmitInput', 'LayoutPanels', 'LayoutSnapshot', 'Insets', 'ObstacleOptions', 'FitMetrics'],
+      types: ['Layout', 'LayoutOptions', 'HostSize', 'LayoutCore', 'LayoutCoreOptions', 'LayoutView', 'ZoneView', 'ItemView', 'EntryView', 'LayoutEvent', 'LayoutGesture', 'LayoutPhase', 'LayoutHandler', 'LayoutHandlerOptions', 'EmitInput', 'LayoutPanels', 'LayoutSnapshot', 'Insets', 'ObstacleOptions', 'FitMetrics', 'LayoutPlace'],
       guide: 'layout.md#minimal',
+    },
+    {
+      title: { en: 'Context menus', fr: 'Menus contextuels' },
+      guide: 'layout.md#context-menus',
+      names: ['targetOfEvent', 'formatKey'],
+      types: ['LayoutMenu', 'MenuTarget', 'MenuSpec', 'MenuOpenInput', 'MenuView', 'MenuEntry', 'MenuProvider', 'MenuProviderEntry'],
     },
     {
       title: { en: 'Keyboard and hand navigation', fr: 'Navigation au clavier et à la main' },
@@ -26,14 +32,15 @@ export default {
     },
     {
       title: { en: 'The JSON format', fr: 'Le format JSON' },
-      names: ['parseLayout', 'checkLayout', 'LayoutError', 'zoneKindOf', 'zoneItemsOf', 'idsOf', 'idProblem', 'conditionProblem', 'canonicalKey', 'isDetentLargestOf'],
-      types: ['LayoutSpec', 'ZoneSpec', 'ZoneNarrow', 'ZoneFit', 'ItemSpec', 'ItemRef', 'ItemType', 'ItemTint', 'ZoneKind', 'Side', 'LayoutText', 'Condition', 'Detent', 'DetentLargestOf', 'LayoutCheck', 'CheckLayoutOptions'],
+      names: ['parseLayout', 'checkLayout', 'LayoutError', 'zoneKindOf', 'zoneItemsOf', 'idsOf', 'idProblem', 'conditionProblem', 'canonicalKey', 'isDetentLargestOf', 'isPlural', 'placedIds'],
+      types: ['LayoutSpec', 'ZoneSpec', 'ZoneNarrow', 'ZoneFit', 'ItemSpec', 'ItemRef', 'ItemType', 'ItemTint', 'ZoneKind', 'Side', 'LayoutText', 'Condition', 'Detent', 'DetentLargestOf', 'LayoutCheck', 'CheckLayoutOptions', 'LayoutLabel', 'LayoutPlural'],
       guide: 'layout.md#the-format',
     },
     {
       title: { en: 'Allowed values and defaults', fr: 'Valeurs permises et valeurs par défaut' },
-      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS'],
+      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS'],
       guide: 'layout.md#spec-helpers-and-constants',
+      types: ['ZonePlace'],
     },
   ],
   notes: {

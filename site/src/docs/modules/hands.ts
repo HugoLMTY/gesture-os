@@ -31,7 +31,7 @@ export default {
     {
       title: { en: 'Events and bindings', fr: 'Événements et liaisons' },
       names: ['bindHands', 'handMeasures', 'createHandBus', 'ANY'],
-      types: ['HandEvent', 'HandHandler', 'HandHandlerOptions', 'HandBus', 'BindHandsOptions'],
+      types: ['HandEvent', 'HandHandler', 'HandHandlerOptions', 'HandBus', 'BindHandsOptions', 'HandTrigger', 'HandEventMap', 'HandEventOf', 'HandEventHandler', 'HandGestures', 'BothHandsGestures', 'NoDetail', 'PoseDetail', 'FlickDetail', 'CountDetail', 'ViewDragDetail', 'WallDragDetail', 'DragMoveDetail', 'DragEndDetail', 'GrabDetail', 'SpreadDetail', 'ZoomDetail', 'DialDetail'],
       guide: 'hands.md#bindings-hands-as-triggers',
     },
     {

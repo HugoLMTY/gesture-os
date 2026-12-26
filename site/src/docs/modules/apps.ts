@@ -14,9 +14,15 @@ export default {
   groups: [
     {
       title: { en: 'Applications and lifecycle', fr: 'Applications et cycle de vie' },
-      names: ['createApps', 'isAppId', 'APP_ID', 'MAX_THUMBNAIL'],
-      types: ['Apps', 'AppsOptions', 'AppDefinition', 'AppInstance', 'AppContext', 'AppRun', 'AppEmbed', 'AppState', 'AppRole', 'AppBox', 'AppPatch', 'AppRefusal', 'AppsSnapshot', 'AppsEvents', 'AppsEventType', 'AppLive', 'PlaceCanvasLike', 'PlaceChannelLike'],
+      names: ['createApps', 'isAppId', 'APP_ID', 'MAX_THUMBNAIL', 'CAPTURE_TIMEOUT'],
+      types: ['Apps', 'AppsOptions', 'AppDefinition', 'AppInstance', 'AppContext', 'AppRun', 'AppEmbed', 'AppState', 'AppRole', 'AppBox', 'AppPatch', 'AppRefusal', 'AppsSnapshot', 'AppsEvents', 'AppsEventType', 'AppLive', 'PlaceCanvasLike', 'PlaceChannelLike', 'AppSizes'],
       guide: 'apps.md#the-contract',
+    },
+    {
+      title: { en: 'Zones a host draws elsewhere', fr: 'Zones dessinées ailleurs par l’hôte' },
+      guide: 'apps.md#places-a-zone-of-the-applications-layout',
+      names: [],
+      types: ['AppPlace', 'AppPlacer', 'AppPlaceGrab', 'AppPlaceGrabOptions'],
     },
     { title: { en: 'Screen profiles', fr: 'Profils d’écran' }, names: ['PROFILES', 'resolveProfile', 'checkProfile'], types: ['ScreenProfile', 'ProfileName'], guide: 'apps.md#screen-profiles' },
     { title: { en: 'The stage', fr: 'La scène' }, names: ['createAppStage', 'elementBox'], types: ['AppStageOptions'], guide: 'apps.md#the-stage' },

@@ -24,13 +24,14 @@ export default {
     {
       title: { en: 'Panels', fr: 'Fenêtres' },
       guide: 'panels.md',
-      names: ['createPanels', 'createPanelsCore', 'activePanel', 'contentMinWidth', 'panelCommands'],
+      names: ['createPanels', 'createPanelsCore', 'activePanel', 'contentMinWidth', 'panelCommands', 'panelZone'],
       types: [
         'Panels', 'Panel', 'PanelsOptions', 'PanelsSnapshot', 'PanelSnapshotEntry', 'PanelMount', 'PanelMountParts',
         'UnmountOptions', 'PanelsCore', 'PanelCore', 'PanelsCoreOptions', 'PanelDef', 'PanelState', 'PanelStatus',
         'PanelCanGrow', 'StepOptions', 'ResizeOptions', 'PanelEventType', 'PanelsEvents', 'PanelsEventType',
         'PanelRefusal', 'PanelRefusalKind', 'PanelRefusalReason', 'PanelRefusalSource', 'PanelEdge',
         'PanelCommandsTarget', 'PanelCommandsOptions', 'ContentMinWidthOptions',
+        'PanelPlace',
       ],
     },
     {

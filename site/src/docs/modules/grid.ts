@@ -22,6 +22,12 @@ export default {
       ],
     },
     {
+      title: { en: 'The stage', fr: 'La scène' },
+      guide: 'grid.md#creategridstage',
+      names: ['createGridStage'],
+      types: ['GridStage', 'GridStageOptions'],
+    },
+    {
       title: { en: 'Configuration', fr: 'Configuration' },
       guide: 'grid.md#config',
       names: ['resolveGridConfig', 'checkGridConfig', 'DEFAULT_GRID'],

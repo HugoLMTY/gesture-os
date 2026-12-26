@@ -47,7 +47,13 @@ export default {
       title: { en: 'Pointer field', fr: 'Champ de pointeurs' },
       guide: 'virtual-pointer.md#several-pointers-at-once',
       names: ['createPointerField'],
-      types: ['PointerField', 'PointerFieldOptions', 'FieldPointer'],
+      types: ['PointerField', 'PointerFieldOptions', 'FieldPointer', 'FieldEvent', 'FieldHandler'],
+    },
+    {
+      title: { en: 'Air pointer', fr: 'Pointeur aérien' },
+      guide: 'virtual-pointer.md#on-the-page-the-air-pointer',
+      names: ['createAirPointer', 'airLabel', 'capturePointer', 'releasePointer', 'holdsPointer', 'AIR_CONTROLS', 'AIR_TAP_PX'],
+      types: ['AirPointer', 'AirPointerOptions', 'AirPress', 'AirHit', 'AirEventInit'],
     },
     {
       title: { en: 'Configuration', fr: 'Configuration' },
@@ -59,7 +65,7 @@ export default {
       title: { en: 'Selection rectangle', fr: 'Rectangle de sélection' },
       guide: 'marquee.md',
       names: ['marquee', 'marqueeTakes', 'rectContains', 'rectIntersects'],
-      types: ['Marquee', 'Box'],
+      types: ['Marquee', 'Box', 'AnyRect'],
     },
     {
       title: { en: 'Commands and bindings', fr: 'Commandes et raccourcis' },

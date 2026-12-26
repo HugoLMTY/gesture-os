@@ -96,6 +96,12 @@ function definition(source: string, where: string): ts.ObjectLiteralExpression {
 }
 
 export interface HarnessInfo {
+  /** `false` when the harness says `gos: false`. */
+  gos: boolean
+  /** What the harness writes for `log`, when it does. */
+  log?: boolean
+  /** The harness calls `say`. */
+  says: boolean
   height: number
   /** `false` when the harness says `mastok: false`. */
   mastok: boolean
@@ -115,7 +121,11 @@ export function harnessInfo(source: string, where: string): HarnessInfo {
   }
   const height = number(demo, DEFAULT_HEIGHT)
   const mastok = valueOf(demo, 'mastok')
+  const log = valueOf(demo, 'log')?.kind
   return {
+    gos: valueOf(demo, 'gos')?.kind !== ts.SyntaxKind.FalseKeyword,
+    ...(log === ts.SyntaxKind.TrueKeyword ? { log: true } : log === ts.SyntaxKind.FalseKeyword ? { log: false } : {}),
+    says: /\.say\b|\bsay\(/.test(source),
     height,
     mastok: mastok?.kind !== ts.SyntaxKind.FalseKeyword,
     mastokHeight: mastok && ts.isObjectLiteralExpression(mastok) ? number(mastok, height) : height,
@@ -176,11 +186,23 @@ const LOADERS = 'virtual:gos-demo-examples'
 
 const hasMastok = (id: string, info: HarnessInfo) => info.mastok && existsSync(join(EXAMPLES, `${id}.mastok.vue`))
 
+/** Whether a variant of a demo shows lines, so that its row is there from the start. */
+export function showsLines(info: HarnessInfo, example: string): boolean {
+  return info.log ?? (info.says || /\bconsole\.log\(/.test(example))
+}
+
 /** The heights and variants of the demos, for the cards of the reference page. */
 function indexModule() {
   const entries = listHarnesses().map(({ id, file }) => {
     const info = harnessInfo(readFileSync(file, 'utf8'), id)
-    return [id, { height: info.height, ...(hasMastok(id, info) ? { mastokHeight: info.mastokHeight } : {}) }]
+    const lines = (suffix: string) => showsLines(info, readFileSync(join(EXAMPLES, `${id}${suffix}`), 'utf8'))
+    return [
+      id,
+      {
+        ...(info.gos ? { height: info.height, log: lines('.ts') } : {}),
+        ...(hasMastok(id, info) ? { mastokHeight: info.mastokHeight, mastokLog: lines('.mastok.vue') } : {}),
+      },
+    ]
   })
   return `export const demos = ${JSON.stringify(Object.fromEntries(entries))}`
 }
@@ -189,8 +211,9 @@ function indexModule() {
 function loadersModule() {
   const load = (file: string) => `() => import(${JSON.stringify(join(EXAMPLES, file))})`
   const entries = listHarnesses().map(({ id, file }) => {
-    const mastok = hasMastok(id, harnessInfo(readFileSync(file, 'utf8'), id))
-    return `${JSON.stringify(id)}: { gos: ${load(`${id}.ts`)}${mastok ? `, mastok: ${load(`${id}.mastok.vue`)}` : ''} }`
+    const info = harnessInfo(readFileSync(file, 'utf8'), id)
+    const variants = [info.gos && `gos: ${load(`${id}.ts`)}`, hasMastok(id, info) && `mastok: ${load(`${id}.mastok.vue`)}`]
+    return `${JSON.stringify(id)}: { ${variants.filter(Boolean).join(', ')} }`
   })
   return `export const examples = { ${entries.join(',\n')} }`
 }

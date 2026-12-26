@@ -70,6 +70,7 @@ A package is code that runs in your page, with everything your page can do. **Re
 npm install my-gesture-app
 ```
 
+<!-- example: community/install -->
 ```ts
 import { createApps } from 'gesture-os/apps'
 import app from 'my-gesture-app'
@@ -79,12 +80,15 @@ const apps = createApps({
 })
 apps.register(app)
 ```
+<!-- /example -->
 
 Then open it (`apps.open(app.id)`), or put it on a [home screen](home.md) as an `app` tile of the document:
 
+<!-- example: community/tile -->
 ```ts
-{ id: 'my-app', type: 'app', ref: 'my-app', col: 0, row: 0, width: 1, height: 1 } // `ref` is the application's id
+const tile: HomeTile = { id: 'my-app', type: 'app', ref: 'my-app', col: 0, row: 0, width: 1, height: 1 } // `ref` is the application's id
 ```
+<!-- /example -->
 
 The `icon` of a definition is a [Lucide](https://lucide.dev) name: your host decides which component draws it.
 

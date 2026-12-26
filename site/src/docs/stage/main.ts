@@ -7,8 +7,9 @@ import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource/ibm-plex-mono/400.css'
 import '../../css/theme.css'
 import './stage.css'
+import { demos } from 'virtual:gos-demos'
 import { examples } from 'virtual:gos-demo-examples'
-import type { Demo, DemoStage, ExampleModule, MastokParts } from '../demos/define'
+import { LOG_ROW, reusedImplicitly, type Demo, type DemoStage, type ExampleModule, type MastokParts } from '../demos/define'
 
 declare global {
   // Read by the examples, as examples-vite.ts rewrote them.
@@ -27,13 +28,22 @@ document.documentElement.lang = lang
 const root = document.querySelector<HTMLElement>('#demo')!
 const line = document.querySelector<HTMLElement>('#say')!
 
+// The row of the lines: there from the start when the demo is known to say something (or already did, `&log=1`).
+line.style.height = `${LOG_ROW}px`
+const declared = variant === 'mastok' ? demos[id]?.mastokLog : demos[id]?.log
+line.hidden = !(declared || query.get('log') === '1')
+
 let quiet: ReturnType<typeof setTimeout> | undefined
 function say(text: string) {
+  if (line.hidden) {
+    line.hidden = false
+    // The card makes the frame taller by the row, so the demo keeps its height.
+    if (parent !== window) parent.postMessage({ gosLog: true }, location.origin)
+  }
   line.textContent = text
-  line.hidden = false
-  // It goes away by itself: it sits over the demo.
+  // The text goes away by itself, its row stays.
   clearTimeout(quiet)
-  quiet = setTimeout(() => (line.hidden = true), 4000)
+  quiet = setTimeout(() => (line.textContent = ''), 4000)
 }
 
 /** In plain words, over the demo: a blank box tells nothing. */
@@ -102,6 +112,11 @@ async function run() {
   logToStage()
 
   const demo = (await harness()).default
+  if (import.meta.env.DEV && variant === 'mastok') {
+    const reused = reusedImplicitly(demo)
+    if (reused.length)
+      console.warn(`Demo ${id}: the Mastok variant reuses the GestureOS variant's ${reused.join(' and ')}. Write \`inherit: true\` in its \`mastok\` part if that is meant.`)
+  }
   const stage: DemoStage = { root, variant, lang, t, say }
   const mastok: MastokParts = (variant === 'mastok' && demo.mastok) || {}
   const parts = variant === 'mastok' ? mastok : demo
@@ -130,7 +145,11 @@ async function run() {
       fail(error)
     }
     mastok.app?.(app, stage)
-    const mount = root.querySelector('[data-demo-mount]') ?? root.appendChild(document.createElement('div'))
+    let mount = root.querySelector<HTMLElement>('[data-demo-mount]')
+    if (!mount) {
+      mount = root.appendChild(document.createElement('div'))
+      mount.dataset.demoMount = ''
+    }
     app.mount(mount)
   }
   ;(parts.ready ?? demo.ready)?.(stage, module)

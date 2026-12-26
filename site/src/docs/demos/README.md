@@ -16,13 +16,25 @@ export default defineDemo({
   css: `#board { position: relative; height: 100% }`,
   ambient: (stage) => ({ board: stage.root.querySelector('#board'), save: (x) => stage.say('save()') }),
   ready: (stage, module) => {},         // after the example ran; `module` is what it exports
-  mastok: { height: 480, css: '' },     // optional: html, css (added), ambient, ready, props, app; or `false`
+  mastok: { height: 480, css: '' },     // optional: html, css (added), ambient, ready, props, app, inherit; or `false`
 })
 ```
 
 - `ambient` gives every name the example's hidden part `declare`s, variant by variant (`mastok.ambient` else `ambient`).
   It must **return an object written out** (`{ a, b: … }`): no spread, no variable; the test reads it without running.
-- `stage.say(text)` shows a line at the bottom of the frame; `console.log` from the example shows there too.
+- `stage.say(text)` shows a line under the demo; `console.log` from the example shows there too. The line has a row of
+  its own, 36 px added to the frame: your `height` is the demo's alone. The row is there from the start when the harness
+  calls `say` or the example calls `console.log`, and appears at the first line otherwise. `log: true` or `log: false`
+  says otherwise.
+- A `mastok` part without its own `ambient` or `ready` takes the GestureOS variant's. When that is meant, write
+  `inherit: true` in the part; without it `npm run dev` warns in the console of the Mastok demo.
+- `gos: false` is the mirror of `mastok: false`, for an example with nothing to try without Mastok (a file that draws
+  nothing): the card runs the demo only when "GestureOS × Mastok" is chosen and shows the code alone otherwise. It needs
+  a `.mastok.vue`. No GestureOS `html` or note is needed; `css`, `ambient`, `ready` and `height` at the top still serve
+  as the Mastok variant's defaults.
+- A card far out of view for a few seconds loses its frame and loads it again when it comes back near: what was done in
+  it starts over, except what the example saves. A frame that has focus or is under the pointer is kept.
+- The element the component is mounted in always carries `data-demo-mount`, whether your `html` has one or not.
 - Colours come from the tokens of `src/css/theme.css` (`--foreground`, `--card`, `--border`, `--primary`…): both themes.
 - Texts of your own go in both languages with `stage.t`.
 

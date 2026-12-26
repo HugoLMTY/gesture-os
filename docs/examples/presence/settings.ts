@@ -13,4 +13,4 @@ os.toggle('grid', { get: () => view.grid, set: (v) => { view.grid = v; redraw() 
 const presence = createPresence({ transport, session: 'project-42', os, settings: ['zoom', 'grid'] })
 presence.on('setting', ({ name, value, from }) => console.log(from, name, value))
 
-os.run('grid')                                              // a change made through the commands reaches the others
+export const toggleGrid = () => os.run('grid')              // a change made through the commands reaches the others

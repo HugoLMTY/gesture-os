@@ -16,10 +16,10 @@ const handoff = createHandoff({ transport, os, layout, panels })
 handoff.register(el, { kind: 'doc', serialize: () => doc.export(), hydrate: (c) => doc.import(c) })
 
 // The same state without a transport: keep it, and put it back later
-async function keep() {
+export async function keep() {
   localStorage.setItem('doc.state', JSON.stringify(await handoff.capture()))
 }
-async function putBack() {
+export async function putBack() {
   const saved = localStorage.getItem('doc.state')
   if (saved) await handoff.apply(JSON.parse(saved))
 }

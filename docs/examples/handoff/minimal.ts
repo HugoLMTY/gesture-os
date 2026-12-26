@@ -18,7 +18,7 @@ handoff.register(el, {
 
 handoff.on('targets', (targets) => showTargets(targets))       // the screens that can receive it
 
-async function sendTo(target: string) {
+export async function sendTo(target: string) {
   const res = await handoff.send(target)                       // a move
   if (!res.ok) console.warn(res.reason)
 }

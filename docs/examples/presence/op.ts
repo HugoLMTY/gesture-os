@@ -6,5 +6,7 @@ declare function warn(text: string): void
 presence.on('op', ({ type, body, from, role }) => apply(type, body, from, role))
 presence.on('refused', ({ from, what, type }) => warn(`${from} may not send ${what} ${type}`))
 
-if (!presence.op('shape:add', { x: 10, y: 20 })) warn('not sent: my role does not allow it, or nobody is there')
-presence.op('comment:add', { text: 'here?' })               // the only kind a `comment` role may send
+export function addShape(x: number, y: number) {
+  if (!presence.op('shape:add', { x, y })) warn('not sent: my role does not allow it, or nobody is there')
+}
+export const comment = (text: string) => presence.op('comment:add', { text })   // the only kind a `comment` role may send

@@ -140,7 +140,10 @@ export interface HandoffSpatial {
   /** Applies the proposal (through the plan, so it is saved and synced) and tells the other screen. False when `id` is not the current one. */
   acceptPairing(id: string): boolean
   declinePairing(id: string): boolean
-  /** Sends the view to the online neighbour across `edge` as a drag release would. False when there is none (or a drag is on). */
+  /**
+   * Sends the view to the online neighbour across `edge` as a drag release would. False when nothing was offered: no
+   * neighbour there, a drag is on, or the send was refused at once. A later failure is reported by the `drop` event.
+   */
   throwTo(edge: Edge, opts?: { pos?: number; mode?: HandoffMode; view?: object }): boolean
   on<K extends keyof SpatialEvents>(type: K, fn: (e: SpatialEvents[K]) => void): () => void
   destroy(): void
@@ -483,8 +486,15 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     const at = s ? { x: edge === 'left' ? 0 : edge === 'right' ? s.width : pos * s.width, y: edge === 'top' ? 0 : edge === 'bottom' ? s.height : pos * s.height } : { x: 0, y: 0 }
     const aim: Aim = { at, edge, pos, progress: 1, target: { device: n.device, peer: n.peer as string, name: n.name }, mode, velocity: { x: 0, y: 0 } }
     const via = { edge: opposite(edge), pos: n.map(pos) }
-    emit('aim', aim)
-    void handoff.send(aim.target!.peer, key === undefined ? { mode, via, id: newId() } : { mode, view: key, via, id: newId() }).then((result) => {
+    // What can be refused at once (a kind the neighbour does not take, a view already on its way) is refused inside `send`,
+    // before any `offering`: then nothing was thrown, so nothing is announced and the answer is false.
+    const id = newId()
+    let started = false
+    const off = handoff.on('transfer', (e) => { if (e.id === id && e.phase === 'offering') { started = true; emit('aim', aim) } })
+    const sent = handoff.send(aim.target!.peer, key === undefined ? { mode, via, id } : { mode, view: key, via, id })
+    off()
+    if (!started) return false
+    void sent.then((result) => {
       if (destroyed) return
       emit('aim', null)
       emit('drop', { result, aim, velocity: { x: 0, y: 0 } })
@@ -602,8 +612,7 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     if (!placed.rects[device] || !placed.rects[other]) return
     x.claimed = true
     const value: PairingProposal = { id: x.id, from: selfParty(), to: partyOf(from, other), edge: x.edge, entryEdge: body.edge, rects: placed.rects, moves: placed.moves }
-    send('pair', from.id, { id: value.id, from: value.from, to: value.to, edge: value.edge, entryEdge: value.entryEdge, rects: value.rects, moves: value.moves })
-    propose(value, from.id)
+    propose(value, from.id, () => send('pair', from.id, { id: value.id, from: value.from, to: value.to, edge: value.edge, entryEdge: value.entryEdge, rects: value.rects, moves: value.moves }))
   }
   const onPair = (from: Peer, body: Record<string, unknown>) => {
     const id = readId(body.id)
@@ -618,11 +627,24 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     if (moves !== null && moves !== fd && moves !== td) return
     propose({ id, from: partyOf(from, fd), to: selfParty(), edge: body.edge, entryEdge: body.entryEdge, rects: plan.screens, moves }, from.id)
   }
-  const propose = (value: PairingProposal, peer: string) => {
+  // A screen says its own event before it sends the message that raises the same one on the other: a link that delivers
+  // at once then gives the same order as one that takes time. `tell` sends the proposal; an answer given while this
+  // screen is still saying `proposed` (a listener, `autoAccept`) is sent after it.
+  let heldAnswers: (() => void)[] | null = null
+  const answer = (peer: string, id: string, value: 'accepted' | 'declined') => {
+    const go = () => send('pair-answer', peer, { id, answer: value })
+    if (heldAnswers) heldAnswers.push(go); else go()
+  }
+  const propose = (value: PairingProposal, peer: string, tell?: () => void) => {
     if (proposal) endProposal('expired')                   // a newer one replaces it
     proposal = { value, peer, timer: setTimer(() => { proposal = null; emit('pairing', { ...value, phase: 'expired' }) }, pairTtl) }
+    heldAnswers = tell ? [] : null
     emit('pairing', { ...value, phase: 'proposed' })
     if (o.autoAccept) acceptPairing(value.id)
+    const held: (() => void)[] = heldAnswers ?? []
+    heldAnswers = null
+    tell?.()
+    for (const go of held) go()
   }
   const endProposal = (phase: 'accepted' | 'declined' | 'expired') => {
     const p = proposal
@@ -637,15 +659,15 @@ export function createHandoffSpatial(o: SpatialOptions): HandoffSpatial {
     let next = arr
     for (const [d, r] of Object.entries(p.value.rects)) next = placeIn(next, d, r, now())
     setArrangement(next)                                   // saved and sent before the answer
-    send('pair-answer', p.peer, { id, answer: 'accepted' })
     endProposal('accepted')
+    answer(p.peer, id, 'accepted')
     return true
   }
   function declinePairing(id: string): boolean {
     const p = proposal
     if (destroyed || !p || p.value.id !== id) return false
-    send('pair-answer', p.peer, { id, answer: 'declined' })
     endProposal('declined')
+    answer(p.peer, id, 'declined')
     return true
   }
   const onPairAnswer = (from: Peer, body: Record<string, unknown>) => {

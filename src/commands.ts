@@ -2,7 +2,7 @@
 // The app registers a function under a command name, the bindings say which triggers call it. A value is a
 // continuous setting whose stream GestureOS owns: every writer goes through it, every reader watches it. A toggle
 // (on/off) and a choice (one of a list) are the discrete settings: same events, same watchers, same snapshot.
-import { checkBindings, evalWhen, normalizeKey, normalizeTrigger, parseTrigger, resolveBindings, RESERVED_ORIGINS } from './bindings.ts'
+import { checkBindings, evalWhen, normalizeKey, normalizeTrigger, parseTrigger, readBinding, RESERVED_ORIGINS } from './bindings.ts'
 import type { Bindings, BindingsLayer, BindingSpec, ParsedTrigger } from './bindings.ts'
 import type { Gestures } from './gestures.ts'
 import type { GestureEvent, GestureType, Mods } from './types.ts'
@@ -202,7 +202,7 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     if (!parsed.has(text)) parsed.set(text, parseTrigger(text))
     return parsed.get(text) ?? null
   }
-  // ---- bindings: either form, read entry by entry with the parser of resolveBindings ----
+  // ---- bindings: either form, read entry by entry with the reader of resolveBindings ----
 
   const reported = new Set<string>()
   const report = (key: string, message: string) => {
@@ -212,11 +212,10 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
   }
   const entryKey = (name: string, entry: unknown): string =>
     `${name}\u0000${safe(() => JSON.stringify(entry) ?? String(entry), '?')}`
-  /** One entry, or null when it cannot be read. A bad `when` counts: without it the binding would always fire. */
+  /** One entry, or null when it cannot be read (a bad `when` counts). */
   const readEntry = (name: string, entry: unknown, i: number): BindingSpec | null => {
-    const spec = resolveBindings({ entry: [entry as string] }).entry?.[0]
-    const when = typeof entry === 'object' && entry !== null ? (entry as { when?: unknown }).when : undefined
-    if (spec && (when === undefined || spec.when !== undefined)) return spec
+    const spec = readBinding(entry)
+    if (spec) return spec
     const why = checkBindings({ [name]: [entry] }).join('; ').replaceAll(`bindings.${name}[0]`, `bindings.${name}[${i}]`)
     report(entryKey(name, entry), why)
     return null

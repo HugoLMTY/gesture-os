@@ -4,8 +4,8 @@ import { createCommands, attachKeys } from 'gesture-os'
 import { createLayout, type Layout } from 'gesture-os/layout'
 import { MLayout } from 'mastok/layout'
 
-const history2 = { undo: () => {} }
-const view = { grid: false }
+declare const history2: { undo(): void }
+declare const view: { grid: boolean }
 // ---8<---
 const spec = {                                            // in an app: layout.json
   version: 1,

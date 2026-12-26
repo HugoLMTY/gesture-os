@@ -7,11 +7,15 @@ export default defineDemo({
   height: 460,
   html: (s) => `
     <div class="kit">
-      <p class="kit-hint">${s.t('The tablet is simulated. Set its text size, then send: the text arrives with that setting.', 'La tablette est simulée. Réglez la taille de son texte, puis envoyez : le texte arrive avec ce réglage.')}</p>
+      <p class="kit-hint">${s.t('The tablet is simulated. Set its text size, then send: the text arrives with that setting. Keep saves this screen as it is, Put back returns to it.', 'La tablette est simulée. Réglez la taille de son texte, puis envoyez : le texte arrive avec ce réglage. Garder enregistre cet écran tel quel, Remettre y revient.')}</p>
       <div class="kit-cols">
         <section class="kit-screen" data-doc>
           <strong>${s.t('This screen', 'Cet écran')}</strong>
           <p data-text>${s.t('Waiting for the tablet.', 'En attente de la tablette.')}</p>
+          <div class="kit-bar">
+            <button type="button" data-act="keep">${s.t('Keep', 'Garder')}</button>
+            <button type="button" data-act="put-back">${s.t('Put back', 'Remettre')}</button>
+          </div>
         </section>
         <section class="kit-screen kit-other">
           <strong>Tablet (${s.t('simulated', 'simulé')})</strong>
@@ -64,5 +68,9 @@ export default defineDemo({
       el: find(s.root, '[data-doc]'),
       doc: { export: () => text.textContent, import: (content: unknown) => (text.textContent = String(content)) },
     }
+  },
+  ready: (s, module) => {
+    onAct(s.root, 'keep', () => void (module.keep as () => Promise<void>)().then(() => s.say('keep()')))
+    onAct(s.root, 'put-back', () => void (module.putBack as () => Promise<void>)().then(() => s.say('putBack()')))
   },
 })

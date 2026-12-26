@@ -1,8 +1,63 @@
 import { Grid3x3, Redo2, Undo2 } from '@lucide/vue'
 import { provideMLayoutIcons } from 'mastok/layout'
-import { defineDemo } from '../define'
+import { defineDemo, type DemoStage } from '../define'
 
 type Entry = { zoom: [number, number] }
+
+/** What the example's `view` and `history2` do on this page: a square that turns and zooms, and a grid behind it. */
+function standIns(s: DemoStage, square: HTMLElement, grid: HTMLElement) {
+  let angle = 0
+  let turned = 0
+  const view = {
+    zoom: 1,
+    grid: false,
+    orbit(dx: number, _dy: number) {
+      turned = dx
+      view.redraw()
+    },
+    redraw() {
+      square.style.transform = `scale(${view.zoom}) rotate(${angle + turned}deg)`
+      grid.toggleAttribute('data-grid', view.grid)
+    },
+  }
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    addEventListener(type, () => {
+      angle += turned
+      turned = 0
+    })
+  }
+  const done: Entry[] = []
+  const undone: Entry[] = []
+  const apply = (zoom: number) => {
+    view.zoom = zoom
+    view.redraw()
+  }
+  const history2 = {
+    push(entry: unknown) {
+      done.push(entry as Entry)
+      undone.length = 0
+      s.say(`history.push(zoom ${(entry as Entry).zoom.map((z) => z.toFixed(2)).join(' → ')})`)
+    },
+    undo() {
+      const entry = done.pop()
+      if (!entry) return s.say(s.t('Nothing to undo: zoom first', 'Rien à annuler : zoomez d’abord'))
+      undone.push(entry)
+      apply(entry.zoom[0])
+      s.say('history.undo()')
+    },
+    redo() {
+      const entry = undone.pop()
+      if (!entry) return s.say(s.t('Nothing to redo', 'Rien à rétablir'))
+      done.push(entry)
+      apply(entry.zoom[1])
+      s.say('history.redo()')
+    },
+  }
+  return { view, history2 }
+}
+
+/** The Mastok variant's square: made before the component, put on its canvas once it is there. */
+let square: HTMLElement
 
 export default defineDemo({
   height: 440,
@@ -26,53 +81,7 @@ export default defineDemo({
     const square = canvas.querySelector<HTMLElement>('.square')!
     const menu = canvas.querySelector<HTMLElement>('.menu')!
     const appFile = {}
-    let angle = 0
-    let turned = 0
-    const view = {
-      zoom: 1,
-      grid: false,
-      orbit(dx: number, _dy: number) {
-        turned = dx
-        view.redraw()
-      },
-      redraw() {
-        square.style.transform = `scale(${view.zoom}) rotate(${angle + turned}deg)`
-        canvas.toggleAttribute('data-grid', view.grid)
-      },
-    }
-    for (const type of ['pointerup', 'pointercancel'] as const) {
-      addEventListener(type, () => {
-        angle += turned
-        turned = 0
-      })
-    }
-    const done: Entry[] = []
-    const undone: Entry[] = []
-    const apply = (zoom: number) => {
-      view.zoom = zoom
-      view.redraw()
-    }
-    const history2 = {
-      push(entry: unknown) {
-        done.push(entry as Entry)
-        undone.length = 0
-        s.say(`history.push(zoom ${(entry as Entry).zoom.map((z) => z.toFixed(2)).join(' → ')})`)
-      },
-      undo() {
-        const entry = done.pop()
-        if (!entry) return s.say(s.t('Nothing to undo: zoom first', 'Rien à annuler : zoomez d’abord'))
-        undone.push(entry)
-        apply(entry.zoom[0])
-        s.say('history.undo()')
-      },
-      redo() {
-        const entry = undone.pop()
-        if (!entry) return s.say(s.t('Nothing to redo', 'Rien à rétablir'))
-        done.push(entry)
-        apply(entry.zoom[1])
-        s.say('history.redo()')
-      },
-    }
+    const { view, history2 } = standIns(s, square, canvas)
     const openMenu = (at?: { x: number; y: number }) => {
       const box = canvas.getBoundingClientRect()
       menu.textContent = s.t('Menu', 'Menu')
@@ -95,18 +104,27 @@ export default defineDemo({
     html: '<p class="overlay"></p><p class="saved"></p><div data-demo-mount></div>',
     css: `
       #demo { padding: 0; display: block; overflow: hidden; }
+      #demo[data-grid] { background: linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 24px 24px; }
+      .square { position: absolute; left: calc(50% - 36px); top: calc(50% - 36px); }
       .overlay, .saved { position: absolute; z-index: 1; left: 16px; right: 16px; margin: 0; color: var(--muted-foreground); font-size: 12px; pointer-events: none; }
       .overlay { top: 12px; }
       .saved { top: 84px; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
     `,
     ambient: (s) => {
       s.root.querySelector('.overlay')!.textContent = s.t(
-        'Right click or long press opens the menu. Tap Grid, or click here and press G, + or -. On this page the view itself is a stand-in: below is what the example saves of it.',
-        'Clic droit ou appui long ouvre le menu. Touchez Grid, ou cliquez ici puis tapez G, + ou -. Sur cette page la vue est factice : dessous, ce que l’exemple en sauvegarde.',
+        'Drag turns the square, right click or long press opens the menu, Alt + drag up or down zooms; Undo and Redo then act on the zoom. With a keyboard, click here first: + and -, G.',
+        'Glisser tourne le carré, clic droit ou appui long ouvre le menu, Alt + glisser vers le haut ou le bas zoome ; Annuler et Rétablir agissent alors sur le zoom. Au clavier, cliquez d’abord ici : + et -, G.',
       )
-      return {}
+      square = document.createElement('div')
+      square.className = 'square'
+      const { view, history2 } = standIns(s, square, s.root)
+      return { appFile: {}, view, history2 }
     },
     ready: (stage) => {
+      // The component's canvas is the element it gives to the gestures.
+      stage.root.querySelector<HTMLElement>('[data-demo-mount] [style*="touch-action"]')!.append(square)
+      // What was restored before the square was on the page.
+      stage.root.toggleAttribute('data-grid', (JSON.parse(localStorage.getItem('view') ?? 'null') as { toggles?: { grid?: boolean } } | null)?.toggles?.grid === true)
       const line = stage.root.querySelector('.saved')!
       const show = () => (line.textContent = `localStorage view: ${localStorage.getItem('view') ?? '—'}`)
       show()

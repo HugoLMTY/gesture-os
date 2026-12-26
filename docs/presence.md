@@ -105,8 +105,10 @@ The app's own messages to everybody, checked against the sender's role on both e
 presence.on('op', ({ type, body, from, role }) => apply(type, body, from, role))
 presence.on('refused', ({ from, what, type }) => warn(`${from} may not send ${what} ${type}`))
 
-if (!presence.op('shape:add', { x: 10, y: 20 })) warn('not sent: my role does not allow it, or nobody is there')
-presence.op('comment:add', { text: 'here?' })               // the only kind a `comment` role may send
+export function addShape(x: number, y: number) {
+  if (!presence.op('shape:add', { x, y })) warn('not sent: my role does not allow it, or nobody is there')
+}
+export const comment = (text: string) => presence.op('comment:add', { text })   // the only kind a `comment` role may send
 ```
 <!-- /example -->
 
@@ -220,7 +222,7 @@ os.toggle('grid', { get: () => view.grid, set: (v) => { view.grid = v; redraw() 
 const presence = createPresence({ transport, session: 'project-42', os, settings: ['zoom', 'grid'] })
 presence.on('setting', ({ name, value, from }) => console.log(from, name, value))
 
-os.run('grid')                                              // a change made through the commands reaches the others
+export const toggleGrid = () => os.run('grid')              // a change made through the commands reaches the others
 ```
 <!-- /example -->
 
@@ -249,6 +251,8 @@ shared.batch(() => {                                          // one message, on
   shared.delete('note/a1/text')
 })
 console.log(shared.keys('note/'), shared.get('note/a2/text'), shared.size)
+
+export const write = (text: string) => shared.set(`note/${crypto.randomUUID()}/text`, text)
 
 // Keep it between sessions: merged, never replacing what is newer here
 const saved = localStorage.getItem('board:42')
@@ -467,8 +471,8 @@ const trial = bench.channel<{ speed: number }>('trial')      // lives only among
 trial.on('state', ({ state }) => drawTrial(state.speed))
 trial.on('cmd', ({ type }) => { if (type === 'play') play() })
 
-trial.set({ speed: 3 })                                      // merged per key, at most 10 times a second
-trial.send('play')                                           // a command: delivered, never kept
+export const setSpeed = (speed: number) => trial.set({ speed })   // merged per key, at most 10 times a second
+export const start = () => trial.send('play')                     // a command: delivered, never kept
 ```
 <!-- /example -->
 

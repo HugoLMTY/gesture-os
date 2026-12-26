@@ -4,7 +4,7 @@ import { defineDemo } from '../define'
 export default defineDemo({
   height: 320,
   html: (s) => `
-    <p class="hint">${s.t('Try each: a quick click, then a long press released. The slider never becomes a long press, the red button needs 1.2 s, the plain one 0.3 s. Released in between, a press does nothing.', 'Essayez sur chacun un clic bref, puis un appui long relâché. La réglette ne devient jamais un appui long, le bouton rouge demande 1,2 s, le bouton simple 0,3 s. Relâché entre les deux, un appui ne fait rien.')}</p>
+    <p class="hint">${s.t('Try each: a quick click, then a long press released. The slider never becomes a long press and always taps, however long you press; the red button needs 1.2 s, the plain one 0.3 s. Released in between, a press does nothing.', 'Essayez sur chacun un clic bref, puis un appui long relâché. La réglette ne devient jamais un appui long et donne toujours un clic, même après un appui long ; le bouton rouge demande 1,2 s, le bouton simple 0,3 s. Relâché entre les deux, un appui ne fait rien.')}</p>
     <div id="board">
       <div class="slider">${s.t('Slider', 'Réglette')}</div>
       <div class="danger">${s.t('Delete', 'Supprimer')}</div>

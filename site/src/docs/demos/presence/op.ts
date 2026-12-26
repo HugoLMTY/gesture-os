@@ -9,7 +9,14 @@ export default defineDemo({
     <div class="kit">
       <p class="kit-hint">${s.t('Grace is simulated; you own the session. Change her role and see what she may still send.', 'Grace est simulée ; la session vous appartient. Changez son rôle et voyez ce qu’elle peut encore envoyer.')}</p>
       <div class="kit-cols">
-        <section class="kit-screen"><strong>${s.t('This screen', 'Cet écran')}</strong><ul data-mine></ul></section>
+        <section class="kit-screen">
+          <strong>${s.t('This screen', 'Cet écran')}</strong>
+          <div class="kit-bar">
+            <button type="button" data-act="my-shape">${s.t('Add a shape for Grace', 'Ajouter une forme chez Grace')}</button>
+            <button type="button" data-act="my-comment">${s.t('Comment to Grace', 'Commenter chez Grace')}</button>
+          </div>
+          <ul data-mine></ul>
+        </section>
         <section class="kit-screen kit-other">
           <strong>Grace (${s.t('simulated', 'simulée')})</strong>
           <div class="kit-bar">
@@ -45,5 +52,9 @@ export default defineDemo({
         addLine(mine, `apply(${type}, ${JSON.stringify(body)}), ${presence.get(from)?.name}, ${role}`),
       warn: (text: string) => addLine(mine, text),
     }
+  },
+  ready: (s, module) => {
+    onAct(s.root, 'my-shape', () => (module.addShape as (x: number, y: number) => void)(10, 20))
+    onAct(s.root, 'my-comment', () => (module.comment as (text: string) => void)(s.t('here?', 'ici ?')))
   },
 })

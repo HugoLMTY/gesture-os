@@ -24,6 +24,8 @@ body {
   margin: 0;
 }
 body {
+  display: flex;
+  flex-direction: column;
   background: var(--background);
   color: var(--foreground);
   font-size: 14px;
@@ -38,27 +40,22 @@ button {
 }
 #demo {
   position: relative;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   padding: 16px;
   overflow: auto;
 }
+/* A row of its own under the demo, so that nothing is covered. */
 #say {
-  position: fixed;
-  left: 50%;
-  bottom: 8px;
-  z-index: 1000;
-  max-width: calc(100% - 16px);
+  flex: none;
   margin: 0;
-  padding: 4px 12px;
-  translate: -50% 0;
+  padding: 0 12px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border-top: 1px solid var(--border);
   background: var(--card);
-  font: 12px/1.6 'IBM Plex Mono', ui-monospace, monospace;
+  font: 12px/35px 'IBM Plex Mono', ui-monospace, monospace;
   white-space: nowrap;
   text-overflow: ellipsis;
-  pointer-events: none;
 }
 #say[hidden] {
   display: none;

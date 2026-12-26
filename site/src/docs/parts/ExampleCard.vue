@@ -78,7 +78,10 @@ const code = computed(() => (variant.value === 'mastok' && shown.value.mastok) |
 // The example runs when it has a harness (src/docs/demos/); the same switch picks which of the two.
 const demo = computed(() => {
   const file = props.example.file
-  if (file === undefined || !demos[file]) return null
-  return { file, variant: variant.value === 'mastok' && demos[file].mastokHeight !== undefined ? ('mastok' as const) : ('gos' as const) }
+  const found = file === undefined ? undefined : demos[file]
+  if (file === undefined || !found) return null
+  if (variant.value === 'mastok' && found.mastokHeight !== undefined) return { file, variant: 'mastok' as const }
+  // A demo that only runs with Mastok leaves the code alone otherwise.
+  return found.height === undefined ? null : { file, variant: 'gos' as const }
 })
 </script>

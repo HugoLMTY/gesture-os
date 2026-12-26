@@ -4,6 +4,9 @@ import type { App, Component } from 'vue'
 
 export type DemoVariant = 'gos' | 'mastok'
 
+/** Height in px of the row the stage keeps for `say`, under the demo's root. */
+export const LOG_ROW = 36
+
 /** What a harness is given. */
 export interface DemoStage {
   /** The element the example lives in: it fills the frame. */
@@ -12,7 +15,7 @@ export interface DemoStage {
   lang: 'en' | 'fr'
   /** A text in the reader's language. */
   t: (en: string, fr: string) => string
-  /** A line at the bottom of the frame: what a callback of the example was told. `console.log` shows there too. */
+  /** A line under the demo, in a row of its own: what a callback of the example was told. `console.log` shows there too. */
   say: (text: string) => void
 }
 
@@ -30,6 +33,8 @@ export interface DemoParts {
 }
 
 export interface MastokParts extends DemoParts {
+  /** Says that reusing the GestureOS variant's `ambient` and `ready`, when this part has none, is meant. */
+  inherit?: boolean
   /** The component's props. */
   props?: Record<string, unknown>
   /** Plugins or provides the component needs around it (`createMastok` is already there). */
@@ -43,6 +48,23 @@ export interface Demo extends DemoParts {
    * `false`: the variant stays code only.
    */
   mastok?: MastokParts | false
+  /**
+   * `false`: there is nothing to try without Mastok, so the card runs the demo only when the Mastok variant is chosen
+   * and shows the code alone otherwise. The parts above still serve as the Mastok variant's defaults.
+   */
+  gos?: false
+  /**
+   * Whether the demo shows lines under itself, so that the row is there from the start. Found out by itself when the
+   * harness calls `say` or the example calls `console.log`: write it only to say otherwise.
+   */
+  log?: boolean
+}
+
+/** What the Mastok variant takes from the GestureOS one without its harness saying so. */
+export function reusedImplicitly(demo: Demo): ('ambient' | 'ready')[] {
+  const mastok = demo.mastok
+  if (demo.gos === false || !mastok || mastok.inherit) return []
+  return (['ambient', 'ready'] as const).filter((part) => demo[part] && !mastok[part])
 }
 
 export const defineDemo = (demo: Demo) => demo

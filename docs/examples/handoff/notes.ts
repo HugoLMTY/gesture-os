@@ -13,7 +13,7 @@ const notes = createNotes({ handoff, name: 'Desk', store })    // the app's hand
 notes.on('change', draw)
 notes.on('received', ({ note, from }) => toast(`${from.name}: ${note.text}`))
 
-async function sendNewNote() {
+export async function sendNewNote() {
   const note = notes.create({ text: 'Call Léa back' })
   const [first] = notes.targets()                              // the screens that accept notes
   if (!note || !first) return

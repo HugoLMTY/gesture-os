@@ -49,7 +49,7 @@ handoff.register(el, {
 
 handoff.on('targets', (targets) => showTargets(targets))       // the screens that can receive it
 
-async function sendTo(target: string) {
+export async function sendTo(target: string) {
   const res = await handoff.send(target)                       // a move
   if (!res.ok) console.warn(res.reason)
 }
@@ -109,12 +109,12 @@ handoff.on('transfer', (t) => {
   else progress.hide()                                         // done, failed or cancelled
 })
 
-async function copyTo(target: string) {
+export async function copyTo(target: string) {
   const res = await handoff.copy(target)                       // the same as send(target, { mode: 'copy' })
   if (!res.ok && res.reason !== 'cancelled') console.warn(res.reason, res.message)
 }
 
-const stop = () => handoff.cancel()                            // every transfer of this screen, or cancel(id)
+export const stop = () => handoff.cancel()                            // every transfer of this screen, or cancel(id)
 ```
 <!-- /example -->
 
@@ -178,10 +178,10 @@ const handoff = createHandoff({ transport, os, layout, panels })
 handoff.register(el, { kind: 'doc', serialize: () => doc.export(), hydrate: (c) => doc.import(c) })
 
 // The same state without a transport: keep it, and put it back later
-async function keep() {
+export async function keep() {
   localStorage.setItem('doc.state', JSON.stringify(await handoff.capture()))
 }
-async function putBack() {
+export async function putBack() {
   const saved = localStorage.getItem('doc.state')
   if (saved) await handoff.apply(JSON.parse(saved))
 }
@@ -221,8 +221,10 @@ handoff.register(el, {
 ```
 <!-- /example -->
 
-- The source stops waiting after `timeoutMs`, but sends no cancel: a question answered later still applies the view on
-  the target, while the source reports `timeout` and keeps its own. Raise `timeoutMs` when a person has to answer.
+- The source stops waiting after `timeoutMs` and tells the target, as `cancel()` does: a question answered later applies
+  nothing, on either side. If the target is already applying the view when the time runs out (a long `hydrate`, or an
+  answer still on its way), it keeps it while the source reports `timeout` and keeps its own. Raise `timeoutMs` when a
+  person has to answer or `hydrate` takes long.
 - To a bridge, send content by value (the other account cannot open your ids or links), and only what it may see.
 - `refusalCode(message)` on a view turns the message of a refusal into a stable `code` on the failed result.
 
@@ -240,7 +242,7 @@ handoff.register(chip, {
   hydrate: (url) => addLink(String(url)),
 })
 
-async function sendLink() {
+export async function sendLink() {
   const [first] = handoff.targets(chip)                        // the screens that accept a 'link'
   if (first) await handoff.send(first.id, { view: chip, mode: 'copy' })
 }
@@ -346,12 +348,12 @@ spatial.on('arrangement', () => draw(spatial.screens()))
 draw(spatial.screens())
 
 // A screen was dragged to (x, y), in mm
-function moved(screen: ScreenInfo, x: number, y: number) {
+export function moved(screen: ScreenInfo, x: number, y: number) {
   const size = screen.placed ?? { width: 300, height: 190 }
   const rect = snap(spatial.arrangement(), screen.device, { ...size, x, y })
   spatial.place(rect, screen.device)                           // saved, and sent to your other screens
 }
-const forget = (screen: ScreenInfo) => spatial.unplace(screen.device)
+export const forget = (screen: ScreenInfo) => spatial.unplace(screen.device)
 ```
 <details>
 <summary>With Mastok</summary>
@@ -466,7 +468,7 @@ const transport = relayTransport('/api/gos', { name: 'Ann’s laptop' })   // yo
 const handoff = createHandoff({ transport })
 
 // One side shows a code, to type or to scan as a QR you draw
-async function offer() {
+export async function offer() {
   const r = await transport.bridge.offer()
   if (r.ok) showCode(r.code, bridgeLink(location.href, r.code))
 }
@@ -554,8 +556,10 @@ A hand flick sends the view to the screen on that side, with no drag. Bind it to
 - A flick to the right of the picture goes to the right neighbour. A mirrored camera swaps the sides.
 - Another trigger fits a fixed edge, such as `"handoff.throwRight": ["hand:thumbupHold"]`.
 - `hand:flick` is the only swipe trigger.
-- `spatial.throwTo(edge, { pos, mode, view })` returns `false` when there is no online neighbour there (or a drag is on).
-  What follows is the same as a drag: `aim`, then `drop`.
+- `spatial.throwTo(edge, { pos, mode, view })` returns `false` when nothing was offered: no online neighbour there, a
+  drag is on, that screen does not take the kind, or the view is already being sent. When it returns `true`, what
+  follows is the same as a drag: `aim`, then `drop`, which also reports a failure found later (too big to send, refused
+  by the other screen).
 
 ### Notes
 
@@ -578,7 +582,7 @@ const notes = createNotes({ handoff, name: 'Desk', store })    // the app's hand
 notes.on('change', draw)
 notes.on('received', ({ note, from }) => toast(`${from.name}: ${note.text}`))
 
-async function sendNewNote() {
+export async function sendNewNote() {
   const note = notes.create({ text: 'Call Léa back' })
   const [first] = notes.targets()                              // the screens that accept notes
   if (!note || !first) return

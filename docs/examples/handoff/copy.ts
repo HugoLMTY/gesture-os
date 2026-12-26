@@ -8,9 +8,9 @@ handoff.on('transfer', (t) => {
   else progress.hide()                                         // done, failed or cancelled
 })
 
-async function copyTo(target: string) {
+export async function copyTo(target: string) {
   const res = await handoff.copy(target)                       // the same as send(target, { mode: 'copy' })
   if (!res.ok && res.reason !== 'cancelled') console.warn(res.reason, res.message)
 }
 
-const stop = () => handoff.cancel()                            // every transfer of this screen, or cancel(id)
+export const stop = () => handoff.cancel()                            // every transfer of this screen, or cancel(id)

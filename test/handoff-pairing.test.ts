@@ -87,9 +87,9 @@ const tick = () => new Promise<void>((r) => setImmediate(r))
 const SIZE = { width: 1000, height: 600 }
 interface S { tr: Transport; h: Handoff; sp: HandoffSpatial; ev: PairingEvent[]; seen: { type: string; body: any }[]; saved: Arrangement[]; os: ReturnType<typeof createCommands>; received: any[]; log: string[] }
 
-function rig() {
+function rig(manual = true) {
   const clk = clock()
-  const hub = createMemoryHub({ manual: true, now: clk.now })
+  const hub = createMemoryHub({ manual, now: clk.now })
   const settle = async () => { for (let i = 0; i < 40; i++) { await tick(); if (hub.flush() === 0 && i > 2) { await tick(); if (hub.pending === 0) return } } }
   const join = (name: string, o: { account?: string; skew?: number; autoAccept?: boolean; size?: { width: number; height: number }; sizeMm?: () => { width: number; height: number } } = {}): S => {
     const tr = hub.join({ id: `peer-${name}`, name: `Screen ${name}`, account: o.account })
@@ -185,6 +185,32 @@ test('decline, expiry, and a newer proposal replaces the old one', async () => {
   assert.equal(A.ev.at(-1)?.phase, 'expired'); assert.equal(B.ev.at(-1)?.phase, 'expired')
   assert.equal(A.sp.acceptPairing(id), false)
   assert.deepEqual(A.sp.arrangement().screens, {})
+})
+
+test('the pairing events come in the same order on a hub that delivers at once as on one that waits', async () => {
+  const run = async (manual: boolean, acceptOn: 'A' | 'B', how: 'call' | 'listener' | 'auto') => {
+    const r = rig(manual)
+    const A = r.join('A', { autoAccept: how === 'auto' && acceptOn === 'A' })
+    const B = r.join('B', { autoAccept: how === 'auto' && acceptOn === 'B' })
+    await r.settle()
+    const order: string[] = []
+    for (const [name, s] of [['A', A], ['B', B]] as const) {
+      s.sp.on('pairing', (e) => {
+        order.push(`${name} ${e.phase}`)
+        if (how === 'listener' && name === acceptOn && e.phase === 'proposed') s.sp.acceptPairing(e.id)
+      })
+    }
+    await drop(A, 995, 300); await r.settle(); B.sp.entered({ edge: 'left', pos: 0.5 }); await r.settle()
+    if (how === 'call') { const s = acceptOn === 'A' ? A : B; s.sp.acceptPairing(s.sp.pairing!.id); await r.settle() }
+    assert.equal(A.sp.pairing, null); assert.equal(B.sp.pairing, null)
+    assert.deepEqual(A.sp.arrangement(), B.sp.arrangement())
+    return order
+  }
+  for (const acceptOn of ['A', 'B'] as const) {
+    for (const how of ['call', 'listener', 'auto'] as const) {
+      assert.deepEqual(await run(false, acceptOn, how), await run(true, acceptOn, how), `${how} on ${acceptOn}`)
+    }
+  }
 })
 
 test('autoAccept applies at once, on either side', async () => {
@@ -410,6 +436,30 @@ test('handoff.throw: to the neighbour across the edge, with via; false without o
   assert.equal(A.os.run('handoff.throwCopyRight', { pos: 0.75 }), true); await r.settle()
   assert.equal(B.received.at(-1).mode, 'copy')
   assert.equal(A.os.run('handoff.throwLeft'), false)
+})
+
+test('throwTo is false, and nothing is announced, when the send is refused at once', async () => {
+  const r = rig()
+  const A = r.join('A'), B = r.join('B')
+  await r.settle()
+  r.clk.advance(10)
+  A.sp.place({ x: 0, y: 0, width: 300, height: 200 }, 'dev-A'); A.sp.place({ x: 300, y: 0, width: 300, height: 200 }, 'dev-B')
+  await r.settle()
+  const aims: unknown[] = [], drops: unknown[] = []
+  A.sp.on('aim', (a) => aims.push(a)); A.sp.on('drop', (d) => drops.push(d))
+  const board = {}
+  A.h.register(board, { ...fakeView('board', 1).view, implicit: false })
+  await r.settle()
+  assert.equal(A.sp.throwTo('right', { view: board }), false)          // B takes no board
+  assert.equal(A.os.run('handoff.throwRight', { view: board }), false)
+  await r.settle()
+  assert.deepEqual([aims, drops], [[], []])
+  assert.equal(A.sp.throwTo('right'), true)
+  assert.equal(aims.length, 1)
+  assert.equal(A.sp.throwTo('right'), false)                           // this view is already on its way
+  await r.settle()
+  assert.equal(drops.length, 1)
+  assert.equal(B.received.length, 1)
 })
 
 test('handoff.throw is false with no view, during a drag, or from a binding with another trigger', async () => {

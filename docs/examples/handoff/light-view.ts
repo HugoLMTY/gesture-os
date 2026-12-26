@@ -11,7 +11,7 @@ handoff.register(chip, {
   hydrate: (url) => addLink(String(url)),
 })
 
-async function sendLink() {
+export async function sendLink() {
   const [first] = handoff.targets(chip)                        // the screens that accept a 'link'
   if (first) await handoff.send(first.id, { view: chip, mode: 'copy' })
 }

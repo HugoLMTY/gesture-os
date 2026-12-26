@@ -7,7 +7,7 @@ const transport = relayTransport('/api/gos', { name: 'Ann’s laptop' })   // yo
 const handoff = createHandoff({ transport })
 
 // One side shows a code, to type or to scan as a QR you draw
-async function offer() {
+export async function offer() {
   const r = await transport.bridge.offer()
   if (r.ok) showCode(r.code, bridgeLink(location.href, r.code))
 }

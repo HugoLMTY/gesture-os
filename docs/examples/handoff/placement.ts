@@ -10,9 +10,9 @@ spatial.on('arrangement', () => draw(spatial.screens()))
 draw(spatial.screens())
 
 // A screen was dragged to (x, y), in mm
-function moved(screen: ScreenInfo, x: number, y: number) {
+export function moved(screen: ScreenInfo, x: number, y: number) {
   const size = screen.placed ?? { width: 300, height: 190 }
   const rect = snap(spatial.arrangement(), screen.device, { ...size, x, y })
   spatial.place(rect, screen.device)                           // saved, and sent to your other screens
 }
-const forget = (screen: ScreenInfo) => spatial.unplace(screen.device)
+export const forget = (screen: ScreenInfo) => spatial.unplace(screen.device)

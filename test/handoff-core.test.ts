@@ -186,6 +186,26 @@ test('the memory of applied ids is bounded', async () => {
   assert.equal(hydrates, 71)                                // old: forgotten
 })
 
+test('a yes given after the timeout applies nothing: the source told the target it gave up', async () => {
+  const timers = fakeTimers()
+  const hub = createMemoryHub()
+  let release!: (v: boolean) => void
+  const A = screen(hub, 'a', 'doc', 'data', { setTimer: timers.setTimer, clearTimer: timers.clearTimer })
+  const B = screen(hub, 'b', 'doc', null, { accept: () => new Promise<boolean>((r) => { release = r }) })
+  const got: unknown[] = []
+  const phases: string[] = []
+  B.h.on('received', (e) => got.push(e))
+  B.h.on('transfer', (e) => phases.push(e.phase))
+  const p = A.h.send('b')
+  await tick()
+  timers.fire()
+  assert.equal(await p.then((r) => !r.ok && r.reason), 'timeout')
+  release(true); await tick()                              // the person answers, too late
+  assert.equal(B.v.content.value, null)                    // no second copy of the view
+  assert.equal(A.v.closed.length, 0)
+  assert.deepEqual([got, phases], [[], []])
+})
+
 test('cancel: the source keeps the view; the target drops an offer it has not applied', async () => {
   const hub = createMemoryHub({ manual: true })
   const A = screen(hub, 'a', 'doc', 1); const B = screen(hub, 'b', 'doc', null)

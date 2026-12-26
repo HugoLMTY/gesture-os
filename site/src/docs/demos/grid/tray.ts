@@ -31,5 +31,5 @@ export default defineDemo({
     const tray = s.root.querySelector<HTMLElement>('#tray')!
     return { board, limits, tiles, tray }
   },
-  mastok: { height: 600, css: `[data-mhm-tile] { display: grid; place-items: center; } .chip { margin-right: 8px; } ${chips}` },
+  mastok: { ambient: () => ({}), height: 600, css: `[data-mhm-tile] { display: grid; place-items: center; } .chip { margin-right: 8px; } ${chips}` },
 })

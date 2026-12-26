@@ -45,6 +45,7 @@ export default defineDemo({
     return { load, save }
   },
   mastok: {
+    inherit: true,
     height: 560,
     html: (s) => `<div class="demo">${top(s.t)}<div data-demo-mount></div></div>`,
     css: `

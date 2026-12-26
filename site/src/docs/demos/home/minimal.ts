@@ -13,6 +13,7 @@ export default defineDemo({
   },
   mastok: {
     height: 632,
+    ambient: () => ({}),
     css: '[data-mhm-tile] button { width: 100%; height: 100%; border: 0; border-radius: 12px; background: #8882; color: inherit; cursor: pointer; }',
   },
 })

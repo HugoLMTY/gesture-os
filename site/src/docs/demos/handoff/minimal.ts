@@ -88,6 +88,7 @@ export default defineDemo({
     })
   },
   mastok: {
+    inherit: true,
     height: 520,
     html: (s) => markup(s, '<div data-demo-mount></div>'),
     css: '[data-demo-mount] { position: relative; flex: 1; min-height: 120px; } [data-demo-mount] textarea { height: 90px; }',

@@ -42,5 +42,5 @@ export default defineDemo({
   ready: (stage) => {
     if (stage.variant === 'gos') createAppStage(host, apps)
   },
-  mastok: { ambient: () => ({}), height: 620, html: '', css: 'nav { flex-wrap: wrap; align-items: center; } button { min-height: 44px; min-width: 44px; } p { text-align: center; font-size: 22px; }' },
+  mastok: { inherit: true, ambient: () => ({}), height: 620, html: '', css: 'nav { flex-wrap: wrap; align-items: center; } button { min-height: 44px; min-width: 44px; } p { text-align: center; font-size: 22px; }' },
 })

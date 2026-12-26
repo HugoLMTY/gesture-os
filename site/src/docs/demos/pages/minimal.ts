@@ -20,5 +20,5 @@ export default defineDemo({
     const track = s.root.querySelector<HTMLElement>('#track')!
     return { viewport, track }
   },
-  mastok: { height: 432, css: 'h2 { text-align: center; user-select: none; -webkit-user-select: none; }' },
+  mastok: { ambient: () => ({}), height: 432, css: 'h2 { text-align: center; user-select: none; -webkit-user-select: none; }' },
 })

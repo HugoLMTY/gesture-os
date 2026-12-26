@@ -60,6 +60,7 @@ export default defineDemo({
     onAct(s.root, 'send-mine', () => void (module.sendNewNote as () => Promise<void>)())
   },
   mastok: {
+    inherit: true,
     height: 640,
     html: (s) => markup(s, '<div data-demo-mount></div>'),
     css: `[data-demo-mount] { position: relative; flex: 1; min-height: 240px; overflow: hidden; }

@@ -1,18 +1,7 @@
 import { defineDemo } from '../define'
 
-// Only the Mastok variant has something to try: the .ts file draws nothing, and the stage says so.
 export default defineDemo({
-  height: 150,
-  html: (s) => `<p class="hint">${s.t('This file drives the layout and draws nothing: drawing is your renderer’s part. Choose “GestureOS × Mastok” above to try it drawn.', 'Ce fichier pilote la disposition sans rien dessiner : le dessin revient à votre moteur de rendu. Choisissez « GestureOS × Mastok » ci-dessus pour l’essayer dessiné.')}</p><div id="host"></div>`,
-  css: `
-    #host { position: relative; height: 40px }
-    .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted-foreground) }
-  `,
-  ambient: (s) => {
-    const host = s.root.querySelector<HTMLElement>('#host')!
-    const scene = { grid: false, view: 'top' }
-    return { host, scene }
-  },
+  gos: false,
   mastok: {
     height: 420,
     css: `

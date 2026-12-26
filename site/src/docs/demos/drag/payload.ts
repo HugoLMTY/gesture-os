@@ -50,6 +50,7 @@ export default defineDemo({
     return { addModel }
   },
   mastok: {
+    inherit: true,
     html: (s) => `<div class="demo"><p class="hint">${hint(s.t)}</p><div data-demo-mount></div></div>`,
     css: `
       [data-demo-mount] ul { display: flex; gap: 8px; margin-bottom: 10px; }

@@ -1,12 +1,7 @@
 import { defineDemo } from '../define'
 
-// Only the Mastok variant has something to try: the .ts file is the root component's setup, it draws nothing.
 export default defineDemo({
-  height: 150,
-  html: (s) => `<p class="hint">${s.t('This file is the setup of a root component: it draws nothing by itself. Choose “GestureOS × Mastok” above to try it.', 'Ce fichier est le setup d’un composant racine : il ne dessine rien à lui seul. Choisissez « GestureOS × Mastok » ci-dessus pour essayer.')}</p>`,
-  css: `
-    .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted-foreground) }
-  `,
+  gos: false,
   mastok: {
     height: 576,
     css: `

@@ -29,6 +29,7 @@ export default defineDemo({
   `,
   ambient: (s) => ({ say: s.say }),
   mastok: {
+    inherit: true,
     height: 520,
     html: (s) => `<div class="demo"><p class="hint">${hint(s.t)}</p><div data-demo-mount></div></div>`,
     css: `

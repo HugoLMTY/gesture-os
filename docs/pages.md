@@ -203,12 +203,13 @@ draw()
 let turned = 0
 let release: ReturnType<typeof setTimeout>
 viewport.addEventListener('wheel', (event) => {
+  event.preventDefault()                  // the track moves, not the page around it
   if (!pages.drag.active) { turned = 0; pages.beginDrag() }
   turned += event.deltaY / viewport.clientHeight
   pages.dragTo(turned)                    // positive: towards the next page
   clearTimeout(release)
   release = setTimeout(() => pages.endDrag(), 150)
-})
+}, { passive: false })
 
 export const stop = () => detach()
 ```

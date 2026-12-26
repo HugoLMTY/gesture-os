@@ -24,7 +24,7 @@ handlers and [commands](commands.md) take. It draws nothing and has no runtime d
 imported when a MediaPipe source first starts.
 
 > [!NOTE]
-> The fist's click and two fists need `gesture-os@next` (0.9). Typed events are not released yet.
+> The fist's click and two fists need `gesture-os@next` (0.9). Typed events need 0.9.0-rc.17 or later.
 
 ## Minimal
 

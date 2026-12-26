@@ -41,8 +41,8 @@
   équipe sur un même canvas, et une vue passe à l'écran voisin avec son contenu, ses fenêtres et ses réglages.
 - **Faite pour l'après-souris.** Ce qu'on manipule (fenêtres, tuiles, menus, pages) est un état et des règles, tenus en
   données, et les contrôleurs ne dessinent rien. Le rendu est le vôtre : le DOM aujourd'hui, un canvas ou une scène 3D
-  demain. Grid et Home fournissent un petit rendu DOM par défaut (`createGridStage`, `createHomeStage`), et Mastok
-  dessine le reste.
+  demain. Grid, Home, les pages libres et les applications fournissent un petit rendu DOM par défaut (`createGridStage`,
+  `createHomeStage`, `createSpaceStage`, `createAppStage`), et Mastok dessine le reste.
 - **Petite, et à brancher comme vous voulez.** TypeScript, aucune dépendance, aucun framework. Le cœur pèse environ
   5 ko compressé, et chacun des 24 points d'entrée s'utilise seul.
 

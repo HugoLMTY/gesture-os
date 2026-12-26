@@ -1,17 +1,7 @@
 import { defineDemo } from '../define'
 
-// Only the Mastok variant has something to try: the .ts file draws nothing, and the stage says so.
 export default defineDemo({
-  height: 150,
-  html: (s) => `<p class="hint">${s.t('This file defines three panels but mounts none, so there is nothing to see. Choose “GestureOS × Mastok” above to try Escape on real panels.', 'Ce fichier définit trois fenêtres mais n’en monte aucune : rien à voir ici. Choisissez « GestureOS × Mastok » ci-dessus pour essayer Échap sur de vraies fenêtres.')}</p>`,
-  css: `
-    .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted-foreground) }
-  `,
-  ambient: () => {
-    const layersButton = document.createElement('button')
-    const foldButton = document.createElement('button')
-    return { layersButton, foldButton }
-  },
+  gos: false,
   mastok: {
     height: 652,
     css: `

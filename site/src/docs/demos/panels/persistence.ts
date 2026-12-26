@@ -1,18 +1,7 @@
 import { defineDemo } from '../define'
 
-// Only the Mastok variant has something to try: the .ts file draws nothing, and the stage says so.
 export default defineDemo({
-  height: 150,
-  html: (s) => `<p class="hint">${s.t('This file wires Save and Revert but mounts no panel, so there is nothing to move. Choose “GestureOS × Mastok” above to try it.', 'Ce fichier branche Enregistrer et Annuler mais ne monte aucune fenêtre : rien à déplacer. Choisissez « GestureOS × Mastok » ci-dessus pour essayer.')}</p>`,
-  css: `
-    .hint { margin: 0 0 8px; font-size: 13px; color: var(--muted-foreground) }
-  `,
-  ambient: () => {
-    const saveButton = document.createElement('button')
-    const revertButton = document.createElement('button')
-    const status = document.createElement('p')
-    return { mapId: 'demo', saveButton, revertButton, status }
-  },
+  gos: false,
   mastok: {
     height: 608,
     css: `

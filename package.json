@@ -1,6 +1,6 @@
 {
   "name": "gesture-os",
-  "version": "0.9.0-rc.16",
+  "version": "0.9.0-rc.17",
   "sideEffects": false,
   "license": "MIT",
   "description": "Tap, long press and hold-and-drag from one pointer, with a single owner per gesture. Mouse, touch, gamepad or bare hands: the same handlers. Zero dependencies.",

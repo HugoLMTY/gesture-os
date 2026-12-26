@@ -19,7 +19,7 @@ Test gestures, commands, layouts and hands by feeding the cores plain inputs: `p
 `createLayout`) are thin adapters on top, tested in a real browser. The library ships no test package.
 
 > [!NOTE]
-> Short pointer inputs and bindings written as a layer are not released yet (after 0.9.0-rc.16).
+> Short pointer inputs and bindings written as a layer need `gesture-os@next`, 0.9.0-rc.17 or later.
 
 ## Minimal
 

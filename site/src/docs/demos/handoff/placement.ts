@@ -90,6 +90,7 @@ export default defineDemo({
     })
   },
   mastok: {
+    inherit: true,
     height: 560,
     html: (s) => `
       <div class="kit">

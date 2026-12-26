@@ -18,6 +18,7 @@ export interface Module {
   summary: Text
   needs?: Text
   guide?: string
+  examples?: string[]
   example?: ModuleDoc['example']
   more?: ModuleDoc['more']
   groups: ModuleGroup[]
@@ -87,6 +88,7 @@ function build(entry: Api['entries'][number]): Module {
     summary: doc?.summary ?? { en: about, fr: about },
     needs: doc?.needs,
     guide: doc?.guide,
+    examples: doc?.examples,
     example: doc?.example,
     more: doc?.more,
     groups: doc?.groups ?? fallbackGroups(own),

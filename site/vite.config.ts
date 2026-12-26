@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { community } from './community-vite.ts'
 import { liveExamples, sourceAliases } from './examples-vite.ts'
+import { guideWalks } from './guide-walk.ts'
 import { mediapipeWasm } from './mediapipe-vite'
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
@@ -17,7 +18,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     // Served from a sub-path on GitHub Pages.
     base: './',
-    plugins: [vue(), community(), mediapipeWasm(import.meta.dirname), liveExamples()],
+    plugins: [vue(), community(), mediapipeWasm(import.meta.dirname), liveExamples(), guideWalks()],
     resolve: {
       alias: sources ? sourceAliases() : [],
       // The examples and src/ sit outside this folder: these packages are always taken from here.

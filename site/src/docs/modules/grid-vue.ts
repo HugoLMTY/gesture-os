@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'grid.md',
+  examples: ['grid/vue'],
   example: { file: 'grid/vue' },
   featured: ['provideGrid', 'useGridTile', 'useGrid'],
   groups: [

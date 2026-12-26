@@ -152,8 +152,10 @@ const title = computed(() => {
 })
 watchEffect(() => (document.title = title.value))
 
-watch(route, async () => {
+watch(route, async (at) => {
   closeDrawer()
+  // An address that leads to a card: the module's page scrolls there itself.
+  if (at.view === 'module' && at.example) return
   scrollTo({ top: 0, behavior: 'instant' })
   await nextTick()
   main.value?.focus({ preventScroll: true })

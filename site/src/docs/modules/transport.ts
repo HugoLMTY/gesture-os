@@ -9,6 +9,10 @@ export default {
     fr: 'Le lien qui porte les messages d’un écran à l’autre : les onglets d’un navigateur, des appareils à travers votre relais, un réseau local ou un chemin direct. Le transfert de vues et la présence passent par lui, et votre application peut y envoyer ses propres messages.',
   },
   guide: 'relay.md',
+  examples: [
+    'relay/minimal', 'relay/page', 'relay/drops', 'relay/limits', 'relay/several', 'relay/bridge-code', 'relay/nearby',
+    'relay/socket-page', 'relay/direct', 'relay/own-transport', 'relay/complete-page',
+  ],
   example: { file: 'relay/minimal' },
   featured: ['broadcastTransport', 'relayTransport', 'directTransport', 'createMemoryHub', 'socketTransport', 'createSocketHub', 'createTransportBase'],
   groups: [

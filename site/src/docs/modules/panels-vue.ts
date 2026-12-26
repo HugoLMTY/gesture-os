@@ -10,6 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'panels.md',
+  examples: ['panels/vue', 'panels/vue-child'],
   example: { file: 'panels/vue-child' },
   featured: ['providePanels', 'usePanel', 'usePanels', 'vPanelObstacle', 'vPanelOpener'],
   groups: [

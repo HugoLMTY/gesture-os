@@ -420,10 +420,6 @@ h2.s-label {
   padding: 14px 16px 12px;
   border-bottom: 1px solid var(--s-line);
 }
-.s-demo__head h3 {
-  margin: 0;
-  font: 650 15px/1.4 var(--s-title);
-}
 .s-demo__head p {
   margin: 4px 0 0;
   color: var(--s-dim);
@@ -467,6 +463,77 @@ h2.s-label {
   outline: 2px solid var(--ring);
   outline-offset: -4px;
 }
+.s-demo__detail {
+  font: 500 12px/1.4 var(--s-mono);
+  color: var(--s-dim);
+}
+.s-demo__head h3,
+.s-demo__head h4 {
+  margin: 0;
+  font: 650 15px/1.4 var(--s-title);
+  overflow-wrap: anywhere;
+}
+.s-demo__head .s-demo__guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--s-target);
+  margin: 0 0 -10px;
+  font-size: 14px;
+}
+.s-demo__code:empty {
+  display: none;
+}
+.s-live__code {
+  margin-right: auto;
+}
+.s-live__code[aria-expanded='true'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+// ---- the walk through a guide
+.s-walk__english {
+  margin: -4px 0 12px;
+  color: var(--s-dim);
+  font-size: 14px;
+}
+.s-walk__index ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.s-walk__index li {
+  max-width: 100%;
+}
+.s-walk__index a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: var(--s-target);
+  padding: 4px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  color: inherit;
+  font-size: 14px;
+  text-decoration: none;
+}
+.s-walk__index a:hover {
+  background: var(--card);
+}
+.s-page h3.s-walk__guide {
+  margin: 16px 0 -8px;
+  font: 650 18px/1.3 var(--s-title);
+}
+// Under the sticky header.
+.s-walk__card {
+  scroll-margin-top: calc(var(--s-header) + 12px);
+}
+
 // ---- live examples
 .s-live {
   border-top: 1px solid var(--s-line);

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- One live example of the reference, alone: docs/stage.html?live=<guide>/<name>&variant=gos|mastok&lang=&theme= -->
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Live example · GestureOS</title>
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  </head>
+  <body class="body--light">
+    <script>
+      // Before the first paint, so a dark frame never flashes white.
+      try {
+        var theme = new URLSearchParams(location.search).get('theme')
+        if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.body.className = 'body--' + theme
+      } catch (e) {}
+    </script>
+    <main id="demo"></main>
+    <p id="say" role="status" hidden></p>
+    <script type="module" src="/src/docs/stage/main.ts"></script>
+  </body>
+</html>

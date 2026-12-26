@@ -5,7 +5,7 @@
   "scripts": {
     "api": "node scripts/api.mjs",
     "dev": "npm run api && vite",
-    "build": "npm run api && vite build",
+    "build": "npm run api && vite build && vite build --mode stage",
     "test": "npm run api && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.examples.json",
     "preview": "vite preview",

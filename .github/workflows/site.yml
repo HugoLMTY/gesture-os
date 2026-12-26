@@ -6,10 +6,12 @@ name: Site
 
 on:
   pull_request:
-    paths: ['site/**', 'skill/card/**', '.github/workflows/site.yml']
+    # The live examples of the reference run the library's sources.
+    paths: ['site/**', 'skill/card/**', 'src/**', 'docs/examples/**', '.github/workflows/site.yml']
   push:
     branches: [main]
-    paths: ['site/**', 'skill/card/**', '.github/workflows/site.yml']
+    # The live examples of the reference run the library's sources.
+    paths: ['site/**', 'skill/card/**', 'src/**', 'docs/examples/**', '.github/workflows/site.yml']
   workflow_dispatch:
   # The Community page lists the npm packages found when it is built: once a day, so that a package published today is on
   # the page tomorrow without a push.

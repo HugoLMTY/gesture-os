@@ -12,5 +12,7 @@
     "verbatimModuleSyntax": true,
     "types": ["vite/client"]
   },
+  // The stage and the harnesses of the live examples see gesture-os as this repository's sources: tsconfig.examples.json.
+  "exclude": ["src/docs/stage", "src/docs/demos"],
   "include": ["src"]
 }

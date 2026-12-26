@@ -467,6 +467,51 @@ h2.s-label {
   outline: 2px solid var(--ring);
   outline-offset: -4px;
 }
+// ---- live examples
+.s-live {
+  border-top: 1px solid var(--s-line);
+}
+// The box has its height from the start: nothing moves when the frame arrives.
+.s-live__box {
+  background: var(--background);
+  transition: height 0.2s ease;
+}
+.s-live__box iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.s-live__box iframe.is-loaded {
+  opacity: 1;
+}
+.s-live__tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--s-line);
+}
+.s-live__tools .s-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+.s-demo > .s-variant + .s-live {
+  border-top: 1px solid var(--s-line);
+}
+.s-demo > .s-live:first-child {
+  border-top: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-live__box,
+  .s-live__box iframe {
+    transition: none;
+  }
+}
+
 // ---- API tables
 .s-api {
   container-type: inline-size;

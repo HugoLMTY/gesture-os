@@ -4,7 +4,7 @@
 
 # GestureOS documentation
 
-**Everything you need to turn raw input into gestures, commands, windows, grids and menus.**
+**One guide per block, from the shortest thing that works to a complete application.**
 
 [Getting started](getting-started.md) · [Guides](#guides) · [API reference](api.md) · [Recipes](#recipes) · [Compared to](compare.md) · [Status](status.md) · [Support](../README.md#around-the-project) · [Back to the project](../README.md)
 
@@ -12,241 +12,101 @@
 
 ---
 
-## How the pieces fit
+## How the guides are built
 
-GestureOS is a set of small, framework-free modules that share one idea: **every input is read once, turned into a
-named gesture, and offered to handlers in priority order until exactly one takes it.** You can use one module alone or
-stack them.
+Read [Getting started](getting-started.md), then [Gestures](gestures.md), since most other blocks build on its press
+model. After that, open only the guides of the blocks you use. In each family below, the guides are listed in the order
+to read them.
 
-```mermaid
-flowchart LR
-  subgraph Inputs
-    M[Mouse / pen / touch]:::in
-    V[Virtual pointer<br/>gamepad, character, gaze]:::in
-    H[Hands<br/>camera, MJPEG, iPhone]:::in
-    K[Keyboard]:::in
-  end
-  subgraph Screens
-    T[Transport<br/>tabs · relay · direct]:::net
-  end
-  M -->|attach| G(Gestures<br/>tap · hold · drag · holdDrag)
-  V --> G
-  H --> HB(Hands bus<br/>poses · recognizers)
-  K -->|attachKeys| C
-  G --> C(Commands & bindings<br/>one taker per trigger)
-  HB -->|bindHands| C
-  C --> APP[Your app<br/>commands · values]:::app
-  G --> P[Panels]:::mod
-  G --> GR[Grid]:::mod
-  G --> L[Layout]:::mod
-  L --> C
-  L -. keepOut .-> P
-  C --> HO[Handoff<br/>move · copy · edge drag]:::mod
-  C --> PR[Presence<br/>cursors · roles · shared doc]:::mod
-  HO --> T
-  PR --> T
-  classDef in fill:#1e2440,stroke:#f472b6,color:#fff
-  classDef mod fill:#14233b,stroke:#60a5fa,color:#fff
-  classDef app fill:#0f2d2a,stroke:#2dd4bf,color:#fff
-  classDef net fill:#2d1b0f,stroke:#fb923c,color:#fff
-```
+A feature guide goes from **Minimal** to **Step by step** (one capability per step, the common ones first), then to a
+**Complete example**, the **Reference** and the **Rules and limits**. Every code example in these guides is compiled
+against the library. When [Mastok](https://github.com/HugoLMTY/mastok), the Vue components built on GestureOS, has the
+component, a **With Mastok** variant unfolds under the example. The generated reference, one page per export, is at
+[gesture-os.com/docs](https://gesture-os.com/docs/).
 
-| Entry point | What it gives you | Needs |
-| --- | --- | --- |
-| `gesture-os` | Gestures, DOM adapter, virtual pointer, config, marquee, commands, bindings, keys | nothing |
-| `gesture-os/vite` | Vite plugin for `gesture-os.config.json` (hot reload) | Vite |
-| `gesture-os/panels` | Headless floating windows + stores + commands | nothing |
-| `gesture-os/panels/vue` | `providePanels`, `usePanels`, `usePanel` | `vue` ^3.5 |
-| `gesture-os/grid` | Controlled tile grid + pure geometry for servers | nothing |
-| `gesture-os/grid/vue` | `provideGrid`, `useGrid`, `useGridTile` | `vue` ^3.5 |
-| `gesture-os/drag` | Drag and drop of sources onto targets: lists, trees, libraries; ghost, refusals, scrolling | nothing |
-| `gesture-os/pages` | A list of pages with a current one, idle return, track drag | nothing |
-| `gesture-os/pages/vue` | `providePages`, `usePages` | `vue` ^3.5 |
-| `gesture-os/apps` | Applications: contract, registry, lifecycle, embeds, claims, profiles, DOM stage, system commands, handoff view | nothing |
-| `gesture-os/apps/vue` | `provideApps`, `useApps`, `provideAppRun`, `useAppRun`, `useAppRunOrNull` | `vue` ^3.5 |
-| `gesture-os/home` | A home screen: pages of tiles, app pages, backdrops, one document for portrait and landscape | nothing |
-| `gesture-os/home/vue` | `provideHome`, `useHome` | `vue` ^3.5 |
-| `gesture-os/space` | *Experimental.* Free pages: windows, zones and controls anchored in pixels; pure model, geometry and the `space` kind for the home | nothing |
-| `gesture-os/layout` | Menus as data: docks, rails, strips, sheets, launcher | nothing |
-| `gesture-os/layout/vue` | `provideLayout`, `useLayout`, `useLayoutItem`, … | `vue` ^3.5 |
-| `gesture-os/hands` | Hand tracking to gestures (poses, recognizers, sources) | `@mediapipe/tasks-vision` ^1.4 (optional, lazy) |
-| `gesture-os/transport` | The link between screens: memory hub, browser tabs, relay client, direct path | nothing |
-| `gesture-os/handoff` | Move or copy a view to another screen; place devices, drag across an edge | nothing |
-| `gesture-os/presence` | Several people on one view: roles, cursors, follow, shared settings and document | nothing |
-| `gesture-os/relay` | Server side (Node): links the screens of one account through your own server | Node |
-| `gesture-os/server` | What a server imports: everything of `relay`, and the socket hub | Node |
-| `gesture-os/virtual` | Type declaration of the Vite virtual module | TypeScript |
+Coordinates are client pixels (`clientX`, `clientY`) unless a guide says otherwise; hand coordinates run from 0 to 1 in
+the camera picture.
 
 ## Guides
 
-<table>
-<tr>
-<td width="33%" valign="top">
-<img src="media/brand/icons/getting-started.svg" width="40" alt="" /><br/>
-<b><a href="getting-started.md">Getting started</a></b><br/>
-Install, wire a canvas, read your first tap and drag in five minutes.
-</td>
-<td width="33%" valign="top">
-<img src="media/brand/icons/gestures.svg" width="40" alt="" /><br/>
-<b><a href="gestures.md">Gestures</a></b><br/>
-The press model, events, priorities, <code>when</code> filters, hold progress rings, cancellation.
-</td>
-<td width="33%" valign="top">
-<img src="media/brand/icons/virtual-pointer.svg" width="40" alt="" /><br/>
-<b><a href="virtual-pointer.md">Virtual pointer</a></b><br/>
-Drive the same gestures from a gamepad, a game character, a hand or the eyes.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/configuration.svg" width="40" alt="" /><br/>
-<b><a href="configuration.md">Configuration</a></b><br/>
-Layered config (defaults, app JSON, user settings), the Vite plugin, every key.
-</td>
-<td valign="top">
-<img src="media/brand/icons/commands.svg" width="40" alt="" /><br/>
-<b><a href="commands.md">Commands &amp; bindings</a></b><br/>
-Name an action once, bind it to mouse, touch, keys and hands in JSON. Continuous values with undo.
-</td>
-<td valign="top">
-<img src="media/brand/icons/marquee.svg" width="40" alt="" /><br/>
-<b><a href="marquee.md">Selection rectangle</a></b><br/>
-Pure marquee maths: inside vs crossing, live direction and Shift switching.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/panels.svg" width="40" alt="" /><br/>
-<b><a href="panels.md">Panels</a></b><br/>
-Headless floating windows: drag, collapse, resize, pin, snap, save and revert.
-</td>
-<td valign="top">
-<img src="media/brand/icons/grid.svg" width="40" alt="" /><br/>
-<b><a href="grid.md">Grid</a></b><br/>
-A controlled grid of tiles: move, resize, push-down, size ranges, tray drops.
-</td>
-<td valign="top">
-<img src="media/brand/icons/hands.svg" width="40" alt="" /><br/>
-<b><a href="hands.md">Hands</a></b><br/>
-Hand landmarks to named gestures: poses, recognizers, sources, bindings.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/layout.svg" width="40" alt="" /><br/>
-<b><a href="layout.md">Layout</a></b><br/>
-Describe your app's menus in JSON; GestureOS decides what to show and routes every press.
-</td>
-<td valign="top">
-<img src="media/brand/icons/handoff.svg" width="40" alt="" /><br/>
-<b><a href="handoff.md">Handoff</a></b><br/>
-Send or copy a view, with its settings and windows, to another screen; drag it across an edge.
-</td>
-<td valign="top">
-<img src="media/brand/icons/presence.svg" width="40" alt="" /><br/>
-<b><a href="presence.md">Presence</a></b><br/>
-Who is on the view: roles, cursors, follow, shared settings, a shared document, a cursor chat and pings.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/apps.svg" width="40" alt="" /><br/>
-<b><a href="apps.md">Apps</a></b><br/>
-Applications on a screen: a contract, open and pause, suspend, embeds, a kiosk base, screen profiles, a DOM stage, system commands.
-</td>
-<td valign="top">
-<img src="media/brand/icons/home.svg" width="40" alt="" /><br/>
-<b><a href="home.md">Home</a></b><br/>
-A home screen as data: pages of tiles, app pages, backdrops, portrait and landscape from one document.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/space.svg" width="40" alt="" /><br/>
-<b><a href="space.md">Space</a></b> <sup>experimental</sup><br/>
-Free pages as data: windows, zones and controls placed in pixels and anchored; resolution, magnet, profiles.
-</td>
-<td valign="top">
-<img src="media/brand/icons/drag.svg" width="40" alt="" /><br/>
-<b><a href="drag.md">Drag and drop</a></b><br/>
-Drag a card or a folder into a folder: refusals, ghost, hover to open, edge scrolling.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/relay.svg" width="40" alt="" /><br/>
-<b><a href="relay.md">Relay</a></b><br/>
-Link the screens of one account through your own server; bridges between accounts; a direct path.
-</td>
-<td valign="top">
-<img src="media/brand/icons/testing.svg" width="40" alt="" /><br/>
-<b><a href="testing.md">Testing</a></b><br/>
-Test gestures without a browser: injected clocks, fake elements, drawn hands.
-</td>
-<td valign="top">
-<img src="media/brand/icons/api.svg" width="40" alt="" /><br/>
-<b><a href="api.md">API reference</a></b><br/>
-Every export of every entry point, with its signature and a link to its guide.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="media/brand/icons/pages.svg" width="40" alt="" /><br/>
-<b><a href="pages.md">Pages</a></b><br/>
-A list of pages with a current one: next, previous, idle return, a live list, a dragged track.
-</td>
-<td valign="top">
-<img src="media/brand/icons/gaze.svg" width="40" alt="" /><br/>
-<b><a href="gaze.md">Gaze</a></b> <sub>experimental</sub><br/>
-Where someone looks as one more pointer: a glance does nothing, a dwell presses, the eye and the hands share a view.
-</td>
-</tr>
-</table>
+### Input
+
+| Guide | Entry point | What it is for |
+| --- | --- | --- |
+| [Gestures](gestures.md) | `gesture-os` | Tap, hold, drag and double tap from a press, with one owner for each. |
+| [Virtual pointer](virtual-pointer.md) | `gesture-os` | The same gestures from a gamepad, a character, a hand or several actors. |
+| [Selection rectangle](marquee.md) | `gesture-os` | The rectangle of a drag, and which boxes it takes. |
+| [Drag and drop](drag.md) | `gesture-os/drag` | Cards and folders dropped onto targets, with a finger too. |
+| [Hands](hands.md) | `gesture-os/hands` | A camera or a stream of points turned into named hand gestures. |
+| [View](view.md) | `gesture-os/view` | Moving a 3D view or a flat plan with mouse, trackpad and fingers. |
+| [Gaze](gaze.md) (experimental) | none | Where someone looks as one more pointer; written recipes on the pieces above. |
+
+### Commands
+
+| Guide | Entry point | What it is for |
+| --- | --- | --- |
+| [Commands and bindings](commands.md) | `gesture-os` | An action named once, and the presses, keys and poses that run it, as data. |
+| [Configuration](configuration.md) | `gesture-os`, `gesture-os/vite` | Defaults, a JSON file of the application and the user's settings. |
+
+### Surfaces
+
+| Guide | Entry point | What it is for |
+| --- | --- | --- |
+| [Panels](panels.md) | `gesture-os/panels` | Floating windows that can be moved, resized, pinned and saved. |
+| [Grid](grid.md) | `gesture-os/grid` | A grid of tiles the user can move and resize. |
+| [Layout](layout.md) | `gesture-os/layout` | Docks, rails, sheets and context menus described in JSON. |
+| [Pages](pages.md) | `gesture-os/pages` | A list of pages with a current one, swipe and idle return. |
+| [Space](space.md) (experimental) | `gesture-os/space` | Free pages where windows and zones are placed and anchored. |
+
+### Home
+
+| Guide | Entry point | What it is for |
+| --- | --- | --- |
+| [Apps](apps.md) | `gesture-os/apps` | Applications with a lifecycle: open, pause, suspend, embed. |
+| [Home](home.md) | `gesture-os/home` | A home screen of tiles and application pages, saved as one document. |
+| [Community applications](community.md) | | Publishing an application and installing someone else's. |
+
+### Screens
+
+| Guide | Entry point | What it is for |
+| --- | --- | --- |
+| [Handoff](handoff.md) | `gesture-os/handoff` | Moving or copying a view to another screen, or dragging it across an edge. |
+| [Presence](presence.md) | `gesture-os/presence` | Several people on one view: cursors, roles, follow, a shared document. |
+| [Relay](relay.md) | `gesture-os/transport`, `gesture-os/server` | The link between screens, and the server that carries it. |
+
+[Testing](testing.md) covers all of them in plain Node, and the [API reference](api.md) maps every export to its guide.
+The `*/vue` entry points are described in the guide of their block.
 
 ## Recipes
 
 | I want to… | Go to |
 | --- | --- |
-| Select on tap, move on long press + drag | [Gestures › Quick start](gestures.md#quick-start) |
-| Show a progress ring while a long press fills | [Gestures › Hold progress](gestures.md#hold-progress-rings) |
+| Select on a tap, move with a long press and a drag | [Gestures › Drags](gestures.md#drags) |
+| Fill a ring while a long press is held | [Gestures › Hold progress rings](gestures.md#hold-progress-rings) |
 | Cancel a press when the finger leaves a button | [Gestures › Leaving the target](gestures.md#cancel-when-leaving-the-target) |
-| Let a slider never trigger a long press | [Gestures › Per-press overrides](gestures.md#per-press-overrides) |
-| Make a game character click things | [Virtual pointer](virtual-pointer.md#a-game-character-as-the-cursor) |
-| Let users rebind gestures and shortcuts | [Commands › Bindings](commands.md#bindings-in-json) |
-| Drive an exploded view with keys, a slider and two hands | [Commands › Values](commands.md#values) |
-| Build a shortcut help screen that never drifts | [Commands › describe](commands.md#help-tables-and-introspection) |
-| Draw a Figma-style selection rectangle | [Selection rectangle](marquee.md) |
-| Floating tool windows over a map, saved per user | [Panels](panels.md) |
-| An Apple-Home-like widget wall the user can edit | [Grid](grid.md) |
-| Drag items into nested folders (a library, a tree), with a finger too | [Drag and drop](drag.md) |
-| Validate a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
-| Swipeable dashboards that go back to the first one when nobody touches the screen | [Pages](pages.md) |
-| Run applications on a screen, with a base app that never closes | [Apps](apps.md), [Apps › Kiosk](apps.md#kiosk-a-base-application) |
-| Publish an application for others, or install theirs | [Community applications](community.md) |
-| A home screen with pages of icons and widgets, one layout for portrait and landscape | [Home](home.md) |
-| Validate a home screen layout on the server | [Home › On the server](home.md#on-the-server) |
-| A page where application windows are placed freely and anchored (experimental) | [Space](space.md) |
-| Control the app with a webcam and bare hands | [Hands](hands.md) |
-| Open something by looking at it, without opening everything you look at | [Gaze › Dwell to activate](gaze.md#dwell-to-activate) (experimental) |
-| Move a 3D view with mouse, trackpad and fingers, one feel | [View](view.md) |
-| One menu definition for desktop, tablet and phone | [Layout](layout.md) |
-| Keep a 3D model centred around the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |
-| Send a view to another tab, window or device | [Handoff](handoff.md) |
-| Drag a view off the edge of one screen onto its neighbour | [Handoff › Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
-| Show who else is looking, with their cursors | [Presence](presence.md) |
-| Let several people edit the same data live | [Presence › Shared document](presence.md#shared-document) |
-| Let people write a short message next to their pointer | [Presence › Cursor chat](presence.md#cursor-chat) |
-| Let people point at a spot of the view for the others | [Presence › Pings](presence.md#pings) |
-| Connect screens on different networks | [Relay](relay.md) |
-| Let a guest's screen reach mine, once I accept | [Relay › Bridges](relay.md#bridges) |
-
-## Conventions used in these docs
-
-- **Coordinates** are client pixels (`clientX` / `clientY`) unless a section says otherwise. Hand coordinates are
-  `0..1` in the camera picture.
-- **"Taking" a gesture** means returning `true` from a handler. Returning nothing or `false` lets the next handler try.
-- **Never throws** means the function returns a safe default and reports problems through a `check…()` companion.
-- Code samples are TypeScript; every module also works from plain JavaScript (ESM).
+| Keep a slider from triggering a long press | [Gestures › Per-press overrides](gestures.md#per-press-overrides) |
+| Let a game character click things | [Virtual pointer › A game character](virtual-pointer.md#a-game-character-as-the-cursor) |
+| Let users rebind gestures and shortcuts | [Commands › A settings screen](commands.md#a-settings-screen) |
+| Drive one value from a drag, keys and a slider, with undo | [Commands › Values](commands.md#values) |
+| Show a shortcut list that stays up to date | [Commands › Help tables](commands.md#help-tables-and-introspection) |
+| Draw a selection rectangle | [Selection rectangle › Drawing it](marquee.md#drawing-it) |
+| Keep each user's window arrangement | [Panels › Persistence](panels.md#persistence) |
+| Let users arrange a wall of widgets | [Grid › Complete example](grid.md#complete-example) |
+| Drop items into nested folders | [Drag and drop › Opening a folder](drag.md#opening-a-folder-on-hover) |
+| Check a grid layout on the server | [Grid › On the server](grid.md#on-the-server) |
+| Go back to the first page when nobody touches the screen | [Pages › Idle return](pages.md#idle-return) |
+| Run applications over a base one that never closes | [Apps › Kiosk](apps.md#kiosk-a-base-application) |
+| Use one home document in portrait and landscape | [Home › Portrait and landscape](home.md#portrait-and-landscape) |
+| Check a home screen on the server | [Home › On the server](home.md#on-the-server) |
+| Control an application with a webcam and bare hands | [Hands › Minimal](hands.md#minimal) |
+| Open something by looking at it | [Gaze › Dwell to activate](gaze.md#dwell-to-activate) (experimental) |
+| Use one menu definition on desktop, tablet and phone | [Layout › Modes and narrow screens](layout.md#modes-and-narrow-screens) |
+| Keep a 3D model centred between the menus | [Layout › Insets](layout.md#insets-what-the-zones-cover) |
+| Drag a view onto the neighbouring screen | [Handoff › Placing devices](handoff.md#placing-devices-and-dragging-to-an-edge) |
+| Let several people edit the same data | [Presence › Shared document](presence.md#shared-document) |
+| Let people write or point for the others | [Presence › Cursor chat](presence.md#cursor-chat), [Pings](presence.md#pings) |
+| Connect screens on different networks | [Relay › The relay](relay.md#the-relay) |
+| Let a guest's screen reach mine once I accept | [Relay › Bridges](relay.md#bridges) |
 
 ---
 

@@ -40,9 +40,11 @@
 - **Plusieurs personnes, plusieurs écrans.** Des curseurs en direct, des rôles et un document partagé réunissent une
   équipe sur un même canvas, et une vue passe à l'écran voisin avec son contenu, ses fenêtres et ses réglages.
 - **Faite pour l'après-souris.** Ce qu'on manipule (fenêtres, tuiles, menus, pages) est un état et des règles, tenus en
-  données, et ne dessine rien. Le rendu est le vôtre : le DOM aujourd'hui, un canvas ou une scène 3D demain.
+  données, et les contrôleurs ne dessinent rien. Le rendu est le vôtre : le DOM aujourd'hui, un canvas ou une scène 3D
+  demain. Grid et Home fournissent un petit rendu DOM par défaut (`createGridStage`, `createHomeStage`), et Mastok
+  dessine le reste.
 - **Petite, et à brancher comme vous voulez.** TypeScript, aucune dépendance, aucun framework. Le cœur pèse environ
-  5 ko compressé, et chacun des 21 points d'entrée s'utilise seul.
+  5 ko compressé, et chacun des 24 points d'entrée s'utilise seul.
 
 ## Spatial, partagé, d'un écran au suivant
 
@@ -129,8 +131,8 @@ ou les autres dossiers d'[`examples/`](examples). Les guides sont en anglais.
   <img src="docs/media/readme/layers-fr-light.webp" alt="Cinq familles : entrées, commandes, surfaces, accueil, écrans, avec les points d’entrée de chacune" width="100%">
 </picture></p>
 
-Cinq familles, chacune utilisable seule : importez-en une, les autres restent hors de votre bundle. Chaque module est
-sans rendu. Il tient l'état et les règles, et vous dessinez, ou [Mastok](https://github.com/HugoLMTY/mastok) dessine
+Cinq familles, chacune utilisable seule : importez-en une, les autres restent hors de votre bundle. Le cœur de chaque
+module est sans rendu : il tient l'état et les règles, et vous dessinez, ou [Mastok](https://github.com/HugoLMTY/mastok) dessine
 pour vous et [AnubisUI](https://github.com/HugoLMTY/anubis-ui) lui donne vos couleurs.
 
 | Famille | Ce qu'elle apporte | Guides |
@@ -180,7 +182,7 @@ Les guides sont en anglais.
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | De `npm install` à un premier tap, appui long et glisser |
-| [Accueil de la documentation](docs/README.md) | Tous les guides, la table des points d'entrée, comment les pièces s'assemblent, des recettes |
+| [Accueil de la documentation](docs/README.md) | Chaque guide avec son point d'entrée, l'ordre de lecture, des recettes |
 | [Référence de l'API](https://gesture-os.com/docs/) | Chaque export de chaque point d'entrée, une page chacun, lu dans les sources ([en un seul fichier](docs/api.md)) |
 | [Testing](docs/testing.md) | Les gestes, les commandes et les mains dans un simple test Node, sans navigateur |
 | [Compared to](docs/compare.md) · [Status and limits](docs/status.md) | À côté des autres bibliothèques, et ce qui n'est pas encore construit |

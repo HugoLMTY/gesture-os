@@ -39,9 +39,10 @@
 - **Several people, several screens.** Live cursors, roles and a shared document put a team on one canvas, and a view
   moves to the screen next door with its content, its windows and its settings.
 - **Made for what comes after the mouse.** What people handle (windows, tiles, menus, pages) is state and rules held as
-  data, and it draws nothing. The renderer is yours: the DOM today, a canvas or a 3D scene tomorrow.
+  data, and the controllers draw nothing. The renderer is yours: the DOM today, a canvas or a 3D scene tomorrow. Grid
+  and Home ship a small default DOM renderer (`createGridStage`, `createHomeStage`), and Mastok draws the rest.
 - **Small, and yours to wire.** TypeScript, zero dependencies, no framework. The core weighs about 5 kB gzipped, and each
-  of the 21 entry points is usable alone.
+  of the 24 entry points is usable alone.
 
 ## Spatial, shared, from one screen to the next
 
@@ -126,8 +127,8 @@ or the other folders of [`examples/`](examples).
   <img src="docs/media/readme/layers-light.webp" alt="Five families: input, commands, surfaces, home, screens, with the entry points of each" width="100%">
 </picture></p>
 
-Five families, each usable alone: import one and the others stay out of your bundle. Every module is headless. It
-holds the state and the rules, and you draw, or [Mastok](https://github.com/HugoLMTY/mastok) draws for you and
+Five families, each usable alone: import one and the others stay out of your bundle. Every module is headless at its core:
+it holds the state and the rules, and you draw, or [Mastok](https://github.com/HugoLMTY/mastok) draws for you and
 [AnubisUI](https://github.com/HugoLMTY/anubis-ui) gives it your colours.
 
 | Family | What it gives you | Guides |
@@ -173,7 +174,7 @@ and for hands, not yet as gestures on any element. [Status and limits](docs/stat
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | From `npm install` to a first tap, long press and drag |
-| [Documentation home](docs/README.md) | Every guide, the table of entry points, how the pieces fit, recipes |
+| [Documentation home](docs/README.md) | Every guide with its entry point, the reading order, recipes |
 | [API reference](https://gesture-os.com/docs/) | Every export of every entry point, one page each, read from the sources ([as one file](docs/api.md)) |
 | [Testing](docs/testing.md) | Gestures, commands and hands in a plain Node test, without a browser |
 | [Compared to](docs/compare.md) · [Status and limits](docs/status.md) | Next to the other libraries, and what is not built yet |

@@ -34,5 +34,6 @@
   },
   // A prop or an event a component does not have is an error.
   "vueCompilerOptions": { "strictTemplates": true },
-  "include": ["../docs/examples/**/*.vue", "../virtual.d.ts"]
+  "exclude": [],
+  "include": ["../docs/examples/**/*.vue", "../virtual.d.ts", "src/docs/demos", "src/docs/stage", "src/docs/virtual-demos.d.ts"]
 }

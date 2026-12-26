@@ -47,6 +47,7 @@ npm run build
 | `src/` | the library; most subfolders are one entry point (`src/grid/` is `gesture-os/grid`) |
 | `test/` | tests, run by `node --test`, without a browser ([testing guide](docs/testing.md)) |
 | `docs/` | one guide per feature, and the [API reference](docs/api.md) |
+| `docs/examples/` | the code examples of the guides and of the site's reference, one compiled file each |
 | `examples/` | runnable pages; they import `dist/`, so build first, then serve the repository root (`npx serve .`) |
 | `site/` | the public page, not published to npm |
 | `skill/` | the instructions for AI coding agents, shipped in the package |
@@ -58,6 +59,9 @@ npm run build
 - A change to the API comes with its documentation: the feature's guide in `docs/` and its line in
   [`docs/api.md`](docs/api.md).
 - A change of behaviour comes with a test.
+- A code block between `<!-- example: … -->` and `<!-- /example -->` in a guide is written from
+  `docs/examples/`: edit the file, then run `npm run docs:examples`. In a file, everything up to the `// ---8<---` line
+  is not shown. A `.mastok.vue` file beside it is the Mastok variant; `npm run typecheck` in `site/` compiles those.
 - The package has no runtime dependency. `vue` and `@mediapipe/tasks-vision` are optional peers, used only by the entry
   points that need them.
 - Add a line about your change to [`CHANGELOG.md`](CHANGELOG.md), under an *Unreleased* heading at the top (create it if

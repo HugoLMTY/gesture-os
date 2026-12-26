@@ -429,6 +429,44 @@ h2.s-label {
   color: var(--s-dim);
   font-size: 14px;
 }
+.s-variant {
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 12px 16px;
+  padding: 0;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  overflow: hidden;
+}
+.s-variant label {
+  position: relative;
+  display: flex;
+}
+.s-variant input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.s-variant span {
+  display: flex;
+  align-items: center;
+  min-height: var(--s-target);
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.s-variant input:checked + span {
+  background: var(--foreground);
+  color: var(--background);
+}
+.s-variant input:focus-visible + span {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+}
 // ---- API tables
 .s-api {
   container-type: inline-size;

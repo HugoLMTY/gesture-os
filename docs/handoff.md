@@ -24,22 +24,65 @@ where it reappears as an exact copy. By default it is *moved*: the source closes
 *copied*: the source keeps it. The core is pure (no DOM, no network at import time); the link between screens is an
 injected `Transport` (`gesture-os/transport`, re-exported by `gesture-os/handoff`).
 
+<!-- example: handoff/minimal -->
 ```ts
 import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
 
-const transport = broadcastTransport({ name: 'Studio tab' })          // the tabs and windows of this browser
-const handoff = createHandoff({ transport, os, layout, panels })     // each part given travels, nothing else to declare
+const transport = broadcastTransport({ name: 'Studio tab' })   // the tabs and windows of this browser
+const handoff = createHandoff({ transport })            // add os, layout, panels: each part given travels
 
-handoff.register(boardEl, {                                           // the element you gave to attach(), or any object
-  kind: 'board',                                                      // a screen only receives the kinds it registered
-  serialize: () => board.toJSON(),                                    // the content is yours (JSON)
-  hydrate: (content) => board.load(content),                          // may be async; a throw refuses the transfer
-  close: () => board.hide(),                                          // 'move' only, after the target confirmed
+// What can leave: how to serialize it, how to receive it
+handoff.register(el, {
+  kind: 'doc',
+  serialize: () => doc.export(),
+  hydrate: (state) => doc.import(state),
+  close: () => closeDoc(),                              // after a send (not after a copy)
 })
 
-handoff.on('targets', (list) => renderChips(list))                    // { id, name, kind, kinds, meta? }[]
-const result = await handoff.send(list[0].id)                         // or handoff.copy(id); { ok: true } or { ok: false, reason }
+handoff.on('targets', (targets) => showTargets(targets))   // the screens that can receive
+
+async function sendTo(target: string) {
+  const res = await handoff.send(target)                // or handoff.copy(target)
+  if (!res.ok) console.warn(res.reason)
+}
 ```
+<details>
+<summary>With Mastok</summary>
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { MHandoff, MHandoffBar } from 'mastok/handoff'
+import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
+
+const transport = broadcastTransport({ name: 'Studio tab' })
+const handoff = createHandoff({ transport })
+
+const text = ref('Write here, then send this tab')
+const view = useTemplateRef<HTMLElement>('view')
+
+onMounted(() => handoff.register(view.value!, {
+  kind: 'doc',
+  serialize: () => text.value,
+  hydrate: (state) => { text.value = String(state) },
+  close: () => { text.value = '' },
+}))
+onUnmounted(() => {
+  handoff.destroy()
+  transport.close()
+})
+</script>
+
+<template>
+  <MHandoff :handoff="handoff" :band="false">
+    <textarea ref="view" v-model="text" />
+    <MHandoffBar expand="right" />
+  </MHandoff>
+</template>
+```
+
+</details>
+<!-- /example -->
 
 What travels, and who owns it: the **content** is the app's (`serialize` / `hydrate`); the **settings** are `os`
 (`os.snapshot()`: the values of `createCommands()`); the **menus** are `layout` (mode, collapsed zones, active tools); the

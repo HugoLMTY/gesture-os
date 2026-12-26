@@ -3,7 +3,7 @@ const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;
 // One pass, leftmost wins: comment, string, markup tag, keyword, number, identifier. A quote after a letter is an
 // apostrophe, not a string.
 const TOKEN =
-  /(\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\\])\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|(?<!\p{L})'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|((?<=^[ \t]*)<\/?[A-Za-z][\w.-]*|\/?>(?=\s*$))|(?<![\w$.-])(import|from|export|default|const|let|function|return|if|else|for|of|in|async|await|new|type|interface|class|extends|implements|readonly|keyof|typeof|true|false|null|undefined|void)(?![\w$-])|(?<![\w$#.-])(\d+(?:\.\d+)?)(?![\w$])|((?<![\w$.])[A-Za-z_$][\w$]*)/gmu
+  /(\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\\])\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|(?<!\p{L})'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|((?<=^[ \t]*)<[A-Za-z][\w.-]*|<\/[A-Za-z][\w.-]*|(?<!=)\/?>(?=\s*(?:$|<\/)))|(?<![\w$.-])(import|from|export|default|const|let|function|return|if|else|for|of|in|async|await|new|type|interface|class|extends|implements|readonly|keyof|typeof|true|false|null|undefined|void)(?![\w$-])|(?<![\w$#.-])(\d+(?:\.\d+)?)(?![\w$])|((?<![\w$.])[A-Za-z_$][\w$]*)/gmu
 
 const KINDS = ['com', 'str', 'tag', 'key', 'num']
 

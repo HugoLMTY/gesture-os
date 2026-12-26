@@ -9,27 +9,7 @@ export default {
     fr: 'Un tableau de bord fait de tuiles sur des cases entières, que la personne déplace, redimensionne et complète depuis une réserve. L’application garde les tuiles, et un serveur vérifie une disposition avec les mêmes règles.',
   },
   guide: 'grid.md',
-  example: {
-    code: `import { createGrid, type GridTile, type GridLimits } from 'gesture-os/grid'
-
-let tiles: GridTile[] = [
-  { id: 'clock', col: 0, row: 0, width: 2, height: 1 },
-  { id: 'music', col: 0, row: 1, width: 2, height: 2 },
-]
-const limits: GridLimits = { columns: 4, rows: 12 }
-
-const grid = createGrid({ limits, tiles, cells: 'square' })
-grid.setHost(document.querySelector('#board')!)
-for (const tile of tiles) grid.mount({ id: tile.id, root: elementOf(tile.id) })
-
-grid.on('metrics', () => render(tiles))                 // place each with grid.box(tile)
-grid.on('preview', (plan) => render(plan ?? tiles))
-grid.on('commit', ({ tiles: next }) => {
-  tiles = next
-  grid.setTiles(next)
-  render(next)
-})`,
-  },
+  example: { file: 'grid/minimal' },
   featured: ['createGrid', 'sanitizeGrid', 'firstFreeSpot', 'resolveGrid', 'fitSize', 'transposed', 'resolveGridConfig'],
   groups: [
     {

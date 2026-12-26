@@ -1,0 +1,31 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "gesture-os": ["./src/index.ts"],
+      "gesture-os/vite": ["./src/vite.ts"],
+      "gesture-os/panels": ["./src/panels/index.ts"],
+      "gesture-os/panels/vue": ["./src/panels/vue.ts"],
+      "gesture-os/grid": ["./src/grid/index.ts"],
+      "gesture-os/grid/vue": ["./src/grid/vue.ts"],
+      "gesture-os/drag": ["./src/drag/index.ts"],
+      "gesture-os/pages": ["./src/pages/index.ts"],
+      "gesture-os/pages/vue": ["./src/pages/vue.ts"],
+      "gesture-os/layout": ["./src/layout/index.ts"],
+      "gesture-os/layout/vue": ["./src/layout/vue.ts"],
+      "gesture-os/hands": ["./src/hands/index.ts"],
+      "gesture-os/view": ["./src/view/index.ts"],
+      "gesture-os/transport": ["./src/transport/index.ts"],
+      "gesture-os/handoff": ["./src/handoff/index.ts"],
+      "gesture-os/presence": ["./src/presence/index.ts"],
+      "gesture-os/apps": ["./src/apps/index.ts"],
+      "gesture-os/apps/vue": ["./src/apps/vue.ts"],
+      "gesture-os/home": ["./src/home/index.ts"],
+      "gesture-os/home/vue": ["./src/home/vue.ts"],
+      "gesture-os/space": ["./src/space/index.ts"],
+      "gesture-os/relay": ["./src/relay/index.ts"],
+      "gesture-os/server": ["./src/server/index.ts"]
+    }
+  },
+  "include": ["docs/examples/**/*.ts", "virtual.d.ts"]
+}

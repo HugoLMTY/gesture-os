@@ -86,12 +86,21 @@ export interface Api {
 
 // ---- Written by hand: one file per entry, `src/docs/modules/<id>.ts`, `export default` a `ModuleDoc`.
 
-export interface Example {
+export type Example = {
   title?: Text
-  /** TypeScript, as it would be written in an app. */
-  code: string
   note?: Text
-}
+} & (
+  | {
+      /** TypeScript, as it would be written in an app. */
+      code: string
+      file?: never
+    }
+  | {
+      /** A compiled example of `docs/examples/`, by id (`grid/minimal`), with its Mastok variant when it has one. */
+      file: string
+      code?: never
+    }
+)
 
 /** What a person adds to a symbol's page, over what the sources say. Every field is optional. */
 export interface SymbolNotes {

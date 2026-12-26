@@ -9,22 +9,7 @@ export default {
     fr: 'Déplacez ou copiez une vue vers un autre écran, avec son contenu, ses réglages, ses menus et ses fenêtres. Une fois les écrans placés sur un plan, on peut aussi tirer la vue hors d’un bord vers l’écran voisin.',
   },
   guide: 'handoff.md',
-  example: {
-    code: `import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
-
-const handoff = createHandoff({ transport: broadcastTransport({ name: 'Studio tab' }) })
-
-handoff.register(boardEl, {
-  kind: 'board',
-  serialize: () => board.toJSON(),
-  hydrate: (content) => board.load(content),
-  close: () => board.hide(),
-})
-
-handoff.on('targets', (list) => renderChips(list))
-// Later, when a chip is chosen:
-const result = await handoff.send(target.id)`,
-  },
+  example: { file: 'handoff/minimal' },
   featured: ['createHandoff', 'createHandoffSpatial', 'trackHandoffSpatial', 'watchEdgeEntries', 'trackWindowPlacement', 'bridgeLink', 'readBridgeCode'],
   groups: [
     {

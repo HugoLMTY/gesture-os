@@ -73,6 +73,8 @@ export interface GridEvents {
   cell: { col: number; row: number; double: boolean }
   /** A move, resize or place that was cancelled (Escape, blur, a lost pointer, a tile that left). */
   cancel: { kind: GridKind; id: string }
+  /** `setTiles` gave a plan that differs from the one before it (a tile added, gone, moved or resized; not their order alone). */
+  tiles: readonly GridTile[]
   /** The cell size changed (host resized, limits or gap changed); `null` while the host has no size. */
   metrics: GridMetrics | null
   /** A finger waits on a tile body for its hold (a ring can follow it). Registering for it makes the Gestures instance tick. */
@@ -267,6 +269,9 @@ export function createGrid(options: GridOptions): Grid {
   const square = options.cells === 'square'
   let limits: GridLimits = options.limits
   let tiles: readonly GridTile[] = options.tiles ?? []
+  // A copy of the plan last announced: an array edited in place and given back is still seen as changed.
+  const copyOf = (list: readonly GridTile[]) => list.map((t) => ({ id: t.id, col: t.col, row: t.row, width: t.width, height: t.height }))
+  let announced = copyOf(tiles)
   let gapOverride: number | null = null
   let hostEl: HTMLElement | null = null
   let hostDetach: (() => void) | null = null
@@ -938,7 +943,10 @@ export function createGrid(options: GridOptions): Grid {
     setHost: setHostEl,
     setTiles(next) {
       tiles = next
+      const changed = !sameLayout(announced, next)
+      announced = copyOf(next)
       if (session && session.kind !== 'place' && !tileOf(session.id)) abort(session)
+      if (changed) emit('tiles', tiles)
     },
     setLimits(next) {
       limits = next

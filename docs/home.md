@@ -4,18 +4,18 @@
 
 # Home
 
-**A home screen as data: pages of tiles (an application icon or a widget), pages that are an application, an application behind the tiles, one document for portrait and landscape. You draw it.**
+**A home screen as data: pages of tiles (an application icon or a widget), pages that are an application, an application behind the tiles, one document for portrait and landscape. Draw it yourself or with the default renderer.**
 
 <code>import { createHome } from 'gesture-os/home'</code>
 
-[Quick start](#quick-start) · [The document](#the-document) · [Portrait and landscape](#portrait-and-landscape) · [Applications](#applications) · [Changing the document](#changing-the-document) · [Other kinds of page](#other-kinds-of-page) · [On the server](#on-the-server) · [Commands](#commands) · [Vue](#vue) · [API](#api-reference)
+[Default renderer](#the-default-renderer) · [Quick start](#quick-start) · [The document](#the-document) · [Portrait and landscape](#portrait-and-landscape) · [Applications](#applications) · [Changing the document](#changing-the-document) · [Other kinds of page](#other-kinds-of-page) · [On the server](#on-the-server) · [Commands](#commands) · [Vue](#vue) · [API](#api-reference)
 
 </div>
 
 ---
 
 `gesture-os/home` is the logic of a home screen, taken out of an app that had one. It composes three modules and draws
-nothing:
+nothing itself (a small [renderer](#the-default-renderer) is there if you want one):
 
 - [pages](pages.md) keep the list of pages and which one is current (swipes, idle return);
 - [apps](apps.md) run the applications a tile opens, a page shows or a backdrop draws;
@@ -28,6 +28,44 @@ on it, and a controller that keeps `pages` and the application embeds in step wi
 > Try it: `npm ci && npm run build`, serve the repository root (`npx serve .`) and open `/examples/home/` (two pages of
 > tiles, a page that is an application, a sky behind the first page, portrait and landscape from one document, a tile that
 > opens an application, a tile moved to another page).
+
+## The default renderer
+
+`createHomeStage` shows the current page of a home: its tiles on the grid, its application, its backdrop.
+
+```ts
+import { createHome, createHomeStage } from 'gesture-os/home'
+
+const home = createHome({ rules: { limits: { columns: 4, rows: 6 } }, apps, doc })
+createHomeStage(document.querySelector('#home')!, home, { tile: (el, tile) => { el.textContent = tile.ref } })
+home.on('tile', ({ tile }) => openWidget(tile.ref))
+```
+
+```css
+#home { position: relative; height: 100vh }
+[data-gos-home-tile] { background: #8882; border-radius: 16px }
+[data-gos-opened] { outline: 2px solid }
+```
+
+The host is not styled by the stage: give it a size and a position. Each shown page is a `section[data-gos-home-page]`
+filling it, with `data-gos-kind`; the current one has `data-gos-current`, the others are `hidden` and `inert`. A tile is
+a `[data-gos-home-tile]` with `data-gos-type`, `data-gos-ref` and `data-gos-opened`. A click on it calls
+`home.activate`, unless it is on a button, a link, a field or a `[data-gos-no-drag]` part inside it.
+
+| Option | |
+| --- | --- |
+| `tile(el, tile, page)` | Fills the element of a new tile; its return is called when the tile leaves. Default: the text is `tile.ref`. Called again when the tile's `type` or `ref` changes, not its `options`. |
+| `page(el, page)` | Fills a page of another kind than `grid` and `app`. Same return. |
+| `gap` | Between tiles, in px. Default 8. |
+| `orientation` | Default `true`: `home.setLandscape(width >= height)` from the host's box. |
+| `window` | The window whose `ResizeObserver` and document are used, if not the host's. |
+
+Applications with a `mount` draw themselves in the page `app` and in the backdrop (`[data-gos-home-backdrop]`); one
+without a `mount` gets an empty element that is yours to draw. The stage has no swipe (change pages with `home.pages`, or
+see [`attachPager`](pages.md)) and no editing of tiles (`createGrid` and `home.propose`). The returned function removes
+what the stage made and leaves the home as it is.
+
+In Vue, Mastok's `MHome` is the full renderer: swipes, editing, the pages overview, Vue components.
 
 ## Quick start
 
@@ -60,7 +98,7 @@ home.activate('main', 'clock')        // an `app` tile opens its application; a 
 home.on('tile', ({ page, tile }) => openWidget(tile.ref))
 ```
 
-You render from `home.tiles(page)`, `home.pages` and the embeds; `home` never touches the DOM.
+To draw it yourself, render from `home.tiles(page)`, `home.pages` and the embeds; `home` never touches the DOM.
 
 ## The document
 
@@ -298,6 +336,7 @@ const { home, doc, list, current, landscape, limits, apps, tiles, embedOf } = us
 
 ```ts
 function createHome(o: HomeOptions): Home
+function createHomeStage(host: HTMLElement, home: Home, options?: HomeStageOptions): HomeStage   // the default renderer, above
 interface HomeOptions {
   doc?: unknown; rules: HomeRules; apps?: Apps<any>; landscape?: boolean; pages?: PagesOptions | Pages
   opens?(tile: HomeTile, page: HomePage): boolean; tileIdleMs?: number | null   // the opened tile

@@ -185,6 +185,7 @@ A grid of tiles: move, resize, push the others down, drop from a tray. [Guide](g
 | Export | Kind | |
 |---|---|---|
 | `createGrid(options)` | function → `Grid` | The headless controller: pointer, keyboard, edge scrolling, events. |
+| `createGridStage(host, grid, o?)` | function → undo | The default renderer: one element per tile, mounted and placed, commits applied. Options `tile`, `resize`, `apply`, `window`. [Guide](grid.md#the-default-renderer) |
 | `resolveGridConfig(...layers)` · `checkGridConfig(layer)` · `DEFAULT_GRID` | config | Reads `layer.grid`. |
 | `resolveGrid(tiles, pinnedId, limits)` | function | No overlap: everything but the pinned tile goes down. |
 | `moveTile` · `resizeTile` · `placeTile` · `removeTile` | function | Edit a layout (a new array, or `null` when refused). |
@@ -199,7 +200,7 @@ A grid of tiles: move, resize, push the others down, drop from a tray. [Guide](g
 Types: `Grid`, `GridOptions`, `GridMount`, `GridMountParts`, `GridEvents`, `GridEventType`, `GridTrack`, `GridCommit`,
 `GridRefusal`, `GridHoldProgress`, `GridKind`, `GridSource`, `GridConfig`, `GridLimits`, `GridTile`, `CellSize`,
 `SizeRange`, `TileBox`, `GridMetrics`, `RowsToShow`, `GridEdge`, `GridRefusalReason`, `PositionRefusal`, `SizeRefusal`,
-`SanitizeGridOptions`.
+`SanitizeGridOptions`, `GridStage`, `GridStageOptions`.
 
 ### `gesture-os/grid/vue`
 
@@ -285,11 +286,12 @@ Types: `Apps`, `AppsOptions`, `AppDefinition`, `AppInstance`, `AppContext`, `App
 
 ## `gesture-os/home`
 
-A home screen as data and a controller: pages of tiles (an application icon or a widget), pages that are an application, a backdrop behind the tiles, one document for portrait and landscape. Composes pages, apps and grid; draws nothing. [Guide](home.md)
+A home screen as data and a controller: pages of tiles (an application icon or a widget), pages that are an application, a backdrop behind the tiles, one document for portrait and landscape. Composes pages, apps and grid. The controller draws nothing; `createHomeStage` is a small renderer. [Guide](home.md)
 
 | Export | Kind | |
 |---|---|---|
 | `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds, the [opened tile](home.md#opening-a-tile) (`opened`, `openTile`, `closeTile`, `touchTile`), [events](home.md#events) (`change` after every `doc`, `view`, `embeds`, `opened`). |
+| `createHomeStage(host, home, o?)` | function → undo | The default renderer: the pages, their tiles, the embeds. Options `tile`, `page`, `gap`, `orientation`, `window`. [Guide](home.md#the-default-renderer) |
 | `sanitizeHome(raw, rules)` | function → `HomeDoc` | A lenient reader; never throws. |
 | `landscapeLimits(limits)` · `landscapeOf(rules)` · `tilesInView(page, landscape, rules?)` | functions | The grid seen sideways; the landscape grid of the rules (`rules.landscape`, else the first); the tiles a screen shows. |
 | `withTile` · `withoutTile` · `withPage` · `withoutPage` · `movedPage` · `movedTile` · `withOwnLandscape` · `withAutoLandscape` | functions → `HomeDoc` | Pure operations; a new document, or the same one when nothing can be done. |
@@ -297,7 +299,7 @@ A home screen as data and a controller: pages of tiles (an application icon or a
 | `homeCommands(home, commands, options?)` | function → unregister | `home.next`, `home.prev`, `home.go`, `home.show`, `home.tile.close` (and the choice `home.page`). |
 | `MAX_HOME_PAGES` · `MAX_TILE_OPTIONS_BYTES` · `MAX_PAGE_DATA_BYTES` · `HOME_TILE_IDLE_MS` | consts | 24, 4096, 16384, 45 000. |
 
-Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePage`, `HomeTile`, `HomeRules`, `HomeKind`, `HomeCommandsOptions`, `HomeOpened`, `HomeOpenedWhy`.
+Types: `Home`, `HomeOptions`, `HomeEvents`, `HomeEventType`, `HomeDoc`, `HomePage`, `HomeTile`, `HomeRules`, `HomeKind`, `HomeCommandsOptions`, `HomeOpened`, `HomeOpenedWhy`, `HomeStage`, `HomeStageOptions`.
 
 ### `gesture-os/home/vue`
 

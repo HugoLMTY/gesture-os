@@ -13,6 +13,9 @@ The API after a pass over the shortest code of every block: what did not compile
 - Home: a `change` event (`{ why: 'doc' | 'view' | 'embeds' | 'opened' }`), sent after each of those events: `home.on('change', render)` redraws on anything but the page drag, which stays on `home.pages`.
 - Gestures: `pointerDown`, `pointerMove` and `pointerUp` only need `x` and `y`. `pointerId` defaults to 1, `kind` to `'mouse'`, `button` to `'left'`, `mods` to none held, and `mods` may be partial. A test reads `gestures.pointerDown({ x: 10, y: 10 })`.
 - A `gesture-os/server` entry: everything a server imports, `createRelay` (all of `gesture-os/relay`) and `createSocketHub`. The former paths are unchanged.
+- Grid: `createGridStage(host, grid, o?)`, a default DOM renderer: one element per tile of the plan, mounted and placed, the dragged tile following the pointer, commits applied unless `apply: false`.
+- Grid: a `tiles` event, sent by `setTiles` when the plan really changed. A `switch` over `GridEventType` that lists every type has one more to handle.
+- Home: `createHomeStage(host, home, o?)`, a default DOM renderer: the current page, its tiles on the grid, its application and backdrop, the orientation from the host.
 
 ## 0.9.0-rc.16 (2026-12-24)
 

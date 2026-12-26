@@ -8,7 +8,7 @@
 
 <code>import { createGrid } from 'gesture-os/grid'</code>
 
-[Quick start](#quick-start) · [The model](#the-model) · [Sizes](#allowed-sizes) · [Events](#events) · [A tray](#dropping-from-a-tray) · [Portrait and landscape](#portrait-and-landscape) · [Vue](#vue) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
+[Default renderer](#the-default-renderer) · [Quick start](#quick-start) · [The model](#the-model) · [Sizes](#allowed-sizes) · [Events](#events) · [A tray](#dropping-from-a-tray) · [Portrait and landscape](#portrait-and-landscape) · [Vue](#vue) · [Config](#config) · [Server](#on-the-server) · [API](#api-reference)
 
 </div>
 
@@ -17,7 +17,8 @@
 `gesture-os/grid` lays tiles (widgets) on a grid of cells. Moving a tile onto others **pushes them down**, in cascade;
 each tile has a range of allowed sizes; a new tile can be dragged in from a tray. The controller is **controlled**: your
 app owns the tiles, the grid shows what would happen (`preview`, `track`) and tells you what the user did (`commit`),
-and you apply it. No styles are written: you place each tile with `grid.box(tile)` in your own CSS.
+and you apply it. No look is imposed: you can place each tile with `grid.box(tile)` yourself, or let
+[the default renderer](#the-default-renderer) do it and style the result in your own CSS.
 
 The geometry is pure and runs on a server too, so the layout a client sends can be revalidated with the very same rules.
 
@@ -29,6 +30,43 @@ The geometry is pure and runs on a server too, so the layout a client sends can 
 > **Why not panels?** [Panels](panels.md) are free-floating windows with edges, snapping and automatic placement. A
 > grid is discrete (cells), has no overlap (pushing), and a layout is data you save and revalidate. Different model,
 > same habits: a pure geometry, a DOM controller, `data-gos-*` attributes, a `grid` config key.
+
+## The default renderer
+
+`createGridStage` makes one element per tile, mounts it and places it. You give the grid its limits and tiles, fill each
+element, and save what the user did:
+
+```ts
+import { createGrid, createGridStage } from 'gesture-os/grid'
+
+const grid = createGrid({ limits: { columns: 4, rows: 6 }, tiles: load() })
+createGridStage(document.querySelector('#board')!, grid, { tile: (el, tile) => { el.textContent = tile.id } })
+grid.on('commit', ({ tiles }) => save(tiles))
+```
+
+```css
+#board { position: relative; height: 480px }
+[data-gos-grid-tile] { background: #8882; border-radius: 12px }
+[data-gos-grid-ghost] { background: #8884; pointer-events: none }
+[data-gos-grid-resize] { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px }
+```
+
+The host is not styled by the stage: give it a size and a position. On the tiles it writes `position`, `left`, `top`,
+`width`, `height` and `transform`, nothing else.
+
+| Option | |
+| --- | --- |
+| `tile(el, tile)` | Fills the element of a new tile. What it returns is called when the tile leaves. |
+| `resize` | `true` adds a `[data-gos-grid-resize]` child to each tile. It has no size or look of its own: style it. |
+| `apply` | Default `true`: a commit becomes the plan. With `false`, ask your server first, then call `grid.setTiles`. |
+| `window` | The window whose document is used, if not the host's. |
+
+An element is made once and stays in place in the DOM while its tile does, so a canvas or an iframe in it does not
+reload. A tile dragged in from a tray (`grid.beginPlace`) is shown as an empty `[data-gos-grid-ghost]` element until it is
+dropped. The returned function removes everything the stage made (`stage.el(id)` gives a tile's element); it does not
+destroy the grid.
+
+In Vue, Mastok's `MGridView` is a full renderer, with previews, animations and editing controls.
 
 ## Quick start
 
@@ -134,6 +172,7 @@ const limits: GridLimits = { columns: 6, rows: 12, sizeOf: (id) => sizes[id] }
 | --- | --- |
 | `preview` | The plan as it would be when the gesture ends, or `null` when nothing differs. |
 | `track` | The dragged tile: `{ kind, id, box, col, row, width, height, valid, inside }`, `null` at the end. `box` follows the pointer; `col`… are the last valid spot. |
+| `tiles` | The plan, after a `setTiles` that changed it (a tile added, gone, moved or resized). |
 | `commit` | `{ kind: 'move' \| 'resize' \| 'place', id, tile, tiles, source: 'pointer' \| 'key' \| 'api' }`: apply `tiles`. |
 | `refused` | `{ id, kind, reason: 'edge' \| 'min' \| 'max' \| 'push', edge, source, requested, granted, fresh }`. `fresh` once per contact. |
 | `select` | `{ id, double }`: a tap (or a held finger released) on a tile. |
@@ -295,6 +334,10 @@ interface GridOptions {
 | `tiles` · `limits` · `config` · `metrics` · `preview` · `track` · `busy` | Read-only state. |
 | `recentlyDragged()` | A drag ended a moment ago (for what is not a click). |
 | `on(type, fn)` · `destroy()` | Events; tear down. |
+
+### `createGridStage(host, grid, options?)` → `GridStage`
+
+[The default renderer](#the-default-renderer). Call the result to undo; `stage.el(id)` is a tile's element.
 
 ### Pure geometry
 

@@ -246,7 +246,8 @@ A `press` handler may return an object that tunes this press only.
 ```ts
 gestures.on('press', (e) => {
   const el = e.target as Element
-  if (el.closest('.slider')) return { holdMs: null }      // never a long press: tap or drag
+  // never a long press, and a slow release is still a tap: tap or drag
+  if (el.closest('.slider')) return { holdMs: null, clickMs: 60_000 }
   if (el.closest('.danger')) return { holdMs: 1200 }      // a long press that takes longer
   return undefined                                        // the configured delays
 })
@@ -258,7 +259,7 @@ For each key, the first handler that returns it wins.
 | Return | Effect |
 | --- | --- |
 | `{ holdMs: number }` | The hold delay of this press. |
-| `{ holdMs: null }` | Never hold: only a tap or a drag (sliders, scrollbars). |
+| `{ holdMs: null }` | Never hold: only a tap or a drag (sliders, scrollbars). A press released after `clickMs` without moving gives neither: raise `clickMs` too if it should still tap. |
 | `{ clickMs: number }` | The longest a tap may last. Ignored unless finite and ≥ 0. |
 | `{ inside: (x, y) => boolean }` | Cancel the press when the pointer leaves an area. |
 | `{ sticky: true }` | While the press waits, moving neither disarms the hold nor starts a drag (a trembling cursor). With `holdMs: null` it never holds and never drags. See [Holding without a button](virtual-pointer.md#holding-without-a-button). |
@@ -338,13 +339,13 @@ off()                  // this handler only: a tool that is switched off
 gestures.cancel()      // the press in progress: its owner gets `end` with `cancelled: true`
 
 // the view goes away
-gestures.cancel()      // first, so that a drag in progress is told
 detach()               // the listeners on the element and the window
-gestures.destroy()     // the timers and the handlers
+gestures.destroy()     // the timers and the handlers; the owner of a drag gets `end`, cancelled
 ```
 <!-- /example -->
 
-- `destroy()` does not send `end` to the handler that owns a `drag` or `holdDrag`: call `cancel()` first.
+- `destroy()` ends a drag in progress as `cancel()` does: the owner of a `drag`, `holdDrag` or `multiDrag` gets `end` with
+  `cancelled: true` and reason `'api'`.
 - `attach` never calls `preventDefault` on pointer events: scrolling, focus and text selection stay yours.
 - The native menu is prevented (`preventContextMenu`), except with Shift held (`shiftNativeMenu`), on editable fields
   (text-like `input`, `textarea`, `select`, `contenteditable`) and inside an element marked `data-gos-native-menu`.
@@ -579,7 +580,7 @@ The canvas, its handlers and any hold ring stay yours. The Mastok version is in 
 | `active` | `{ type: 'drag' \| 'holdDrag' \| null, owner? }`: what is owned now, and the owner's id. |
 | `busy` | `true` while a `drag` or `holdDrag` is owned. |
 | `pressed(pointerId?)` | Whether a press is active (for that pointer). |
-| `destroy()` | Clear timers and handlers; later input is ignored. |
+| `destroy()` | End a drag in progress (as `cancel()`), clear timers and handlers; later input is ignored. |
 
 Handler options: `priority`, `id`, `label`, `when: { button?, kind?, mods? }`.
 

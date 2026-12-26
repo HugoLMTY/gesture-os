@@ -523,10 +523,20 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     pressed(pointerId) { return !!press && (pointerId === undefined || press.pointerId === pointerId) },
 
     destroy() {
-      if (press) { settle(press, clock(), [], true, 'api'); endPress(press) }
+      if (destroyed) return
+      destroyed = true   // first: a handler told of its ending may call back in
+      const r = press
+      if (r) {
+        // The owner of a drag is told, as by `cancel()`; a press that was not dragging just ends, with no event.
+        const [p, outs] = pressCancel(r.p)
+        r.p = p
+        const t = clock()
+        settle(r, t, [], true, 'api')
+        run(r, outs.filter((o) => o.type === 'dragEnd'), t, 'api')
+        endPress(r)
+      }
       if (multi) endMultiDrag(multi, clock(), 'api')
       press = null; multi = null; handlers = []; touches.clear(); lastTap = null
-      destroyed = true
     },
   }
 }

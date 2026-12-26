@@ -795,6 +795,23 @@ test('destroy: stops timers, drops handlers, ignores later input', () => {
   assert.deepEqual(r.g.describe(), [])
 })
 
+test('destroy: the owner of a drag or a holdDrag gets a cancelled end with reason api, once', () => {
+  for (const type of ['drag', 'holdDrag'] as const) {
+    const r = rig()
+    r.watch(type, true); r.watch('cancel')
+    down(r.g)
+    if (type === 'holdDrag') r.advance(baseCfg.holdMs!)
+    move(r.g, 150, 100)
+    r.g.destroy()
+    assert.deepEqual(r.names(), [`${type}:start`, `${type}:end`])
+    const end = r.events[1]
+    assert.deepEqual([end.cancelled, end.reason, end.x], [true, 'api', 150])
+    r.g.destroy()
+    up(r.g, 150, 100)
+    assert.equal(r.events.length, 2)
+  }
+})
+
 test('busy and active reflect an owned drag only', () => {
   const r = rig()
   const seen: boolean[] = []

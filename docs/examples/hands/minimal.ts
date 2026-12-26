@@ -1,18 +1,15 @@
 declare const startButton: HTMLButtonElement
-declare function nextPage(dir: 1 | -1): void
-declare function press(x: number, y: number): void
-declare function toggleLights(): void
+declare function changePage(step: 1 | -1): void
+declare function pressAt(x: number, y: number): void
 // ---8<---
-// npm install gesture-os @mediapipe/tasks-vision
-import { createHands, createCameraSource, createMediaPipeDetector } from 'gesture-os/hands'
+import { createCameraSource, createHands, createMediaPipeDetector } from 'gesture-os/hands'
 
 const hands = createHands()
-hands.use('wall')                                       // a ready set of gestures: fist, pinch, thumb, V
+hands.use('wall')                                             // no gesture recognizer is on by default
 
-hands.on('hand:flick', (e) => { nextPage(e.detail.page === 'next' ? 1 : -1); return true })
-hands.on('hand:pinch', (e) => { press(e.x, e.y); return true })
-hands.on('hand:thumbupHold', () => { toggleLights(); return true })
+hands.on('hand:flick', (e) => { changePage(e.detail.page === 'next' ? 1 : -1); return true })
+hands.on('hand:pinch', (e) => { pressAt(e.x, e.y); return true })      // 0..1, mirrored for the user
 
-const camera = createCameraSource({ detector: createMediaPipeDetector() })
+const camera = createCameraSource({ detector: createMediaPipeDetector() })   // nothing is loaded yet
 hands.attach(camera)
-startButton.onclick = () => camera.start()              // the camera starts on an action of the person
+startButton.addEventListener('click', () => { void camera.start() })         // module, WASM and model load here

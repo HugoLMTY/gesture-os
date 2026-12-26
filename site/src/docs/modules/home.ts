@@ -12,7 +12,13 @@ export default {
   example: { file: 'home/minimal' },
   featured: ['createHome', 'sanitizeHome', 'movedTile', 'tilesInView', 'homeCommands'],
   groups: [
-    { title: { en: 'Controller', fr: 'Contrôleur' }, names: ['createHome'], types: ['Home', 'HomeOptions', 'HomeEvents', 'HomeEventType'], guide: 'home.md#minimal' },
+    { title: { en: 'Controller', fr: 'Contrôleur' }, names: ['createHome', 'HOME_TILE_IDLE_MS'], types: ['Home', 'HomeOptions', 'HomeEvents', 'HomeEventType', 'HomeOpened', 'HomeOpenedWhy'], guide: 'home.md#minimal' },
+    {
+      title: { en: 'The stage', fr: 'La scène' },
+      guide: 'home.md#the-stage',
+      names: ['createHomeStage'],
+      types: ['HomeStage', 'HomeStageOptions'],
+    },
     {
       title: { en: 'The document', fr: 'Le document' },
       names: ['sanitizeHome', 'sameHome', 'MAX_HOME_PAGES', 'MAX_TILE_OPTIONS_BYTES', 'MAX_PAGE_DATA_BYTES'],

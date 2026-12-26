@@ -14,7 +14,7 @@ export default {
   groups: [
     {
       title: { en: 'Presence', fr: 'Présence' },
-      names: ['createPresence', 'ROLES', 'PRESENCE_LIMITS', 'canOp', 'canSetting'],
+      names: ['createPresence', 'ROLES', 'PRESENCE_LIMITS', 'canOp', 'canSetting', 'isCssColor', 'peerColor'],
       types: ['Presence', 'PresenceOptions', 'PresenceEvents', 'Participant', 'Cursor', 'Role', 'ExtensionMessage', 'PresenceExtension'],
       guide: 'presence.md#roles',
     },

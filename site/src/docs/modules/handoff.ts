@@ -15,7 +15,7 @@ export default {
     {
       title: { en: 'Handoff', fr: 'Transfert' },
       names: ['createHandoff'],
-      types: ['Handoff', 'HandoffOptions', 'HandoffView', 'HandoffState', 'HandoffMode', 'HandoffEvents', 'Part', 'Via', 'SerializeContext', 'HydrateContext', 'IncomingOffer', 'Target', 'TransferResult', 'TransferEvent', 'TransferPhase', 'FailReason'],
+      types: ['Handoff', 'HandoffOptions', 'HandoffView', 'HandoffState', 'HandoffMode', 'HandoffEvents', 'Part', 'Via', 'SerializeContext', 'HydrateContext', 'IncomingOffer', 'Target', 'TransferResult', 'TransferEvent', 'TransferPhase', 'FailReason', 'HandoffPart'],
       guide: 'handoff.md#handoff',
     },
     {

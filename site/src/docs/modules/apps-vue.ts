@@ -15,7 +15,7 @@ export default {
   featured: ['provideApps', 'useApps', 'provideAppRun', 'useAppRun', 'useAppRunOrNull'],
   groups: [
     { title: { en: 'The shell', fr: 'La coque de l’application' }, names: ['provideApps', 'useApps', 'appsKey'], types: ['UseApps'], guide: 'apps.md#vue' },
-    { title: { en: 'Inside an application', fr: 'Dans une application' }, names: ['provideAppRun', 'useAppRun', 'useAppRunOrNull', 'appRunKey'], types: ['UseAppRun', 'UseAppRunOptions'], guide: 'apps.md#vue' },
+    { title: { en: 'Inside an application', fr: 'Dans une application' }, names: ['provideAppRun', 'useAppRun', 'useAppRunOrNull', 'appRunKey', 'useAppPlace'], types: ['UseAppRun', 'UseAppRunOptions', 'UseAppPlace'], guide: 'apps.md#vue' },
   ],
   notes: {
     provideApps: {

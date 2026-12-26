@@ -1,31 +1,24 @@
 <script setup lang="ts">
-import { provideApps } from 'gesture-os/apps/vue'
 import { provideHome } from 'gesture-os/home/vue'
 import { MHome } from 'mastok/home'
 
-const apps = provideApps()                              // register your applications on it
-
 const home = provideHome({
-  apps,
-  rules: { limits: { columns: 6, rows: 12 } },
-  doc: {
-    v: 1,
-    pages: [
-      { id: 'main', kind: 'grid', tiles: [
-        { id: 't1', type: 'widget', ref: 'clock', col: 0, row: 0, width: 2, height: 2 },
-        { id: 't2', type: 'app', ref: 'notes', col: 2, row: 0, width: 1, height: 1 },
-      ] },
-      { id: 'play', kind: 'app', app: 'particles', tiles: [] },
-    ],
-  },
+  rules: { limits: { columns: 4, rows: 6 } },
+  doc: { v: 1, pages: [{ id: 'main', kind: 'grid', tiles: [
+    { id: 'clock', type: 'widget', ref: 'clock', col: 0, row: 0, width: 2, height: 2 },
+    { id: 'weather', type: 'widget', ref: 'weather', col: 2, row: 0, width: 2, height: 1 },
+  ] }] },
 })
-home.on('commit', ({ doc }) => home.setDoc(doc))        // controlled: save it here, then give it back
+home.on('tile', ({ tile }) => console.log('tapped', tile.ref))   // what `home.activate` emits for a widget
 </script>
 
 <template>
   <div style="height: 600px">
     <MHome>
-      <template #widget="{ tile }">{{ tile.ref }}</template>
+      <!-- an application icon opens by itself; a widget's taps are yours -->
+      <template #widget="{ tile, page }">
+        <button type="button" @click="home.activate(page.id, tile.id)">{{ tile.ref }}</button>
+      </template>
     </MHome>
   </div>
 </template>

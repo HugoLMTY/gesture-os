@@ -10,19 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'home.md',
-  example: {
-    code: `// the component that owns the home (script setup)
-import { watch } from 'vue'
-import { provideHome } from 'gesture-os/home/vue'
-const props = defineProps<{ doc: unknown }>()
-const home = provideHome({ doc: props.doc, rules: { limits: { columns: 4, rows: 6 } } })
-watch(() => props.doc, (doc) => home.setDoc(doc))
-
-// a descendant component (script setup)
-import { useHome } from 'gesture-os/home/vue'
-const { home, current, tiles } = useHome()
-// template: v-for="t in tiles()" :key="t.id" @click="current && home.activate(current, t.id)"`,
-  },
+  example: { file: 'home/vue' },
   featured: ['provideHome', 'useHome', 'homeKey'],
   groups: [
     { title: { en: 'Providing', fr: 'Fournir' }, names: ['provideHome', 'homeKey'], guide: 'home.md#vue' },

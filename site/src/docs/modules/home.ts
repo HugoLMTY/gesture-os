@@ -9,23 +9,10 @@ export default {
     fr: 'Un écran d’accueil tenu dans un seul document : des pages d’icônes d’application et de widgets, des pages qui sont une application, des fonds, en portrait et en paysage. C’est vous qui le dessinez.',
   },
   guide: 'home.md',
-  example: {
-    code: `import { createHome } from 'gesture-os/home'
-
-const home = createHome({
-  rules: { limits: { columns: 4, rows: 6 } },
-  doc: { v: 1, pages: [{ id: 'main', kind: 'grid', tiles: [
-    { id: 'weather', type: 'widget', ref: 'weather', col: 0, row: 0, width: 2, height: 2 },
-  ] }] },
-})
-
-home.tiles()                              // the tiles to draw now
-home.on('tile', ({ tile }) => openWidget(tile.ref))
-home.activate('main', 'weather')          // a widget tile emits 'tile'`,
-  },
+  example: { file: 'home/minimal' },
   featured: ['createHome', 'sanitizeHome', 'movedTile', 'tilesInView', 'homeCommands'],
   groups: [
-    { title: { en: 'Controller', fr: 'Contrôleur' }, names: ['createHome'], types: ['Home', 'HomeOptions', 'HomeEvents', 'HomeEventType'], guide: 'home.md#quick-start' },
+    { title: { en: 'Controller', fr: 'Contrôleur' }, names: ['createHome'], types: ['Home', 'HomeOptions', 'HomeEvents', 'HomeEventType'], guide: 'home.md#minimal' },
     {
       title: { en: 'The document', fr: 'Le document' },
       names: ['sanitizeHome', 'sameHome', 'MAX_HOME_PAGES', 'MAX_TILE_OPTIONS_BYTES', 'MAX_PAGE_DATA_BYTES'],
@@ -42,36 +29,16 @@ home.activate('main', 'weather')          // a widget tile emits 'tile'`,
         en: 'Creates the controller of a home screen: it follows the document, keeps track of the current page and, with applications, opens and shows them.',
         fr: 'Crée le contrôleur d’un écran d’accueil : il suit le document, retient la page courante et, avec des applications, les ouvre et les affiche.',
       },
-      examples: [{
-        code: `import { createApps } from 'gesture-os/apps'
-import { createHome } from 'gesture-os/home'
-
-const apps = createApps()
-apps.register({ id: 'clock', name: 'Clock' })
-
-const home = createHome({
-  rules: { limits: { columns: 4, rows: 6 } },
-  apps,
-  doc: { v: 1, pages: [{ id: 'main', kind: 'grid', tiles: [
-    { id: 'clock', type: 'app', ref: 'clock', col: 0, row: 0, width: 1, height: 1 },
-  ] }] },
-})
-home.activate('main', 'clock')   // opens the application`,
-      }],
+      examples: [{ file: 'home/apps' }],
       related: ['sanitizeHome', 'createApps', 'createPages', 'provideHome'],
-      guide: 'home.md#quick-start',
+      guide: 'home.md#minimal',
     },
     sanitizeHome: {
       summary: {
         en: 'Reads any value into a valid home document and never throws. Run it on your server with the same rules as the page, so both keep the same result.',
         fr: 'Transforme n’importe quelle valeur en un document d’accueil valide, sans jamais lever d’erreur. À lancer sur votre serveur avec les mêmes règles que la page, pour garder le même résultat.',
       },
-      examples: [{
-        code: `import { sanitizeHome } from 'gesture-os/home'
-
-const rules = { limits: { columns: 4, rows: 6 }, uniqueRef: true }
-const clean = sanitizeHome(JSON.parse(body), rules)`,
-      }],
+      examples: [{ file: 'home/server' }],
       related: ['createHome', 'sameHome'],
       guide: 'home.md#on-the-server',
     },
@@ -80,12 +47,7 @@ const clean = sanitizeHome(JSON.parse(body), rules)`,
         en: 'Gives a new document with a tile moved to the first free place of another page. When there is no room, you get the same document back.',
         fr: 'Rend un nouveau document où une tuile est déplacée à la première place libre d’une autre page. S’il n’y a pas de place, le même document est rendu.',
       },
-      examples: [{
-        code: `import { movedTile } from 'gesture-os/home'
-
-const next = movedTile(home.doc, 'main', 'weather', 'more', false, rules)
-if (next !== home.doc) home.propose(next)   // emits 'commit'; apply it with home.setDoc`,
-      }],
+      examples: [{ file: 'home/changes' }],
       related: ['withTile', 'movedPage', 'createHome'],
       guide: 'home.md#changing-the-document',
     },
@@ -94,12 +56,7 @@ if (next !== home.doc) home.propose(next)   // emits 'commit'; apply it with hom
         en: 'Gives the tiles a screen shows for a page: in landscape, the page’s own layout when it has one, else the portrait one turned sideways.',
         fr: 'Donne les tuiles qu’un écran affiche pour une page : en paysage, la disposition propre à la page si elle en a une, sinon celle du portrait basculée.',
       },
-      examples: [{
-        code: `import { tilesInView } from 'gesture-os/home'
-
-const page = home.doc.pages[0]
-const tiles = tilesInView(page, window.innerWidth > window.innerHeight, rules)`,
-      }],
+      examples: [{ file: 'home/landscape' }],
       related: ['landscapeOf', 'withOwnLandscape', 'createHome'],
       guide: 'home.md#portrait-and-landscape',
     },
@@ -108,14 +65,7 @@ const tiles = tilesInView(page, window.innerWidth > window.innerHeight, rules)`,
         en: 'Registers next, previous, go to a page and show the home as commands. It adds no binding.',
         fr: 'Enregistre page suivante, page précédente, aller à une page et afficher l’accueil comme commandes. N’ajoute aucune liaison.',
       },
-      examples: [{
-        code: `import { createCommands, resolveBindings } from 'gesture-os'
-import { homeCommands } from 'gesture-os/home'
-
-const os = createCommands({ bindings: resolveBindings({ 'home.show': ['key:Escape'] }) })
-const off = homeCommands(home, os, { choice: true })
-os.run('home.next')`,
-      }],
+      examples: [{ file: 'home/commands' }],
       related: ['createHome', 'pageCommands', 'appCommands', 'createCommands'],
       guide: 'home.md#commands',
     },

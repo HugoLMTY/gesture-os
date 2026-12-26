@@ -6,19 +6,19 @@ declare function showTargets(t: unknown): void
 import { createHandoff, broadcastTransport } from 'gesture-os/handoff'
 
 const transport = broadcastTransport({ name: 'Studio tab' })   // the tabs and windows of this browser
-const handoff = createHandoff({ transport })            // add os, layout, panels: each part given travels
+const handoff = createHandoff({ transport })
 
-// What can leave: how to serialize it, how to receive it
+// What can leave: how to serialize it and how to receive it. Every screen runs this.
 handoff.register(el, {
   kind: 'doc',
   serialize: () => doc.export(),
-  hydrate: (state) => doc.import(state),
-  close: () => closeDoc(),                              // after a send (not after a copy)
+  hydrate: (content) => doc.import(content),
+  close: () => closeDoc(),                                     // after a move, not after a copy
 })
 
-handoff.on('targets', (targets) => showTargets(targets))   // the screens that can receive
+handoff.on('targets', (targets) => showTargets(targets))       // the screens that can receive it
 
 async function sendTo(target: string) {
-  const res = await handoff.send(target)                // or handoff.copy(target)
+  const res = await handoff.send(target)                       // a move
   if (!res.ok) console.warn(res.reason)
 }

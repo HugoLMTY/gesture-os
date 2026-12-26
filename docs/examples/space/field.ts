@@ -21,4 +21,8 @@ field.on('tap', (e) => {
   return false
 })
 
-field.sync(cursors)                                        // every frame: hands, controllers, other people
+const frame = () => {
+  field.sync(cursors)                                      // every frame: hands, controllers, other people
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)

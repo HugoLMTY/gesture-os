@@ -3,14 +3,14 @@ declare const openSettings: (onChange: (next: Record<string, unknown>) => void) 
 // ---8<---
 import app from 'virtual:gesture-os-config'
 import { createGestures, attach, createCommands, resolveConfig, resolveBindings, checkConfig } from 'gesture-os'
-import { createPanels, resolvePanelsConfig, checkPanelsConfig } from 'gesture-os/panels'
+import { createPanels, resolvePanelsConfig } from 'gesture-os/panels'
 
 const defaults = { menu: ['mouse:rightClick', 'touch:hold'] }
 let user: Record<string, unknown> = {}
 try { user = JSON.parse(localStorage.getItem('settings') ?? '{}') } catch { /* a damaged preference */ }
 
 // the plugin already prints the app file's warnings in the terminal; this is for the user's own
-for (const warning of [...checkConfig(user), ...checkPanelsConfig(user)]) console.warn(warning)
+for (const warning of checkConfig(user)) console.warn(warning)
 
 let core = resolveConfig(app, user as object)
 let panelsConfig = resolvePanelsConfig(app, user)

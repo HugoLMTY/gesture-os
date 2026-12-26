@@ -43,13 +43,18 @@ export function handMeasures(e: HandEvent, sums: { steps: number }): Record<stri
   const start = e.phase === 'start'
   if (num(e.x) && num(e.y)) { m.x = e.x; m.y = 1 - e.y }
   switch (e.gesture) {
-    case 'pinchDrag': case 'fistDrag': case 'threeDrag':
+    case 'threeDrag':
+      // It only carries `ratio` (since the start): there is no travel, so `x` and `y` stay at 0.
+      m.x = 0; m.y = 0
+      if (num(d.ratio)) m.ratio = d.ratio
+      else if (start) m.ratio = 1
+      break
+    case 'pinchDrag': case 'fistDrag':
       if (num(d.dx) && num(d.dy)) { m.x = d.dx; m.y = -d.dy } else if (start && m.x === undefined) { m.x = 0; m.y = 0 }
       if (num(d.offset)) m.offset = d.offset
       if (start) sums.steps = 0
       if (num(d.steps)) { sums.steps += d.steps; m.steps = sums.steps } else if (start) m.steps = 0
-      if (num(d.ratio)) m.ratio = d.ratio
-      if (start) { m.ratio ??= 1; if (m.offset === undefined && e.x === undefined) m.offset = 0 }
+      if (start) { m.ratio = 1; if (m.offset === undefined && e.x === undefined) m.offset = 0 }
       break
     case 'spread':
       m.distance = num(d.ds) ? d.ds : 0

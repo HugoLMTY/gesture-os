@@ -19,6 +19,8 @@ export interface Detector {
   /** The hands of one picture (a video, a canvas, an image bitmap); `t`: ms, increasing. */
   detect(image: unknown, t: number): DetectedHand[] | Promise<DetectedHand[]>
   close?(): void
+  /** The labels in its results are for a flipped picture: a source keeps them (its own `flipped` option wins). */
+  readonly flipped?: boolean
 }
 
 /**

@@ -191,21 +191,16 @@ slower hold on a big tile.
 
 ### Checking a config at start
 
-Checkers return readable warnings, `[]` when clean. `checkConfig` covers the section names, `press`, `marquee` and
-`bindings`; each other section has its own checker. The Vite plugin runs `checkConfig` only.
+Checkers return readable warnings, `[]` when clean. `checkConfig` covers the section names, `press`, `marquee`,
+`bindings`, and the keys inside `panels`, `grid`, `pages`, `hands` and `view`; each of those sections also has its own
+checker, for a layer that only needs one. The Vite plugin runs `checkConfig`.
 
 <!-- example: configuration/check -->
 ```ts
 import { checkConfig } from 'gesture-os'
-import { checkPanelsConfig } from 'gesture-os/panels'
-import { checkGridConfig } from 'gesture-os/grid'
-import { checkPagesConfig } from 'gesture-os/pages'
-import { checkHandsConfig } from 'gesture-os/hands'
-import { checkViewConfig } from 'gesture-os/view'
 
-// checkConfig: the section names, press, marquee and bindings. The others check their own section.
-const checks = [checkConfig, checkPanelsConfig, checkGridConfig, checkPagesConfig, checkHandsConfig, checkViewConfig]
-for (const warning of checks.flatMap((check) => check(app))) console.warn(`[config] ${warning}`)
+// the section names, press, marquee, bindings, and inside panels, grid, pages, hands and view
+for (const warning of checkConfig(app)) console.warn(`[config] ${warning}`)
 ```
 <!-- /example -->
 
@@ -223,11 +218,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { checkConfig } from 'gesture-os'
-import { checkPanelsConfig } from 'gesture-os/panels'
 
 test('gesture-os.config.json is clean', () => {
   const app = JSON.parse(readFileSync('gesture-os.config.json', 'utf8'))
-  assert.deepEqual([...checkConfig(app), ...checkPanelsConfig(app)], [])
+  assert.deepEqual(checkConfig(app), [])   // every section, panels and hands included
 })
 ```
 <!-- /example -->
@@ -241,14 +235,14 @@ panels and commands.
 ```ts
 import app from 'virtual:gesture-os-config'
 import { createGestures, attach, createCommands, resolveConfig, resolveBindings, checkConfig } from 'gesture-os'
-import { createPanels, resolvePanelsConfig, checkPanelsConfig } from 'gesture-os/panels'
+import { createPanels, resolvePanelsConfig } from 'gesture-os/panels'
 
 const defaults = { menu: ['mouse:rightClick', 'touch:hold'] }
 let user: Record<string, unknown> = {}
 try { user = JSON.parse(localStorage.getItem('settings') ?? '{}') } catch { /* a damaged preference */ }
 
 // the plugin already prints the app file's warnings in the terminal; this is for the user's own
-for (const warning of [...checkConfig(user), ...checkPanelsConfig(user)]) console.warn(warning)
+for (const warning of checkConfig(user)) console.warn(warning)
 
 let core = resolveConfig(app, user as object)
 let panelsConfig = resolvePanelsConfig(app, user)
@@ -562,8 +556,6 @@ The plugin does not depend on the `vite` package. Generated reference: <https://
 - `resolveConfig` ignores `bindings`, `panels`, `grid`, `pages`, `view` and `hands`; the virtual module passes them
   through untouched.
 - Unknown top-level keys and unknown keys in a section are warnings, never errors.
-- The types of `gesture-os/virtual` do not declare `view`: read it as `(app as { view?: unknown }).view`, or pass the
-  whole `app` to `resolveViewConfig`.
 
 ---
 

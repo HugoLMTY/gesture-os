@@ -1,4 +1,4 @@
-import { createHands } from 'gesture-os/hands'
+import { createHands, type HandFrame, type HandSource } from 'gesture-os/hands'
 import { defineDemo } from '../define'
 import { KIT_CSS, find, onAct } from '../handoff/lib/kit'
 import { HAND_CSS, frame, mouseHand } from './lib/mouse-hand'
@@ -8,8 +8,8 @@ export default defineDemo({
   html: (s) => `
     <div class="kit">
       <p class="kit-hint">${s.t(
-        'Both hands are drawn, no camera. The right hand is open before the example starts, so it can read its pose once; the button closes the left one.',
-        'Les deux mains sont dessinées, sans caméra. La droite est ouverte avant le démarrage de l’exemple, qui peut ainsi lire sa pose une fois ; le bouton ferme la gauche.',
+        'Both hands are drawn, no camera. The right hand follows the pointer (hold to pinch, right button for a fist); the button closes the left one.',
+        'Les deux mains sont dessinées, sans caméra. La droite suit le pointeur (maintenir pour pincer, bouton droit pour le poing) ; le bouton ferme la gauche.',
       )}</p>
       <p data-pose></p>
       <div class="pad"><p data-lights></p></div>
@@ -19,16 +19,25 @@ export default defineDemo({
   ambient: (s) => {
     const hands = createHands()
     hands.use('wall')
-    // Half a second of an open right hand, already behind us when the example runs.
-    const now = performance.now()
-    for (let t = 500; t >= 0; t -= 50) hands.push(frame(now - t, [{ x: 0.65, y: 0.55, shape: 'open' }]))
-    const hand = mouseHand(s, (f) => hands.push(f))
+    // The drawn hands stand in for the camera: the example attaches this source and reads the pose at each frame.
+    const listeners = new Set<(f: HandFrame) => void>()
+    const camera: HandSource = {
+      kind: 'drawn',
+      status: 'live',
+      error: '',
+      start: async () => {},
+      stop: () => {},
+      onFrame: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
+      onStatus: () => () => {},
+    }
+    const hand = mouseHand(s, (f) => listeners.forEach((fn) => fn(f)))
     const main = { x: 0.65, y: 0.55, shape: 'open' as const }
     onAct(s.root, 'left', () => hand.play(1200, () => [main, { x: 0.3, y: 0.55, shape: 'fist', side: 'left' }]))
     let count = 0
     const lights = find(s.root, '[data-lights]')
     return {
       hands,
+      camera,
       lightsOff: () => (lights.textContent = `lightsOff() × ${++count}`),
       show: (text: string) => (find(s.root, '[data-pose]').textContent = `show: ${text}`),
     }

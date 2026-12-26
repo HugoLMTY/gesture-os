@@ -190,8 +190,8 @@ export function createMjpegSource(options: MjpegSourceOptions): HandSource {
     signal.addEventListener('abort', stop, { once: true })
   }
 
-  const frameFrom = (hands: Awaited<ReturnType<Detector['detect']>>, t: number, w: number, h: number) =>
-    frameOf(hands, t, w / Math.max(1, h), { mirror: options.mirror, flipped: options.flipped, source: 'mjpeg' })
+  const frameFrom = (detector: Detector, hands: Awaited<ReturnType<Detector['detect']>>, t: number, w: number, h: number) =>
+    frameOf(hands, t, w / Math.max(1, h), { mirror: options.mirror, flipped: options.flipped ?? detector.flipped, source: 'mjpeg' })
 
   async function runFetch(detector: Detector, signal: AbortSignal) {
     // one picture at a time: the newest waits for the one being read
@@ -212,7 +212,7 @@ export function createMjpegSource(options: MjpegSourceOptions): HandSource {
           alive()
           const t = env.now()
           const hands = await detector.detect(image, t)
-          if (!signal.aborted) { live(); base.emit(frameFrom(hands, t, image.width, image.height)) }
+          if (!signal.aborted) { live(); base.emit(frameFrom(detector, hands, t, image.width, image.height)) }
         } finally { if (image !== decoded) image.close?.(); decoded.close?.() }
       } catch { /* an unreadable picture: the next one */ } finally {
         busy = false
@@ -265,7 +265,7 @@ export function createMjpegSource(options: MjpegSourceOptions): HandSource {
         canvas.getContext('2d').drawImage(img, 0, 0, w, h)
         const t = env.now()
         const hands = await detector.detect(canvas, t)
-        if (!signal.aborted) { live(); base.emit(frameFrom(hands, t, w, h)) }
+        if (!signal.aborted) { live(); base.emit(frameFrom(detector, hands, t, w, h)) }
       } catch { /* a picture missed */ } finally { busy = false }
     }, Math.max(options.intervalMs ?? 66, gap))
     await new Promise<void>((done) => signal.addEventListener('abort', () => { stop(); img.src = ''; done() }, { once: true }))

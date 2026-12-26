@@ -40,7 +40,9 @@ export interface FinderState { active: boolean; x: number; y: number; two: boole
 export interface ViewState { mode: GestureMode; hold: number; pick: number }
 
 export interface HandsOptions {
-  /** Resolved config (`resolveHandsConfig(...)`), or a function read at every frame (live settings). Default: the defaults. */
+  /** Resolved config (`resolveHandsConfig(...)`), or a function read again as frames arrive (live settings). Default: the
+   *  defaults. Three values are read only once, at creation: `dominant` (set `hands.dominant` to change it), `graceMs` and,
+   *  for the choice of the main hand, `poses.minScore`. */
   config?: HandsConfig | (() => HandsConfig)
   /** The pointer the viewfinder drives (`createVirtualPointer(gestures)`, or `createAirPointer()` to act on the page); the `finder` recognizer and `view`'s L need it. */
   pointer?: VirtualPointer

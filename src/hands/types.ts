@@ -9,7 +9,7 @@ export type Role = 'hand' | 'offhand' | 'hands'
 export type HandRole = Exclude<Role, 'hands'>
 export type Dominant = 'auto' | 'left' | 'right' | 'nearest'
 
-/** Shared poses, read from the 21 landmarks by one classifier (`classifyHand`), the same for every source. */
+/** Shared poses, read from the 21 landmarks by one classifier (`classifyPose`), the same for every source. */
 export type HandPose = 'open' | 'fist' | 'pinch' | 'L' | 'point' | 'thumbup' | 'victory' | 'other'
 
 /** One tracked hand: MediaPipe order, 0 wrist, 1-4 thumb, 5-8 index, 9-12 middle, 13-16 ring, 17-20 little. */

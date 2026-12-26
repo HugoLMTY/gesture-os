@@ -7,7 +7,7 @@ declare const scene: {
   recenter(): void
 }
 // ---8<---
-hands.use('view', { modes: ['rotate', 'zoom', 'explode'] })     // omit `modes` for all, aiming included
+hands.use('view', { modes: ['rotate', 'zoom', 'explode', 'reset'] })     // omit `modes` for all, aiming included
 
 let at = { dx: 0, dy: 0 }
 hands.on('hand:pinchDrag', (e) => {
@@ -27,4 +27,4 @@ hands.on('hands:spread', (e) => {                     // two open hands moving a
   if (e.phase === 'move') scene.explode(e.detail.ds)
   return true
 })
-hands.on('hands:still', () => { scene.recenter(); return true })
+hands.on('hands:still', () => { scene.recenter(); return true })   // two open hands held still ('reset' mode)

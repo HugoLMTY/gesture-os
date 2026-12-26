@@ -540,3 +540,123 @@ test('fallback: yields to the app command silently and comes back when it goes a
     assert.equal(warned.length, 0)
   } finally { console.warn = warn }
 })
+
+// ---- bindings in either form ----
+
+const lax = (o: unknown) => o as BindingsLayer
+const counting = (names: Record<string, () => unknown>) => {
+  const reads: Record<string, number> = {}
+  const layer: Record<string, unknown> = {}
+  for (const name of Object.keys(names)) {
+    reads[name] = 0
+    Object.defineProperty(layer, name, { enumerable: true, get: () => { reads[name]++; return names[name]() } })
+  }
+  return { reads, layer: lax(layer) }
+}
+
+test('bindings: the layer form, without resolveBindings', () => {
+  const os = createCommands({ bindings: { undo: ['key:mod+z'], zoom: [{ trigger: 'wire:wheel', when: 'canZoom' }], save: null }, mac: false, state: () => ({ canZoom: true }) })
+  const seen: string[] = []
+  for (const n of ['undo', 'zoom', 'save']) os.command(n, (e) => { seen.push(`${n} ${e.trigger}`) })
+  assert.equal(os.trigger('key:Mod+Z'), true)
+  assert.equal(os.trigger('wire:wheel'), true)
+  assert.deepEqual(seen, ['undo key:Mod+Z', 'zoom wire:wheel'])
+  assert.deepEqual(os.describe().map((d) => [d.name, d.triggers]), [['save', []], ['undo', ['key:Mod+Z']], ['zoom', ['wire:wheel']]])
+})
+
+test('bindings: the resolved form and a mixed object', () => {
+  const os = createCommands({
+    bindings: { ...resolveBindings({ a: ['mouse:tap'] }), b: ['mouse:rightClick', { trigger: 'key:B' }], c: [{ trigger: 'key:C' }] },
+  })
+  const seen: string[] = []
+  for (const n of ['a', 'b', 'c']) os.command(n, () => { seen.push(n) })
+  for (const t of ['mouse:tap', 'mouse:rightClick', 'key:B', 'key:C']) assert.equal(os.trigger(t), true)
+  assert.deepEqual(seen, ['a', 'b', 'b', 'c'])
+})
+
+test('bindings: a static object is read once', () => {
+  const c = counting({ a: () => ['key:A'] })
+  const os = createCommands({ bindings: c.layer })
+  os.command('a', () => {})
+  os.trigger('key:A'); os.trigger('key:A'); os.describe()
+  assert.equal(c.reads.a, 1)
+})
+
+test('bindings: a function is read at each dispatch, the same object is not resolved again', () => {
+  const first = counting({ a: () => ['key:A'] })
+  const second = counting({ a: () => ['key:B'] })
+  let current = first.layer
+  let calls = 0
+  const os = createCommands({ bindings: () => { calls++; return current } })
+  os.command('a', () => {})
+  assert.equal(os.trigger('key:A'), true)
+  assert.equal(os.trigger('key:A'), true)
+  assert.equal(calls, 2)
+  assert.equal(first.reads.a, 1)
+  current = second.layer
+  assert.equal(os.trigger('key:A'), false)
+  assert.equal(os.trigger('key:B'), true)
+  assert.equal(second.reads.a, 1)
+})
+
+test('bindings: null unbinds, without a warning', () => {
+  const q = quiet()
+  try {
+    const os = createCommands({ bindings: { a: null } })
+    os.command('a', () => {})
+    assert.equal(os.trigger('key:A'), false)
+    assert.deepEqual(q.seen.warn, [])
+  } finally { q.restore() }
+})
+
+const BAD: [string, unknown, RegExp][] = [
+  ['a trigger that does not parse', 'nonsense', /bindings\.a\[0\]: malformed trigger "nonsense"/],
+  ['a key trigger without a key', 'key:', /bindings\.a\[0\]/],
+  ['an entry that is a number', 42, /bindings\.a\[0\] must be a trigger string or an object/],
+  ['a null entry', null, /bindings\.a\[0\] must be a trigger string or an object/],
+  ['an object without trigger', { when: 'x' }, /bindings\.a\[0\] has no trigger string/],
+  ['a bad when', { trigger: 'key:A', when: { x: true } }, /bindings\.a\[0\]\.when must be/],
+]
+for (const [title, entry, message] of BAD) {
+  test(`bindings: ${title} is skipped and warned about once`, () => {
+    const q = quiet()
+    try {
+      // a new object at each read: resolved again, warned about once
+      const os = createCommands({ bindings: () => lax({ a: [entry, 'key:K'], b: ['key:B'] }) })
+      let a = 0, b = 0
+      os.command('a', () => { a++ })
+      os.command('b', () => { b++ })
+      assert.equal(os.trigger('key:A'), false)
+      assert.equal(os.trigger('key:K'), true)
+      assert.equal(os.trigger('key:B'), true)
+      os.describe()
+      assert.deepEqual([a, b], [1, 1])
+      assert.equal(q.seen.warn.length, 1)
+      assert.match(String(q.seen.warn[0][0]), message)
+      assert.match(String(q.seen.warn[0][0]), /^gesture-os: .*; ignored$/)
+    } finally { q.restore() }
+  })
+}
+
+test('bindings: a list that is no list, a whole value that is no object, an entry that throws', () => {
+  const q = quiet()
+  try {
+    const os = createCommands({ bindings: lax({ a: 'key:A', b: ['key:B'] }) })
+    os.command('a', () => {})
+    os.command('b', () => {})
+    assert.equal(os.trigger('key:A'), false)
+    assert.equal(os.trigger('key:B'), true)
+    assert.equal(q.seen.warn.length, 1)
+    assert.match(String(q.seen.warn[0][0]), /bindings\.a must be a list/)
+
+    const whole = createCommands({ bindings: lax('key:A') })
+    assert.equal(whole.trigger('key:A'), false)
+    assert.equal(whole.trigger('key:A'), false)
+    assert.equal(q.seen.warn.length, 2)
+
+    const hostile = { get trigger(): string { throw new Error('boom') } }
+    const c = createCommands({ bindings: lax({ a: [hostile], b: ['key:B'] }) })
+    c.command('b', () => {})
+    assert.equal(c.trigger('key:B'), true)
+  } finally { q.restore() }
+})

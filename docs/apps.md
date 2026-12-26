@@ -254,7 +254,7 @@ const off = createAppStage(document.querySelector('#stage')!, apps)
 import { createCommands } from 'gesture-os'
 import { appCommands } from 'gesture-os/apps'
 
-const os = createCommands({ bindings: resolveBindings({ 'app.home': ['key:Escape'], 'app.next': ['key:Alt+Tab'] }) })
+const os = createCommands({ bindings: { 'app.home': ['key:Escape'], 'app.next': ['key:Alt+Tab'] } })
 const off = appCommands(apps, os, { always: ['key:Alt+F4'] })
 os.run('app.open', { id: 'clock' })
 ```

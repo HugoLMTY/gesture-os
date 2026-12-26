@@ -16,7 +16,7 @@
 
 > [!NOTE]
 > Every example on this page is a real test: they were run with `node --test` against gesture-os 0.5.4 and pass. Copy
-> them as they are.
+> them as they are. The short pointer inputs and the bindings written as a layer need a release after 0.9.0-rc.16.
 
 ## Principles
 
@@ -134,10 +134,10 @@ test('a virtual pointer drives a holdDrag', () => {
 Test what a trigger **does**, whatever the source: the same command answers a key, a finger and a hand.
 
 ```ts
-import { createCommands, resolveBindings } from 'gesture-os'
+import { createCommands } from 'gesture-os'
 
 test('Ctrl+Z and a three-finger tap both undo', () => {
-  const os = createCommands({ bindings: resolveBindings({ undo: ['key:Mod+Z', 'touch3:tap'] }) })
+  const os = createCommands({ bindings: { undo: ['key:Mod+Z', 'touch3:tap'] } })
   let undone = 0
   os.command('undo', () => { undone++; return true })
 

@@ -175,6 +175,14 @@ test('dragScrollDelta: still in the middle, grows towards each edge, both axes',
   assert.deepEqual(dragScrollDelta(200, 0, band, 0), { x: 0, y: 0 }, 'zone 0: off')
 })
 
+test('dragScrollDelta: a band as x, y, width, height answers like the old edges', () => {
+  const old = { left: 100, top: 50, right: 500, bottom: 450 }
+  const rect = { x: 100, y: 50, width: 400, height: 400 }
+  for (const [x, y] of [[300, 250], [100, 50], [500, 450], [130, 420], [0, 600]]) {
+    assert.deepEqual(dragScrollDelta(x, y, rect), dragScrollDelta(x, y, old))
+  }
+})
+
 test('ghostOrigin keeps the grab point under the pointer once scaled', () => {
   assert.deepEqual(ghostOrigin({ x: 100, y: 100 }, { x: 50, y: 20 }, 0.6), { x: 70, y: 88 })
   assert.deepEqual(ghostOrigin({ x: 10, y: 10 }, { x: 5, y: 5 }, 1), { x: 5, y: 5 })

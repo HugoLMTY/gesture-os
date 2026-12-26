@@ -6,7 +6,7 @@
 
 **Screens of one account, on different networks, find each other and exchange small JSON messages through your own server.**
 
-<code>import { createRelay } from 'gesture-os/relay'  ·  import { relayTransport, directTransport } from 'gesture-os/transport'</code>
+<code>import { createRelay } from 'gesture-os/server'  ·  import { relayTransport, directTransport } from 'gesture-os/transport'</code>
 
 [Transports](#transports) · [The relay](#the-relay) · [Short drops](#short-drops) · [Limits](#limits) · [Security](#security) · [Bridges](#bridges) · [Direct path](#direct-path) · [API](api.md#gesture-osrelay)
 
@@ -35,6 +35,8 @@ channel: `handoff`, `presence`, or `app:<name>` for your own. GestureOS does no 
 | `socketTransport(url, { self?, room?, socket?, retryMs? })` | a WebSocket to a [socket hub](#socket-link) | a controller or screen on the same local network, 30 to 60 messages a second |
 | `directTransport(base, options?)` | a WebRTC data channel per peer, introduced through the relay | live traffic between screens, see [Direct path](#direct-path) |
 
+Server code imports from `gesture-os/server` (`createRelay`, `createSocketHub`), the page from `gesture-os/transport`; the former paths (`gesture-os/relay`, and `createSocketHub` from `gesture-os/transport`) still work.
+
 `createTransportBase` is what a transport of your own is built on (`TransportBase.setSelfId(id)` is for those whose server names the peer).
 
 ### Socket link
@@ -48,7 +50,7 @@ the screens belong to accounts or sit on different networks, use the [relay](#th
 ```ts
 // Server (Node, with `ws`): the hub takes sockets, it opens no port. The three marked lines are all the glue.
 import { WebSocketServer } from 'ws'
-import { createSocketHub } from 'gesture-os/transport'
+import { createSocketHub } from 'gesture-os/server'
 const hub = createSocketHub({ maxPeers: 8, rate: { messages: 120, perMs: 1000 } })                // 1
 const wss = new WebSocketServer({ port: 9400 })
 wss.on('connection', (ws, req) => hub.accept(ws, { room: new URL(req.url, 'http://x').searchParams.get('room') ?? undefined }))   // 2
@@ -90,7 +92,7 @@ now gets a `WireEnvelope`, whose `to` may be an array of two or more ids).
 
 ```js
 import { createServer } from 'node:http'
-import { createRelay } from 'gesture-os/relay'
+import { createRelay } from 'gesture-os/server'
 
 const relay = createRelay({
   // Called for every request. Return who it is, or null for a 401. Only `account` is required.

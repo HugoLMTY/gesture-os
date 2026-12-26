@@ -19,6 +19,8 @@
 rectangle and hit-testing your objects stay in your app, so it works the same over a DOM list, a canvas, an SVG or a
 three.js scene.
 
+Rectangles are `{ x, y, width, height }`. The old `left, top, right, bottom` still work, on results and arguments, and are deprecated.
+
 ## Quick start
 
 ```ts
@@ -68,7 +70,7 @@ overlay.append(rect)
 function drawRect(m: Marquee, style: 'dashed' | 'solid') {
   Object.assign(rect.style, {
     display: 'block',
-    left: `${m.left}px`, top: `${m.top}px`, width: `${m.width}px`, height: `${m.height}px`,
+    left: `${m.x}px`, top: `${m.y}px`, width: `${m.width}px`, height: `${m.height}px`,
     borderStyle: style,
   })
   rect.dataset.crossing = String(m.crossing)          // style the two modes in CSS
@@ -114,12 +116,13 @@ Or, with [commands](commands.md), bind `select.rect` to `mouse:drag` and `touch:
 Project each object's bounds to the screen and compare boxes; the rectangle does not care where they came from.
 
 ```ts
-function screenBox(object: THREE.Object3D): Box {
+function screenBox(object: THREE.Object3D): Rect {
   const box = new THREE.Box3().setFromObject(object)
   const pts = corners(box).map((p) => p.project(camera))        // its 8 corners (your helper), in NDC
   const xs = pts.map((p) => (p.x + 1) / 2 * width)
   const ys = pts.map((p) => (1 - p.y) / 2 * height)
-  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+  const x = Math.min(...xs), y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
 }
 
 const taken = objects.filter((o) => marqueeTakes(m, screenBox(o)))
@@ -133,23 +136,34 @@ function marquee(
   cfg?: Partial<MarqueeConfig>,               // default DEFAULT_MARQUEE
 ): Marquee
 
-function marqueeTakes(m: Pick<Marquee, 'left' | 'top' | 'right' | 'bottom' | 'crossing'>, box: Box): boolean
-function rectContains(outer: Box, inner: Box): boolean     // edges inclusive
-function rectIntersects(a: Box, b: Box): boolean           // overlap or touch
+function marqueeTakes(m: AnyRect & Pick<Marquee, 'crossing'>, box: AnyRect): boolean
+function rectContains(outer: AnyRect, inner: AnyRect): boolean     // edges inclusive
+function rectIntersects(a: AnyRect, b: AnyRect): boolean           // overlap or touch
 
-interface Box { left: number; top: number; right: number; bottom: number }
+interface Rect { x: number; y: number; width: number; height: number }
+type AnyRect = Rect | Box          // a DOMRect is both: el.getBoundingClientRect() works as is
 
-interface Marquee extends Box {
-  width: number
-  height: number
+interface Marquee extends Rect {
   crossing: boolean    // true: takes what it touches; false: what lies entirely inside
   empty: boolean       // under minPx in both directions: takes nothing
   leftward: boolean    // x < x0 (strictly)
+  /** @deprecated */ left: number; top: number; right: number; bottom: number
 }
+
+/** @deprecated use Rect */
+interface Box { left: number; top: number; right: number; bottom: number }
 
 interface MarqueeConfig { crossing: Crossing; minPx: number }
 type Crossing = 'leftward-or-shift' | 'leftward' | 'shift' | 'never' | 'always'
 ```
+
+When an object has both sets (a `DOMRect`, a `Marquee`), its `left, top, right, bottom` are read. To move or scale a
+marquee result, build a new `{ x, y, width, height }`: do not spread the result and override `x` alone.
+
+| Field | Meaning | Deprecated name |
+| --- | --- | --- |
+| `x`, `y` | Top left corner | `left`, `top` |
+| `width`, `height` | Size | `right` = `x + width`, `bottom` = `y + height` |
 
 ---
 

@@ -369,7 +369,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
     const chain = [...scrollersOf(isEl(start) ? start : null), ...scrollersOf(c.src)]
     for (const p of new Set(chain)) {
       const r = p.getBoundingClientRect()
-      const band = { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height }
+      const band = { x: r.left, y: r.top, width: r.width, height: r.height }
       const d = dragScrollDelta(c.x, c.y, band, scrollOpt.zone, scrollOpt.speed)
       const can = canMove(p, d.x, d.y)
       const dx = can.x ? d.x : 0
@@ -381,7 +381,7 @@ export function createDrag(root: HTMLElement, options: DragOptions = {}): Drag {
       }
     }
     const el = doc.scrollingElement as HTMLElement | null ?? doc.documentElement
-    const d = dragScrollDelta(c.x, c.y, { left: 0, top: 0, right: win.innerWidth ?? 0, bottom: win.innerHeight ?? 0 }, scrollOpt.zone, scrollOpt.speed)
+    const d = dragScrollDelta(c.x, c.y, { x: 0, y: 0, width: win.innerWidth ?? 0, height: win.innerHeight ?? 0 }, scrollOpt.zone, scrollOpt.speed)
     const sy = win.scrollY ?? el.scrollTop ?? 0
     const sx = win.scrollX ?? el.scrollLeft ?? 0
     const dy = d.y < 0 ? (sy > 0 ? d.y : 0) : d.y > 0 ? (sy + (win.innerHeight ?? 0) < (el.scrollHeight ?? Infinity) - 1 ? d.y : 0) : 0

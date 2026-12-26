@@ -74,6 +74,7 @@ flowchart LR
 | `gesture-os/handoff` | Move or copy a view to another screen; place devices, drag across an edge | nothing |
 | `gesture-os/presence` | Several people on one view: roles, cursors, follow, shared settings and document | nothing |
 | `gesture-os/relay` | Server side (Node): links the screens of one account through your own server | Node |
+| `gesture-os/server` | What a server imports: everything of `relay`, and the socket hub | Node |
 | `gesture-os/virtual` | Type declaration of the Vite virtual module | TypeScript |
 
 ## Guides

@@ -45,7 +45,7 @@ export default defineDemo({
   height: 400,
   html: (s) => `
     <div class="host" id="host">
-      <p class="hint">${s.t('The model stays in the middle of what the bars leave free. The demo keeps listening after the example’s last line, off().', 'Le modèle reste au milieu de ce que les barres laissent libre. La démo continue d’écouter après la dernière ligne de l’exemple, off().')}</p>
+      <p class="hint">${s.t('The model stays in the middle of what the bars leave free.', 'Le modèle reste au milieu de ce que les barres laissent libre.')}</p>
       <button type="button" class="btn" id="toggle">${s.t('Side bar on / off', 'Barre de côté oui / non')}</button>
       <div class="model">${s.t('Model', 'Modèle')}</div>
     </div>`,
@@ -86,13 +86,6 @@ export default defineDemo({
     // A view offset moves what is seen the other way.
     const camera = {
       setViewOffset: (_fw: number, _fh: number, x: number, y: number) => { model.style.translate = `${-x}px ${-y}px` },
-    }
-    // The example ends by calling off(): the demo keeps its listener, so that the button has something to show.
-    const subscribe = layout.subscribeInsets.bind(layout)
-    layout.subscribeInsets = (fn) => {
-      subscribe(fn)
-      requestAnimationFrame(() => fn(layout.insets()))
-      return () => {}
     }
     return { layout, host, camera }
   },

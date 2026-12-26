@@ -48,7 +48,7 @@ its own.
 | --- | --- | --- |
 | `press` | `createGestures`, every module that reads a press | [below](#press) |
 | `marquee` | `marquee(e, cfg)` | [below](#marquee) · [Selection rectangle](marquee.md) |
-| `bindings` | `createCommands` through `resolveBindings` | [Commands › bindings in JSON](commands.md#bindings-in-json) |
+| `bindings` | `createCommands` (`resolveBindings` to merge layers) | [Commands › bindings in JSON](commands.md#bindings-in-json) |
 | `panels` | `createPanels` through `resolvePanelsConfig` | [Panels › config](panels.md#config) |
 | `grid` | `createGrid` through `resolveGridConfig` | [Grid › config](grid.md#config) |
 | `pages` | `createPages` through `resolvePagesConfig` | [Pages › config](pages.md#config) |
@@ -145,7 +145,8 @@ The selection rectangle ([guide](marquee.md)).
 
 Each module has its own resolver and checker, with the same rules (never throws, unknown keys warned, bad values
 replaced by the default). The panels, grid and hands resolvers take **whole layers** and read their own key in each;
-`resolveBindings` takes the `bindings` sections themselves:
+`resolveBindings` takes the `bindings` sections themselves (`createCommands` also takes one section as it is, so it is
+only needed to merge layers):
 
 ```ts
 import app from 'virtual:gesture-os-config'

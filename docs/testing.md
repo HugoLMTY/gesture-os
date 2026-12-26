@@ -16,7 +16,7 @@
 
 > [!NOTE]
 > Every example on this page is a real test: they were run with `node --test` against gesture-os 0.5.4 and pass. Copy
-> them as they are.
+> them as they are. The short pointer inputs and the bindings written as a layer need a release after 0.9.0-rc.16.
 
 ## Principles
 
@@ -79,8 +79,6 @@ import assert from 'node:assert/strict'
 import { createGestures } from 'gesture-os'
 import { fakeClock } from './fake-clock.ts'
 
-const NO_MODS = { shift: false, ctrl: false, alt: false, meta: false }
-
 test('a quick press is a tap, a long one a hold', () => {
   const clock = fakeClock()
   const gestures = createGestures({ now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer })
@@ -88,17 +86,21 @@ test('a quick press is a tap, a long one a hold', () => {
   gestures.on('tap', () => { seen.push('tap'); return true })
   gestures.on('hold', () => { seen.push('hold'); return true })
 
-  gestures.pointerDown({ pointerId: 1, kind: 'mouse', button: 'left', x: 10, y: 10, mods: NO_MODS })
+  gestures.pointerDown({ x: 10, y: 10 })
   clock.advance(100)
-  gestures.pointerUp({ pointerId: 1, x: 10, y: 10, mods: NO_MODS })
+  gestures.pointerUp({ x: 10, y: 10 })
 
-  gestures.pointerDown({ pointerId: 1, kind: 'mouse', button: 'left', x: 10, y: 10, mods: NO_MODS })
+  gestures.pointerDown({ x: 10, y: 10 })
   clock.advance(400)                                             // past holdMs (300)
-  gestures.pointerUp({ pointerId: 1, x: 10, y: 10, mods: NO_MODS })
+  gestures.pointerUp({ x: 10, y: 10 })
 
   assert.deepEqual(seen, ['tap', 'hold'])
 })
 ```
+
+Only `x` and `y` are required. The rest defaults to `pointerId: 1`, `kind: 'mouse'`, `button: 'left'` and no modifier
+held. `mods` may be partial (`{ shift: true }`); each input says the keys held at its own time, so repeat them on
+`pointerUp` if they are still down.
 
 Pass `kind: 'touch'` to test the touch tolerances (`tapPx × touchFactor`), several `pointerId`s for multi-finger
 gestures, and `config: { …DEFAULT_PRESS, holdMs: 500 }` to test your own settings.
@@ -132,10 +134,10 @@ test('a virtual pointer drives a holdDrag', () => {
 Test what a trigger **does**, whatever the source: the same command answers a key, a finger and a hand.
 
 ```ts
-import { createCommands, resolveBindings } from 'gesture-os'
+import { createCommands } from 'gesture-os'
 
 test('Ctrl+Z and a three-finger tap both undo', () => {
-  const os = createCommands({ bindings: resolveBindings({ undo: ['key:Mod+Z', 'touch3:tap'] }) })
+  const os = createCommands({ bindings: { undo: ['key:Mod+Z', 'touch3:tap'] } })
   let undone = 0
   os.command('undo', () => { undone++; return true })
 

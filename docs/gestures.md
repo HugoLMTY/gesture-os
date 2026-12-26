@@ -292,11 +292,9 @@ const detach = attach(element, gestures, {
 ```
 
 The native menu is left alone (never prevented) with Shift held (`shiftNativeMenu`), on editable fields (text-like `input`, `textarea`, `select`, `contenteditable`) and inside an element marked `data-gos-native-menu`. `nativeMenuAllowed(ev)` in `src/menu-guard.ts` is the shared rule; `createViewNav` and `createPlaneNav` use it too.ts
-const NO_MODS = { shift: false, ctrl: false, alt: false, meta: false }
-
-gestures.pointerDown({ pointerId: 1, kind: 'mouse', button: 'left', x: 10, y: 20, mods: NO_MODS })
-gestures.pointerMove({ pointerId: 1, x: 60, y: 20, mods: NO_MODS })
-gestures.pointerUp({ pointerId: 1, x: 60, y: 20, mods: NO_MODS })
+gestures.pointerDown({ x: 10, y: 20 })
+gestures.pointerMove({ x: 60, y: 20 })
+gestures.pointerUp({ x: 60, y: 20 })
 ```
 
 ## Help tables
@@ -334,9 +332,9 @@ interface GesturesOptions {
 | --- | --- |
 | `on(type, handler, opts?)` | Register a handler. Returns the unsubscribe function. |
 | `describe()` | Handlers with an `id`: `{ type, id, label, priority }[]`. |
-| `pointerDown(input)` | Feed a pointer down: `{ pointerId, kind, button, x, y, mods, target?, native?, t? }`. |
-| `pointerMove(input)` | Feed a move (`button` and `kind` optional). |
-| `pointerUp(input)` | Feed a release. |
+| `pointerDown(input)` | Feed a pointer down: `{ x, y, pointerId?, kind?, button?, mods?, target?, native?, t? }`. Defaults: `pointerId` 1, `kind` `'mouse'`, `button` `'left'`, `mods` all false (it may be partial). |
+| `pointerMove(input)` | Feed a move (same input; `button` and `kind` are not read). |
+| `pointerUp(input)` | Feed a release (same input as a move). |
 | `pointerCancel(pointerId, reason?)` | Feed a lost pointer. |
 | `setMods(mods)` | The keyboard changed without a pointer event (keeps `e.mods` live). |
 | `cancel(reason?)` | Cancel the active press, if any (default reason `'api'`). |

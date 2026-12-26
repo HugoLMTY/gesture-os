@@ -121,6 +121,13 @@ parseTrigger('mouse:Shift+drag')      // { origin: 'mouse', gesture: 'drag', mod
 | `step` | values, discrete | Add this on each trigger (negative allowed). |
 | `smooth` | values, continuous | Smoothing time constant in ms. Default 0. |
 
+`createCommands` takes this form as it is: `bindings: app.bindings`. It also takes the resolved form, and a function
+returning either, read at each dispatch. To merge several layers, call `resolveBindings`. An
+entry that cannot be read (a malformed trigger, a wrong shape, a `when` that is not a string or a list of strings) is
+skipped, warned about once on the console (`gesture-os: bindings.undo[1]: …; ignored`), and the others keep working.
+An object is read once, until another one is given: replace it (`{ ...bindings, undo: ['key:Mod+Z'] }`), an edit in
+place is not seen.
+
 `resolveBindings(...layers)` merges and normalises (invalid entries are dropped silently); `checkBindings(layer)`
 returns the warnings: malformed or unknown triggers, bad numbers, unknown fields, and **the same trigger bound to two
 names with no `when`** (the message names both). `checkConfig` runs it on the `bindings` key of the config file.
@@ -329,7 +336,7 @@ function createCommands(opts?: CommandsOptions): Commands
 
 interface CommandsOptions {
   gestures?: Gestures                     // listen to it: tap, doubleTap, hold, multiTap, drag, holdDrag, multiDrag
-  bindings?: Bindings | (() => Bindings)  // a function is read at each dispatch (live settings)
+  bindings?: Bindings | BindingsLayer | (() => Bindings | BindingsLayer)  // a function is read at each dispatch (live settings)
   state?: () => Record<string, unknown>   // for `when`. Default () => ({})
   priority?: number                       // priority of the handlers registered on `gestures`. Default 0
   scale?: () => number                    // px per pointer measure unit. Default innerHeight || 1000

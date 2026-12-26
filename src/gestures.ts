@@ -20,12 +20,16 @@ export interface GesturesOptions {
    *  The command layer reads it back into `CommandEvent.actor`. Absent: events carry no `actor` field. */
   actor?: string
 }
+/** Only `x` and `y` are required. */
 export interface PointerInput {
-  pointerId: number; kind: PointerKind; button: Button
-  x: number; y: number; mods: Mods
+  pointerId?: number       // default 1
+  kind?: PointerKind       // default 'mouse'; read at down only
+  button?: Button          // default 'left'; read at down only
+  x: number; y: number
+  mods?: Partial<Mods>     // the keys held at this input; a missing one is up
   target?: unknown; native?: unknown; t?: number
 }
-export type MoveInput = Omit<PointerInput, 'button' | 'kind'> & Partial<Pick<PointerInput, 'button' | 'kind'>>
+export type MoveInput = PointerInput
 export type CancelReason = GestureEvent['reason']
 
 export interface Gestures {
@@ -76,6 +80,8 @@ interface Multi {
 const MULTI_TOGETHER = 0.4
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false, meta: false }
+const modsOf = (m: Partial<Mods> | undefined): Mods =>
+  ({ shift: !!m?.shift, ctrl: !!m?.ctrl, alt: !!m?.alt, meta: !!m?.meta })
 const asArray = <T>(v: T | T[]): T[] => (Array.isArray(v) ? v : [v])
 
 export function createGestures(opts: GesturesOptions = {}): Gestures {
@@ -263,7 +269,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
     endPress(r)
   }
 
-  const startPress = (i: PointerInput, t: number) => {
+  const startPress = (i: PointerInput & { pointerId: number; kind: PointerKind; button: Button }, t: number) => {
     const r: Active = {
       pointerId: i.pointerId, kind: i.kind, button: i.button,
       p: pressDown(i.kind, i.x, i.y, t, null), data: {}, target: i.target, native: i.native,
@@ -396,12 +402,14 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
 
     pointerDown(i) {
       if (destroyed) return
-      mods = { ...i.mods }
+      mods = modsOf(i.mods)
       const t = i.t ?? clock()
-      if (i.kind === 'touch') {
-        if (touches.has(i.pointerId)) return
+      const pointerId = i.pointerId ?? 1
+      const kind = i.kind ?? 'mouse'
+      if (kind === 'touch') {
+        if (touches.has(pointerId)) return
         const first = touches.size === 0
-        touches.set(i.pointerId, { x0: i.x, y0: i.y, x: i.x, y: i.y, fx: i.x, fy: i.y })
+        touches.set(pointerId, { x0: i.x, y0: i.y, x: i.x, y: i.y, fx: i.x, fy: i.y })
         if (press) {
           // Extra finger: ignored while a handler owns the drag or the press keeps itself, otherwise it cancels the press.
           if (press.kind === 'touch' && !press.owner && !callKeep(press)) startMulti(press, t)
@@ -419,14 +427,15 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
       } else if (press) {
         return  // only one press at a time for mouse and pen
       }
-      startPress(i, t)
+      startPress({ ...i, pointerId, kind, button: i.button ?? 'left' }, t)
     },
 
     pointerMove(i) {
       if (destroyed) return
-      mods = { ...i.mods }
+      mods = modsOf(i.mods)
       const t = i.t ?? clock()
-      const tc = touches.get(i.pointerId)
+      const pointerId = i.pointerId ?? 1
+      const tc = touches.get(pointerId)
       if (tc) { tc.x = i.x; tc.y = i.y }
       if (tc && multi) {
         if (Math.hypot(i.x - tc.x0, i.y - tc.y0) > cfg().multiTapPx) multi.moved = true
@@ -434,7 +443,7 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
         moveMulti(multi, t)
       }
       const r = press
-      if (!r || r.pointerId !== i.pointerId) return
+      if (!r || r.pointerId !== pointerId) return
       if (i.native !== undefined) r.native = i.native
       if (r.inside && !callInside(r, i.x, i.y)) { cancelPress('leave', t); return }
       const [p, outs] = pressMove(r.p, i.x, i.y, t, cfg())
@@ -446,17 +455,18 @@ export function createGestures(opts: GesturesOptions = {}): Gestures {
 
     pointerUp(i) {
       if (destroyed) return
-      mods = { ...i.mods }
+      mods = modsOf(i.mods)
       const t = i.t ?? clock()
-      const tc = touches.get(i.pointerId)
+      const pointerId = i.pointerId ?? 1
+      const tc = touches.get(pointerId)
       if (tc && multi?.drag) {
         // An up at a new position counts as a move first; then a finger left, so the drag is over.
         if (i.x !== tc.x || i.y !== tc.y) { tc.x = i.x; tc.y = i.y; moveMulti(multi, t) }
         if (multi) endMultiDrag(multi, t)
       }
-      touches.delete(i.pointerId)
+      touches.delete(pointerId)
       const r = press
-      if (r && r.pointerId === i.pointerId) {
+      if (r && r.pointerId === pointerId) {
         if (i.native !== undefined) r.native = i.native
         // An up at a new position counts as a move first.
         if (i.x !== r.p.x || i.y !== r.p.y) {

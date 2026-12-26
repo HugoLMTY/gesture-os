@@ -107,6 +107,7 @@ adds its own noise on top. Two things are needed before the samples reach a poin
 **A filter.** The One Euro filter is a good fit because it smooths hard while the eye is still and lets go when the eye
 jumps to another place. It is twenty lines:
 
+<!-- example: gaze/filter -->
 ```ts
 /** One Euro filter for one axis. `t` is in milliseconds. */
 function oneEuro({ minCutoff = 1, beta = 0.01, dCutoff = 1 } = {}) {
@@ -122,6 +123,7 @@ function oneEuro({ minCutoff = 1, beta = 0.01, dCutoff = 1 } = {}) {
   }
 }
 ```
+<!-- /example -->
 
 With `minCutoff: 0.35` and `beta: 0.004`, on positions in pixels at 60 samples a second, a tremor of 60 px comes out as
 about 16 px, and a jump of 500 px is followed to within 10 px in 200 ms. Those are the values of the concept pages,
@@ -130,6 +132,7 @@ measured on generated noise.
 **One function that receives every sample.** It moves the pointer and decides when to press. The recipes below are all
 variations of that function.
 
+<!-- example: gaze/feed -->
 ```ts
 import { createGestures, createVirtualPointer } from 'gesture-os'
 
@@ -139,6 +142,7 @@ const fx = oneEuro({ minCutoff: 0.35, beta: 0.004 }), fy = oneEuro({ minCutoff: 
 
 tracker.onSample(({ x, y, t }) => onGaze(fx(x, t), fy(y, t)))   // `tracker` is yours: see "Where the gaze can come from"
 ```
+<!-- /example -->
 
 Draw two things for the person: where the pointer is (a soft dot is enough), and the ring of the target being dwelled
 on. Without them a gaze interface feels like it acts on its own.
@@ -151,6 +155,7 @@ Three settings do the work. `sticky` keeps the tremble of the eye from being rea
 `inside` cancels the press as soon as the eye leaves the target, with a margin so that a look at the edge still counts.
 `holdMs` is the dwell time.
 
+<!-- example: gaze/dwell -->
 ```ts
 import { createGestures, createVirtualPointer, insideOf, resolveConfig } from 'gesture-os'
 
@@ -179,6 +184,7 @@ function onGaze(x: number, y: number) {
   if (target && !done && !eye.isDown) eye.down()
 }
 ```
+<!-- /example -->
 
 A glance opens a press and cancels it a moment later (`cancel`, reason `leave`), and the ring has barely started by
 then. Without `done`, a person who keeps looking at a button they just activated would activate it again every 800 ms.
@@ -189,6 +195,7 @@ Here the press is kept after `held`, and what the eye does next decides. If it s
 and `hold` fires. If it travels, `holdDrag` starts. An eye cannot let go of a button, so the release is a rule of yours:
 here, half a second of rest.
 
+<!-- example: gaze/look -->
 ```ts
 const gestures = createGestures({ config: () => resolveConfig({ press: { holdMs: 800, holdDragPx: 36 } }).press })
 const eye = createVirtualPointer(gestures, { targetAt })
@@ -226,6 +233,7 @@ function onGaze(x: number, y: number) {
   else if (eye.isDown && held && t - rest.t >= 500) { held = false; done = true; eye.up() }
 }
 ```
+<!-- /example -->
 
 `holdDragPx: 36` is what separates "stayed still" from "looked up": under 36 px of travel after the dwell, the release
 is a `hold`. Two details are easy to get wrong. `inside` changes once the dwell has fired: before, it is the lamp, so
@@ -238,6 +246,7 @@ eye the press began wherever it first touched the lamp on its way in.
 Each input is an actor of one [pointer field](virtual-pointer.md#several-pointers-at-once), so each has its own press
 and the handlers are written once. `e.actor` tells them apart where the roles differ.
 
+<!-- example: gaze/hands -->
 ```ts
 import { createPointerField } from 'gesture-os'
 
@@ -301,6 +310,7 @@ function frame(gaze: { x: number; y: number }, hands: { side: string; x: number;
   else if (eye.isDown && held && t - rest.t >= 1200) { held = false; done = true; field.up('eye') }
 }
 ```
+<!-- /example -->
 
 The eye still picks pins while a hand carries the map, and it only steers the map when no hand does. Its glide lasts
 as long as it keeps looking aside and ends after 1.2 s of rest, a longer rest than for the lamp so that the map has time
@@ -372,11 +382,12 @@ clock (the one of the [testing guide](testing.md)), a function that plays positi
 the glances as much as the dwells: the first version of two of these recipes passed every dwell and still fired on a
 glance.
 
+<!-- example: gaze/testing -->
 ```ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fakeClock } from './fake-clock.ts'
-import { setup } from './dwell.ts'            // the "dwell to activate" recipe, taking the clock and returning onGaze and a log
+// import { fakeClock } from './fake-clock.ts'   // the one of the testing guide
+// import { setup } from './dwell.ts'            // the "dwell to activate" recipe, taking the clock and returning onGaze and a log
 
 test('a glance does nothing, a dwell opens once', () => {
   const clock = fakeClock()
@@ -392,6 +403,7 @@ test('a glance does nothing, a dwell opens once', () => {
   assert.deepEqual(log, ['open lights'])
 })
 ```
+<!-- /example -->
 
 Pass the clock to `createGestures({ now, setTimer, clearTimer })` and to `createVirtualPointer(gestures, { now })`, and
 a test of two seconds of looking runs in a millisecond. In the browser, the mouse with some noise added makes a

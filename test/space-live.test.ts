@@ -81,7 +81,7 @@ test('the drop keeps the rectangle at B until the host gives the page, then B ca
   assert.deepEqual(b.space.holds(), [])
   assert.equal(b.space.can('move', 'a'), true)
   assert.equal(b.space.page.elements[0]!.at.to === 'page' && (b.space.page.elements[0]!.at as { x: number }).x, 10, 'the page of B is not changed by the channel')
-  a.space.setPage(commits[0]); b.space.setPage(commits[0])
+  a.space.setPage(commits[0] as SpacePage); b.space.setPage(commits[0] as SpacePage)
   assert.deepEqual(b.space.rectOf('a'), dropped)
   assert.deepEqual(a.space.rectOf('a'), dropped)
 })

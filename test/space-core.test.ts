@@ -21,19 +21,36 @@ const at = (x: number, y: number) => ({ to: 'page' as const, corner: 'top-left' 
 
 // ---- creation, cleaning, controlled page
 
+/** A value that is not a `SpacePage`, to show that it is cleaned at run time. */
+const junk = (v: unknown) => v as SpacePage
+
 test('creates a cleaned page, an empty one by default, and takes its profile from the rules', () => {
-  const s = createSpace({ page: { v: 1, elements: [{ id: 'a', kind: 'window', app: 'clock' }, 'bad', { id: 'a', kind: 'window', app: 'x' }] } })
+  const s = createSpace({ page: junk({ v: 1, elements: [{ id: 'a', kind: 'window', app: 'clock' }, 'bad', { id: 'a', kind: 'window', app: 'x' }] }) })
   assert.deepEqual(ids(s.page.elements), ['a'])
   assert.deepEqual(createSpace().page, { v: 1, elements: [] })
   assert.equal(createSpace().profile.id, 'desktop')
   assert.equal(createSpace({ rules: { profile: SPACE_PROFILES.phone } }).profile.id, 'phone')
   assert.equal(createSpace({ profile: 'tablet', rules: { profile: SPACE_PROFILES.phone } }).profile.id, 'tablet')
   assert.deepEqual(createSpace().view, { width: 0, height: 0 })
-  assert.equal(createSpace({ page: 3 }).page.elements.length, 0)
+  assert.equal(createSpace({ page: junk(3) }).page.elements.length, 0)
+})
+
+test('the page is typed as SpacePage (checked by `npm run typecheck`)', () => {
+  const stored: unknown = { v: 1, elements: [win('a')] }
+  const never = () => {
+    // @ts-expect-error a page of the wrong shape does not compile
+    createSpace({ page: { v: 1, elements: [{ id: 'a' }] } })
+    // @ts-expect-error nor does stored JSON as it is
+    createSpace({ page: stored })
+    // @ts-expect-error nor at `setPage`
+    createSpace().setPage(stored)
+  }
+  assert.equal(typeof never, 'function')
+  assert.deepEqual(ids(createSpace({ page: sanitizeSpace(stored) }).page.elements), ['a'])   // the typed way in
 })
 
 test('the page and the profile given are frozen copies, not the host\'s objects', () => {
-  const raw = { v: 1, elements: [win('a')] }
+  const raw: SpacePage = { v: 1, elements: [win('a')] }
   const s = createSpace({ page: raw })
   assert.notEqual(s.page, raw)
   assert.ok(Object.isFrozen(s.page) && Object.isFrozen(s.page.elements[0]))
@@ -50,7 +67,7 @@ test('setPage cleans, tells page once, and says nothing for the same page', () =
   assert.deepEqual(ids(w.of('page')[0].previous.elements), ['a'])
   space.setPage({ elements: [win('b'), win('a')].reverse(), v: 1 })
   assert.equal(w.of('page').length, 1)
-  space.setPage('junk')
+  space.setPage(junk('junk'))
   assert.deepEqual(space.page, { v: 1, elements: [] })
   assert.equal(w.of('page').length, 2)
 })
@@ -76,7 +93,7 @@ test('resolved is the same object until something changes', () => {
   const { space, w } = make(page([win('a'), win('b')]))
   const r = space.resolved
   const b = space.budget
-  space.setPage(page([win('b'), win('a')]).elements.length ? { v: 1, elements: [win('a'), win('b')] } : null)
+  space.setPage({ v: 1, elements: [win('a'), win('b')] })
   assert.equal(space.resolved, r)
   assert.equal(space.budget, b)
   space.setView({ ...view })

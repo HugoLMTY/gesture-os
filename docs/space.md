@@ -244,7 +244,9 @@ host.on('change', (page) => space.setPage(page))       // and gives it back
 
 Controlled, like the home: `space.page` is what the host gave (`setPage`, cleaned and frozen); every change the controller wants
 is a `commit { page, reason, id }` that changes nothing here. The host applies it (or not) and calls `setPage`. Nothing throws,
-nothing has a timer, no DOM. The view (`setView`), the reserved margins (`setInsets`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
+nothing has a timer, no DOM. `options.page` and `setPage` are typed `SpacePage` and still clean what they get. For stored JSON
+typed `unknown`, [`sanitizeSpace(stored, rules)`](#cleaning) gives a `SpacePage`: give it the same `rules` as the space, with
+`sizeOf` if your applications declare sizes (alone it uses the profile's, not those of `apps`). The view (`setView`), the reserved margins (`setInsets`), the profile (`setProfile`), whether the page is shown (`setActive`) and the
 registry of applications (`setApps`) are set from outside. `measure(id, box)` gives the size of a zone or a control that has none.
 
 **Reserved margins.** `createSpace({ insets })`, `space.insets` (the cleaned margins, a frozen object with the four sides; the

@@ -7,8 +7,8 @@ export const sourceUrl = (s: ApiSymbol) => `${REPOSITORY}/blob/main/${s.file}#L$
 
 // The order of the modules on the site; an entry not named here comes after, in api order.
 const ORDER = [
-  'core', 'vite', 'panels', 'panels-vue', 'grid', 'grid-vue', 'pages', 'pages-vue', 'apps', 'apps-vue',
-  'home', 'home-vue', 'layout', 'layout-vue', 'hands', 'view', 'transport', 'handoff', 'presence', 'relay',
+  'core', 'vite', 'panels', 'panels-vue', 'grid', 'grid-vue', 'drag', 'pages', 'pages-vue', 'apps', 'apps-vue',
+  'home', 'home-vue', 'space', 'layout', 'layout-vue', 'hands', 'view', 'transport', 'handoff', 'presence', 'relay', 'server',
 ]
 
 export interface Module {
@@ -19,6 +19,7 @@ export interface Module {
   needs?: Text
   guide?: string
   example?: ModuleDoc['example']
+  more?: ModuleDoc['more']
   groups: ModuleGroup[]
   notes: Record<string, SymbolNotes>
   /** The entry's own symbols: those it only passes on have no page here. */
@@ -87,6 +88,7 @@ function build(entry: Api['entries'][number]): Module {
     needs: doc?.needs,
     guide: doc?.guide,
     example: doc?.example,
+    more: doc?.more,
     groups: doc?.groups ?? fallbackGroups(own),
     notes: doc?.notes ?? {},
     own: [...byName.values()],

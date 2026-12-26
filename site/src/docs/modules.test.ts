@@ -23,10 +23,32 @@ async function load(file: string): Promise<ModuleDoc> {
   return (await import(new URL(file, folder).href)).default
 }
 
+/** A heading as GitHub writes its anchor. */
+const slug = (heading: string) =>
+  heading.trim().toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
+
+/** The anchors of a guide; headings inside code blocks are not headings. A repeated heading gets `-1`, `-2`… */
+function anchorsOf(source: string) {
+  const anchors = new Set<string>()
+  const seen = new Map<string, number>()
+  let code = false
+  for (const line of source.split('\n')) {
+    if (line.startsWith('```')) code = !code
+    const heading = !code && /^#+ (.*)/.exec(line)
+    if (!heading) continue
+    const anchor = slug(heading[1]!)
+    const n = seen.get(anchor) ?? 0
+    seen.set(anchor, n + 1)
+    anchors.add(n ? `${anchor}-${n}` : anchor)
+  }
+  return anchors
+}
+
 function checkGuide(guide: string | undefined, where: string) {
   if (guide === undefined) return
-  const name = guide.split('#')[0]!
+  const [name, anchor] = guide.split('#') as [string, string?]
   assert.ok(name !== '' && existsSync(new URL(name, guides)), `${where}: no guide ${guide} in docs/`)
+  if (anchor) assert.ok(anchorsOf(readFileSync(new URL(name, guides), 'utf8')).has(anchor), `${where}: no heading #${anchor} in docs/${name}`)
 }
 
 /** Every `Text` found anywhere in a value: an object with an `en` or a `fr` key. */
@@ -85,6 +107,7 @@ for (const file of files) {
     checkTexts(doc, file)
     checkGuide(doc.guide, file)
     if (doc.example) checkExample(doc.example, `${file} example`)
+    for (const example of doc.more ?? []) checkExample(example, `${file} more`)
     for (const name of doc.featured) known(name, 'featured')
 
     const grouped = new Set<string>()

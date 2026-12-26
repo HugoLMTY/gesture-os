@@ -22,13 +22,7 @@ export default {
         en: 'Creates the pages for this component and its children, and destroys them with the component. You can also pass a controller you made, which you then destroy yourself.',
         fr: 'Crée les pages pour ce composant et ses enfants, et les détruit avec lui. Vous pouvez aussi passer un contrôleur que vous avez créé ; c’est alors à vous de le détruire.',
       },
-      examples: [{
-        code: `import { watch } from 'vue'
-import { providePages } from 'gesture-os/pages/vue'
-
-const pages = providePages({ pages: list.value, config: { idleMs: 60_000 } })
-watch(list, (next) => pages.setPages(next))`,
-      }],
+      examples: [{ file: 'pages/vue' }],
       related: ['usePages', 'createPages'],
       guide: 'pages.md#vue',
     },
@@ -37,12 +31,7 @@ watch(list, (next) => pages.setPages(next))`,
         en: 'Reads the provided pages in a child component: the list, the current page, its rank and the drag, as refs. Throws if no ancestor called providePages.',
         fr: 'Lit les pages fournies dans un composant enfant : la liste, la page courante, son rang et le glissement, en refs. Lève une erreur si aucun ancêtre n’a appelé providePages.',
       },
-      examples: [{
-        code: `import { usePages } from 'gesture-os/pages/vue'
-
-const { pages, list, current } = usePages()
-const open = (id: string) => pages.go(id)`,
-      }],
+      examples: [{ file: 'pages/vue' }],
       related: ['providePages', 'createPages'],
       guide: 'pages.md#vue',
     },

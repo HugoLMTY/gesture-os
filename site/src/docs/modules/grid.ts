@@ -79,13 +79,7 @@ export default {
         en: 'Finds the first place where a new tile fits without pushing any other, or `null` when the grid is full. For adding a tile with a tap.',
         fr: 'Trouve la première place où une nouvelle tuile tient sans pousser les autres, ou `null` quand la grille est pleine. Pour ajouter une tuile d’un tap.',
       },
-      examples: [{
-        code: `import { firstFreeSpot } from 'gesture-os/grid'
-
-const size = { width: 2, height: 2 }
-const spot = firstFreeSpot(grid.tiles, size, limits)
-if (spot) grid.placeAt({ id: 'photo', ...spot, ...size })`,
-      }],
+      examples: [{ file: 'grid/tray' }],
       related: ['createGrid', 'placeTile', 'fitSize'],
       guide: 'grid.md#dropping-from-a-tray',
     },
@@ -94,17 +88,7 @@ if (spot) grid.placeAt({ id: 'photo', ...spot, ...size })`,
         en: 'Removes overlaps: the pinned tile stays put and the others move down. Returns `null` when a tile would leave the grid.',
         fr: 'Supprime les chevauchements : la tuile désignée reste en place et les autres descendent. Renvoie `null` quand une tuile sortirait de la grille.',
       },
-      examples: [{
-        code: `import { resolveGrid, type GridTile } from 'gesture-os/grid'
-
-const limits = { columns: 4, rows: 12 }
-const tiles: GridTile[] = [
-  { id: 'clock', col: 0, row: 0, width: 2, height: 1 },
-  { id: 'new', col: 0, row: 0, width: 2, height: 2 },
-]
-
-const next = resolveGrid(tiles, 'new', limits)   // "clock" goes under "new"`,
-      }],
+      examples: [{ file: 'testing/grid' }],
       related: ['moveTile', 'placeTile', 'tilesOverlap'],
       guide: 'grid.md#the-model',
     },
@@ -141,15 +125,7 @@ const size = fitSize('clock', limits, 3, 5)   // { width: 3, height: 2 }`,
         en: 'Reads the `grid` section of one or several configuration layers and returns a complete configuration.',
         fr: 'Lit la section `grid` d’une ou plusieurs couches de configuration et renvoie une configuration complète.',
       },
-      examples: [{
-        code: `import { createGrid, resolveGridConfig } from 'gesture-os/grid'
-import app from 'virtual:gesture-os-config'
-
-const grid = createGrid({
-  limits: { columns: 4, rows: 12 },
-  config: () => resolveGridConfig(app, userPrefs),
-})`,
-      }],
+      examples: [{ file: 'configuration/blocks' }],
       related: ['checkGridConfig', 'DEFAULT_GRID', 'createGrid'],
       guide: 'grid.md#config',
     },

@@ -26,15 +26,7 @@ export default {
         en: 'Creates the grid in the board component. It follows your tiles and limits, and is destroyed with the component.',
         fr: 'Crée la grille dans le composant du plateau. Elle suit vos tuiles et vos limites, et disparaît avec le composant.',
       },
-      examples: [{
-        code: `import { ref } from 'vue'
-import { provideGrid } from 'gesture-os/grid/vue'
-
-const board = ref<HTMLElement | null>(null)
-const grid = provideGrid({ tiles, limits, host: board, cells: 'square' })
-
-grid.on('commit', ({ tiles: next }) => { tiles.value = next })`,
-      }],
+      examples: [{ file: 'grid/vue' }],
       related: ['useGrid', 'useGridTile', 'createGrid'],
       guide: 'grid.md#vue',
     },
@@ -43,21 +35,7 @@ grid.on('commit', ({ tiles: next }) => { tiles.value = next })`,
         en: 'For a tile component, below the board: it mounts the tile and gives its box, which follows the pointer while the tile is dragged.',
         fr: 'Pour un composant de tuile, sous le plateau : monte la tuile et donne son rectangle, qui suit le pointeur pendant qu’on la fait glisser.',
       },
-      examples: [{
-        code: `import { ref } from 'vue'
-import { useGridTile } from 'gesture-os/grid/vue'
-
-const props = defineProps<{ id: string }>()
-const root = ref<HTMLElement | null>(null)
-const grip = ref<HTMLElement | null>(null)
-const corner = ref<HTMLElement | null>(null)
-
-const { box, dragging, resizing } = useGridTile(() => props.id, {
-  root,
-  grip,
-  resize: corner,
-})`,
-      }],
+      examples: [{ file: 'grid/vue' }],
       related: ['provideGrid', 'useGrid'],
       guide: 'grid.md#vue',
     },
@@ -66,13 +44,7 @@ const { box, dragging, resizing } = useGridTile(() => props.id, {
         en: 'Reads the grid from a descendant: `plan` is what to draw (the preview during a gesture, else your tiles), `busy` says a gesture is running.',
         fr: 'Lit la grille depuis un composant enfant : `plan` est ce qu’il faut dessiner (l’aperçu pendant un geste, sinon vos tuiles), `busy` indique qu’un geste est en cours.',
       },
-      examples: [{
-        code: `import { useGrid } from 'gesture-os/grid/vue'
-
-const { grid, plan, busy, metrics } = useGrid()
-
-const add = () => grid.placeAt({ id: 'photo', col: 0, row: 0, width: 2, height: 2 })`,
-      }],
+      examples: [{ file: 'grid/vue' }],
       related: ['provideGrid', 'useGridTile', 'Grid'],
       guide: 'grid.md#vue',
     },

@@ -22,12 +22,7 @@ export default {
         en: 'Creates the home screen for this component and its children, and destroys it with the component. A home you made yourself stays yours.',
         fr: 'Crée l’écran d’accueil pour ce composant et ses enfants, et le détruit avec lui. Un accueil que vous avez créé reste le vôtre.',
       },
-      examples: [{
-        code: `import { provideHome } from 'gesture-os/home/vue'
-
-const home = provideHome({ doc, rules: { limits: { columns: 4, rows: 6 } }, apps })
-home.on('commit', ({ doc }) => home.setDoc(doc))`,
-      }],
+      examples: [{ file: 'home/vue' }],
       related: ['useHome', 'createHome'],
       guide: 'home.md#vue',
     },
@@ -36,13 +31,7 @@ home.on('commit', ({ doc }) => home.setDoc(doc))`,
         en: 'Reads the provided home in a child component: document, pages, current page and orientation as refs, plus the tiles and embeds to draw.',
         fr: 'Lit l’accueil fourni dans un composant enfant : document, pages, page courante et orientation en refs, plus les tuiles et incrustations à dessiner.',
       },
-      examples: [{
-        code: `import { computed } from 'vue'
-import { useHome } from 'gesture-os/home/vue'
-
-const { list, current, limits, tiles } = useHome()
-const shown = computed(() => tiles(current.value ?? undefined))`,
-      }],
+      examples: [{ file: 'home/vue' }],
       related: ['provideHome', 'createHome'],
       guide: 'home.md#vue',
     },

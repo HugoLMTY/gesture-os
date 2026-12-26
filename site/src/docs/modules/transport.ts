@@ -76,16 +76,7 @@ export default {
         en: 'Links several screens inside one program, with accounts and bridges. Use it for tests and demos, without a network.',
         fr: 'Relie plusieurs écrans dans un même programme, avec comptes et passerelles. Sert aux tests et aux démonstrations, sans réseau.',
       },
-      examples: [{
-        code: `import { createMemoryHub } from 'gesture-os/transport'
-
-const hub = createMemoryHub()
-const wall = hub.join({ name: 'Wall' })
-const phone = hub.join({ name: 'Phone' })
-
-wall.on('app:notes', (m) => console.log(m.body))
-phone.send({ channel: 'app:notes', type: 'hello', body: { text: 'Hi' } })`,
-      }],
+      examples: [{ file: 'testing/screens' }],
       related: ['createSimulation', 'broadcastTransport', 'createRelayCore'],
       guide: 'relay.md#transports',
     },

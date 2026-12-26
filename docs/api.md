@@ -96,7 +96,9 @@ Types: `GestureOSConfig`, `GestureKitConfig`, `MarqueeConfig`, `Crossing`, `Deep
 | `marqueeTakes(m, box)` | function | Does the rectangle take this box? |
 | `rectContains(outer, inner)` · `rectIntersects(a, b)` | function | Box tests (edges inclusive). |
 
-Types: `Marquee`, `Box`.
+A rectangle is `{ x, y, width, height }`; `left, top, right, bottom` still work and are deprecated.
+
+Types: `Marquee`, `Rect`, `AnyRect`, `Box` (deprecated).
 
 ### Commands and bindings · [guide](commands.md)
 
@@ -217,10 +219,10 @@ Drag and drop of sources onto targets (lists, trees, libraries), on the press ma
 |---|---|---|
 | `createDrag(root, options?)` | function → `Drag` | The DOM controller: `cancel()`, `recentlyDragged()`, `state`, `destroy()`. Sources `[data-gos-drag]`, targets `[data-gos-drop]`; `accept`, ghost, edge scrolling, open on hover, several items with `multiple`. |
 | `createDragCore(options?)` | function → `DragCore` | The pure state machine (idle, pending, dragging), validation of every target, the open timer. |
-| `dragScrollDelta(x, y, band, zone?, speed?)` · `ghostOrigin(pointer, grab, scale)` | function | The numbers of scrolling and of the ghost. |
+| `dragScrollDelta(x, y, band, zone?, speed?)` · `ghostOrigin(pointer, grab, scale)` | function | The numbers of scrolling and of the ghost. `band` is a `Rect` (`{ x, y, width, height }`). |
 
 Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragAddInfo`, `DragRemoveInfo`, `DragCancelInfo`, `DragHoldInfo`,
-`DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `ScrollBand`.
+`DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `Rect`, `ScrollBand` (deprecated).
 
 ## `gesture-os/pages`
 

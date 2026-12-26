@@ -1,13 +1,27 @@
 import type { Mods, MarqueeConfig, Crossing } from './types.ts'
 import { DEFAULT_MARQUEE } from './config.ts'
+import { edgesOf } from './rect.ts'
+import type { Rect } from './panels/geometry.ts'
 
 export type { Crossing, MarqueeConfig } from './types.ts'
 
+export type { Rect } from './panels/geometry.ts'
+
+/** @deprecated Use `Rect`, `{ x, y, width, height }`. Still accepted wherever a rectangle is taken. */
 export interface Box { left: number; top: number; right: number; bottom: number }
 
-export interface Marquee extends Box {
-  width: number
-  height: number
+/** A rectangle as the functions here take it: `{ x, y, width, height }`, or the old `Box`. A `DOMRect` is both. */
+export type AnyRect = Rect | Box
+
+export interface Marquee extends Rect {
+  /** @deprecated Use `x`. */
+  left: number
+  /** @deprecated Use `y`. */
+  top: number
+  /** @deprecated Use `x + width`. */
+  right: number
+  /** @deprecated Use `y + height`. */
+  bottom: number
   /** true: takes what it touches; false: takes what lies entirely inside */
   crossing: boolean
   /** armed rectangle released almost where it started: takes nothing */
@@ -42,20 +56,24 @@ export function marquee(
     case 'always': crossing = true; break
     default: crossing = leftward || shift
   }
-  return { left, top, right, bottom, width, height, crossing, empty: width < minPx && height < minPx, leftward }
+  return { x: left, y: top, width, height, left, top, right, bottom, crossing, empty: width < minPx && height < minPx, leftward }
 }
 
 /** `inner` lies entirely inside `outer`; edges inclusive. */
-export function rectContains(outer: Box, inner: Box): boolean {
-  return inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom
+export function rectContains(outer: AnyRect, inner: AnyRect): boolean {
+  const o = edgesOf(outer)
+  const i = edgesOf(inner)
+  return i.left >= o.left && i.right <= o.right && i.top >= o.top && i.bottom <= o.bottom
 }
 
-/** The two boxes overlap or touch; edges inclusive. */
-export function rectIntersects(a: Box, b: Box): boolean {
-  return a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top
+/** The two rectangles overlap or touch; edges inclusive. */
+export function rectIntersects(a: AnyRect, b: AnyRect): boolean {
+  const p = edgesOf(a)
+  const q = edgesOf(b)
+  return p.left <= q.right && p.right >= q.left && p.top <= q.bottom && p.bottom >= q.top
 }
 
-/** Does the rectangle take this box? Crossing: intersects; otherwise: contains. */
-export function marqueeTakes(m: Pick<Marquee, 'left' | 'top' | 'right' | 'bottom' | 'crossing'>, box: Box): boolean {
+/** Does the rectangle take this one? Crossing: intersects; otherwise: contains. */
+export function marqueeTakes(m: AnyRect & Pick<Marquee, 'crossing'>, box: AnyRect): boolean {
   return m.crossing ? rectIntersects(m, box) : rectContains(m, box)
 }

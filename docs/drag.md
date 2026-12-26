@@ -265,11 +265,11 @@ test('a folder does not go into itself', () => {
 | Export | |
 |---|---|
 | `createDragCore({ accept?, openDelayMs?, setTimer?, clearTimer? })` | `press(source)`, `release()`, `lift(targets)`, `add(source)`, `remove(source)`, `sync(targets)`, `hover(target \| null)`, `accepts(target)`, `end()`, `cancel(reason)`, `on(fn)`, `state`. Sources and targets are any values. |
-| `dragScrollDelta(x, y, band, zone?, speed?)` | Scroll per frame, on both axes. |
+| `dragScrollDelta(x, y, band, zone?, speed?)` | Scroll per frame, on both axes. `band`: the visible `{ x, y, width, height }` (the old `left, top, right, bottom` still works, deprecated). |
 | `ghostOrigin(pointer, grab, scale)` | Where a scaled ghost goes. |
 
 Types: `Drag`, `DragOptions`, `DragState`, `DragInfo`, `DragOverInfo`, `DragTargetInfo`, `DragAddInfo`, `DragRemoveInfo`, `DragCancelInfo`, `DragHoldInfo`,
-`DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `ScrollBand`.
+`DragCore`, `DragCoreOptions`, `DragCoreEvent`, `DragCoreState`, `DragPhase`, `DragCancelReason`, `Rect`, `ScrollBand` (deprecated).
 
 ---
 

@@ -76,7 +76,7 @@ Types: `AirPointer`, `AirPointerOptions`, `AirEventInit`, `AirHit`, `AirPress`.
 |---|---|---|
 | `createPointerField(options?)` | function → `PointerField<T>` | One `Gestures` and one virtual pointer per actor, shared handlers (`on`), `move` / `down` / `up` / `cancel` / `sync` / `remove`, `pointers()`, `pressed()`, a `map` hook for a calibrated surface. |
 
-Types: `PointerField`, `PointerFieldOptions`, `FieldPointer`. `GesturesOptions.actor` stamps `GestureEvent.actor`; the command layer copies it into `CommandEvent.actor`.
+Types: `PointerField`, `PointerFieldOptions`, `FieldPointer`, `FieldEvent<T>` (a `GestureEvent` with `actor: string` and `target: T | null`), `FieldHandler<T>`. `GesturesOptions.actor` stamps `GestureEvent.actor`; the command layer copies it into `CommandEvent.actor`.
 
 ### Configuration · [guide](configuration.md)
 

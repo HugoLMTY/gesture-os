@@ -298,7 +298,8 @@ own times).
 Two hands, four players, a room full of people: each cursor is an **actor** (a name you choose) with its own press.
 `createPointerField` keeps one `Gestures` instance and one virtual pointer per actor, creates them at the actor's first
 contact and destroys them when the actor goes. Handlers are registered once, on the field, and reach every actor, those
-already there and those who come later. Every event carries `e.actor`.
+already there and those who come later. Every event carries `e.actor`, and `e.target` is what `targetAt` gave at the
+press: a handler given to `field.on` gets a `FieldEvent<T>`, with `actor: string` and `target: T | null`.
 
 ```ts
 import { createPointerField } from 'gesture-os'
@@ -307,7 +308,7 @@ const field = createPointerField<Tile>({
   targetAt: (x, y, actor) => tileAt(x, y),     // becomes e.target at that actor's down; null: nothing there
 })
 
-const off = field.on('tap', (e) => (e.target ? choose(e.target, e.actor!) : false), { id: 'tile.choose' })
+const off = field.on('tap', (e) => (e.target ? choose(e.target, e.actor) : false), { id: 'tile.choose' })
 
 // What your trackers, sockets or gamepads say, every frame: the whole list of cursors.
 field.sync([
@@ -346,7 +347,7 @@ game can give its own, and a test can drive all the actors with one.
 // A target that fills while anyone holds it (see Holding without a button): a gauge fed from the field.
 const gauge = createGauge({ fillMs: 800, drainMs: 400 })
 const heldBy = new Map<string, unknown>()
-field.on('press', (e) => { heldBy.set(e.actor!, e.target); return { sticky: true, holdMs: null } })
+field.on('press', (e) => { heldBy.set(e.actor, e.target); return { sticky: true, holdMs: null } })
 function frame() {
   for (const p of field.pointers()) (p.isDown && heldBy.get(p.actor) === button ? gauge.hold(p.actor) : gauge.release(p.actor))
   ring.style.setProperty('--p', String(gauge.read()))
@@ -504,7 +505,7 @@ interface PointerFieldOptions<T> {
 
 | Member | Description |
 | --- | --- |
-| `on(type, handler, opts?)` | Registers on every instance, present and future. The returned function unregisters everywhere. |
+| `on(type, handler, opts?)` | Registers on every instance, present and future. The handler gets a `FieldEvent<T>` (`actor: string`, `target: T \| null`). The returned function unregisters everywhere. |
 | `move(actor, x, y)` | Moves the cursor (created at first contact). While up it only updates the position. |
 | `down(actor, { button?, mods? })` | Presses at the current position (0, 0 for an actor that never moved). Ignored while down or off the surface. |
 | `up(actor)` · `cancel(actor?)` | Releases; cancels one press, or all of them when no actor is given (reason `'api'`). |

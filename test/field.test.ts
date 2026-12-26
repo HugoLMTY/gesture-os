@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPointerField } from '../src/field.ts'
-import type { PointerFieldOptions } from '../src/field.ts'
+import type { FieldEvent, FieldHandler, PointerFieldOptions } from '../src/field.ts'
+import type { FieldEvent as RootFieldEvent } from '../src/index.ts'
 import { createGauge } from '../src/gauge.ts'
 import type { GestureEvent, GestureType } from '../src/types.ts'
 
@@ -286,4 +287,55 @@ test('with a holdProgress handler, destroy also leaves no frame pending', () => 
   r.field.destroy()
   assert.equal(frames.size, 0)
   assert.equal(r.timers.size, 0)
+})
+
+test('every event of a cursor carries its actor and the target of targetAt', () => {
+  let targets: 'A' | null = 'A'
+  const frames: (() => void)[] = []
+  const r = rig({ targetAt: () => targets, ticker: (cb) => { frames.push(() => cb(0)); return () => {} } })
+  const seen: FieldEvent<string>[] = []
+  const all: GestureType[] = ['press', 'held', 'holdProgress', 'tap', 'doubleTap', 'hold', 'drag', 'holdDrag', 'multiTap', 'multiDrag', 'cancel']
+  for (const t of all) r.field.on(t, (e) => { seen.push(e); return t === 'drag' || t === 'holdDrag' })
+  const press = () => { r.advance(1000); r.field.move('ann', 10, 10); r.field.down('ann'); frames.splice(0).forEach((f) => f()) }
+  const run = () => {
+    press(); r.field.up('ann'); r.field.down('ann'); r.field.up('ann')                 // tap, doubleTap
+    press(); r.advance(400); r.field.up('ann')                                        // held, hold
+    press(); r.field.move('ann', 80, 10); r.field.move('ann', 90, 10); r.field.up('ann')   // drag
+    press(); r.advance(400); r.field.move('ann', 80, 10); r.field.up('ann')           // holdDrag
+    press(); r.field.move('ann', 80, 10); r.field.cancel('ann')                       // cancel, a cancelled drag
+    press(); r.field.remove('ann')                                                    // cancel by removal
+  }
+  run()
+  // one pointer per instance: the two multi-finger events never come from a field's own cursors
+  assert.deepEqual([...new Set(seen.map((e) => e.type))].sort(), all.filter((t) => !t.startsWith('multi')).sort())
+  assert.equal(seen.every((e) => e.actor === 'ann' && e.target === 'A'), true)
+  seen.length = 0; targets = null; run()
+  assert.equal(seen.every((e) => e.actor === 'ann' && e.target === null), true)
+})
+
+test('without targetAt the target is null, for a touch field too', () => {
+  const field = createPointerField({ kind: 'touch' })
+  const seen: unknown[] = []
+  field.on('press', (e) => { seen.push([e.actor, e.target]) })
+  field.down('ann')
+  assert.deepEqual(seen, [['ann', null]])
+  field.destroy()
+})
+
+test('field.on types the target and the actor (checked by `npm run typecheck`)', () => {
+  interface Tile { id: string }
+  const field = createPointerField<Tile>()
+  field.on('tap', (e) => {
+    const target: Tile | null = e.target
+    const actor: string = e.actor
+    const id: string | undefined = e.target?.id
+    // @ts-expect-error the target may be null
+    e.target.id
+    return Boolean(target && actor && id)
+  })
+  const typed: FieldHandler<Tile> = (e: RootFieldEvent<Tile>) => e.target !== null
+  const plain: (e: GestureEvent) => void = () => {}   // a handler written for any instance still fits
+  field.on('tap', typed)
+  field.on('tap', plain)
+  field.destroy()
 })

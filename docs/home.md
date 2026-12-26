@@ -262,6 +262,14 @@ stopped, or the registry was replaced; not sent when an embed is only paused or 
 (`{ opened, previous, why }`: a tile was [opened or closed](#opening-a-tile)). The pages' own
 events (`change`, `drag`, `idle`) are on `home.pages`. A throwing listener never breaks the home.
 
+`change` (`{ why }`: `'doc'`, `'view'`, `'embeds'` or `'opened'`) comes once right after each of those four events, so
+`home.on('change', render)` is enough to redraw what the home holds; a change of the current page is a `view`. The drag of
+a page is still on `home.pages`.
+
+```ts
+const off = home.on('change', render)
+```
+
 ## Snapshot and restore
 
 `home.snapshot()` gives `{ v: 1, doc, current }` (JSON); `home.restore(s)` sets the document and goes to that page, and ignores
@@ -309,7 +317,7 @@ A `Pages` given in `pages` is used as is, follows the document, and is **not** d
 | `activate(page, tile)` | Open an application tile, or emit `tile` for a widget. |
 | `opened` · `openTile(page, tile)` · `closeTile()` · `touchTile()` | The [opened tile](#opening-a-tile). |
 | `snapshot()` · `restore(s)` | `{ v: 1, doc, current }`, and back. |
-| `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`, `embeds`, `opened`; tear down (embeds, listeners, a `Pages` it made). |
+| `on(type, fn)` · `destroy()` | `doc`, `commit`, `tile`, `view`, `embeds`, `opened`, `change`; tear down (embeds, listeners, a `Pages` it made). |
 
 Also: `sanitizeHome`, `landscapeLimits`, `landscapeOf`, `tilesInView`, the operations above, `sameHome`, `homeCommands`, and the limits
 `MAX_HOME_PAGES` (24), `MAX_TILE_OPTIONS_BYTES` (4096), `MAX_PAGE_DATA_BYTES` (16384), `HOME_TILE_IDLE_MS` (45 000). Vue: `provideHome`, `useHome`, `homeKey`.

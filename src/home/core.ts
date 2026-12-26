@@ -48,6 +48,8 @@ export interface HomeEvents {
   embeds: { apps: Apps<any> | null }
   /** A tile was opened or closed (`opened` is `home.opened`). */
   opened: { opened: HomeOpened | null; previous: HomeOpened | null; why: HomeOpenedWhy }
+  /** Sent right after each `doc`, `view`, `embeds` and `opened` (`why` is its name): one listener is enough to redraw. */
+  change: { why: 'doc' | 'view' | 'embeds' | 'opened' }
 }
 export type HomeEventType = keyof HomeEvents
 
@@ -105,9 +107,10 @@ export function createHome(o: HomeOptions): Home {
   let landscape = o.landscape === true
   let apps: Apps<any> | null = null
   let destroyed = false
-  const listeners: { [T in HomeEventType]: Set<(e: never) => void> } = { doc: new Set(), commit: new Set(), tile: new Set(), view: new Set(), embeds: new Set(), opened: new Set() }
+  const listeners: { [T in HomeEventType]: Set<(e: never) => void> } = { doc: new Set(), commit: new Set(), tile: new Set(), view: new Set(), embeds: new Set(), opened: new Set(), change: new Set() }
   const emit = <T extends HomeEventType>(type: T, e: HomeEvents[T]) => {
     for (const fn of [...listeners[type]]) { try { (fn as (e: HomeEvents[T]) => void)(e) } catch { /* a listener never breaks the home */ } }
+    if (type === 'doc' || type === 'view' || type === 'embeds' || type === 'opened') emit('change', { why: type })
   }
 
   const reused = isPages(o.pages)

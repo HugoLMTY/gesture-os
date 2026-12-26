@@ -287,7 +287,7 @@ A home screen as data and a controller: pages of tiles (an application icon or a
 
 | Export | Kind | |
 |---|---|---|
-| `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds, the [opened tile](home.md#opening-a-tile) (`opened`, `openTile`, `closeTile`, `touchTile`). |
+| `createHome(options)` | function → `Home` | The controller: the document, its `Pages`, the tiles of a view, the application embeds, the [opened tile](home.md#opening-a-tile) (`opened`, `openTile`, `closeTile`, `touchTile`), [events](home.md#events) (`change` after every `doc`, `view`, `embeds`, `opened`). |
 | `sanitizeHome(raw, rules)` | function → `HomeDoc` | A lenient reader; never throws. |
 | `landscapeLimits(limits)` · `landscapeOf(rules)` · `tilesInView(page, landscape, rules?)` | functions | The grid seen sideways; the landscape grid of the rules (`rules.landscape`, else the first); the tiles a screen shows. |
 | `withTile` · `withoutTile` · `withPage` · `withoutPage` · `movedPage` · `movedTile` · `withOwnLandscape` · `withAutoLandscape` | functions → `HomeDoc` | Pure operations; a new document, or the same one when nothing can be done. |

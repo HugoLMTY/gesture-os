@@ -93,8 +93,9 @@ export interface TriggerInput {
 export interface CommandsOptions {
   gestures?: Gestures                     // the layer listens on it
   /** Resolved bindings or a layer as written in the settings. A function is read at each dispatch (live settings).
-   *  An object is read once, until another one is given: replace it to change it. An entry that cannot be read is
-   *  skipped and warned about once. */
+   *  An object edited in place is read again (a list changed, an entry added, removed or replaced); a field changed
+   *  inside an entry object is not seen: replace the entry. An entry that cannot be read is skipped and warned
+   *  about once. */
   bindings?: Bindings | BindingsLayer | (() => Bindings | BindingsLayer)
   state?: () => Record<string, unknown>   // for `when`; default () => ({})
   priority?: number                       // priority of the handlers registered on `gestures` (default 0)
@@ -242,12 +243,40 @@ export function createCommands(opts: CommandsOptions = {}): Commands {
     }
     return out
   }
-  let readFrom: unknown                // the object last read, and what it gave
+  // What was last read and what it gave. The object is compared entry by entry (identity), so that an object
+  // edited in place (a list pushed to, an entry replaced, a reactive settings object) is read again; only a field
+  // changed inside an entry object is not seen.
+  let readFrom: unknown
+  let seen = new Map<string, unknown>()
   let resolved: Bindings = {}
+  const lists = (raw: unknown): Map<string, unknown> => {
+    const out = new Map<string, unknown>()
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out
+    for (const name of Object.keys(raw)) {
+      const list = (raw as Record<string, unknown>)[name]
+      out.set(name, Array.isArray(list) ? [...list] : list)
+    }
+    return out
+  }
+  const unchanged = (raw: unknown): boolean => {
+    if (raw !== readFrom) return false
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return true
+    const names = Object.keys(raw)
+    if (names.length !== seen.size) return false
+    for (const name of names) {
+      if (!seen.has(name)) return false
+      const was = seen.get(name)
+      const list = (raw as Record<string, unknown>)[name]
+      if (!Array.isArray(list) || !Array.isArray(was)) { if (was !== list) return false; continue }
+      if (was.length !== list.length) return false
+      for (let i = 0; i < list.length; i++) if (was[i] !== list[i]) return false
+    }
+    return true
+  }
   const bindings = (): Bindings =>
     safe(() => {
       const raw = typeof opts.bindings === 'function' ? opts.bindings() : opts.bindings
-      if (raw !== readFrom) { resolved = resolve(raw); readFrom = raw }
+      if (!unchanged(raw)) { resolved = resolve(raw); seen = lists(raw); readFrom = raw }
       return resolved
     }, {})
   const stateNow = (): Record<string, unknown> => safe(() => opts.state?.() ?? {}, {})

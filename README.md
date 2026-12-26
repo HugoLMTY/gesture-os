@@ -250,6 +250,7 @@ Every event, threshold and option is in the [Gestures guide](docs/gestures.md).
 | `gesture-os/handoff` | Move or copy a view to another screen, drag it across an edge | nothing |
 | `gesture-os/presence` | Cursors, roles, follow, shared settings and document | nothing |
 | `gesture-os/relay` | Server side (Node): links the screens of one account | Node |
+| `gesture-os/server` | Everything a server imports: the relay and the local socket hub | Node |
 | `gesture-os/virtual` | Type declaration of the Vite virtual module | TypeScript |
 
 ## Not only a mouse

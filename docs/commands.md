@@ -125,8 +125,8 @@ parseTrigger('mouse:Shift+drag')      // { origin: 'mouse', gesture: 'drag', mod
 returning either, read at each dispatch. To merge several layers, call `resolveBindings`. An
 entry that cannot be read (a malformed trigger, a wrong shape, a `when` that is not a string or a list of strings) is
 skipped, warned about once on the console (`gesture-os: bindings.undo[1]: …; ignored`), and the others keep working.
-An object is read once, until another one is given: replace it (`{ ...bindings, undo: ['key:Mod+Z'] }`), an edit in
-place is not seen.
+An object edited in place is read again (a list changed, an entry added, removed or replaced), so a reactive settings
+object works as it is. Only a field changed inside an entry object is not seen: replace the entry.
 
 `resolveBindings(...layers)` merges and normalises (invalid entries are dropped silently); `checkBindings(layer)`
 returns the warnings: malformed or unknown triggers, bad numbers, unknown fields, and **the same trigger bound to two

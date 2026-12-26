@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+The API after a pass over the shortest code of every block: what did not compile at the first try, or did not do what one expects, is fixed. Three changes can break an application, they are marked.
+
+- **Breaking**, pointer field: in `field.sync([...])` an entry without `down` now releases, like `down: false`. Keep sending `down: true` at every frame to stay pressed. A press opened with `field.down()` is released by a later `sync` that does not say `down: true`.
+- **Breaking (types)**, space: `createSpace({ page })` and `space.setPage(page)` take a `SpacePage` instead of `unknown`. A page of the wrong shape used to compile and come out empty. Stored JSON goes through `sanitizeSpace(raw, rules)`; the page is still cleaned at run time.
+- **Breaking (types)**, hands: `hands.on(trigger, handler)` types the event by its trigger (`HandTrigger`, `HandEventOf<K>`, `HandEventMap` and the detail types, from `gesture-os/hands`). `e.detail.page` of a `hand:flick` is `'next' | 'previous'`, `e.x` and `e.y` of a `hand:pinch` are numbers. A handler that reads a field its gesture never carries no longer compiles (`e.detail.dx` of a `hand:threeDrag`, which carries `ratio`). `'*'`, a trigger held in a `string` and handlers annotated `(e: HandEvent)` are unchanged. Nothing changes at run time.
+- Pointer field: the handlers of `field.on` receive `target: T | null` and `actor: string` (`FieldEvent<T>`, `FieldHandler<T>`), with the `T` of `createPointerField<T>`.
+- Commands: `createCommands({ bindings })` takes the layer form as written in the settings (`{ undo: ['key:Mod+Z'], save: null }`) as well as the resolved one, or a function that returns either. `resolveBindings` is only needed to merge layers. An entry that cannot be read is skipped and warned about once on the console, the others keep working. An object edited in place is read again; a field changed inside an entry object is not seen. Resolved bindings written by hand are now normalised like the others (`key:mod+z` reads `key:Mod+Z`).
+- Rectangles are `{ x, y, width, height }` everywhere (`Rect`, exported from the root). The result of `marquee()` carries `x` and `y`; `rectContains`, `rectIntersects`, `marqueeTakes` and `dragScrollDelta` take either shape (`AnyRect`). `left`, `top`, `right`, `bottom`, `Box` and `ScrollBand` still work and are deprecated; on an object that carries both sets the old edges are the ones read.
+- Home: a `change` event (`{ why: 'doc' | 'view' | 'embeds' | 'opened' }`), sent after each of those events: `home.on('change', render)` redraws on anything but the page drag, which stays on `home.pages`.
+- Gestures: `pointerDown`, `pointerMove` and `pointerUp` only need `x` and `y`. `pointerId` defaults to 1, `kind` to `'mouse'`, `button` to `'left'`, `mods` to none held, and `mods` may be partial. A test reads `gestures.pointerDown({ x: 10, y: 10 })`.
+- A `gesture-os/server` entry: everything a server imports, `createRelay` (all of `gesture-os/relay`) and `createSocketHub`. The former paths are unchanged.
+
 ## 0.9.0-rc.16 (2026-12-24)
 
 The mouse cursor goes to the screen next door, as an experiment. Everything else of rc.15 below is unchanged.

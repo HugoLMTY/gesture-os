@@ -544,16 +544,6 @@ test('fallback: yields to the app command silently and comes back when it goes a
 // ---- bindings in either form ----
 
 const lax = (o: unknown) => o as BindingsLayer
-const counting = (names: Record<string, () => unknown>) => {
-  const reads: Record<string, number> = {}
-  const layer: Record<string, unknown> = {}
-  for (const name of Object.keys(names)) {
-    reads[name] = 0
-    Object.defineProperty(layer, name, { enumerable: true, get: () => { reads[name]++; return names[name]() } })
-  }
-  return { reads, layer: lax(layer) }
-}
-
 test('bindings: the layer form, without resolveBindings', () => {
   const os = createCommands({ bindings: { undo: ['key:mod+z'], zoom: [{ trigger: 'wire:wheel', when: 'canZoom' }], save: null }, mac: false, state: () => ({ canZoom: true }) })
   const seen: string[] = []
@@ -574,29 +564,63 @@ test('bindings: the resolved form and a mixed object', () => {
   assert.deepEqual(seen, ['a', 'b', 'b', 'c'])
 })
 
-test('bindings: a static object is read once', () => {
-  const c = counting({ a: () => ['key:A'] })
-  const os = createCommands({ bindings: c.layer })
+// An entry whose `trigger` counts its reads: resolving reads it, comparing the object with the last one does not.
+const countedEntry = (trigger: string) => {
+  const entry = { reads: 0 } as { reads: number; trigger: string }
+  Object.defineProperty(entry, 'trigger', { enumerable: true, get: () => { entry.reads++; return trigger } })
+  return entry
+}
+
+test('bindings: an unchanged object is not resolved again', () => {
+  const entry = countedEntry('key:A')
+  const os = createCommands({ bindings: lax({ a: [entry] }) })
   os.command('a', () => {})
+  assert.equal(os.trigger('key:A'), true)
+  const after = entry.reads
   os.trigger('key:A'); os.trigger('key:A'); os.describe()
-  assert.equal(c.reads.a, 1)
+  assert.equal(entry.reads, after)
 })
 
 test('bindings: a function is read at each dispatch, the same object is not resolved again', () => {
-  const first = counting({ a: () => ['key:A'] })
-  const second = counting({ a: () => ['key:B'] })
-  let current = first.layer
+  const first = countedEntry('key:A')
+  const second = countedEntry('key:B')
+  let current = lax({ a: [first] })
   let calls = 0
   const os = createCommands({ bindings: () => { calls++; return current } })
   os.command('a', () => {})
   assert.equal(os.trigger('key:A'), true)
+  const after = first.reads
   assert.equal(os.trigger('key:A'), true)
   assert.equal(calls, 2)
-  assert.equal(first.reads.a, 1)
-  current = second.layer
+  assert.equal(first.reads, after)
+  current = lax({ a: [second] })
   assert.equal(os.trigger('key:A'), false)
   assert.equal(os.trigger('key:B'), true)
-  assert.equal(second.reads.a, 1)
+})
+
+test('bindings: an object edited in place is read again', () => {
+  const layer: Record<string, (string | { trigger: string; when?: string })[] | null> = { a: ['key:A'] }
+  const os = createCommands({ bindings: layer, state: () => ({ never: false }) })
+  for (const n of ['a', 'b']) os.command(n, () => {})
+  assert.equal(os.trigger('key:A'), true)
+  layer.a!.push('key:K')                           // an entry added to a list
+  assert.equal(os.trigger('key:K'), true)
+  layer.a![0] = 'key:Z'                            // an entry replaced
+  assert.equal(os.trigger('key:A'), false)
+  assert.equal(os.trigger('key:Z'), true)
+  layer.b = ['key:B']                              // a command added
+  assert.equal(os.trigger('key:B'), true)
+  delete layer.a                                   // a command removed
+  assert.equal(os.trigger('key:Z'), false)
+  layer.b = null                                   // unbound
+  assert.equal(os.trigger('key:B'), false)
+  const entry = { trigger: 'key:E' } as { trigger: string; when?: string }
+  layer.b = [entry]
+  assert.equal(os.trigger('key:E'), true)
+  entry.when = 'never'                             // a field changed inside an entry: not seen, replace the entry
+  assert.equal(os.trigger('key:E'), true)
+  layer.b = [{ ...entry }]
+  assert.equal(os.trigger('key:E'), false)
 })
 
 test('bindings: null unbinds, without a warning', () => {

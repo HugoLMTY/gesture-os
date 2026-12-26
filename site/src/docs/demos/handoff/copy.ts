@@ -2,11 +2,13 @@ import { createHandoff, createMemoryHub } from 'gesture-os/handoff'
 import { defineDemo } from '../define'
 import { KIT_CSS, addLine, find, onAct } from './lib/kit'
 
+let tabletId: string
+
 export default defineDemo({
   height: 440,
   html: (s) => `
     <div class="kit">
-      <p class="kit-hint">${s.t('The tablet is simulated and takes two seconds to answer. The two buttons belong to the demo; the progress line is the example’s.', 'La tablette est simulée et met deux secondes à répondre. Les deux boutons sont ceux de la démo ; la ligne de progression est celle de l’exemple.')}</p>
+      <p class="kit-hint">${s.t('The tablet is simulated and takes two seconds to answer. The two buttons are the demo’s: they call the example’s copyTo() and stop(). The progress line is the example’s.', 'La tablette est simulée et met deux secondes à répondre. Les deux boutons sont ceux de la démo : ils appellent copyTo() et stop() de l’exemple. La ligne de progression est celle de l’exemple.')}</p>
       <div class="kit-cols">
         <section class="kit-screen">
           <strong>${s.t('This screen', 'Cet écran')}</strong>
@@ -35,8 +37,7 @@ export default defineDemo({
     const log = find(s.root, '[data-log]')
     tablet.register({}, { kind: 'doc', serialize: () => '', hydrate: (c) => addLine(log, `${s.t('Received', 'Reçu')}: ${String(c)}`) })
 
-    onAct(s.root, 'copy', () => void handoff.copy(link.self.id))
-    onAct(s.root, 'cancel', () => handoff.cancel())
+    tabletId = link.self.id
     const line = find(s.root, '[data-progress]')
     return {
       handoff,
@@ -45,5 +46,9 @@ export default defineDemo({
         hide: () => (line.textContent = ''),
       },
     }
+  },
+  ready: (s, module) => {
+    onAct(s.root, 'copy', () => void (module.copyTo as (id: string) => Promise<void>)(tabletId))
+    onAct(s.root, 'cancel', () => (module.stop as () => void)())
   },
 })

@@ -10,7 +10,7 @@ export default defineDemo({
     <div class="kit">
       <p class="kit-hint">${s.t('Grace is simulated. What she changes on her screen, zoom or grid, is applied on yours.', 'Grace est simulée. Ce qu’elle change sur son écran, zoom ou grille, s’applique au vôtre.')}</p>
       <div class="kit-cols">
-        <section class="kit-screen"><strong>${s.t('This screen', 'Cet écran')}</strong><div class="view" data-mine><span></span></div></section>
+        <section class="kit-screen"><strong>${s.t('This screen', 'Cet écran')}</strong><div class="view" data-mine><span></span></div><div class="kit-bar"><button type="button" data-act="my-grid">${s.t('Toggle my grid', 'Basculer ma grille')}</button></div></section>
         <section class="kit-screen kit-other">
           <strong>Grace (${s.t('simulated', 'simulée')})</strong>
           <p data-theirs></p>
@@ -51,5 +51,8 @@ export default defineDemo({
     }
     redraw()
     return { transport, view, redraw }
+  },
+  ready: (s, module) => {
+    onAct(s.root, 'my-grid', () => (module.toggleGrid as () => void)())
   },
 })

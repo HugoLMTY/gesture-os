@@ -8,7 +8,7 @@ export default defineDemo({
   html: (s) => `
     <p class="hint">${s.t('Two cursors are set by the code: ann holds her button down, bob only hovers. Tap a tile yourself: you are a third actor, “you”.', 'Le code place deux curseurs : ann garde son bouton appuyé, bob ne fait que survoler. Touchez une case vous-même : vous êtes un troisième acteur, « you ».')}</p>
     <div class="tile" data-tile="1" style="left: 70px; top: 60px">1</div>
-    <div class="tile" data-tile="2" style="left: min(292px, calc(100% - 112px)); top: 170px">2</div>
+    <div class="tile" data-tile="2" style="right: 16px; top: 170px">2</div>
     <div class="tile" data-tile="3" style="left: 40px; top: 210px">3</div>
     <div id="cursors"></div>`,
   css: `
@@ -31,7 +31,7 @@ export default defineDemo({
       el.textContent = `${tile.id}: ${actor}`
       s.say(`choose(${tile.id}, ${actor})`)
     }
-    return { tileAt, choose }
+    return { tileAt, choose, board: s.root }
   },
   ready: (stage, module) => {
     const field = module.field as PointerField<Tile>

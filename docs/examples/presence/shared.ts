@@ -17,6 +17,8 @@ shared.batch(() => {                                          // one message, on
 })
 console.log(shared.keys('note/'), shared.get('note/a2/text'), shared.size)
 
+export const write = (text: string) => shared.set(`note/${crypto.randomUUID()}/text`, text)
+
 // Keep it between sessions: merged, never replacing what is newer here
 const saved = localStorage.getItem('board:42')
 if (saved) shared.load(JSON.parse(saved))

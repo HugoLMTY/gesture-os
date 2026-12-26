@@ -38,6 +38,9 @@ function tablet(s: DemoStage) {
   })
 }
 
+/** What the example's `showTargets` was last told: where its `sendTo` can send. */
+let seen: { id: string; name: string }[] = []
+
 export default defineDemo({
   height: 440,
   html: (s) =>
@@ -45,6 +48,7 @@ export default defineDemo({
       s,
       `<strong>${s.t('This screen', 'Cet écran')}</strong>
        <textarea data-doc rows="3">${s.t('The document of this screen', 'Le document de cet écran')}</textarea>
+       <div class="kit-bar"><button type="button" data-act="send-mine" disabled>${s.t('Send to the tablet', 'Envoyer à la tablette')}</button></div>
        <p data-targets>${s.t('Looking for screens…', 'Recherche d’écrans…')}</p>`,
     ),
   css: KIT_CSS,
@@ -67,10 +71,21 @@ export default defineDemo({
         el.value = ''
         s.say('closeDoc()')
       },
-      showTargets: (targets: { name: string }[]) => {
+      showTargets: (targets: { id: string; name: string }[]) => {
+        seen = targets
+        const button = s.root.querySelector<HTMLButtonElement>('[data-act="send-mine"]')
+        if (button) button.disabled = !targets.length
         line.textContent = `showTargets: ${targets.map((t) => t.name).join(', ') || '—'}`
       },
     }
+  },
+  ready: (s, module) => {
+    // The Mastok variant sends with its own handle.
+    if (!module.sendTo) return
+    onAct(s.root, 'send-mine', () => {
+      const [to] = seen
+      if (to) void (module.sendTo as (id: string) => Promise<void>)(to.id)
+    })
   },
   mastok: {
     height: 520,

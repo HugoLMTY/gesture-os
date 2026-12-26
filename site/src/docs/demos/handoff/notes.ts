@@ -35,7 +35,11 @@ let mine: Handoff
 
 export default defineDemo({
   height: 440,
-  html: (s) => markup(s, '<ul data-notes></ul><p data-toast role="status"></p>'),
+  html: (s) => markup(
+      s,
+      `<div class="kit-bar"><button type="button" data-act="send-mine">${s.t('Send a new note to the tablet', 'Envoyer une nouvelle note à la tablette')}</button></div>
+       <ul data-notes></ul><p data-toast role="status"></p>`,
+    ),
   css: KIT_CSS,
   ambient: (s) => {
     const handoff = screens(s)
@@ -49,6 +53,11 @@ export default defineDemo({
       },
       toast: (text: string) => (line.textContent = text),
     }
+  },
+  ready: (s, module) => {
+    // The Mastok variant writes and sends its notes in the component.
+    if (!module.sendNewNote) return
+    onAct(s.root, 'send-mine', () => void (module.sendNewNote as () => Promise<void>)())
   },
   mastok: {
     height: 640,

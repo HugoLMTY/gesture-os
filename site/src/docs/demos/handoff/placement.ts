@@ -26,13 +26,18 @@ function screens(s: DemoStage) {
 
 const props: Record<string, unknown> = {}
 let mine: HandoffSpatial
+let placing: HandoffSpatial
 
 export default defineDemo({
   height: 440,
   html: (s) => `
     <div class="kit">
-      <p class="kit-hint">${s.t('The tablet is simulated. It moves itself on the plan, and the example redraws every known screen.', 'La tablette est simulée. Elle se déplace sur le plan, et l’exemple redessine tous les écrans connus.')}</p>
-      <div class="kit-bar"><button type="button" data-act="move">${s.t('The tablet moves', 'La tablette se déplace')}</button></div>
+      <p class="kit-hint">${s.t('The tablet is simulated. It moves itself on the plan, or you place it from this screen with the example’s moved() and forget(). The example redraws every known screen.', 'La tablette est simulée. Elle se déplace sur le plan, ou vous la placez depuis cet écran avec moved() et forget() de l’exemple. L’exemple redessine tous les écrans connus.')}</p>
+      <div class="kit-bar">
+        <button type="button" data-act="move">${s.t('The tablet moves', 'La tablette se déplace')}</button>
+        <button type="button" data-act="move-mine">${s.t('Place the tablet on the left', 'Placer la tablette à gauche')}</button>
+        <button type="button" data-act="forget">${s.t('Take the tablet off the plan', 'Retirer la tablette du plan')}</button>
+      </div>
       <div class="plan"></div>
     </div>`,
   css: `${KIT_CSS}
@@ -43,6 +48,7 @@ export default defineDemo({
   `,
   ambient: (s) => {
     const { spatial, tablet } = screens(s)
+    placing = spatial
     let side = 0
     onAct(s.root, 'move', () => tablet.place(SIDES[++side % SIDES.length]!))
     const plan = find(s.root, '.plan')
@@ -52,7 +58,11 @@ export default defineDemo({
       // 2 mm of the plan for 1 % of its width, with this screen near the middle.
       draw: (list: ScreenInfo[]) => {
         for (const screen of list) {
-          if (!screen.placed) continue
+          if (!screen.placed) {
+            boxes.get(screen.device)?.remove()
+            boxes.delete(screen.device)
+            continue
+          }
           const box = boxes.get(screen.device) ?? plan.appendChild(document.createElement('div'))
           boxes.set(screen.device, box)
           box.textContent = screen.name
@@ -65,6 +75,19 @@ export default defineDemo({
         }
       },
     }
+  },
+  ready: (s, module) => {
+    // The Mastok variant places the screens by dragging them.
+    if (!module.moved) return
+    const tablet = () => placing.screens().find((screen) => screen.device === 'tablet')
+    onAct(s.root, 'move-mine', () => {
+      const screen = tablet()
+      if (screen) (module.moved as (screen: ScreenInfo, x: number, y: number) => void)(screen, -180, 40)
+    })
+    onAct(s.root, 'forget', () => {
+      const screen = tablet()
+      if (screen) (module.forget as (screen: ScreenInfo) => void)(screen)
+    })
   },
   mastok: {
     height: 560,

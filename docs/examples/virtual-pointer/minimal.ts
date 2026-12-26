@@ -1,14 +1,17 @@
 declare function objectAt(x: number, y: number): string | null
-declare function use(target: unknown): void
-declare const x: number, y: number
+declare function use(id: unknown): void
 // ---8<---
 import { createGestures, createVirtualPointer } from 'gesture-os'
 
 const gestures = createGestures()
 const pointer = createVirtualPointer(gestures, { targetAt: (x, y) => objectAt(x, y) })
 
-gestures.on('tap', (e) => (e.target ? (use(e.target), true) : false))
+gestures.on('tap', (e) => {
+  if (!e.target) return false             // what `targetAt` returned at the press
+  use(e.target)
+  return true
+})
 
-pointer.move(x, y)   // every frame: where the cursor is (a character, a gamepad, a gaze…)
-pointer.down()       // the "button" goes down
-pointer.up()         // released: a tap, or a hold if it lasted holdMs
+pointer.move(120, 80)                     // where the cursor is
+pointer.down()                            // the "button" goes down
+pointer.up()                              // released: a tap, or a hold if it lasted holdMs

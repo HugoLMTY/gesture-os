@@ -9,16 +9,7 @@ export default {
     fr: 'Le lien qui porte les messages d’un écran à l’autre : les onglets d’un navigateur, des appareils à travers votre relais, un réseau local ou un chemin direct. Le transfert de vues et la présence passent par lui, et votre application peut y envoyer ses propres messages.',
   },
   guide: 'relay.md',
-  example: {
-    code: `import { broadcastTransport } from 'gesture-os/transport'
-
-const link = broadcastTransport({ name: 'Studio tab' })
-
-link.onPeers((peers) => console.log(peers.map((p) => p.name)))
-link.on('app:notes', (m) => openNote(m.body))
-
-link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })`,
-  },
+  example: { file: 'relay/minimal' },
   featured: ['broadcastTransport', 'relayTransport', 'directTransport', 'createMemoryHub', 'socketTransport', 'createSocketHub', 'createTransportBase'],
   groups: [
     {
@@ -49,7 +40,7 @@ link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })`,
       title: { en: 'Your own transport', fr: 'Votre propre transport' },
       names: ['createTransportBase'],
       types: ['TransportBase', 'TransportBaseOptions'],
-      guide: 'relay.md#transports',
+      guide: 'relay.md#your-own-transport',
     },
   ],
   notes: {
@@ -58,15 +49,7 @@ link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })`,
         en: 'Links the tabs and windows of one browser, with no server. A tab that closes or crashes leaves the list of screens.',
         fr: 'Relie les onglets et les fenêtres d’un même navigateur, sans serveur. Un onglet fermé ou planté quitte la liste des écrans.',
       },
-      examples: [{
-        code: `import { broadcastTransport } from 'gesture-os/transport'
-
-const link = broadcastTransport({ name: 'Studio tab' })
-
-link.onPeers((peers) => renderScreens(peers))
-link.on('app:pad', (m) => move(m.body))
-link.send({ channel: 'app:pad', type: 'axis', body: { x: 0.2, y: -0.5 } })`,
-      }],
+      examples: [{ file: 'relay/minimal' }],
       related: ['relayTransport', 'createMemoryHub', 'createHandoff', 'createPresence'],
       guide: 'relay.md#transports',
     },
@@ -75,14 +58,7 @@ link.send({ channel: 'app:pad', type: 'axis', body: { x: 0.2, y: -0.5 } })`,
         en: 'Links screens on different devices or networks through a relay that runs on your own server. It reconnects by itself after a lost connection.',
         fr: 'Relie des écrans d’appareils ou de réseaux différents à travers un relais qui tourne sur votre serveur. Il se reconnecte seul après une coupure.',
       },
-      examples: [{
-        code: `import { relayTransport } from 'gesture-os/transport'
-
-const link = relayTransport('/api/gos', { name: 'Living-room tablet' })
-
-link.onPeers((peers) => console.log(peers.map((p) => p.name)))
-link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })`,
-      }],
+      examples: [{ file: 'relay/page' }],
       related: ['createRelay', 'directTransport', 'broadcastTransport', 'readBridgeCode'],
       guide: 'relay.md#the-relay',
     },
@@ -91,13 +67,7 @@ link.send({ channel: 'app:notes', type: 'opened', body: { id: 42 } })`,
         en: 'Wraps the relay link and opens a direct WebRTC path to each screen it can reach, which shortens the delay of live movement. When that fails, messages keep going through the relay.',
         fr: 'Enveloppe le lien du relais et ouvre un chemin WebRTC direct vers chaque écran joignable, ce qui réduit le délai des mouvements en direct. En cas d’échec, les messages continuent de passer par le relais.',
       },
-      examples: [{
-        code: `import { directTransport, relayTransport } from 'gesture-os/transport'
-
-const link = directTransport(relayTransport('/api/gos', { name: 'Living-room tablet' }))
-
-link.onRoute((peerId, route) => console.log(peerId, route)) // 'direct' or 'relay'`,
-      }],
+      examples: [{ file: 'relay/direct' }],
       related: ['relayTransport', 'createPresence', 'createHandoffSpatial'],
       guide: 'relay.md#direct-path',
     },
@@ -124,14 +94,7 @@ phone.send({ channel: 'app:notes', type: 'hello', body: { text: 'Hi' } })`,
         en: 'Connects a screen to a socket hub on your local network, for fast messages such as a controller sending its stick position. It has no accounts, so keep it on a network you trust.',
         fr: 'Connecte un écran à un concentrateur de sockets sur votre réseau local, pour des messages rapides comme la position du manche d’une manette. Il n’a aucun compte : gardez-le sur un réseau de confiance.',
       },
-      examples: [{
-        code: `import { socketTransport } from 'gesture-os/transport'
-
-const link = socketTransport('ws://192.168.1.20:9400/?room=salon', { room: 'salon', self: { name: 'Controller' } })
-
-link.on('app:pad', (m) => move(m.body))
-link.send({ channel: 'app:pad', type: 'axis', body: { x: 0.2, y: -0.5 } })`,
-      }],
+      examples: [{ file: 'relay/socket-page' }],
       related: ['createSocketHub', 'relayTransport', 'isSocketRoom'],
       guide: 'relay.md#socket-link',
     },
@@ -140,17 +103,7 @@ link.send({ channel: 'app:pad', type: 'axis', body: { x: 0.2, y: -0.5 } })`,
         en: 'The server side of the local link: you hand it the sockets your server accepts, and it introduces the screens of a room to each other. It opens no port and trusts whoever connects.',
         fr: 'Le côté serveur du lien local : vous lui confiez les sockets que votre serveur accepte, et il présente entre eux les écrans d’une même salle. Il n’ouvre aucun port et fait confiance à quiconque se connecte.',
       },
-      examples: [{
-        code: `import { WebSocketServer } from 'ws'
-import { createSocketHub } from 'gesture-os/transport'
-
-const hub = createSocketHub({ maxPeers: 8 })
-const wss = new WebSocketServer({ port: 9400 })
-wss.on('connection', (ws, req) => {
-  const room = new URL(req.url, 'http://x').searchParams.get('room') ?? undefined
-  hub.accept(ws, { room })
-})`,
-      }],
+      examples: [{ file: 'relay/socket-server' }],
       related: ['socketTransport', 'createRelay'],
       guide: 'relay.md#socket-link',
     },
@@ -159,20 +112,9 @@ wss.on('connection', (ws, req) => {
         en: 'The common part of a transport: you say how to send a message and tell it what arrives, and it gives a complete Transport. Use it to carry messages over a link of your own.',
         fr: 'La partie commune d’un transport : vous dites comment envoyer un message et lui signalez ce qui arrive, et il fournit un Transport complet. Sert à faire passer les messages par un lien à vous.',
       },
-      examples: [{
-        code: `import { createTransportBase, newPeerId } from 'gesture-os/transport'
-
-const base = createTransportBase({
-  self: { id: newPeerId(), name: 'Screen', kind: 'own' },
-  post: (envelope) => { myLink.send(JSON.stringify(envelope)); return true },
-})
-myLink.onmessage = (data) => base.receive(JSON.parse(data))
-
-const link = base.transport`,
-        note: { en: 'Your link also reports who is reachable, with base.setPeers().', fr: 'Votre lien indique aussi qui est joignable, avec base.setPeers().' },
-      }],
+      examples: [{ file: 'relay/own-transport' }],
       related: ['newPeerId', 'cleanRecipients', 'createMemoryHub'],
-      guide: 'relay.md#transports',
+      guide: 'relay.md#your-own-transport',
     },
     Transport: { summary: { en: 'The one interface every link provides: who I am, who I can reach, send a message and listen to a channel.', fr: 'L’interface unique de tous les liens : qui je suis, qui je peux joindre, envoyer un message et écouter un canal.' } },
     Envelope: { summary: { en: 'A message as it arrives: its channel, type, sender, content and time.', fr: 'Un message tel qu’il arrive : son canal, son type, son expéditeur, son contenu et son instant.' } },

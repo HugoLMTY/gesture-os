@@ -1,10 +1,10 @@
 import type { Apps } from 'gesture-os/apps'
 declare const apps: Apps
-declare function render(): void
+declare const host: HTMLElement
 declare function openWidget(ref: string): void
 declare function save(doc: unknown): void
 // ---8<---
-import { createHome } from 'gesture-os/home'
+import { createHome, createHomeStage } from 'gesture-os/home'
 
 const home = createHome({
   apps,
@@ -21,10 +21,11 @@ const home = createHome({
   },
 })
 
-// home does not touch the DOM: you draw home.pages and home.tiles() (or MHome of mastok does)
-home.on('change', render)                               // all but the page drag, which is on home.pages
-home.on('tile', ({ tile }) => openWidget(tile.ref))     // a tap on a widget
-home.activate('main', 't2')                             // a tap on an icon: opens the application
+// one section per page, one element per tile, the applications of the app pages mounted in theirs
+createHomeStage(host, home, { tile: (el, tile) => { el.textContent = tile.ref } })
+
+home.on('tile', ({ tile }) => openWidget(tile.ref))     // a tap on a widget (an icon opens its application)
+home.pages.go('play')                                   // change page
 
 home.on('commit', ({ doc }) => {                        // controlled: an asked change (move, add…)
   save(doc)

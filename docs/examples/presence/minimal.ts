@@ -11,5 +11,6 @@ const presence = createPresence({ transport, session: 'project-42', name: 'Ann' 
 presence.on('participants', (people) => drawPeople(people))
 presence.on('cursor', (cursors) => drawCursors(cursors))
 
-canvas.onpointermove = (e) => presence.cursor({ x: e.offsetX, y: e.offsetY })
+// 0..1 of the canvas, so that it lands at the same place on a screen of another size
+canvas.onpointermove = (e) => presence.cursor({ x: e.offsetX / canvas.clientWidth, y: e.offsetY / canvas.clientHeight })
 canvas.onpointerleave = () => presence.cursor(null)

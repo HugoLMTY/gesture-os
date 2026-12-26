@@ -1,0 +1,481 @@
+// CaseScene.vue (the hidden day): every rule starts with `.d-stage` and uses the prefix `l-case-`.
+@use 'lab-kit' as *;
+
+$bad: #ff6f5c;
+$good: #6fdc8c;
+$yellow: #f2f54a;
+
+// ---- the light of the printer
+.d-stage .l-case-aura {
+  background: radial-gradient(closest-side, rgb(242 245 74 / 0.2), rgb(242 245 74 / 0.05) 65%, transparent);
+}
+.d-stage .s-o.l-case-aura {
+  transition: opacity var(--beat);
+}
+
+// ---- the desk
+.d-stage .l-case-desk {
+  border-top: u(9) solid #8a6a4c;
+  background: #4a3629;
+}
+.d-stage .l-case-neck {
+  background: #2c3950;
+}
+.d-stage .l-case-base {
+  border-radius: u(6);
+  background: #3a4a66;
+}
+
+// ---- the window
+.d-stage .l-case-cote {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: #ff8a80;
+  transition: color 0.3s;
+
+  .ext {
+    stroke: currentColor;
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+    opacity: 0.55;
+  }
+  .line {
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  circle {
+    fill: currentColor;
+    stroke: none;
+  }
+  &.good {
+    color: $good;
+  }
+}
+.d-stage .l-case-mm {
+  position: absolute;
+  padding: u(3) u(10);
+  border: u(2) solid #ff8a80;
+  border-radius: u(9);
+  background: #13181b;
+  color: #ffd2cc;
+  font: 700 u(19) / 1.2 var(--s-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: -50% -50%;
+  transition: border-color 0.3s, color 0.3s;
+
+  &.good {
+    border-color: $good;
+    color: #d9ffe3;
+  }
+}
+// Nothing in the window but the case, its dimension, its state and the button: no tabs, and three buttons in the dock.
+.d-stage .l-case-win {
+  .l-tabs {
+    display: none;
+  }
+  .l-dock {
+    align-items: center;
+    gap: u(4);
+  }
+  .l-dock span {
+    min-width: u(44);
+    padding-block: u(10);
+  }
+  .l-dock svg {
+    width: u(18);
+    height: u(18);
+  }
+}
+.d-stage .l-case-state {
+  position: absolute;
+  top: u(12);
+  left: u(56);
+  font-size: u(14);
+  transition: border-color 0.3s, color 0.3s;
+  border-color: color-mix(in srgb, $bad 55%, transparent);
+  color: #ffc2b8;
+
+  svg {
+    color: $bad;
+  }
+  &.good {
+    border-color: color-mix(in srgb, $good 55%, transparent);
+    color: #d9ffe3;
+  }
+  &.good svg {
+    color: $good;
+  }
+}
+.d-stage .l-case-go {
+  position: absolute;
+  right: u(20);
+  bottom: u(68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(7);
+  width: u(128);
+  height: u(40);
+  border-radius: u(10);
+  background: #252d31;
+  color: #7d888e;
+  font: 650 u(15) var(--s-title);
+  box-shadow: 0 u(3) 0 rgb(0 0 0 / 0.45);
+  transition: background-color 0.3s, color 0.3s, translate 0.12s, box-shadow 0.12s, scale 0.12s;
+
+  &.ready {
+    background: color-mix(in srgb, $accent 85%, #12171a);
+    color: #14170a;
+  }
+  &.hot {
+    background: #fbff8a;
+    box-shadow: 0 u(3) 0 rgb(0 0 0 / 0.45), 0 0 u(18) rgb(237 242 74 / 0.55);
+    transition-delay: calc(var(--beat) * 0.7);
+  }
+  &.down {
+    translate: 0 u(3);
+    scale: 0.96;
+    box-shadow: 0 0 0 rgb(0 0 0 / 0.45);
+  }
+  &.sent {
+    background: #1d3527;
+    color: $good;
+  }
+}
+
+// The one button of the dock with a name: the pointer comes to it, one click, and it stays lit while Foundry works.
+.d-stage .l-case-fit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: u(7);
+  width: u(120);
+  height: u(40);
+  border: u(2) solid #3b464c;
+  border-radius: u(10);
+  background: #252d31;
+  font: 650 u(15) var(--s-title);
+  white-space: nowrap;
+  transition: background-color 0.3s, border-color 0.3s, color 0.3s, box-shadow 0.3s;
+
+  i {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: u(28);
+    height: u(28);
+  }
+  &.hot {
+    border-color: $accent;
+    background: #3a4429;
+    box-shadow: 0 0 u(18) rgb(237 242 74 / 0.5);
+    // Once the pointer is there.
+    transition-delay: calc(var(--beat) * 0.7);
+  }
+  &.on {
+    border-color: $accent;
+    background: $accent;
+    color: #14170a;
+  }
+  &.press {
+    animation: l-case-press calc(var(--beat) * 0.5) ease-out;
+  }
+  &.busy {
+    animation: l-case-work calc(var(--beat) * 0.6) ease-in-out infinite alternate;
+  }
+}
+// How far Foundry is, around the icon.
+.d-stage .l-case-win .l-case-fit .l-case-fit__ring {
+  position: absolute;
+  inset: u(-1);
+  width: u(30);
+  height: u(30);
+  rotate: -90deg;
+  opacity: 0;
+  transition: opacity 0.25s;
+
+  circle {
+    fill: none;
+    stroke: #14170a;
+    stroke-width: 2.5;
+    stroke-dasharray: 81.7;
+    transition: stroke-dashoffset var(--beat) linear;
+  }
+  // Not `on`: the dock of the lab paints whatever has that class.
+  &.run {
+    opacity: 1;
+  }
+}
+
+// ---- the printer
+.d-stage .l-case-spool {
+  i {
+    position: absolute;
+    inset: 0;
+    border: u(7) solid #55637d;
+    border-radius: 50%;
+    corner-shape: round;
+    background:
+      radial-gradient(#121a2a #{u(8)}, #55637d #{u(9)} #{u(14)}, transparent #{u(15)}),
+      repeating-radial-gradient($yellow 0 #{u(3)}, #c4c72f #{u(3)} #{u(4.5)});
+  }
+  // Three windows in its cheek: they are what shows that it turns.
+  em {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: u(12);
+    height: u(20);
+    margin: u(-10) u(-6);
+    border-radius: u(6);
+    background: #121a2a;
+    transform: translateY(u(-26));
+
+    & + em {
+      transform: rotate(120deg) translateY(u(-26));
+    }
+    & + em + em {
+      transform: rotate(240deg) translateY(u(-26));
+    }
+  }
+  i.turning {
+    animation: l-case-spin 2.4s linear infinite;
+  }
+}
+.d-stage .l-case-thread {
+  path {
+    stroke: $yellow;
+    stroke-width: 3;
+  }
+}
+.d-stage .l-case-printer {
+  border: 1px solid #31425f;
+  border-radius: u(16);
+  background: #0e1626;
+  box-shadow: 0 u(20) u(40) rgb(0 0 0 / 0.4);
+
+  .d-set {
+    position: absolute;
+    inset: 0;
+  }
+}
+// How far the print is: a bar at the foot of the printer, nothing to read.
+.d-stage .l-case-progress {
+  display: grid;
+  align-content: center;
+  padding: 0 u(12);
+  border: u(3) solid #2c3950;
+  border-radius: u(10);
+  background: #0a1210;
+
+  i {
+    height: u(8);
+    overflow: clip;
+    border-radius: u(4);
+    background: #26302c;
+  }
+  em {
+    display: block;
+    height: 100%;
+    background: $yellow;
+  }
+  &.done {
+    border-color: $good;
+  }
+}
+
+// ---- under the hand
+.d-stage .l-case-pad {
+  border-radius: u(14);
+  background: #1b2438;
+}
+.d-stage .l-case-mouse {
+  svg {
+    width: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 u(6) u(6) rgb(0 0 0 / 0.5));
+  }
+  .body {
+    fill: #dfe5ec;
+    stroke: none;
+  }
+  .key {
+    fill: transparent;
+    stroke: none;
+    transition: fill 0.15s;
+  }
+  .seam {
+    stroke: #7d8899;
+    stroke-width: 1.5;
+  }
+  .wheel {
+    fill: #56627a;
+    stroke: none;
+  }
+  &.down .key {
+    fill: $yellow;
+  }
+  &.down::after {
+    content: '';
+    position: absolute;
+    top: u(-6);
+    left: u(-6);
+    width: u(30);
+    height: u(30);
+    border: u(3) solid $yellow;
+    border-radius: 50%;
+    corner-shape: round;
+    animation: s-ring calc(var(--beat) * 0.8) ease-out infinite;
+  }
+}
+
+// ---- from one device to the other
+.d-stage .l-case-ghost {
+  z-index: 45;
+
+  span {
+    position: absolute;
+    top: u(-37);
+    left: u(-118);
+    width: u(236);
+    opacity: 0;
+  }
+  svg {
+    width: 100%;
+    overflow: visible;
+  }
+  path {
+    fill: rgb(127 224 255 / 0.3);
+    stroke: $yellow;
+    stroke-width: 4;
+  }
+  &.on span {
+    animation: l-case-fly calc(var(--beat) * 0.85) cubic-bezier(0.45, 0, 0.3, 1) calc(var(--beat) * 0.12);
+  }
+}
+.d-stage .l-case-edge {
+  z-index: 8;
+  background: $yellow;
+  box-shadow: 0 0 u(20) u(7) $yellow;
+}
+.d-stage .s-o.l-case-edge {
+  transition-delay: calc(var(--beat) * 0.3);
+}
+.d-stage .s-o.l-case-edge--in {
+  transition-delay: calc(var(--beat) * 0.6);
+}
+.d-stage .l-case-wave {
+  z-index: 7;
+
+  &::before,
+  &::after {
+    width: u(190);
+    height: u(190);
+    margin: u(-95);
+    border-width: u(3);
+    border-color: $yellow;
+    corner-shape: round;
+  }
+  &.on::before {
+    animation-delay: calc(var(--beat) * 0.5);
+  }
+  &.on::after {
+    animation-delay: calc(var(--beat) * 0.75);
+  }
+}
+
+// ---- at the point of action
+// The click that starts it all is worth a larger ring than the other.
+.d-stage .l-case-click--fit {
+  i {
+    width: u(150);
+    height: u(150);
+    margin: u(-75);
+    border-color: $accent;
+  }
+  &.on i {
+    animation-duration: calc(var(--beat) * 0.8);
+  }
+}
+.d-stage .l-case-snap {
+  z-index: 31;
+
+  i {
+    position: absolute;
+    width: u(220);
+    height: u(220);
+    margin: u(-110);
+    border: u(4) solid $good;
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.on i {
+    animation: s-ring calc(var(--beat) * 0.65) ease-out calc(var(--beat) * 0.55);
+  }
+  &.on i + i {
+    animation-delay: calc(var(--beat) * 0.75);
+  }
+}
+.d-stage .l-case-click {
+  z-index: 31;
+
+  i {
+    position: absolute;
+    width: u(110);
+    height: u(110);
+    margin: u(-55);
+    border: u(4) solid #fff;
+    border-radius: 50%;
+    corner-shape: round;
+    opacity: 0;
+  }
+  &.on i {
+    animation: s-ring calc(var(--beat) * 0.55) ease-out;
+  }
+}
+@keyframes l-case-spin {
+  to {
+    rotate: -360deg;
+  }
+}
+@keyframes l-case-fly {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+    scale: 1;
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    translate: #{u(250)} #{u(-20)};
+    scale: 0.7;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: #{u(500)} #{u(110)};
+    scale: 0.4;
+  }
+}
+@keyframes l-case-press {
+  35% {
+    translate: 0 u(3);
+    scale: 0.9;
+  }
+}
+@keyframes l-case-work {
+  from {
+    box-shadow: 0 0 u(4) rgb(237 242 74 / 0.25);
+  }
+  to {
+    box-shadow: 0 0 u(22) rgb(237 242 74 / 0.7);
+  }
+}

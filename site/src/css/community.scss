@@ -28,17 +28,24 @@
   text-underline-offset: 3px;
 }
 
-// ---- the examples
+// ---- the examples: two small screens
 .c-live {
-  // The height is kept while the stage loads.
-  --c-stage: 420px;
-  min-height: calc(var(--c-stage) + 2px);
+  // The height of a screen: taller than wide, so that the page keeps its portrait layout.
+  --c-body: 470px;
+  width: 100%;
   max-width: 900px;
+  // The room is kept while the screens load.
+  min-height: calc(var(--c-body) + 62px);
+  margin-top: 36px;
+  font-size: 14px;
+  line-height: normal;
+  text-align: left;
 }
-.c-stage {
+.c-walls {
   display: flex;
-  flex-direction: column;
-  height: var(--c-stage);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
   animation: c-appear 0.3s ease both;
 }
 @keyframes c-appear {
@@ -46,75 +53,119 @@
     opacity: 0;
   }
 }
-.c-stage__bar {
-  // The title stays in the middle whatever the two buttons measure.
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+.c-screen {
+  flex: 1 1 340px;
+  min-width: 0;
+  max-width: 442px;
+  overflow: clip;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 4 / 3);
+  background: var(--s-frame);
+}
+.c-screen__bar {
+  display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   padding: 8px;
   border-bottom: 1px solid var(--s-line);
+  --mh-handle-size: 44px;
+
+  h3 {
+    flex: 1;
+    min-width: 0;
+    // `.d-try h3` is a title of the page.
+    margin: 0 0 0 6px;
+    overflow: hidden;
+    font: 650 15px var(--s-title);
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .s-btn {
+    min-height: 44px;
+  }
+  .s-btn--icon {
+    width: 44px;
+  }
 }
-.c-stage__title {
-  text-align: center;
-  white-space: nowrap;
-  font: 650 15px var(--s-title);
+// Two buttons in one place: Home over an application, Arrange over the page.
+.c-screen__swap {
+  display: grid;
+
+  > * {
+    grid-area: 1 / 1;
+  }
 }
-// The two buttons keep their room and fade.
-.c-stage__home,
-.c-stage__pause {
+// What comes and goes keeps its room and fades.
+.c-screen .c-fade {
   transition: opacity 0.2s ease, visibility 0s;
 }
-.c-stage__home {
-  justify-self: start;
-}
-.c-stage__pause {
-  justify-self: end;
-}
-.c-stage .c-stage__home--away,
-.c-stage .c-stage__pause--away {
+.c-screen .c-fade--away {
   visibility: hidden;
   opacity: 0;
   transition: opacity 0.2s ease, visibility 0s linear 0.2s;
 }
-.c-stage__screen {
+.c-screen__body {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  height: var(--c-body);
+  // The size of a sticky note on these small screens.
+  --mnote-w: 196px;
+  --mnote-h: 168px;
+}
+.c-screen__page {
+  position: relative;
+  height: 100%;
+  // A held finger arranges: it selects nothing and calls no menu.
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .mhm {
+    // Room kept under the tiles for the bar that adds one, so that nothing moves when it comes.
+    --mhm-nav-room: 56px;
+    --mhm-edit-radius: 18px;
+  }
+  // The header's button ends the editing: the bar keeps only "Add".
+  .mhm__edit-btn--done {
+    display: none;
+  }
   .ma-stage {
     position: absolute;
     inset: 0;
-    // Only the application in front takes the pointer: under the others is the launcher.
+    z-index: 5;
+    // Only the application in front takes the pointer: under it is the page.
     pointer-events: none;
   }
   .ma-app {
     background: var(--card);
   }
 }
-.c-stage__launcher {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 28px;
-  height: 100%;
-  padding: 16px;
-  text-align: center;
-
-  p {
-    max-width: 360px;
-    margin: 0;
-    color: var(--s-dim);
-  }
+.c-screen__notes {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
 }
-.c-stage__icons {
-  display: flex;
-  justify-content: center;
-  gap: clamp(20px, 6vw, 48px);
+.c-screen__notes--away {
+  opacity: 0;
+}
+.c-widget {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+  border: 1px solid var(--s-line);
+  border-radius: 18px;
+  background: var(--card);
 }
 @media (max-width: 500px) {
   .c-live {
-    --c-stage: 360px;
+    --c-body: 440px;
   }
 }
 .c-sources {
@@ -608,17 +659,16 @@ a.c-chip:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-stage {
+  .c-walls {
     animation: none;
   }
   .c-viewer,
   .c-viewer::backdrop {
     transition: none;
   }
-  .c-stage__home,
-  .c-stage__pause,
-  .c-stage .c-stage__home--away,
-  .c-stage .c-stage__pause--away {
+  .c-screen .c-fade,
+  .c-screen .c-fade--away,
+  .c-screen__notes {
     transition: none;
   }
 }

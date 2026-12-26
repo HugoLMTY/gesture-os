@@ -8,40 +8,40 @@
     "fr": "Une maison en 3D qui pilote ses vraies lumières"
   },
   "description": {
-    "en": "A 3D plan of a home where each lamp drives the real one. On a large wall screen it becomes pages of widgets and applications, driven from across the room. GestureOS runs that wall: pages, the widget grid and its editor, the home screen and its applications, and hand gestures from a camera.",
-    "fr": "Le plan 3D d'une maison où chaque lampe pilote la vraie. Sur un grand écran mural, il devient des pages de widgets et d'applications, pilotées depuis l'autre bout de la pièce. GestureOS fait tourner ce mur : les pages, la grille de widgets et son éditeur, l'accueil et ses applications, et les gestes de la main à la caméra."
+    "en": "A 3D plan of a home, where turning on a lamp turns on the real one. On the wall screens it becomes pages of widgets and applications that you arrange in place, with sticky notes to send from the living room to the kitchen. GestureOS looks after those pages, the link between the screens and the hand gestures picked up by a camera.",
+    "fr": "Le plan 3D d'une maison, où allumer une lampe allume la vraie. Sur les écrans muraux, il devient des pages de widgets et d'applications que l'on range sur place, avec des post-its à envoyer du salon à la cuisine. GestureOS s'occupe de ces pages, du lien entre les écrans et des gestes de la main vus par une caméra."
   },
-  "uses": ["apps", "gestures", "grid", "hands", "home", "pages"],
+  "uses": ["apps", "gestures", "grid", "handoff", "hands", "home", "pages", "relay", "space", "transport"],
   "with": ["anubis-ui", "mastok"],
-  "inputs": ["mouse", "touch", "hands"],
+  "inputs": ["mouse", "touch", "keyboard", "gamepad", "hands"],
   "accent": "#3D6BE5",
   "images": [
     {
       "file": "homesku-1.jpg",
       "alt": {
-        "en": "Two rooms of a home in 3D lit by their lamps, with one lamp's window open to set its colour and scenes",
-        "fr": "Deux pièces en 3D éclairées par leurs lampes, avec la fenêtre d'une lampe ouverte pour sa couleur et ses scènes"
+        "en": "A wall page with the home in 3D, the time, the weather, music and light scenes, and two sticky notes pinned on it",
+        "fr": "Une page du mur avec la maison en 3D, l'heure, la météo, la musique, des ambiances et deux post-its épinglés"
       }
     },
     {
       "file": "homesku-2.jpg",
       "alt": {
-        "en": "A wall screen page with the 3D home and widgets, and a hand pinching one of the scenes",
-        "fr": "Une page de l'écran mural avec la maison en 3D et des widgets, et une main qui pince une des scènes"
+        "en": "Two wall screens side by side, with a note sent from the living room that has just arrived in the kitchen",
+        "fr": "Deux écrans muraux côte à côte, avec un post-it envoyé du salon qui vient d'arriver dans la cuisine"
       }
     },
     {
       "file": "homesku-3.jpg",
       "alt": {
-        "en": "A panel listing the lamps of each room, open over the wall screen, with a hand's cursor on it",
-        "fr": "Un panneau des lampes de chaque pièce, ouvert sur l'écran mural, avec le curseur d'une main dessus"
+        "en": "A wall page being arranged on the spot, each tile with a button to remove it and a corner to resize it",
+        "fr": "Une page du mur en cours de rangement, chaque tuile avec un bouton pour la retirer et un coin pour l'agrandir"
       }
     },
     {
       "file": "homesku-4.jpg",
       "alt": {
-        "en": "The wall page editor, with a clock widget being dragged across the grid",
-        "fr": "L'éditeur des pages du mur, avec un widget horloge déplacé sur la grille"
+        "en": "Two rooms of a home in 3D lit by their lamps, with one lamp's window open to set its colour and scenes",
+        "fr": "Deux pièces en 3D éclairées par leurs lampes, avec la fenêtre d'une lampe ouverte pour sa couleur et ses scènes"
       }
     }
   ]

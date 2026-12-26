@@ -15,6 +15,6 @@ export default defineConfig({
     },
   },
   // mastok ships its Vue sources: Vite compiles them like the ones of this folder.
-  optimizeDeps: { exclude: ['mastok', 'mastok/hands'] },
+  optimizeDeps: { exclude: ['mastok', 'mastok/apps', 'mastok/handoff', 'mastok/hands', 'mastok/home', 'mastok/notes'] },
   server: { port: 5199 },
 })

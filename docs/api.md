@@ -52,7 +52,7 @@ Types: `Gestures`, `GesturesOptions`, `PointerInput`, `MoveInput`, `CancelReason
 
 | Export | Kind | |
 |---|---|---|
-| `createVirtualPointer(gestures, options?)` | function → `VirtualPointer` | A pointer driven by code: a character, a gamepad, a hand, gaze. |
+| `createVirtualPointer(gestures, options?)` | function → `VirtualPointer` | A pointer driven by code: a character, a gamepad, a hand, a [gaze](gaze.md) (experimental). |
 
 Types: `VirtualPointer`, `VirtualPointerOptions`.
 

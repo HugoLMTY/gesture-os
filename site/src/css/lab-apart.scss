@@ -1,0 +1,403 @@
+// ApartScene.vue (the hidden day): every rule starts with `.d-stage` and uses the prefix `l-apart-`.
+@use 'lab-kit' as *;
+
+$wood: #2b2320;
+
+.d-stage .l-apart-bench {
+  border-top: u(8) solid #4a3a30;
+  background: $wood;
+}
+.d-stage .l-apart-stand {
+  background: #1b2126;
+  clip-path: polygon(34% 0, 66% 0, 68% 55%, 100% 72%, 100% 100%, 0 100%, 0 72%, 32% 55%);
+}
+// The window shows its subject and nothing else.
+.d-stage .l-apart-app .l-axes {
+  display: none;
+}
+
+// ---- the scan: the pair in a pool of light, the phone over it
+.d-stage .l-apart-pool {
+  background: radial-gradient(closest-side, color-mix(in srgb, $light 46%, transparent), color-mix(in srgb, $light 18%, transparent) 60%, transparent);
+}
+.d-stage canvas.l-apart-real {
+  transition: opacity 0.3s;
+}
+.d-stage .l-apart-app svg.l-apart-ghost {
+  position: absolute;
+  top: 34%;
+  left: 24%;
+  width: 52%;
+  height: auto;
+  opacity: 0;
+  transition: opacity 0.3s;
+
+  path {
+    fill: none;
+    stroke: $light;
+    stroke-width: 0.07;
+    stroke-dasharray: 0.18 0.12;
+  }
+  &.on {
+    opacity: 0.55;
+    // Once the model of the last round has gone.
+    transition: opacity 0.3s calc(var(--beat) * 0.5);
+  }
+}
+.d-stage .l-apart-beam {
+  clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%);
+  background: linear-gradient(color-mix(in srgb, $light 24%, transparent), color-mix(in srgb, $light 5%, transparent));
+
+  i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: u(5);
+    background: $light;
+    box-shadow: 0 0 u(16) u(5) color-mix(in srgb, $light 60%, transparent);
+  }
+  // The line that goes over the pair, there and back.
+  &.on i {
+    animation: l-apart-pass calc(var(--beat) * 0.6) ease-in-out infinite alternate;
+  }
+}
+.d-stage .l-apart-phone {
+  position: absolute;
+  inset: 0;
+  // What its camera sees: the table. A dark body round it, so it reads as a phone and not as a card.
+  border: u(6) solid #0d131a;
+  background: #6b503d;
+  box-shadow: 0 0 0 u(1) rgb(255 255 255 / 0.22), 0 u(10) u(24) rgb(0 0 0 / 0.45);
+  animation: l-apart-held 2.6s ease-in-out infinite;
+
+  b {
+    position: absolute;
+    top: u(8);
+    left: 50%;
+    padding: u(2) u(10);
+    border-radius: u(10);
+    background: rgb(4 12 18 / 0.75);
+    color: $light;
+    font: 650 u(13) var(--s-title);
+    transform: translateX(-50%);
+  }
+}
+.d-stage .l-apart-seen {
+  position: absolute;
+  top: 27%;
+  left: 9%;
+  width: 82%;
+  transform: perspective(u(500)) rotateY(24deg) rotate(-4deg);
+  transition: transform var(--beat) ease-in-out;
+
+  &.round {
+    transform: perspective(u(500)) rotateY(-24deg) rotate(3deg);
+  }
+}
+.d-stage .l-apart-corner {
+  position: absolute;
+  width: u(20);
+  height: u(20);
+  border: 0 solid #fff;
+
+  &:nth-of-type(1) {
+    top: u(10);
+    left: u(10);
+    border-width: u(3) 0 0 u(3);
+  }
+  &:nth-of-type(2) {
+    top: u(10);
+    right: u(10);
+    border-width: u(3) u(3) 0 0;
+  }
+  &:nth-of-type(3) {
+    bottom: u(10);
+    left: u(10);
+    border-width: 0 0 u(3) u(3);
+  }
+  &:nth-of-type(4) {
+    right: u(10);
+    bottom: u(10);
+    border-width: 0 u(3) u(3) 0;
+  }
+}
+.d-stage .l-apart-line {
+  position: absolute;
+  inset: 0 u(14) auto;
+  height: u(2.5);
+  background: $light;
+  box-shadow: 0 0 u(10) u(3) color-mix(in srgb, $light 55%, transparent);
+  opacity: 0;
+
+  &.on {
+    animation: l-apart-scan calc(var(--beat) * 0.6) ease-in-out infinite alternate;
+  }
+}
+.d-stage .l-apart-from,
+.d-stage .l-apart-to {
+  border-radius: u(3);
+}
+.d-stage .l-apart-to.s-o.on {
+  transition: opacity 0.3s calc(var(--beat) * 0.65);
+}
+.d-stage .l-apart-land.on::before {
+  animation-delay: calc(var(--beat) * 0.65);
+}
+.d-stage .l-apart-land.on::after {
+  animation-delay: calc(var(--beat) * 0.65 + 0.2s);
+}
+.d-stage .l-apart-card {
+  display: grid;
+  align-items: center;
+  padding: 0 u(10);
+  border-color: $brand;
+  background: #10263a;
+
+  // On the dark of the card, the frame is drawn in light.
+  path {
+    stroke: $light;
+  }
+  path[fill]:not([fill='none']) {
+    stroke: none;
+  }
+  // Once arrived, the card gives way to the model.
+  &.on {
+    animation: l-apart-land calc(var(--beat) * 1.1) both;
+  }
+}
+
+// ---- the gauge between the hands
+.d-stage .l-apart-cote {
+  color: $brand;
+
+  b {
+    position: absolute;
+    top: u(-13);
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: u(9);
+    height: u(27);
+    padding: 0 u(13);
+    border: u(1.5) solid $brand;
+    border-radius: u(14);
+    background: #10263a;
+    color: #e6f4fa;
+    font: 600 u(13) var(--s-title);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  em {
+    min-width: u(44);
+    color: $light;
+    font: 700 u(15) var(--s-mono);
+    font-style: normal;
+    text-align: right;
+  }
+}
+.d-stage .l-apart-cote__line {
+  position: absolute;
+  inset: 0 0 auto;
+  height: u(2);
+  background: $brand;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: u(-7);
+    width: u(2.5);
+    height: u(16);
+    background: $brand;
+  }
+  &::before {
+    left: 0;
+  }
+  &::after {
+    right: 0;
+  }
+}
+.d-stage .l-apart-cote__drop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-left: u(1.5) dashed color-mix(in srgb, $brand 65%, transparent);
+
+  &--end {
+    right: 0;
+    left: auto;
+  }
+}
+
+// ---- the one label
+.d-stage .l-apart-lead {
+  g {
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  g.on {
+    opacity: 1;
+    // Once the arm has arrived.
+    transition: opacity 0.3s calc(var(--beat) * 0.6);
+  }
+  line {
+    stroke: $light;
+    stroke-width: 2;
+  }
+  circle {
+    fill: $light;
+    stroke: none;
+  }
+}
+.d-stage .l-apart-tag {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: u(10);
+  background: $brand;
+  color: #04163a;
+  font: 650 u(17) var(--s-title);
+  white-space: nowrap;
+
+  &.on {
+    animation: l-apart-pop calc(var(--beat) * 0.5) $ease calc(var(--beat) * 0.6) backwards;
+  }
+}
+
+// ---- the echoes
+.d-stage .l-apart-echo {
+  i {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 50%;
+    corner-shape: round;
+  }
+}
+.d-stage .l-apart-echo__halo {
+  width: u(46);
+  height: u(46);
+  margin: u(-23);
+  background: color-mix(in srgb, $brand 28%, transparent);
+  animation: l-apart-breathe 2.4s ease-in-out infinite;
+}
+.d-stage .l-apart-echo__dot {
+  width: u(18);
+  height: u(18);
+  margin: u(-9);
+  border: u(3) solid #fff;
+  background: $brand;
+  transition: transform 0.3s;
+}
+.d-stage .l-apart-echo__ring {
+  width: u(36);
+  height: u(36);
+  margin: u(-18);
+  border: u(3) solid $brand;
+  opacity: 0;
+  transform: scale(1.9);
+  transition: transform calc(var(--beat) * 0.5), opacity 0.3s;
+}
+.d-stage .l-apart-echo__ripple {
+  width: u(100);
+  height: u(100);
+  margin: u(-50);
+  border: u(4) solid $brand;
+  opacity: 0;
+}
+.d-stage .l-apart-echo.pinch {
+  .l-apart-echo__dot {
+    transform: scale(0.8);
+  }
+  .l-apart-echo__ring {
+    opacity: 1;
+    transform: none;
+  }
+}
+.d-stage .l-apart-echo.ring .l-apart-echo__ripple {
+  animation: s-ring calc(var(--beat) * 0.8) ease-out calc(var(--beat) * 0.5);
+}
+.d-stage .l-apart-trail {
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: color-mix(in srgb, $brand 45%, transparent);
+    clip-path: polygon(0 42%, 100% 0, 100% 100%, 0 58%);
+    transform-origin: 100% 50%;
+    opacity: 0;
+  }
+  &.on i {
+    animation: l-apart-trail var(--beat) cubic-bezier(0.4, 0.1, 0.25, 1) both;
+  }
+}
+
+@keyframes l-apart-pass {
+  from {
+    transform: translateX(u(70));
+  }
+  to {
+    transform: translateX(u(205));
+  }
+}
+@keyframes l-apart-scan {
+  from {
+    top: 18%;
+    opacity: 1;
+  }
+  to {
+    top: 84%;
+    opacity: 1;
+  }
+}
+@keyframes l-apart-held {
+  50% {
+    transform: translate(u(3), u(-4)) rotate(1.2deg);
+  }
+}
+@keyframes l-apart-land {
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes l-apart-breathe {
+  50% {
+    transform: scale(1.2);
+    opacity: 0.6;
+  }
+}
+@keyframes l-apart-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes l-apart-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  70% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.6);
+    opacity: 0;
+  }
+}
+
+// The flat drawing of the pair.
+.d-stage .l-apart-phone,
+.d-stage .l-apart-card,
+.d-stage .l-apart-app {
+  .dot {
+    fill: $light;
+    stroke: #04121c;
+    stroke-width: 0.025;
+    transition: opacity 0.2s;
+  }
+}

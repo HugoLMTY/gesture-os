@@ -57,7 +57,7 @@ An interface is no longer one person, one mouse and one screen. GestureOS is wri
 
 | | |
 | --- | --- |
-| **Spatial computing** | A press is a position and a state, whatever makes it: a hand read from a camera in 21 points, a gamepad, a game character, a tracked gaze. Screens know where their neighbours stand, in millimetres, so a view thrown to the right lands on the screen to the right. → [Hands](docs/hands.md) · [Virtual pointer](docs/virtual-pointer.md) · [View](docs/view.md) |
+| **Spatial computing** | A press is a position and a state, whatever makes it: a hand read from a camera in 21 points, a gamepad, a game character, a tracked gaze. Screens know where their neighbours stand, in millimetres, so a view thrown to the right lands on the screen to the right. → [Hands](docs/hands.md) · [Virtual pointer](docs/virtual-pointer.md) · [View](docs/view.md) · [Gaze](docs/gaze.md) (experimental) |
 | **Together on one canvas** | `presence` puts several people on one view: who is there, their role, their cursor, whose view to follow, shared settings and a shared document, a chat at the cursor, pings. With free pages (`gesture-os/space`), the windows of several applications share one page, and a window someone drags moves live for the others. → [Presence](docs/presence.md) |
 | **From one screen to the next** | `handoff` moves or copies a view to another screen, or lets you drag it across an edge onto its neighbour. The content is yours (`serialize`, `hydrate`), and the settings, the menus and the windows travel with it, through the tabs of a browser, a local socket or a relay on your own server. → [Handoff](docs/handoff.md) · [Relay](docs/relay.md) |
 
@@ -65,8 +65,8 @@ An interface is no longer one person, one mouse and one screen. GestureOS is wri
 (`mastok/presence`), the card that crosses the edge (`mastok/handoff`), the free page (`mastok/space`).
 
 > **What ships today.** Hands, virtual pointers, presence and handoff are in 0.8. Free pages are experimental and come
-> with 0.9 (`npm install gesture-os@next`). Gaze is a documented concept, not a tracker. There is no WebXR or headset
-> adapter yet: the pieces are made for one, and it is not written.
+> with 0.9 (`npm install gesture-os@next`). Gaze is an [experiment](#experimental-gaze) with written recipes, not a
+> tracker. There is no WebXR or headset adapter yet: the pieces are made for one, and it is not written.
 
 ## Built with it
 
@@ -140,6 +140,23 @@ holds the state and the rules, and you draw, or [Mastok](https://github.com/Hugo
 
 **Why "OS"?** As in ROS: not a kernel, the layer people touch. It does for a screen what a system does for a computer:
 input, windows, a home with its applications, and the link between screens.
+
+## Experimental: gaze
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/gaze-dark.webp">
+  <img src="docs/media/readme/gaze-light.webp" alt="Three panels. A glance crosses a tile and nothing happens, a dwell fills a ring and presses. After a dwell on a lamp, staying still toggles it and looking up raises its level. On a map, the eye chooses a pin while two hands grab, move, zoom and rotate." width="100%">
+</picture></p>
+
+Where someone looks can be one more pointer. A glance does nothing, a look that stays fills a ring and presses, and
+from there your handlers receive the same `held`, `hold` and `holdDrag` as for a finger: dwell on a lamp and stay still
+to switch it, dwell and look up to make it brighter. With hands in view the work splits by itself, the eye choosing
+while one hand grabs and the other zooms and turns.
+
+This is an experiment, so here is how far it goes. No eye tracker ships with GestureOS and there is no
+`gesture-os/gaze` entry point. The gaze is yours to track, the recipes are built on pieces that already ship (the
+virtual pointer, `sticky` presses, the pointer field), and their numbers were tuned on a simulated eye.
+→ [Gaze guide](docs/gaze.md)
 
 ## Compared to, and where it stands
 

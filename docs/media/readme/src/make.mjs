@@ -27,6 +27,7 @@ const PICTURES = [
   { name: 'press', langs: ['en', 'fr'] },
   { name: 'layers', langs: ['en', 'fr'] },
   { name: 'screens', langs: ['en', 'fr'] },
+  { name: 'gaze', langs: ['en', 'fr'] },
 ]
 const only = process.argv.slice(2)
 

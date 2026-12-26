@@ -21,7 +21,7 @@
           <p class="s-label">{{ module.path }}</p>
           <h3>
             <a :href="moduleHref(module)">{{ tr(module.title) }}</a>
-            <span class="s-count">{{ module.own.length }}</span>
+            <span class="s-count">{{ module.own.length || module.passed.size }}</span>
           </h3>
           <p v-if="tr(module.summary)" class="s-card__text"><Inline :text="tr(module.summary)" /></p>
           <ul class="s-card__names">

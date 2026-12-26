@@ -9,24 +9,7 @@ export default {
     fr: 'Transforme la souris, le doigt, le stylet et les pointeurs virtuels en gestes nommés, chacun pris par une seule fonction, et donne un nom aux actions de l’application pour que n’importe quel geste ou touche les appelle.',
   },
   guide: 'gestures.md',
-  example: {
-    code: `import { createGestures, attach } from 'gesture-os'
-
-const gestures = createGestures()
-const detach = attach(canvas, gestures)
-
-gestures.on('tap', (e) => {
-  if (!pick(e.x, e.y)) return          // not ours: lower priorities may take it
-  select(e.x, e.y, e.mods.shift)
-  return true                          // we take the tap
-}, { id: 'part.select', label: 'Select a part' })
-
-gestures.on('holdDrag', (e) => {
-  if (e.phase === 'start') return grab(e.x0, e.y0)   // true: we own the whole drag
-  if (e.phase === 'move') moveTo(e.x, e.y)
-  if (e.phase === 'end') e.cancelled ? undo() : commit()
-}, { id: 'part.move', label: 'Long press and drag a part', priority: 10 })`,
-  },
+  example: { file: 'gestures/drag' },
   featured: [
     'createGestures',
     'attach',
@@ -103,41 +86,16 @@ gestures.on('holdDrag', (e) => {
         en: 'Reads each press once and offers it as a tap, double tap, long press or drag to your handlers, highest priority first. Start here, one instance per surface.',
         fr: 'Lit chaque appui une seule fois et le propose comme tap, double tap, appui long ou glisser à vos fonctions, de la priorité la plus haute à la plus basse. C’est le point de départ, avec une instance par surface.',
       },
-      examples: [{
-        code: `import { createGestures, attach } from 'gesture-os'
-
-const gestures = createGestures()
-attach(canvas, gestures)
-
-gestures.on('tap', (e) => {
-  select(e.x, e.y)
-  return true
-})
-gestures.on('hold', (e) => {
-  openMenu(e.x, e.y)
-  return true
-})`,
-      }],
+      examples: [{ file: 'gestures/minimal' }],
       related: ['attach', 'createCommands', 'createVirtualPointer'],
-      guide: 'gestures.md#quick-start',
+      guide: 'gestures.md#minimal',
     },
     attach: {
       summary: {
         en: 'Connects an element’s pointer events to a `Gestures`, including Escape and window blur to cancel. It returns the function that detaches.',
         fr: 'Relie les événements de pointeur d’un élément à un `Gestures`, avec Échap et la fenêtre quittée pour annuler. Renvoie la fonction qui détache.',
       },
-      examples: [{
-        code: `import { createGestures, attach } from 'gesture-os'
-
-const gestures = createGestures()
-const detach = attach(canvas, gestures, {
-  filter: (ev) => !ev.altKey,   // Alt + press is left to the app
-})
-
-// when the view goes away
-detach()
-gestures.destroy()`,
-      }],
+      examples: [{ file: 'gestures/dispose' }],
       related: ['createGestures', 'insideOf', 'createVirtualPointer'],
       guide: 'gestures.md#the-dom-adapter-attach',
     },
@@ -146,40 +104,16 @@ gestures.destroy()`,
         en: 'Gives your app’s actions a name; the bindings decide which gesture, key or hand calls each one, so the person can change them without touching code.',
         fr: 'Donne un nom aux actions de l’application ; les raccourcis décident quel geste, quelle touche ou quelle main appelle chacune, et la personne peut les changer sans toucher au code.',
       },
-      examples: [{
-        code: `import { createGestures, attach, createCommands, resolveBindings } from 'gesture-os'
-
-const gestures = createGestures()
-attach(canvas, gestures)
-
-const commands = createCommands({
-  gestures,
-  bindings: () => resolveBindings({
-    menu: ['mouse:rightClick', 'touch:hold', 'key:Shift+F10'],
-  }),
-})
-commands.command('menu', (e) => openMenu(e.at), { label: 'Open the menu' })`,
-      }],
+      examples: [{ file: 'commands/gestures' }],
       related: ['resolveBindings', 'attachKeys', 'createGestures', 'Commands'],
-      guide: 'commands.md#quick-start',
+      guide: 'commands.md#minimal',
     },
     attachKeys: {
       summary: {
         en: 'Sends key presses to your commands. It ignores keys typed in a field.',
         fr: 'Transmet les touches à vos commandes. Les touches tapées dans un champ sont ignorées.',
       },
-      examples: [{
-        code: `import { createCommands, attachKeys, resolveBindings } from 'gesture-os'
-
-const commands = createCommands({
-  bindings: resolveBindings({ undo: ['key:Mod+Z'] }),   // Mod: ⌘ on macOS, Ctrl elsewhere
-})
-commands.command('undo', () => history.undo(), { label: 'Undo' })
-
-const detach = attachKeys(window, commands, {
-  filter: () => !dialogOpen,
-})`,
-      }],
+      examples: [{ file: 'commands/keyboard' }],
       related: ['createCommands', 'resolveBindings', 'normalizeTrigger'],
       guide: 'commands.md#keyboard',
     },
@@ -188,17 +122,7 @@ const detach = attachKeys(window, commands, {
         en: 'Merges layers of shortcuts: your defaults, then the app’s JSON file, then the person’s own settings. A later layer replaces the list of a command, and `null` removes it.',
         fr: 'Fusionne des couches de raccourcis : vos valeurs par défaut, puis le fichier JSON de l’application, puis les réglages de la personne. Une couche suivante remplace la liste d’une commande, et `null` la retire.',
       },
-      examples: [{
-        code: `import { createCommands, resolveBindings, checkBindings } from 'gesture-os'
-
-const defaults = { menu: ['mouse:rightClick', 'touch:hold'], help: ['key:?'] }
-const user = { help: null }                  // this person unbound "help"
-
-const commands = createCommands({
-  bindings: () => resolveBindings(defaults, user),
-})
-console.log(checkBindings(user))             // warnings, [] when clean`,
-      }],
+      examples: [{ file: 'commands/layers' }],
       related: ['createCommands', 'checkBindings', 'parseTrigger'],
       guide: 'commands.md#bindings-in-json',
     },
@@ -207,17 +131,7 @@ console.log(checkBindings(user))             // warnings, [] when clean`,
         en: 'Merges the press and selection settings of several layers into a complete configuration. A bad value is ignored and never breaks the app.',
         fr: 'Fusionne les réglages d’appui et de sélection de plusieurs couches en une configuration complète. Une valeur incorrecte est ignorée et ne casse jamais l’application.',
       },
-      examples: [{
-        code: `import { createGestures, resolveConfig } from 'gesture-os'
-import app from 'virtual:gesture-os-config'
-
-let prefs = { press: { holdMs: 500 } }
-
-// a function is read at each use: a settings page applies at once
-const gestures = createGestures({
-  config: () => resolveConfig(app, prefs).press,
-})`,
-      }],
+      examples: [{ file: 'configuration/live' }],
       related: ['checkConfig', 'DEFAULT_PRESS', 'createGestures'],
       guide: 'configuration.md#three-layers',
     },
@@ -226,65 +140,23 @@ const gestures = createGestures({
         en: 'A pointer moved by code: a game character, a gamepad, a hand or the eyes. Your handlers receive the same taps and drags as with a mouse.',
         fr: 'Un pointeur déplacé par le code : un personnage de jeu, une manette, une main ou le regard. Vos fonctions reçoivent les mêmes taps et glissers qu’avec une souris.',
       },
-      examples: [{
-        code: `import { createGestures, createVirtualPointer } from 'gesture-os'
-
-const gestures = createGestures()
-const pointer = createVirtualPointer(gestures, {
-  targetAt: (x, y) => objectAt(x, y),   // becomes e.target
-})
-gestures.on('tap', (e) => (e.target ? use(e.target) : false))
-
-pointer.move(player.x, player.y)   // every frame
-pointer.down()                     // action key pressed
-pointer.up()                       // released: a tap, or a hold if it lasted`,
-      }, {
+      examples: [{ file: 'virtual-pointer/minimal' }, {
         title: { en: 'Gaze (experimental)', fr: 'Regard (expérimental)' },
         note: {
           en: 'A look that stays presses, and looking away cancels. No eye tracker ships with GestureOS: the gaze is yours to track and to filter. The gaze guide (`docs/gaze.md`) has the full recipes.',
           fr: 'Un regard qui se pose appuie, et regarder ailleurs annule. GestureOS ne livre aucun suivi oculaire : le suivi du regard et son filtrage restent à votre charge. Le guide du regard (`docs/gaze.md`) donne les recettes complètes.',
         },
-        code: `import { createGestures, createVirtualPointer, insideOf } from 'gesture-os'
-
-const gestures = createGestures()
-const eye = createVirtualPointer(gestures, { targetAt: (x, y) => tileAt(x, y) })
-
-// sticky: the tremble of the eye is not a drag; inside: leaving the tile cancels
-gestures.on('press', (e) => ({ sticky: true, holdMs: 800, inside: insideOf(e.target as Element, 24) }))
-
-let done: unknown = null             // one activation per look
-gestures.on('held', (e) => { open(e.target); done = e.target; eye.up() })
-
-// every sample of your tracker, once filtered
-function onGaze(x: number, y: number) {
-  eye.move(x, y)
-  const tile = tileAt(x, y)
-  if (tile !== done) done = null
-  if (tile && !done && !eye.isDown) eye.down()
-}`,
+        file: 'virtual-pointer/gaze',
       }],
       related: ['createGestures', 'createPointerField', 'VirtualPointer'],
-      guide: 'virtual-pointer.md#quick-start',
+      guide: 'virtual-pointer.md#minimal',
     },
     createPointerField: {
       summary: {
         en: 'Several cursors at once, one per named person or hand, sharing the same handlers. Each event says who did it in `e.actor`.',
         fr: 'Plusieurs curseurs à la fois, un par personne ou main nommée, avec les mêmes fonctions. Chaque événement dit qui l’a fait dans `e.actor`.',
       },
-      examples: [{
-        code: `import { createPointerField } from 'gesture-os'
-
-const field = createPointerField<Tile>({
-  targetAt: (x, y) => tileAt(x, y),
-})
-field.on('tap', (e) => (e.target ? choose(e.target, e.actor) : false))
-
-// every frame: the whole list of cursors
-field.sync([
-  { actor: 'ann', x: 120, y: 80, down: true },
-  { actor: 'bob', x: 340, y: 200 },
-])`,
-      }],
+      examples: [{ file: 'virtual-pointer/field' }],
       related: ['createVirtualPointer', 'createGauge', 'PointerField'],
       guide: 'virtual-pointer.md#several-pointers-at-once',
     },
@@ -293,39 +165,16 @@ field.sync([
         en: 'Computes the selection rectangle of a drag and whether it takes what it touches or only what is entirely inside. You draw it.',
         fr: 'Calcule le rectangle de sélection d’un glisser, et s’il prend ce qu’il touche ou seulement ce qui est entièrement dedans. C’est vous qui le dessinez.',
       },
-      examples: [{
-        code: `import { marquee, marqueeTakes } from 'gesture-os'
-
-gestures.on('drag', (e) => {
-  if (e.phase === 'start') return true
-  const m = marquee(e)                 // right to left, or Shift: takes what it touches
-  if (e.phase !== 'end') return drawRect(m)
-  hideRect()
-  if (!e.cancelled && !m.empty) select(boxes.filter((box) => marqueeTakes(m, box)))
-})`,
-      }],
+      examples: [{ file: 'marquee/minimal' }],
       related: ['marqueeTakes', 'rectIntersects', 'resolveConfig'],
-      guide: 'marquee.md#quick-start',
+      guide: 'marquee.md#minimal',
     },
     createGauge: {
       summary: {
         en: 'A level from 0 to 1 that fills while someone holds and drains when they let go, for a button several people can hold together.',
         fr: 'Un niveau de 0 à 1 qui se remplit tant que quelqu’un appuie et se vide quand il lâche, pour un bouton que plusieurs personnes peuvent tenir ensemble.',
       },
-      examples: [{
-        code: `import { createGauge } from 'gesture-os'
-
-const gauge = createGauge({ fillMs: 800, drainMs: 400 })
-gauge.on('full', () => start())
-
-gauge.hold('ann')        // ann presses
-gauge.release('ann')     // ann lets go
-
-function frame() {
-  ring.style.setProperty('--p', String(gauge.read()))
-  requestAnimationFrame(frame)
-}`,
-      }],
+      examples: [{ file: 'virtual-pointer/gauge' }],
       related: ['createPointerField', 'createGestures'],
       guide: 'virtual-pointer.md#several-pointers-at-once',
     },

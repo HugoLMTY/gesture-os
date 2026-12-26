@@ -102,12 +102,7 @@ export default {
         en: 'Writes the state of a drag towards an edge onto an element, as data attributes and CSS variables, so your styles can light the edge and draw the card. Returns a function that stops it.',
         fr: 'Inscrit sur un élément l’état d’un glissement vers un bord, en attributs data et variables CSS, pour que vos styles allument le bord et dessinent la carte. Rend une fonction d’arrêt.',
       },
-      examples: [{
-        code: `import { trackHandoffSpatial } from 'gesture-os/handoff'
-
-const stop = trackHandoffSpatial(host, spatial)
-// CSS: [data-gos-handoff='aiming'] uses var(--gos-handoff-progress)`,
-      }],
+      examples: [{ file: 'handoff/edges' }],
       related: ['createHandoffSpatial', 'watchEdgeEntries'],
       guide: 'handoff.md#placing-devices-and-dragging-to-an-edge',
     },

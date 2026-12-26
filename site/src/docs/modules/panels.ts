@@ -88,14 +88,7 @@ export default {
         en: 'Saves window layouts in the browser’s local storage under one key. The shortest way to keep them after a reload.',
         fr: 'Enregistre la disposition des fenêtres dans le stockage local du navigateur, sous une seule clé. Le plus court pour la retrouver après un rechargement.',
       },
-      examples: [{
-        code: `import { createPanels, localStorageStore } from 'gesture-os/panels'
-
-const panels = createPanels({
-  store: localStorageStore('app.panels.v1'),
-  scope: \`map:\${mapId}\`,   // one layout per map
-})`,
-      }],
+      examples: [{ file: 'panels/persistence' }],
       related: ['layeredStore', 'createPanels', 'PanelStore'],
       guide: 'panels.md#persistence',
     },

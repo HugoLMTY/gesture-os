@@ -137,6 +137,8 @@ export interface ModuleDoc {
   guide: string
   /** A first example for the module's page. */
   example?: Example
+  /** Further examples of the module's page, for an entry whose symbols have their pages elsewhere (`gesture-os/server`). */
+  more?: Example[]
   /** The names listed on the side and shown first on the module's page: the few a reader starts from. */
   featured: string[]
   /** Every export the entry owns appears in one group; what is left out falls under "Other". */

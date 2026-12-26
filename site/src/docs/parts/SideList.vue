@@ -5,7 +5,7 @@
       <h2 class="s-list__group">
         <a :href="moduleHref(group.module)" :aria-current="group.module === currentModule ? 'page' : undefined">
           <span>{{ group.module.path }}</span>
-          <span class="s-count">{{ group.module.own.length }}</span>
+          <span class="s-count">{{ group.module.own.length || group.module.passed.size }}</span>
         </a>
       </h2>
       <ul>

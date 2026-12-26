@@ -83,14 +83,7 @@ export default {
         en: 'Finds the 21 points of each hand in a picture with MediaPipe. Nothing is downloaded before the first use, and by default the model and the WASM files are read next to your page.',
         fr: 'Trouve les 21 points de chaque main dans une image avec MediaPipe. Rien n’est téléchargé avant la première utilisation, et par défaut le modèle et les fichiers WASM sont lus à côté de votre page.',
       },
-      examples: [{
-        code: `import { createMediaPipeDetector, resolveHandsConfig } from 'gesture-os/hands'
-
-const config = resolveHandsConfig({ hands: { mediapipe: { modelUrl: 'models/hand_landmarker.task' } } })
-const detector = createMediaPipeDetector({ settings: config.mediapipe })
-
-await detector.ready() // optional: load before the camera starts`,
-      }],
+      examples: [{ file: 'hands/config' }],
       related: ['createCameraSource', 'createMjpegSource', 'resolveHandsConfig', 'frameOf'],
       guide: 'hands.md#minimal',
     },

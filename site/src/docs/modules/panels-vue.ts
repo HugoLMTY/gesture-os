@@ -50,15 +50,7 @@ export default {
         en: 'All the windows, for a toolbar or a menu: the list, whether there are unsaved changes and whether they can be rearranged.',
         fr: 'Toutes les fenêtres, pour une barre d’outils ou un menu : la liste, s’il y a des changements non enregistrés et si on peut les replacer.',
       },
-      examples: [{
-        code: `import { usePanels } from 'gesture-os/panels/vue'
-
-const { panels, dirty, canRearrange, list } = usePanels()
-
-const save = () => panels.save()
-const reset = () => panels.revert()
-const toggle = (id: string) => panels.get(id)?.toggle()`,
-      }],
+      examples: [{ file: 'panels/vue-child' }],
       related: ['providePanels', 'usePanel'],
       guide: 'panels.md#vue',
     },

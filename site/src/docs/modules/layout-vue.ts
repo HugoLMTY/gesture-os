@@ -31,12 +31,7 @@ export default {
         en: 'Reads the provided layout in a child component, with its view as a ref that changes only when something visible does.',
         fr: 'Lit le layout fourni dans un composant enfant, avec sa vue dans une ref qui ne change que si quelque chose de visible change.',
       },
-      examples: [{
-        code: `import { useLayout } from 'gesture-os/layout/vue'
-
-const { layout, view } = useLayout()
-// template: v-for="zone in view.zones" :key="zone.id"`,
-      }],
+      examples: [{ file: 'layout/vue' }],
       related: ['provideLayout', 'useLayoutZone', 'useLayoutItem'],
       guide: 'layout.md#vue',
     },
@@ -45,14 +40,7 @@ const { layout, view } = useLayout()
         en: 'Registers a button as an item of the layout while it exists, so that its taps and holds are sent to your commands.',
         fr: 'Enregistre un bouton comme élément du layout tant qu’il existe, pour que ses appuis simples et longs arrivent à vos commandes.',
       },
-      examples: [{
-        code: `import { ref } from 'vue'
-import { useLayoutItem } from 'gesture-os/layout/vue'
-
-const props = defineProps<{ item: string; zone: string }>()
-const el = ref<HTMLButtonElement | null>(null)
-useLayoutItem(() => props.item, el, () => props.zone)`,
-      }],
+      examples: [{ file: 'layout/vue' }],
       related: ['useLayoutZone', 'useLayout'],
       guide: 'layout.md#vue',
     },
@@ -61,14 +49,7 @@ useLayoutItem(() => props.item, el, () => props.zone)`,
         en: 'Registers the element of a zone while it exists, so that its size counts for panels, insets and available room.',
         fr: 'Enregistre l’élément d’une zone tant qu’il existe, pour que sa taille compte pour les fenêtres, les marges et la place disponible.',
       },
-      examples: [{
-        code: `import { ref } from 'vue'
-import { useLayoutZone } from 'gesture-os/layout/vue'
-
-const el = ref<HTMLElement | null>(null)
-useLayoutZone('bottom', el)
-// template: <nav ref="el">…</nav>`,
-      }],
+      examples: [{ file: 'layout/vue' }],
       related: ['useLayoutItem', 'useLayoutObstacle'],
       guide: 'layout.md#vue',
     },
@@ -77,15 +58,7 @@ useLayoutZone('bottom', el)
         en: 'Tells the layout to read your app state again whenever it changes. In the component that provides the layout, pass the layout as the second argument.',
         fr: 'Demande au layout de relire l’état de votre application à chaque changement. Dans le composant qui fournit le layout, passez le layout en second argument.',
       },
-      examples: [{
-        code: `import { reactive } from 'vue'
-import { createLayout } from 'gesture-os/layout'
-import { provideLayout, watchLayoutState } from 'gesture-os/layout/vue'
-
-const app = reactive({ exploded: false })
-const layout = provideLayout(createLayout(host, spec, { state: () => app }))
-watchLayoutState(() => app, layout)`,
-      }],
+      examples: [{ file: 'layout/vue' }],
       related: ['provideLayout', 'createLayout'],
       guide: 'layout.md#vue',
     },

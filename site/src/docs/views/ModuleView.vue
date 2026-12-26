@@ -10,6 +10,7 @@
 
     <section v-if="module.example" class="s-demos" :aria-label="t.example">
       <ExampleCard :example="module.example" :link="link" />
+      <ExampleCard v-for="(example, i) in module.more ?? []" :key="i" :example="example" :link="link" />
     </section>
 
     <section v-for="section in sections" :key="section.id" class="s-group">
@@ -55,7 +56,7 @@ import ExampleCard from '../parts/ExampleCard.vue'
 import ImportLine from '../parts/ImportLine.vue'
 import Inline from '../parts/Inline.vue'
 import Pager from '../parts/Pager.vue'
-import { describe, guideUrl, hrefOf, moduleByPath, moduleHref, moduleImport, modules, resolve, type Module } from '../registry'
+import { describe, guideUrl, hrefOf, moduleByPath, moduleHref, moduleImport, modules, resolve, type Module, type Ref } from '../registry'
 import { oneLine } from '../text'
 
 const props = defineProps<{ module: Module }>()
@@ -79,36 +80,43 @@ function short(s: ApiSymbol) {
   return text.replace(head, '').replace(/^: /, '')
 }
 
-const row = (symbol: ApiSymbol): Row => ({
+const row = ({ module, symbol }: Ref): Row => ({
   name: symbol.name,
-  href: hrefOf(props.module, symbol),
+  href: hrefOf(module, symbol),
   tag: kindName(symbol.kind),
   type: short(symbol),
-  doc: describe(props.module, symbol, locale.value),
+  doc: describe(module, symbol, locale.value),
 })
 
 const sections = computed(() => {
   const module = props.module
   const left = new Set(module.own)
-  const take = (names: string[]) =>
+  // An entry that only passes symbols on (`gesture-os/server`) lists them in its groups, each linked to its own page.
+  const borrowed = (name: string) => {
+    const from = module.own.length ? undefined : moduleByPath.get(module.passed.get(name) ?? '')
+    const symbol = from?.byName.get(name)
+    return symbol ? { module: from!, symbol } : undefined
+  }
+  const take = (names: string[]): Ref[] =>
     names.flatMap((name) => {
       const symbol = module.byName.get(name)
-      return symbol && left.delete(symbol) ? [symbol] : []
+      if (symbol) return left.delete(symbol) ? [{ module, symbol }] : []
+      return borrowed(name) ?? []
     })
   const out = module.groups.map((group, i) => ({
     id: String(i),
     title: tr(group.title),
     guide: group.guide,
     rows: take(group.names).map(row),
-    types: take(group.types ?? []).map((symbol) => ({ module, symbol })),
+    types: take(group.types ?? []),
   }))
-  const rest = [...left]
+  const rest = [...left].map((symbol) => ({ module, symbol }))
   out.push({
     id: 'other',
     title: t.value.other,
     guide: undefined,
-    rows: rest.filter((s) => s.kind !== 'type' && s.kind !== 'interface').map(row),
-    types: rest.filter((s) => s.kind === 'type' || s.kind === 'interface').map((symbol) => ({ module, symbol })),
+    rows: rest.filter(({ symbol }) => symbol.kind !== 'type' && symbol.kind !== 'interface').map(row),
+    types: rest.filter(({ symbol }) => symbol.kind === 'type' || symbol.kind === 'interface'),
   })
   return out.filter((s) => s.rows.length || s.types.length)
 })

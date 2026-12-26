@@ -429,7 +429,8 @@ body.d-themed .k-frame {
   align-items: center;
   gap: 10px;
   margin: 0;
-  font: 650 20px var(--s-title);
+  // The page takes the font of the theme: every row of the panel is as tall with any of them.
+  font: 650 20px/25px var(--s-title);
 }
 .k-field {
   display: grid;
@@ -540,8 +541,7 @@ body.d-themed .k-frame {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  min-height: 40px;
-  font: 500 15px var(--s-sans);
+  font: 500 15px/20px var(--s-sans);
   cursor: pointer;
 
   input {
@@ -550,10 +550,19 @@ body.d-themed .k-frame {
     margin: 0;
     accent-color: var(--foreground);
   }
+  // Room for two lines, taken or not: a wide font needs them.
+  span {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    min-width: 0;
+    min-height: 40px;
+  }
   small {
     flex-basis: 100%;
     color: var(--s-dim);
     font-size: 13px;
+    line-height: 16px;
   }
 }
 
@@ -571,8 +580,13 @@ body.d-themed .k-frame {
   h3 {
     margin: 0;
     font-size: clamp(22px, 2.6vw, 32px);
+    line-height: 1.2;
     letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+  // Narrow, the title takes one line or two with the font of the theme: the row is as tall either way.
+  @media (max-width: 700px) {
+    min-height: 56px;
   }
 }
 .k-arrows {
@@ -724,6 +738,14 @@ body.d-themed {
 .d-themes > .k-note {
   margin-top: 28px;
   font-size: 17px;
+  line-height: 26px;
+
+  // Room for two lines, taken or not, as in the row above.
+  @media (max-width: 700px) {
+    display: grid;
+    align-content: center;
+    min-height: 52px;
+  }
 
   &.on {
     color: var(--foreground);

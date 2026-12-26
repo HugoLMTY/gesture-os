@@ -790,7 +790,7 @@ Drag and idle events are on `home.pages`. A listener that throws stops nothing.
 | Page `app` without a valid `app`, undeclared kind, `kind` over 32 characters | Dropped. No `kind`: `grid` |
 | `name`, `icon` over 200 characters | Dropped |
 | Tile without a string `id` (at most 128, unique) or finite `col`, `row`, `width`, `height` | Dropped |
-| Tile out of bounds or overlapping | Placed again ([`sanitizeGrid`](grid.md)) |
+| Tile of a disallowed size, out of bounds or overlapping | Resized or pushed down; dropped if it no longer fits ([`sanitizeGrid`](grid.md)) |
 | `type` other than `app`; `ref` missing or over 128 | `widget`; the tile's id |
 | `options` not a plain object, or over 4 KB of JSON | Dropped |
 

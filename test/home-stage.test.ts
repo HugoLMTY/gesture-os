@@ -143,3 +143,48 @@ test('a callback that throws does not break it; the undo removes everything', as
   r.home.pages.go('full')
   assert.equal(r.host.children.length, 0)
 })
+
+test('a tile whose options changed is drawn again, the others are not', () => {
+  const log: string[] = []
+  const r = build({ tile: (el, t) => { (el as unknown as FakeEl).textContent = String(t.options?.city ?? ''); log.push(`make ${t.id}`); return () => log.push(`gone ${t.id}`) } })
+  const clock = r.at('clock')
+  const tiles = (city: string) => [tile('clock', 0, 0, 1, 1, { type: 'app' }), tile('weather', 1, 0, 2, 2, { options: { city, unit: 'c' } })]
+  const set = (city: string) => r.home.setDoc({ v: 1, pages: [{ id: 'main', kind: 'grid', backdrop: 'sky', tiles: tiles(city) }] })
+  set('Lyon')
+  assert.equal(r.at('weather').textContent, 'Lyon')
+  set('Nice')
+  assert.equal(r.at('weather').textContent, 'Nice')
+  assert.equal(r.at('clock'), clock)
+  assert.deepEqual(log, ['make clock', 'make weather', 'gone weather', 'make weather', 'gone weather', 'make weather'])
+})
+
+test('a page whose data changed is filled again, in the same element', () => {
+  const log: string[] = []
+  const r = build({ page: (el, p) => {
+    const line = (el.ownerDocument as { createElement(t: string): FakeEl }).createElement('p')
+    line.textContent = String(p.data ?? '')
+    el.appendChild(line as never)
+    log.push(`make ${p.data ?? ''}`)
+    return () => log.push(`gone ${p.data ?? ''}`)
+  } })
+  const free = r.page('free')
+  const set = (data: string) => r.home.setDoc({ v: 1, pages: [{ id: 'free', kind: 'space', data, tiles: [] }] })
+  set('one')
+  set('one')
+  set('two')
+  assert.equal(r.page('free'), free)
+  assert.deepEqual(free.children.map((c) => c.textContent), ['two'])
+  assert.deepEqual(log, ['make ', 'gone ', 'make one', 'gone one', 'make two'])
+})
+
+test('the pages in the DOM follow the order of the document, without being made again', () => {
+  const r = build()
+  const ids = () => r.host.children.map((c) => c.getAttribute('data-gos-home-page'))
+  const main = r.page('main'), full = r.page('full'), free = r.page('free')
+  const [a, b, c] = doc().pages
+  r.home.setDoc({ v: 1, pages: [c, a, b] })
+  assert.deepEqual(ids(), ['free', 'main', 'full'])
+  r.home.setDoc({ v: 1, pages: [b, c, a] })
+  assert.deepEqual(ids(), ['full', 'free', 'main'])
+  assert.deepEqual([r.page('main'), r.page('full'), r.page('free')], [main, full, free])
+})

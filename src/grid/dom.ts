@@ -342,7 +342,8 @@ export function createGrid(options: GridOptions): Grid {
   const observe = () => {
     observer?.disconnect()
     observer = null
-    const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
+    const RO = (win as { ResizeObserver?: typeof ResizeObserver } | undefined)?.ResizeObserver
+      ?? (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
     const host = resolveHost()
     if (typeof RO === 'undefined' || !host) return
     observer = new RO(() => refresh())

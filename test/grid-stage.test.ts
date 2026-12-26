@@ -3,21 +3,21 @@ import assert from 'node:assert/strict'
 import { createGestures } from '../src/gestures.ts'
 import { createGrid, createGridStage, DEFAULT_GRID, type GridLimits, type GridStageOptions, type GridTile } from '../src/grid/index.ts'
 import type { PressConfig } from '../src/types.ts'
-import { fakeDom, type FakeEl } from './stage-fixtures.ts'
+import { fakeDom, FakeObserver, type FakeEl } from './stage-fixtures.ts'
 
 const cfg: PressConfig = { tapPx: 5, touchFactor: 2.4, clickMs: 450, holdMs: 300, doubleMs: 320, doublePx: 40, multiTapMs: 450, multiTapPx: 14 }
 // 4 columns, 6 rows in a host of 344 x 520 at (0, 0): cells of 80 x 80, gap 8.
 const LIMITS: GridLimits = { columns: 4, rows: 6, sizeOf: () => ({ min: { w: 1, h: 1 }, max: { w: 4, h: 4 } }) }
 const tile = (id: string, col: number, row: number, width = 1, height = 1): GridTile => ({ id, col, row, width, height })
 
-function build(options: GridStageOptions = {}, size = { width: 344, height: 520 }) {
+function build(options: GridStageOptions = {}, size = { width: 344, height: 520 }, keys = false) {
   const { host, win } = fakeDom()
   host.clientWidth = size.width
   host.clientHeight = size.height
   host.rect = { left: 0, top: 0, ...size }
   const g = createGestures({ config: cfg, now: () => 0, setTimer: () => 0, clearTimer: () => undefined, ticker: () => () => undefined })
   const grid = createGrid({
-    limits: LIMITS, tiles: [tile('a', 0, 0), tile('b', 2, 0, 2, 1)], gestures: g, window: win, config: DEFAULT_GRID,
+    limits: LIMITS, tiles: [tile('a', 0, 0), tile('b', 2, 0, 2, 1)], gestures: g, window: win, config: DEFAULT_GRID, keys,
     frame: () => () => undefined, setTimeout: () => 0, clearTimeout: () => undefined,
   })
   const stage = createGridStage(host as never, grid, options)
@@ -131,4 +131,41 @@ test('the tiles event: only when the plan really changes', () => {
   plan[0]!.col = 1
   r.grid.setTiles(plan)
   assert.deepEqual(seen, [2], 'edited in place and given back')
+})
+
+test('the resize observer is the given window’s', () => {
+  const r = build()
+  const mine = FakeObserver.all.find((o) => o.watched.has(r.host))
+  assert.ok(mine, 'the host is watched by the window’s ResizeObserver')
+  r.host.clientWidth = 696
+  FakeObserver.fire(r.host)
+  assert.equal(r.el('a').style.width, '168px')
+})
+
+test('grip: none by default, the stage’s own with true, the caller’s with a function', () => {
+  assert.equal(build().el('a').children.length, 0)
+  assert.equal(build({ grip: false }).el('a').children.length, 0)
+  const own = build({ grip: true }).el('a').children
+  assert.equal(own.length, 1)
+  assert.equal(own[0]!.attrs.has('data-gos-grid-grip'), true)
+  const r = build({ grip: (el) => (el.ownerDocument as { createElement(t: string): FakeEl }).createElement('button') as never })
+  const grip = r.el('a').children[0]!
+  assert.equal(grip.tag, 'button')
+  assert.equal(grip.attrs.has('data-gos-grid-grip'), true)
+  assert.equal(grip.attrs.has('tabindex'), false, 'the caller’s element is left as it is')
+  r.down(grip, 40, 40); r.move(60, 40); r.move(128, 40); r.up(128, 40)
+  assert.equal(r.grid.tiles.find((t) => t.id === 'a')!.col, 1, 'it drags')
+})
+
+test('the stage’s grips are named, and focusable when the grid reads keys', () => {
+  const quiet = build({ grip: true, resize: true }).el('a').children
+  assert.deepEqual(quiet.map((c) => [c.getAttribute('aria-label'), c.getAttribute('role'), c.getAttribute('tabindex')]),
+    [['Move a', 'button', null], ['Resize a', 'button', null]])
+  const r = build({ grip: true, resize: true }, undefined, true)
+  const [grip, handle] = r.el('a').children
+  assert.deepEqual([grip!.getAttribute('tabindex'), handle!.getAttribute('tabindex')], ['0', '0'])
+  handle!.dispatch('keydown', { key: 'ArrowRight' })
+  assert.equal(r.grid.tiles.find((t) => t.id === 'a')!.width, 2)
+  grip!.dispatch('keydown', { key: 'ArrowDown' })
+  assert.equal(r.grid.tiles.find((t) => t.id === 'a')!.row, 1)
 })

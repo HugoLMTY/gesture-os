@@ -7,13 +7,13 @@ const chips = `
 `
 
 export default defineDemo({
-  height: 624,
+  height: 528,
   html: `<div id="tray"></div><p id="status" role="status"></p><div id="board"></div>`,
   css: `
     ${chips}
     /* The status line keeps the buttons further than \`placeMargin\` from the board. */
     #status { min-height: 24px; margin: 8px 0; }
-    #board { position: relative; height: 480px }
+    #board { position: relative; height: 384px }
     [data-gos-grid-tile] { display: grid; place-items: center; align-content: center; background: #8882; border-radius: 16px; cursor: grab; transition: transform .2s, width .2s, height .2s; }
     [data-gos-grid-tile] h3 { margin: 0 0 4px; font-size: 15px; }
     [data-gos-grid-tile] button { min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground); cursor: pointer; }
@@ -29,5 +29,5 @@ export default defineDemo({
     return { board, tray, status }
   },
   // The component brings its own buttons, line and board: only their look is added.
-  mastok: { ambient: () => ({}), html: '', css: `.chip { margin-right: 8px; } [data-mhm-tile] { display: grid; place-items: center; }` },
+  mastok: { height: 624, ambient: () => ({}), html: '', css: `.chip { margin-right: 8px; } [data-mhm-tile] { display: grid; place-items: center; }` },
 })

@@ -2,7 +2,7 @@ import type { GridLimits, GridTile, SizeRange } from 'gesture-os/grid'
 import { defineDemo } from '../define'
 
 export default defineDemo({
-  height: 432,
+  height: 320,
   html: '<div id="board"></div>',
   css: `
     #board { position: relative; height: 100% }

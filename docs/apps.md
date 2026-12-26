@@ -297,6 +297,11 @@ import { createAppStage } from 'gesture-os/apps'
 
 // one embed, its element given by hand
 const small = apps.embed('clock', 'card', { role: 'page' })     // run `clock@card`
+const ready = new Promise<void>((resolve) => {                  // the mount is asynchronous
+  const off = apps.on('state', ({ run, state }) => {
+    if (run === small.run && state === 'active') { off(); resolve() }
+  })
+})
 small.attach(card)                                              // mounted, `paused`
 small.setActive(true)                                           // `active`; several embeds can be
 
@@ -304,6 +309,7 @@ small.setActive(true)                                           // `active`; sev
 createAppStage(backdrop, apps, { role: 'backdrop' })
 apps.embed('clock', 'wall', { role: 'backdrop', state: { dim: true } }).setActive(true)
 
+await ready                                                     // before that, there is nothing to capture
 const shot = await small.capture()                              // a thumbnail now, else the last kept, else null
 if (shot) preview.src = shot
 small.suspend()                                                 // unmounted, state and thumbnail kept
@@ -545,7 +551,17 @@ export const player: AppDefinition = {
 // the host side
 embed.setPlacer({
   can: (zone) => zone === 'dock',
-  grab: (zone) => ({ move() {}, drop: () => { embed.place(zone, dockEl); return true }, cancel() {} }),
+  grab(zone) {
+    const end = new AbortController()             // a real host would follow the pointer in `move`
+    const drag = {
+      move() {},
+      drop: () => { end.abort(); embed.place(zone, dockEl); return true },
+      cancel: () => end.abort(),
+    }
+    addEventListener('pointerup', () => drag.drop(), { signal: end.signal })        // released: the host takes it
+    addEventListener('pointercancel', () => drag.cancel(), { signal: end.signal })
+    return drag
+  },
   home: (zone) => { embed.place(zone, null); return true },
 })
 ```

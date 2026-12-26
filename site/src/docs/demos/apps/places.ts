@@ -29,17 +29,7 @@ export default defineDemo({
       el.replaceChildren(`${s.t('Player controls', 'Commandes')}  ⏮  ⏯  ⏭`)
     }
     const embed = {
-      setPlacer(p: AppPlacer | null) {
-        placer = p && {
-          ...p,
-          // A host that listens to pointers: the release of the pointer drops the zone.
-          grab: (zone, o) => {
-            const grab = p.grab(zone, o)
-            addEventListener('pointerup', () => grab?.drop(), { once: true })
-            return grab
-          },
-        }
-      },
+      setPlacer(p: AppPlacer | null) { placer = p },
       place(zone: string, el: HTMLElement | null) { real?.place(zone, el) },
     } as AppEmbed
     return { embed, dockEl, drawDock }

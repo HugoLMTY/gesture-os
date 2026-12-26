@@ -169,8 +169,11 @@ createGridStage(board, grid, {
 
 - The handle has no size or look of its own. It drags at once, even under a finger.
 - A press on `button`, `a`, `input`, `select`, `textarea` or `[data-gos-no-drag]` never starts a move.
-- The stage has no grip option. For a handle that moves at once, even under a finger,
-  [place the tiles yourself](#place-the-tiles-yourself).
+- `grip: true` adds a `[data-gos-grid-grip]` child to each tile, which drags it at once, even under a finger. It has no
+  size or look either. A function, `grip: (el, tile) => element`, gives your own element instead (`null`: no grip for
+  that tile).
+- The handles the stage makes are named (`Resize clock`, `Move clock`) and, with `keys: true`, reachable with Tab. Your
+  own grip is left as it is.
 
 ### Save the layout
 
@@ -460,7 +463,7 @@ grid.setTiles(removeTile(grid.tiles, 'photo'))
 ### Keyboard
 
 The grid reads no key unless you ask. With `keys: true` the arrows move a focused tile and Enter selects it; on a focused
-resize handle the arrows resize. The stage's handle needs a `tabindex` for that, as below.
+resize handle the arrows resize. The stage's handles are then tab stops; on the stage's own grip the arrows move the tile.
 
 <!-- example: grid/keyboard -->
 ```ts
@@ -468,16 +471,10 @@ import { createGrid, createGridStage } from 'gesture-os/grid'
 
 const grid = createGrid({ limits, tiles, keys: true })
 createGridStage(board, grid, {
-  resize: true,
+  resize: true,                                // with `keys`, the handle is a tab stop
   tile: (el, t) => { el.setAttribute('aria-label', t.id); tile(el, t) },
 })
 
-// the stage's resize handle is a plain div: give it a tab stop, so that the arrows can resize
-const focusable = () => {
-  board.querySelectorAll<HTMLElement>('[data-gos-grid-resize]').forEach((handle) => { handle.tabIndex = 0 })
-}
-focusable()
-grid.on('tiles', focusable)
 grid.on('select', ({ id }) => openSettings(id))  // Enter on a focused tile, or a tap
 ```
 <!-- /example -->
@@ -516,7 +513,7 @@ grid.on('commit', ({ tiles: next }) => {
 
 ### Place the tiles yourself
 
-Skip the stage when your framework already renders the tiles, or when you want a grip. Mount each element, and draw it
+Skip the stage when your framework already renders the tiles, or a grip in a place of your own. Mount each element, and draw it
 where `box` or `track` says.
 
 <!-- example: grid/own-renderer -->
@@ -911,6 +908,7 @@ its old place until you call `setTiles`.
 | --- | --- | --- |
 | `tile(el, tile)` | none | Fills a new tile's element; may return a cleanup. |
 | `resize` | `false` | Adds a `[data-gos-grid-resize]` child to each tile. |
+| `grip` | `false` | `true` adds a `[data-gos-grid-grip]` child to each tile; a function `(el, tile)` gives your own element, or `null`. |
 | `apply` | `true` | A `commit` calls `grid.setTiles(tiles)`. |
 | `window` | the host's | The window whose document is used. |
 
@@ -925,6 +923,7 @@ its old place until you call `setTiles`.
 | `data-gos-grid-tile="<id>"` | stage | The element of a tile. |
 | `data-gos-grid-ghost="<id>"` | stage | The empty element that follows a tray drag. |
 | `data-gos-grid-resize` | stage | The resize handle. |
+| `data-gos-grid-grip` | stage | The grip, when `grip` is set. |
 | `data-gos-no-drag` | yours | A part of a tile that keeps its own gestures. |
 
 ### Config

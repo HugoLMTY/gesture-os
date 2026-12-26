@@ -25,10 +25,8 @@ const home = createHome({
 })
 
 createHomeStage(host, home, {
-  page(el, page) {                                           // fills a page of a declared type
-    const draw = () => (el.textContent = itemsOf(home.doc.pages.find((p) => p.id === page.id)?.data).join(', '))
-    draw()
-    return home.on('doc', draw)                              // the stage does not call `page` again for new data
+  page(el, page) {                                           // fills a page of a declared type, again when `data` changes
+    el.textContent = itemsOf(page.data).join(', ')
   },
 })
 home.on('commit', ({ doc }) => home.setDoc(doc))

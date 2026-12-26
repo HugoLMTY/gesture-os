@@ -25,7 +25,8 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
  *
  * | measure    | gestures                                   | meaning |
  * | ---------- | ------------------------------------------ | ------- |
- * | `x`, `y`   | `pinchDrag` `fistDrag` `threeDrag` (view)  | travel since the start, picture heights, `y` up (0 at the start) |
+ * | `x`, `y`   | `pinchDrag` `fistDrag` (view)              | travel since the start, picture heights, `y` up (0 at the start) |
+ * |            | `threeDrag` (view)                         | 0: it only carries `ratio` |
  * |            | `grab` (view)                              | travel of the grip's middle since it began, same units |
  * |            | any event with a position (wall, poses)    | the position, 0..1 of the picture, `y` up (`1 - y`: top = 1) |
  * | `distance` | `spread`                                   | change of the hands' gap (`ds`, 0 at the start) |

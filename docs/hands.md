@@ -44,7 +44,7 @@ const hands = createHands({ config })
 hands.use('wall')                                                // enable the recognizers you need
 
 hands.on('hand:flick', (e) => { nextPage(e.detail.page === 'next' ? 1 : -1); return true })
-hands.on('hand:pinch', (e) => { tapAt(e.x!, e.y!); return true })
+hands.on('hand:pinch', (e) => { tapAt(e.x, e.y); return true })
 hands.on('hand:thumbupHold', () => { toggleLights(); return true })
 
 const detector = createMediaPipeDetector({ settings: config.mediapipe })   // nothing is loaded yet
@@ -237,13 +237,13 @@ A discrete event goes to the first handler (by priority) that returns `true`. A 
 | `view` | `<role>:pinchDrag` · `<role>:fistDrag` | Move: `dx`, `dy` (rotate, pan). |
 | | `hands:grab` | Move: `grip`, `from`, `to`, `scale`, `turn` (two-hand zoom and turn). |
 | | `hands:spread` | Move: `ds` (two open hands apart). |
-| | `<role>:threeDrag` · `<role>:dial` | Move: `dx` / `dy`; `at` (the C-hand lever). |
+| | `<role>:threeDrag` · `<role>:dial` | Move: `ratio` (one-hand zoom, three fingers); `at` (the C-hand lever). |
 | | `hands:still` · `hands:count` | Two open hands held still; `n` fingers counted. |
 | `wall` | `<role>:pinch` | A quick pinch, at `x`, `y`. |
 | | `<role>:pinchHold` | A long pinch, once. |
 | | `<role>:grabTap` | An open hand that closes and opens again in place: a click, at `x`, `y` (where it closed). |
 | | `<role>:grabHold` | The same fist held still after it grabbed (`wall.grabHoldMs`): the secondary click, once, at `x`, `y`. That fist then drags nothing. |
-| | `<role>:fistDrag` · `<role>:pinchDrag` | Move: `axis`, `offset` (pages), `steps` (vertical steps). |
+| | `<role>:fistDrag` · `<role>:pinchDrag` | Move: `axis`, `offset` (pages), `steps` (vertical steps). End: `committed` (the page changed). |
 | | `<role>:flick` | `direction: 'left' \| 'right'`, `page: 'next' \| 'previous'`. |
 | | `<role>:thumbupHold` · `<role>:victoryHold` | A held thumbs-up / V, once. |
 | | `hands:fistsHold` | Two open hands that close and hold still (`wall.fistsMs`), once, at the middle of the two. |
@@ -251,6 +251,12 @@ A discrete event goes to the first handler (by priority) that returns `true`. A 
 
 Every `HandEvent` carries `trigger`, `role`, `gesture`, `hand`, `hands`, `t`, optional `x`, `y` (0..1, mirrored for
 the user), `phase`, `cancelled`, `detail`, and `data` (shared by the phases of one gesture).
+
+**Events are typed by trigger.** With a known trigger (`'hand:flick'`, `'hands:grab'`…), `e.detail` has that gesture's
+fields, and `e.x` / `e.y` are `number` when it always has a place (poses, the wall's presses, `flick`, `fistsHold`).
+`pinchDrag` and `fistDrag` come from `view` (`dx`, `dy`, no position) or `wall` (`axis`, `offset`, `steps`, a position),
+so their fields are optional. `'*'` and any other string give a `HandEvent`. The types are `HandTrigger`,
+`HandEventOf<'hand:pinch'>` and `HandEventHandler<'hand:pinch'>`, for a handler written apart.
 
 ```ts
 hands.use('view', { modes: ['rotate', 'pan', 'zoom'] })            // limit what the 3D reader starts
@@ -261,7 +267,7 @@ hands.use('wall', {
 
 hands.on('hand:fistDrag', (e) => {
   if (e.phase === 'start') return true
-  if (e.phase === 'move') pageTrack.offset = e.detail.offset as number
+  if (e.phase === 'move') pageTrack.offset = e.detail.offset ?? 0      // the wall's field: undefined from `view`
   if (e.phase === 'end') e.cancelled ? pageTrack.reset() : pageTrack.settle()
 })
 ```
@@ -303,7 +309,7 @@ A [value](commands.md#values) picks one of these **absolute** measures with `map
 
 | Measure | Gestures | Meaning |
 | --- | --- | --- |
-| `x`, `y` | `pinchDrag`, `fistDrag`, `threeDrag` (view) | Travel since the start, in picture heights, `y` up. |
+| `x`, `y` | `pinchDrag`, `fistDrag` (view) | Travel since the start, in picture heights, `y` up. |
 | `x`, `y` | `grab` | Travel of the grip's middle. |
 | `x`, `y` | any event with a position (wall, poses) | The position, 0..1, `y` up. |
 | `distance` | `spread` | Change of the gap between the hands. |

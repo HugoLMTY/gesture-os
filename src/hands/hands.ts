@@ -8,6 +8,7 @@ import { createHandBus } from './bus.ts'
 import type { HandBus, HandEvent, HandHandler, HandHandlerOptions } from './bus.ts'
 import { defaultHandsConfig } from './config.ts'
 import type { HandsConfig } from './config.ts'
+import type { HandEventHandler, HandTrigger } from './events.ts'
 import { normalizeFrame } from './frame.ts'
 import { createRoles } from './roles.ts'
 import type { Roles } from './roles.ts'
@@ -57,6 +58,9 @@ export interface FinderUse { pointer?: VirtualPointer; screen?: () => { width: n
 export interface Hands {
   /** Feed one frame (from `attach(source)`, or by hand: a network message already turned into a frame). */
   push(frame: HandFrame): void
+  /** A known trigger gives a typed event (`e.detail`, and `e.x` / `e.y` when the gesture always has a place); `'*'` and
+   *  any other string give a `HandEvent`. */
+  on<K extends HandTrigger>(trigger: K, handler: HandEventHandler<K>, opts?: HandHandlerOptions): () => void
   on(trigger: string, handler: HandHandler, opts?: HandHandlerOptions): () => void
   /** Enable a recognizer; returns the function that disables it. Enabling twice replaces its settings. */
   use(name: 'view', opts?: ViewUse): () => void
@@ -346,7 +350,7 @@ export function createHands(options: HandsOptions = {}): Hands {
 
   const api: Hands = {
     push,
-    on: (trigger, handler, opts) => bus.on(trigger, handler, opts),
+    on: ((trigger: string, handler: HandHandler, opts?: HandHandlerOptions) => bus.on(trigger, handler, opts)) as Hands['on'],
     use(name: RecognizerName, opts?: ViewUse & WallUse & FinderUse): () => void {
       if (name === 'view') {
         dropAim(view)

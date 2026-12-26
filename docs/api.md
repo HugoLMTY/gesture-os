@@ -6,7 +6,7 @@
 
 **Every export of gesture-os 0.9.0-rc.4, by entry point, with a link to the guide that explains it.**
 
-[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/drag`](#gesture-osdrag) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [Conventions](#conventions)
+[`gesture-os`](#gesture-os) · [`/vite`](#gesture-osvite) · [`/virtual`](#gesture-osvirtual) · [`/panels`](#gesture-ospanels) · [`/grid`](#gesture-osgrid) · [`/drag`](#gesture-osdrag) · [`/pages`](#gesture-ospages) · [`/apps`](#gesture-osapps) · [`/home`](#gesture-oshome) · [`/space`](#gesture-osspace) · [`/layout`](#gesture-oslayout) · [`/hands`](#gesture-oshands) · [`/transport`](#gesture-ostransport) · [`/handoff`](#gesture-oshandoff) · [`/presence`](#gesture-ospresence) · [`/relay`](#gesture-osrelay) · [`/server`](#gesture-osserver) · [Conventions](#conventions)
 
 </div>
 
@@ -520,7 +520,7 @@ Types: `Presence`, `PresenceOptions`, `PresenceEvents`, `Participant`, `Cursor`,
 
 ## `gesture-os/relay`
 
-The server side (Node), never imported by the browser entries. [Guide](relay.md)
+The server side (Node), never imported by the browser entries. Server code can import it all from [`gesture-os/server`](#gesture-osserver). [Guide](relay.md)
 
 | Export | Kind | |
 |---|---|---|
@@ -531,6 +531,17 @@ The server side (Node), never imported by the browser entries. [Guide](relay.md)
 
 Types: `Relay`, `RelayOptions`, `Who`, `RelayCore`, `RelayCoreOptions`, `RelayWho`, `RelaySink`, `Connection`,
 `BridgeApi`, `BridgeEvent`, `BridgeFailure`, `BridgeOptions`, `BridgeRequest`, `SendFailure`, `SendResult`.
+
+## `gesture-os/server`
+
+What a server imports (Node); the page imports [`gesture-os/transport`](#gesture-ostransport). The former paths still work. [Guide](relay.md)
+
+| Export | Kind | |
+|---|---|---|
+| Everything of [`gesture-os/relay`](#gesture-osrelay) | | `createRelay`, `createRelayCore`, … and their types. |
+| `createSocketHub(options?)` · `SOCKET_CLOSE` · `SOCKET_PROTOCOL` | function · const | The socket hub, as in [`gesture-os/transport`](#gesture-ostransport). |
+
+Types of the hub: `SocketHub`, `SocketHubOptions`, `SocketLike`.
 
 ---
 

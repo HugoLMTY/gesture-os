@@ -40,6 +40,63 @@ function check(truth, what) {
 }
 
 const probes = {
+  async layout([page]) {
+    const zone = page.locator('#layout')
+    await zone.scrollIntoViewIfNeeded()
+    const toggle = zone.locator(':is([data-item="list"], [data-ml-item="list"])')
+    const note = zone.locator('.zone-note')
+    const list = zone.locator(':is(.layout-side, .ml-launcher__fold)')
+    const mainLeft = async () => (await zone.locator('.layout-main').boundingBox()).x
+    const open = await mainLeft()
+    await toggle.click()
+    await page.waitForTimeout(600)
+    check((await note.textContent()).includes('closed'), 'layout: the note says the list is closed')
+    check((await mainLeft()) < open - 40, 'layout: closed, the main area takes the room')
+    check((await toggle.textContent()).includes('Show list'), 'layout: the button now says Show list')
+    check(!(await list.isVisible()) || (await list.boundingBox()).width < 2, 'layout: the list is gone')
+    await toggle.click()
+    await page.waitForTimeout(600)
+    check(Math.abs((await mainLeft()) - open) < 2, 'layout: reopened, the main area is back')
+    const edge = zone.locator('.layout-edge')
+    const box = await edge.boundingBox()
+    check(box.width >= 44 && box.height >= 44, 'layout: the edge is a 44 px target')
+    await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 4 + 40, box.y + box.height / 2, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+    check(Math.abs((await mainLeft()) - open - 40) < 8, 'layout: dragging the edge widens the list')
+    check((await note.textContent()).includes('wide'), 'layout: the note says the width')
+    const widened = await mainLeft()
+    await page.reload()
+    await page.waitForTimeout(800)
+    await zone.scrollIntoViewIfNeeded()
+    check(Math.abs((await mainLeft()) - widened) < 2, 'layout: the width is kept over a reload')
+  },
+  async pages([page]) {
+    const zone = page.locator('#pages')
+    await zone.scrollIntoViewIfNeeded()
+    const note = zone.locator('.zone-note')
+    const box = await zone.locator('.pages-viewport').boundingBox()
+    await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(600)
+    check((await note.textContent()).includes('Lights'), 'pages: a drag leftwards shows the next page')
+    const dots = zone.locator(':is(.pages-dot, .mpg-nav__btn)')
+    for (const i of [0, 1, 2]) {
+      const dot = await dots.nth(i).boundingBox()
+      check(dot.width >= 44 && dot.height >= 44, `pages: dot ${i + 1} is a 44 px target`)
+    }
+    await dots.nth(2).click()
+    await page.waitForTimeout(600)
+    check((await note.textContent()).includes('Music'), 'pages: a dot shows its page')
+    check((await dots.nth(2).getAttribute('aria-current')) === 'page', 'pages: the dot is marked')
+    await zone.locator('.pages-prev').click()
+    await page.waitForTimeout(600)
+    check((await note.textContent()).includes('Lights'), 'pages: the previous button goes back')
+  },
   async gestures([page]) {
     const note = page.locator('#gestures .zone-note')
     const box = page.locator('#gestures .gestures-box').first()

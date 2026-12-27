@@ -87,6 +87,77 @@ const probes = {
     await cursor.waitFor({ state: 'visible', timeout: 10_000 })
     check(true, `presence: the second tab's cursor, “${name}”, shows in the first`)
   },
+
+  async commands([page]) {
+    const zone = page.locator('#commands')
+    const note = zone.locator('.zone-note')
+    const lines = zone.locator('.commands-list li')
+    await zone.scrollIntoViewIfNeeded()
+    const before = await lines.count()
+    await zone.locator('.commands-run', { hasText: 'Add a line' }).click()
+    check((await lines.count()) === before + 1, 'commands: the button adds a line')
+    check((await note.textContent()).includes('“add”, from the button'), 'commands: the note names the command and the button')
+    await page.keyboard.press('n')
+    check((await lines.count()) === before + 2, 'commands: N adds a line')
+    check((await note.textContent()).includes('“add”, from key:N'), 'commands: the note names the key')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Control+z')
+    check((await lines.count()) === before + 2, 'commands: Backspace removes, Mod+Z brings it back')
+
+    // Bound only when the gestures block is in the project.
+    if ((await zone.locator('.commands-all').textContent()).includes('mouse:rightClick')) {
+      await zone.locator('.commands-page').click({ button: 'right' })
+      check((await lines.count()) === before + 3, 'commands: a right click adds a line')
+      check((await note.textContent()).includes('mouse:rightClick'), 'commands: the note names the gesture')
+    }
+  },
+
+  async drag([page]) {
+    const zone = page.locator('#drag')
+    const columns = zone.locator('.drag-column')
+    const card = columns.nth(0).locator('.drag-card', { hasText: 'Order seeds' })
+    await zone.scrollIntoViewIfNeeded()
+    const from = await card.boundingBox()
+    const to = await columns.nth(1).boundingBox()
+    await page.mouse.move(from.x + 20, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height - 20, { steps: 12 })
+    await page.mouse.up()
+    await columns.nth(1).locator('.drag-card', { hasText: 'Order seeds' }).waitFor()
+    check((await zone.locator('.zone-note').textContent()) === 'Dropped “Order seeds” in Doing, at place 2.', 'drag: a card dragged to Doing is there')
+
+    // Above the first card of its own column: reordered.
+    const moved = await columns.nth(1).locator('.drag-card', { hasText: 'Order seeds' }).boundingBox()
+    const first = await columns.nth(1).locator('.drag-card').first().boundingBox()
+    await page.mouse.move(moved.x + 20, moved.y + moved.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(first.x + 30, first.y + 4, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(400)
+    check((await columns.nth(1).locator('.drag-card').first().textContent()).includes('Order seeds'), 'drag: a card is reordered')
+
+    await columns.nth(1).locator('.drag-card', { hasText: 'Order seeds' }).locator('.drag-move').click()
+    await page.getByRole('dialog').getByText('Done', { exact: true }).click()
+    await columns.nth(2).locator('.drag-card', { hasText: 'Order seeds' }).waitFor()
+    check(true, 'drag: “Move to…” moves it without dragging')
+    await page.waitForTimeout(400)
+  },
+
+  async hands([page]) {
+    const zone = page.locator('#hands')
+    const state = zone.locator('.hands-state')
+    await zone.scrollIntoViewIfNeeded()
+    check((await state.textContent()) === 'Camera off.', 'hands: nothing starts by itself')
+    // Allowed, on a machine with no camera.
+    await page.context().grantPermissions(['camera'])
+    await zone.locator('.hands-start').click()
+    await zone.getByText('No camera on this device.').waitFor({ timeout: 10_000 })
+    check(await zone.locator('.hands-start').isEnabled(), 'hands: no camera is said in words, and Start is offered again')
+    const lamp = zone.locator('.hands-target', { hasText: 'Lamp' })
+    await lamp.click()
+    check((await lamp.getAttribute('aria-pressed')) === 'true', 'hands: a switch answers a click')
+    check((await zone.locator('.zone-note').textContent()) === 'Lamp switched on.', 'hands: the note says so')
+  },
 }
 
 const out = outFolder(values.out)

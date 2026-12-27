@@ -120,6 +120,7 @@ providePanels()
 
 | You want | Read |
 | --- | --- |
+| A starter project with the blocks you choose already wired | [Sandbox](https://gesture-os.com/docs/#/sandbox): tick the blocks, with or without Mastok, and download the project |
 | Every event, field and option of the core | [Gestures](gestures.md) |
 | Thresholds in a JSON file instead of the code | [Configuration](configuration.md) |
 | Name actions once and bind them to anything | [Commands & bindings](commands.md) |

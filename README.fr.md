@@ -182,6 +182,7 @@ Les guides sont en anglais.
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | De `npm install` à un premier tap, appui long et glisser |
+| [Bac à sable](https://gesture-os.com/docs/#/sandbox) | Cochez les briques voulues et récupérez un projet de départ où chacune est installée et branchée, avec ou sans Mastok |
 | [Accueil de la documentation](docs/README.md) | Chaque guide avec son point d'entrée, l'ordre de lecture, des recettes |
 | [Référence de l'API](https://gesture-os.com/docs/) | Chaque export de chaque point d'entrée, une page chacun, lu dans les sources ([en un seul fichier](docs/api.md)) |
 | [Testing](docs/testing.md) | Les gestes, les commandes et les mains dans un simple test Node, sans navigateur |

@@ -4,7 +4,8 @@ import { STYLE, indent } from './base.ts'
 import { formatSelection } from './selection.ts'
 import type { Brick, Context, Contribution, Flavour, Link } from './contract.ts'
 
-const DOCS = 'https://github.com/HugoLMTY/gesture-os/blob/main/docs'
+/** The guides of the version the project installs: a prerelease's are on `next`, not yet on `main`. */
+const docsOf = (version: string) => `https://github.com/HugoLMTY/gesture-os/blob/${version.includes('-') ? 'next' : 'main'}/docs`
 const SANDBOX = 'https://gesture-os.com/docs/#/sandbox'
 
 export const json = (value: unknown) => JSON.stringify(value, null, 2)
@@ -124,7 +125,8 @@ export function readme({ flavour, link, versions, made }: Draft) {
   const scripts = merged(made, 'scripts')
   const address = formatSelection({ bricks: made.filter((m) => !m.brick.hidden).map((m) => m.brick.id), flavour, link })
   const tries = made.flatMap((m) => m.parts.tryIt ?? [])
-  const guides = made.flatMap((m) => (m.brick.guide ? [`- [${m.brick.title.en}](${DOCS}/${m.brick.guide})`] : []))
+  const docs = docsOf(versions.gestureOs)
+  const guides = made.flatMap((m) => (m.brick.guide ? [`- [${m.brick.title.en}](${docs}/${m.brick.guide})`] : []))
   return lines([
     '# GestureOS sandbox',
     '',

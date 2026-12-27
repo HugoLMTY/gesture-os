@@ -4,7 +4,7 @@ const core = `import { createPanels, localStorageStore, type PanelDef, type Rect
 
 const WINDOWS: (PanelDef & { title: string })[] = [
   { id: 'layers', title: 'Layers', width: 152, resize: 'none', defaultPosition: { anchor: 'top-left', x: 8, y: 8 } },
-  { id: 'inspector', title: 'Inspector', width: 160, resize: 'none', defaultPosition: { anchor: 'top-right', x: 8, y: 8 }, arrangeOrder: 1 },
+  { id: 'inspector', title: 'Inspector', width: 144, resize: 'none', defaultPosition: { anchor: 'top-right', x: 8, y: 8 }, arrangeOrder: 1 },
   { id: 'colours', title: 'Colours', width: 168, resize: 'none', defaultPosition: { anchor: 'bottom-left', x: 8, y: 8 }, arrangeOrder: 2 },
 ]
 
@@ -155,7 +155,7 @@ ${pad(
   [
     canvas,
     mfloat('layers', 'Layers', `${plain} :width="152" :default-position="{ anchor: 'top-left', x: 8, y: 8 }"`, layers),
-    mfloat('inspector', 'Inspector', `${plain} :width="160" :arrange-order="1" :default-position="{ anchor: 'top-right', x: 8, y: 8 }"`, inspector),
+    mfloat('inspector', 'Inspector', `${plain} :width="144" :arrange-order="1" :default-position="{ anchor: 'top-right', x: 8, y: 8 }"`, inspector),
     mfloat('colours', 'Colours', `${plain} :width="168" :arrange-order="2" :default-position="{ anchor: 'bottom-left', x: 8, y: 8 }"`, colours),
   ].join('\n'),
   6,

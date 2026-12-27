@@ -31,6 +31,11 @@ const brick: Brick = {
   targets are at least 44 px, and `touch-action: none` goes where the guide asks for it.
 - A card is `<section class="zone" id="<id>">` with an `h2`, `.zone-body` and `.zone-note`.
 - Never import `./link` without `needs: ['link']`, and never close its transport: others share it.
+- An object two blocks share lives in a small module of its own, which the owning brick contributes in both flavours:
+  `src/link.ts` (`link`), `src/screen-handoff.ts` (`handoff`, also used by `notes`), `src/tracker.ts` (`hands`, only when
+  `commands` is there too, which binds its gestures).
+- `.zone button { min-height: 44px; min-width: 44px }` (`base.ts`) reaches a Mastok component's own buttons too, and
+  outweighs a single class of theirs.
 - Say in `tryIt` what to do and what is then seen.
 
 ## Checking

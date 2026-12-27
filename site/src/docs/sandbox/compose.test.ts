@@ -76,6 +76,13 @@ test('versions are exact, the tools’ ranges are the site’s, dependencies sor
   assert.equal(mastok.devDependencies['@vitejs/plugin-vue'], site.devDependencies['@vitejs/plugin-vue'])
 })
 
+test('the guides are those of the branch the installed version is on', () => {
+  const brick = fake('a', undefined, { guide: 'drag.md' })
+  const guide = (gestureOs: string) => file(compose(select(['a']), [brick], { ...versions, gestureOs }), 'README.md')!
+  assert.match(guide('0.9.0-rc.17'), /\/blob\/next\/docs\/drag\.md\)/)
+  assert.match(guide('0.9.0'), /\/blob\/main\/docs\/drag\.md\)/)
+})
+
 test('an empty selection is a page with one sentence', () => {
   const core = compose(select([]), real, versions)
   assert.deepEqual(core.bricks, [])

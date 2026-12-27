@@ -1,5 +1,9 @@
 <template>
   <nav class="s-list" :aria-label="t.modules">
+    <a v-if="!query.trim()" class="s-list__sandbox" href="#/sandbox" :aria-current="route.view === 'sandbox' ? 'page' : undefined">
+      <FlaskConical :size="16" aria-hidden="true" />
+      {{ t.sandbox }}
+    </a>
     <p v-if="query.trim() && !groups.length" class="s-list__none" role="status">{{ t.noResult }}</p>
     <section v-for="group in groups" :key="group.module.id">
       <h2 class="s-list__group">
@@ -22,6 +26,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { FlaskConical } from '@lucide/vue'
 import { t } from '../i18n'
 import { hrefOf, moduleHref, modules } from '../registry'
 import { route } from '../route'

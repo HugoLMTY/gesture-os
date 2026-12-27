@@ -8,6 +8,13 @@
     <ImportLine v-if="line" :code="line" />
     <p v-if="module.needs" class="s-needs"><strong>{{ t.needs }}</strong> <Inline :text="tr(module.needs)" /></p>
 
+    <p v-if="starters.length" class="s-sandbox-start">
+      <a v-for="brick in starters" :key="brick.id" class="s-doc" :href="startHref(brick.id)">
+        {{ t.sandboxStart }}<span v-if="starters.length > 1">: {{ tr(brick.title) }}</span>
+        <ArrowRight :size="15" aria-hidden="true" />
+      </a>
+    </p>
+
     <ExampleWalk v-if="module.example || module.examples || module.guide" :module="module" :link="link" />
 
     <section v-for="section in sections" :key="section.id" class="s-group">
@@ -43,7 +50,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ExternalLink } from '@lucide/vue'
+import { ArrowRight, ExternalLink } from '@lucide/vue'
 import { locale } from '../../shell/prefs'
 import type { ApiSymbol } from '../contract'
 import { kindName, t, tr } from '../i18n'
@@ -54,11 +61,16 @@ import ImportLine from '../parts/ImportLine.vue'
 import Inline from '../parts/Inline.vue'
 import Pager from '../parts/Pager.vue'
 import { describe, guideUrl, hrefOf, moduleByPath, moduleHref, moduleImport, modules, resolve, type Module, type Ref } from '../registry'
+import { bricks } from '../sandbox/bricks'
+import { formatSelection } from '../sandbox/compose'
 import { oneLine } from '../text'
+import { variant } from '../variant'
 
 const props = defineProps<{ module: Module }>()
 
 const line = computed(() => moduleImport(props.module))
+const starters = computed(() => bricks.filter((b) => !b.hidden && b.module === props.module.id))
+const startHref = (id: string) => `#/sandbox/${formatSelection({ bricks: [id], flavour: variant.value, link: 'tabs' })}`
 const link = (name: string) => {
   const ref = resolve(name, props.module)
   return ref && hrefOf(ref.module, ref.symbol)

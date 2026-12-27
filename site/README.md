@@ -63,6 +63,13 @@ npm run dev
   `test`; not committed); what is written by hand (titles, summaries in both languages, groups, examples) is one file
   per entry in `src/docs/modules/`, of the shape `src/docs/contract.ts` gives. `npm test` checks that every name those
   files use exists, and that every import of an example is a real export.
+- `src/docs/sandbox/`: the sandbox of the reference (`#/sandbox`, `#/sandbox/presence+handoff~mastok`): tick blocks,
+  get the files of a small Vite project where they are installed, created and wired, with or without mastok, linked
+  through the browser's tabs or a relay. The blocks are the files of `bricks/` (how to write one: its
+  [README](src/docs/sandbox/README.md)); `compose.ts` writes the project and `zip.ts` the download, both pure and
+  tested. `npm run typecheck` ends with `node scripts/sandbox-check.mjs`, which type-checks every block alone, every pair
+  and all of them against `../src`; `node scripts/sandbox-run.mjs` builds projects and uses them in a real browser (it
+  needs Playwright installed globally, so it is not in CI).
 - `src/demos/`: the real components, taken from npm (`mastok`, `gesture-os`), not from this repository's `src/`.
 - `src/demos/hands/`: "Use my hand". Nothing of it, nor the model (`public/mediapipe/`, 7.8 MB, committed) nor the
   engine (`mediapipe-vite.ts` copies it from `@mediapipe/tasks-vision`), is loaded before the button is pressed. In

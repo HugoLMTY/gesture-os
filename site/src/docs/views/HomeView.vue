@@ -7,6 +7,15 @@
       <ImportLine code="npm install gesture-os" />
     </header>
 
+    <a class="s-sandbox-entry" href="#/sandbox">
+      <FlaskConical :size="22" aria-hidden="true" />
+      <span>
+        <strong>{{ t.sandbox }}</strong>
+        <span>{{ t.sandboxCard }}</span>
+      </span>
+      <ArrowRight :size="18" aria-hidden="true" />
+    </a>
+
     <section>
       <h2>{{ t.conventions }}</h2>
       <ul class="s-conventions">
@@ -44,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { ExternalLink } from '@lucide/vue'
+import { ArrowRight, ExternalLink, FlaskConical } from '@lucide/vue'
 import { t, tr } from '../i18n'
 import ImportLine from '../parts/ImportLine.vue'
 import Inline from '../parts/Inline.vue'

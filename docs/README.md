@@ -24,6 +24,10 @@ against the library. When [Mastok](https://github.com/HugoLMTY/mastok), the Vue 
 component, a **With Mastok** variant unfolds under the example. The generated reference, one page per export, is at
 [gesture-os.com/docs](https://gesture-os.com/docs/).
 
+To start from code rather than from a guide, the [sandbox](https://gesture-os.com/docs/#/sandbox) of that reference
+writes a small Vite project with the blocks you tick (presence and handoff, say) installed, created and wired to
+something to try, with or without Mastok, to read on the page or to download.
+
 Coordinates are client pixels (`clientX`, `clientY`) unless a guide says otherwise; hand coordinates run from 0 to 1 in
 the camera picture.
 

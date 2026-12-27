@@ -175,6 +175,7 @@ and for hands, not yet as gestures on any element. [Status and limits](docs/stat
 | | |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | From `npm install` to a first tap, long press and drag |
+| [Sandbox](https://gesture-os.com/docs/#/sandbox) | Tick the blocks you want and get a starter project where each one is installed and wired, with or without Mastok |
 | [Documentation home](docs/README.md) | Every guide with its entry point, the reading order, recipes |
 | [API reference](https://gesture-os.com/docs/) | Every export of every entry point, one page each, read from the sources ([as one file](docs/api.md)) |
 | [Testing](docs/testing.md) | Gestures, commands and hands in a plain Node test, without a browser |

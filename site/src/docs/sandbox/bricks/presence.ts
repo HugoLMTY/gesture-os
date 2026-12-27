@@ -8,7 +8,8 @@ export function startPresence(root: HTMLElement) {
   const people = root.querySelector<HTMLElement>('.presence-people')
   if (!board || !people) return
 
-  const presence = createPresence({ transport, session: 'sandbox', name: screenName })
+  // Nobody runs this session: no owner (so no badge on anyone), and everyone may do everything.
+  const presence = createPresence({ transport, session: 'sandbox', name: screenName, owner: false, guestRole: 'full' })
   const cursors = new Map<string, HTMLElement>()
 
   function drawPeople() {
@@ -66,7 +67,8 @@ import { createPresence } from 'gesture-os/presence'
 import { MPresence, MPresenceAvatars, usePresencePointer } from 'mastok/presence'
 import { screenName, transport } from '../link'
 
-const presence = createPresence({ transport, session: 'sandbox', name: screenName })
+// Nobody runs this session: no owner (so no badge on anyone), and everyone may do everything.
+const presence = createPresence({ transport, session: 'sandbox', name: screenName, owner: false, guestRole: 'full' })
 // The transport is shared with other blocks: only the presence is closed here.
 onUnmounted(() => presence.destroy())
 

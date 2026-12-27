@@ -1,7 +1,10 @@
 import type { Brick, Context, Contribution } from '../contract.ts'
 
-const name = `// A name for this screen, one per tab, kept through a reload.
-export const screenName = sessionStorage.getItem('screen-name') ?? \`Screen \${100 + Math.floor(Math.random() * 900)}\`
+const name = `// A first name for this screen, one per tab, kept through a reload. The next tab takes the next name.
+const NAMES = ['Ada', 'Grace', 'Linus', 'Margaret', 'Dennis', 'Hedy', 'Katherine', 'Radia', 'Sofia', 'Tim', 'Barbara', 'Niklaus']
+const turn = Number(localStorage.getItem('screen-turn') ?? Math.floor(Math.random() * NAMES.length))
+export const screenName = sessionStorage.getItem('screen-name') ?? NAMES[turn % NAMES.length] ?? 'Ada'
+if (!sessionStorage.getItem('screen-name')) localStorage.setItem('screen-turn', String(turn + 1))
 sessionStorage.setItem('screen-name', screenName)`
 
 const tabs = `import { broadcastTransport } from 'gesture-os/transport'

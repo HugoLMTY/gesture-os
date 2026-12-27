@@ -87,6 +87,44 @@ const probes = {
     await cursor.waitFor({ state: 'visible', timeout: 10_000 })
     check(true, `presence: the second tab's cursor, “${name}”, shows in the first`)
   },
+
+  async handoff(pages) {
+    if (pages.length < 2) return
+    const [first, second] = pages
+    const to = await first.evaluate(() => sessionStorage.getItem('screen-name'))
+    await second.bringToFront()
+    const zone = second.locator('#handoff')
+    await zone.locator('.handoff-title').fill('Hike in the Jura')
+    await zone.locator('.handoff-item input').nth(1).check()
+    // With Mastok the screens are in the bar its handle opens.
+    if (await zone.locator('[data-mh-handle]').count()) await zone.locator('[data-mh-handle]').click()
+    await zone.getByRole('button', { name: `Send to ${to}` }).click()
+    await zone.locator('.handoff-gone').waitFor({ timeout: 10_000 })
+    check(true, `handoff: after a move to ${to}, the list leaves the second tab`)
+    await first.bringToFront()
+    await first.waitForFunction(() => document.querySelector('#handoff .handoff-title')?.value === 'Hike in the Jura', null, { timeout: 10_000 })
+    check(await first.locator('#handoff .handoff-item input').nth(1).isChecked(), 'handoff: it shows in the first, with its title and ticked line')
+  },
+
+  async notes(pages) {
+    if (pages.length < 2) return
+    const [first, second] = pages
+    const to = await first.evaluate(() => sessionStorage.getItem('screen-name'))
+    await second.bringToFront()
+    const zone = second.locator('#notes')
+    await zone.getByRole('button', { name: 'New note' }).click()
+    const note = zone.locator(':is(.notes-note, .mn-note)').last()
+    await note.locator('textarea').fill('Call the plumber at noon')
+    // With Mastok the screens are in the menu of the note's Send button.
+    if (await note.locator('.mn-note__send').count()) await note.locator('.mn-note__send').click()
+    await note.getByRole('button', { name: `Send to ${to}` }).click()
+    const has = () => [...document.querySelectorAll('#notes textarea')].some((t) => t.value === 'Call the plumber at noon')
+    await first.bringToFront()
+    await first.waitForFunction(has, null, { timeout: 10_000 })
+    check(true, `notes: the note written in the second tab shows in the first`)
+    await second.waitForFunction(`!(${has})()`, null, { timeout: 10_000 })
+    check(true, 'notes: it left the second tab')
+  },
 }
 
 const out = outFolder(values.out)

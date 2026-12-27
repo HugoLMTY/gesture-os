@@ -479,6 +479,12 @@ are discrete settings. Registration, replacement (across kinds too, with the war
   choice (`run(choice, { to: option })`). The layout watches `'*'` and `onSettings` to refresh.
   `notify(name, source = 'app')` re-reads `get()` and tells the watchers if it differs from the last value told
   (for changes the app made itself, e.g. its own undo).
+- Layout: a `menu` item shown in a zone (`menubar` or any other) opens its own entries when a tap on it is taken by nobody.
+  `layout.bindings()` also lists, after the items shown in zones, the options of the menus of those items: static entries,
+  through static submenus, of type `action`, `toggle`, `tool`, `panel` or `value`, with a `key`, without `confirm` or
+  `input`, whose own `show` and `when` and those of every submenu above hold with `target` empty. The fallback command named
+  like such an option runs the entry's `command` and `args` with `target: null`. The entries of `menus` (context menus) are
+  never bound.
 - `snapshot()` = `{ values: { [name]: get() } }` for every registered value (plain JSON, for MCP and a future
   handoff of the whole view). `restore(s)` sets each known value (clamped, source `restore`, watchers told, **no
   commit**); unknown names are ignored. Values held at that moment are left alone.

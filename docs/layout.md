@@ -653,7 +653,22 @@ os.trigger('hand:moveRight')                                 // what a hand or a
 ```
 <!-- /example -->
 
-`bindings()` lists the items shown and enabled right now, so read it at each dispatch.
+`bindings()` lists what a key can use right now, so read it at each dispatch:
+
+- the items shown and enabled in a visible zone, each with its own `key`. These come first and win;
+- the options of the menus of every `menu` item shown and enabled in a visible zone: the entries of its static `items`,
+  through its static submenus (inline and accordion ones included). An option is bound when it is an `action`, `toggle`,
+  `tool`, `panel` or `value` with a `key`, and its own `show` and `when`, and those of every submenu above it, hold
+  against your state with `target` empty.
+
+A bound option that is in no zone runs what its menu entry runs: its `command` (for a `toggle` without one, the `choice`
+or `setting` it names, else the item id), with the same `args` (`{ to: option }` for a choice, then the item's `args`),
+plus `target: null` and `source`. The command named like the item does the same when you run it yourself, and returns
+false while the option cannot be reached.
+
+What is never bound: an entry with `confirm` or `input` (a key cannot take the second step), the entries of a
+`provider`, and the context menus declared in `menus`, whose keys are shown and never bound, because their entries
+speak about a target that a key press does not have.
 
 The navigation focuses the enabled items of visible zones; a collapsed zone counts as its toggle (`ZONE_TOGGLE`), and the focus moves on when its item or zone goes.
 
@@ -786,7 +801,9 @@ onUnmounted(() => {
 - `menus` maps a target type to refs (ids, `"|"`, one level of groups) or `{ "label", "items" }`. A type without a menu, or no target, gets `"*"`.
 - Conditions and labels read your state plus `target`, `target.id` and `target.<key>` from the target's `data` (`{target.name}`).
 - There is no default binding. Your own `menu` command wins. Shift + right click stays the browser's. A long press can yield to a tool: `{ "trigger": "touch:hold", "when": "!tool:lasso" }`.
-- `layout.menu.open({ at, target?, source?, native? })` returns false when nothing would show.
+- `layout.menu.open({ at, target?, source?, native? })` returns false when nothing would show. With
+  `item` it opens the menu of a `menu` item instead: see [Menus opened from a zone](#menus-opened-from-a-zone).
+- A menu in `menus` may have an `icon` (a Lucide name), which you read back as `MenuView.icon`.
 - Placing, drawing and outside clicks are yours.
 
 #### Headers, notes, submenus, colours
@@ -853,6 +870,57 @@ layout.menu.activate('tint', { value: '#3d6be5' })    // runs `paint`, the menu 
 - An entry shows the item's `key`, else the first `key:` trigger bound to its command.
 
 **Keyboard** (`menu.key(key)`): <kbd>↑</kbd><kbd>↓</kbd> move, skipping disabled and wrapping; <kbd>Home</kbd><kbd>End</kbd>; <kbd>→</kbd><kbd>Enter</kbd><kbd>Space</kbd> open or activate; <kbd>←</kbd> closes a level; <kbd>Esc</kbd> closes a level, then the menu. On a swatch row <kbd>←</kbd><kbd>→</kbd> pick a colour (from the current one, no wrap). On an open accordion <kbd>→</kbd> goes to its first entry, <kbd>←</kbd> folds it, <kbd>↑</kbd><kbd>↓</kbd> walk through.
+
+### Menus opened from a zone
+
+A `menu` item may also be listed in a zone, where it is drawn as a button that opens its own entries: a menu button in a
+dock or a rail, or a whole menu bar in a zone of `kind: "menubar"`. An `inline: true` menu cannot be placed in a zone.
+
+```json
+{
+  "version": 1,
+  "zones": {
+    "bar": { "kind": "menubar", "items": ["file", "view"] },
+    "side": { "kind": "rail", "items": ["add"] }
+  },
+  "items": {
+    "file": { "type": "menu", "label": "File", "items": ["save", "export"] },
+    "view": { "type": "menu", "label": "View", "items": ["grid"] },
+    "add": { "type": "menu", "icon": "plus", "label": "Add shape", "short": "Add", "items": ["cube", "ball"] },
+    "save": { "type": "action", "label": "Save", "key": "Mod+S" },
+    "export": { "type": "action", "label": "Export" },
+    "grid": { "type": "toggle", "label": "Grid", "key": "G" },
+    "cube": { "type": "action", "label": "Cube" },
+    "ball": { "type": "action", "label": "Ball" }
+  }
+}
+```
+
+- A **tap** on such an item (`emit(item, 'tap', …)`, which `createLayout` does for a registered element) goes to your
+  handlers and bindings first, like any tap. When nobody takes it, it opens the menu; a second tap on the item whose menu
+  is open closes it. `createLayout` passes the element's rectangle as `anchor`.
+- In the zone, the item has `expands: true`, and is `active` while its menu is open (an `active` condition of your own
+  wins). The layout view changes when the menu opens, is replaced and closes, so draw the zones from `subscribe`.
+- `layout.menu.open({ item, zone?, anchor?, at?, target?, source?, native? })` does the same from code. `at` defaults to
+  `{ 0, 0 }`, and the target is read as for a context menu. It returns false when the item's `show` or `when` does not
+  hold, or when no entry would be visible. An open menu closes by itself when that happens later.
+- `MenuView.item` is the item (null for a context menu), `zone` and `anchor` (client px, the rectangle to hang the menu
+  from) are what was given, and `icon` is the item's. `title` and `swatch` are null.
+- A renderer that closes the menu on an outside press must not count a press on an element of `view.item`: that press
+  would close the menu, and its tap would open it again.
+- Its `key`, when it has one, opens the menu and focuses the first entry. The keys of its options work without opening
+  it: see [Commands, keys, navigation](#commands-keys-navigation).
+
+**In a menu bar**, `menu.key` also moves between menus when the menu's item is in a zone shown as `menubar`.
+<kbd>→</kbd> on an entry that is not a closed side submenu, and <kbd>←</kbd> while no side submenu is open, close this
+menu and open the next or previous one of the bar, with its first entry focused. Menus that are hidden, disabled or
+empty are skipped, and the bar wraps around. The new view has no `anchor`, so take the rectangle from your own element of
+`view.item`. In a menu bar these two keys therefore do not unfold or fold an accordion (<kbd>Enter</kbd> still does), and
+a swatch row keeps them for its colours.
+
+A menu bar holds the ids of `menu` items and nothing else (no separator, no group), in its `items`, in its `narrow`
+items and in the list a mode gives it. An item placed only in menu bars needs no `icon`. The bar sits at the top by
+default, keeps floating panels away, counts in `insets()`, and the navigation walks it like a dock.
 
 ### Modes and narrow screens
 
@@ -1488,10 +1556,11 @@ The spec, state, commands and icons stay yours, and:
 | `launcher` | a column with a collapse toggle | left | ✓ | | ✓ |
 | `panels` | floating windows: each item is a [panel](panels.md) window | none | | | |
 | `sheet` | a bottom sheet holding windows, with optional stops | bottom | | ✓ | |
+| `menubar` | a bar of [`menu` items](#menus-opened-from-a-zone), nothing else; not collapsible by default | top | ✓ | ✓ | |
 
 | Zone field | Meaning |
 |---|---|
-| `kind` | one of the six kinds above |
+| `kind` | one of the kinds above |
 | `items` | the items, `"\|"` and groups |
 | `label` | text: a string, or `{ <lang>: string }` |
 | `side` | `top`, `bottom`, `left`, `right`; the defaults are in the table above |
@@ -1516,12 +1585,14 @@ The spec, state, commands and icons stay yours, and:
 
 | Item field | Meaning |
 |---|---|
-| `type`, `icon`, `label` | required (`icon` only for an item placed in a zone). `label` is a string or `{ <lang>: string }`, picked by `setLang`. `type: "menu"` is a submenu: see [Context menus](#context-menus) |
+| `type`, `icon`, `label` | required (`icon` only for an item placed in a zone other than a `menubar`). `label` is a string or `{ <lang>: string }`, picked by `setLang`. `type: "menu"` is a submenu, or a button that opens one: see [Context menus](#context-menus) and [Menus opened from a zone](#menus-opened-from-a-zone) |
+| `short` | a shorter name for a narrow button, written like `label` (text, per language or plural, `{key}` filled); read as `ItemView.short`, null without one. Ignored, with a warning, on a `header` or a `note` |
 | `activeIcon`, `activeLabel` | replace `icon` and `label` while the item is active **or armed** |
 | `title`, `activeTitle` | the tooltip, and its active form |
 | `ariaLabel`, `activeAriaLabel` | the spoken name when it must differ from the short visible `label` |
 | `key` | a shortcut in `key:` syntax (`Mod+Z`, `Shift+F10`); stored canonical; listed by `layout.bindings()`; shown as `ItemView.keyLabel` |
-| `items`, `provider`, `command`, `args` | menu entries only: a submenu's entries or provider, and the command (default the item id) with its arguments. See [Context menus](#context-menus) |
+| `items`, `provider` | `menu` items only: the entries, or the provider of them (exactly one). See [Context menus](#context-menus) |
+| `command`, `args` | menu entries, and their keys: the command (default the item id) with its arguments. See [Context menus](#context-menus) |
 | `swatch`, `keepOpen`, `input`, `inline` | menu entries only: a colour dot, keep the menu open, ask for a colour, insert a menu's entries in place. `type: "header"` is a menu caption. `label` also takes a plural and `{key}` fillers. See [Context menus](#context-menus) |
 | `strip` | tools: the `strip` zone shown while the tool is active |
 | `panel`, `value` | the panel id or value name (default: the item id) |
@@ -1561,13 +1632,16 @@ you can compare by identity. `LayoutView` is `{ mode, narrow, lang, navigating, 
 | `ItemView` | |
 | --- | --- |
 | `id`, `type`, `icon`, `label`, `ariaLabel`, `title` | in the language of `setLang`, active and armed forms applied |
+| `short` | the item's `short` name, or null |
 | `key`, `keyLabel` | canonical (`Mod+Z`) and for the platform (`⌘Z` / `Ctrl+Z`) |
 | `enabled`, `active`, `modified`, `armed`, `focused` | states to draw |
 | `badge`, `badgeColor`, `color`, `tint`, `compact` | |
 | `expands`, `strip`, `panel`, `value`, `drag` | |
 | `swatch`, `input`, `swatches` | menus: the current colour, `'color'` / `'swatches'`, the row `{ value, label }[]` |
 
-`MenuView` is `{ swatch, title, target, at, source?, entries, path, focus, focusSwatch }`. `entries` are the ones above,
+`MenuView` is `{ swatch, title, icon, item, zone, anchor, target, at, source?, entries, path, focus, focusSwatch }`
+(`icon` is the menu's, or the item's for a menu opened from an item; `item`, `zone` and `anchor` are null for a context
+menu). `entries` are the ones above,
 plus `{ type: 'header', id, label }`, `{ type: 'note', id, label, icon }` and
 `{ type: 'submenu', item, mode: 'side' | 'inline', open, entries }` (`entries` only while open). `path` lists the open
 submenus and `focus` the focused entry of the innermost level (a menu opened with `source: 'key'` focuses its first).
@@ -1631,7 +1705,8 @@ returns its unsubscribe.
 | `setCollapsed(zone, b)`, `toggleCollapsed(zone)` | folding drops the zone's pending confirmations |
 | `setTool(zone, item \| null)` | the zone that holds the tool, not its strip; a tool that stops being shown is cleared |
 | `setDetent(zone, index)` | ignored for another kind or an index out of range |
-| `on(…)`, `emit(item, gesture, input?)` | `input`: `source`, `at`, `mods`, `zone`, `native`, `actor`, `phase`, `dx`, `dy`, `cancelled`, `id` |
+| `on(…)`, `emit(item, gesture, input?)` | `input`: `source`, `at`, `mods`, `zone`, `native`, `anchor`, `actor`, `phase`, `dx`, `dy`, `cancelled`, `id` |
+| `item(id)` | the `ItemView` of any item against the current state, placed in a zone or not; `key` falls back to the first key bound to its command. Null for an unknown id, a `header`, a `note`, or while `show` does not hold |
 | `bindings()`, `layoutState()` | for your commands instance |
 | `menu` | `open(input)` (replaces an open one), `close()` (drops confirmations), `view()`, `subscribe(fn)` (never twice the same view), `activate(id, { value }?)` (runs and closes; opens a submenu; arms a `confirm`), `openSubmenu(id)`, `key(key)` |
 | `attachPanels(panels)` | returns detach |
@@ -1650,7 +1725,7 @@ returns its unsubscribe.
 | --- | --- |
 | `host` | the host element |
 | `zone(el, zoneId)` | measures the element (and its `data-gos-cover` box); returns cleanup |
-| `item(el, itemId, zoneId?)` | emits tap, hold and doubleTap (one nobody takes counts as a tap), and drag for `drag: true`; returns cleanup |
+| `item(el, itemId, zoneId?)` | emits tap, hold and doubleTap (one nobody takes counts as a tap), and drag for `drag: true`; a `menu` item's element is passed as `anchor`; returns cleanup. `item(id)`, with an id alone, is the one of `LayoutCore` |
 | `trackObstacle(id, el, { edge, insets })` | live obstacle; returns stop |
 | `placeOf(zoneId)`, `grabZone(zoneId, event)`, `homeZone(zoneId)` | zones with `place`; the last two return true when the host did it |
 | `measure()` | measures the host and the zones now |
@@ -1732,7 +1807,7 @@ The full list is at <https://gesture-os.com/docs/#/layout>.
 - Nothing is drawn, no icon loaded, no CSS shipped; sheets are sized and dragged by the renderer.
 - **The default menu target** is the `[data-gos-target]` under the pointer, inside the element the event reached, so a view wired with `attach()` works. Draw the menu outside the attached element: inside it, pointer capture takes the click from its buttons.
 - Your state is not watched (`refresh()`); commands toggles, choices and linked panels are.
-- `key` clashes are only reported for items placed in zones.
+- `key` clashes are only reported for items placed in zones, and for the options a key can reach in the menus of a `menu` item placed in a zone.
 - `snapshot()` holds no app state and not where a zone is (`out`).
 
 ---

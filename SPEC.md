@@ -485,6 +485,12 @@ are discrete settings. Registration, replacement (across kinds too, with the war
   `input`, whose own `show` and `when` and those of every submenu above hold with `target` empty. The fallback command named
   like such an option runs the entry's `command` and `args` with `target: null`. The entries of `menus` (context menus) are
   never bound.
+- Layout: a tap on an item of a zone that no handler, binding, command named like it or built-in behaviour takes runs the
+  item's `command` (a `toggle` without one: its `choice` or `setting`) with its `args`, `target: null`, `item`, `zone`
+  and `mode`; an item with `input` does nothing. The conditions of zone items are read with `target` empty, unless the app's own state has a `target` key.
+- Layout: the user's arrangement (`items()`, `setItems`) is the moves of `moveItem`, `addItem` and `removeItem` per mode
+  and width. A zone with `accepts` is one the user may fill (`canPlace`); an item the user put there stays, disabled,
+  while its `show` does not hold. `createArrangements` keeps named ones, pure and without storage.
 - `snapshot()` = `{ values: { [name]: get() } }` for every registered value (plain JSON, for MCP and a future
   handoff of the whole view). `restore(s)` sets each known value (clamped, source `restore`, watchers told, **no
   commit**); unknown names are ignored. Values held at that moment are left alone.

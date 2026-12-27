@@ -8,6 +8,12 @@
 - Layout: `ItemSpec.short`, a shorter name written like `label`, read as `ItemView.short`. Additive.
 - Layout: `bindings()` also lists the keys of the options in the menus of the `menu` items shown in a zone, and the command named like such an option does what its entry does. Two items on one key are now reported through those menus too. Additive.
 - Layout: `layout.item(id)` returns the view of any item against the current state, placed or not. Additive.
+- Layout: `addItem`, `removeItem` and `zoneOf` place items in zones and take them out; they are kept and restored like `moveItem`'s moves. Additive.
+- Layout: `ZoneSpec.accepts`, a zone the user may fill, with `ZoneView.accepts`, `canPlace`, `ACCEPT_KINDS`, items without an icon drawn by name there, and tiles the user placed staying disabled while their `show` does not hold. Additive.
+- Layout: `items()`, `setItems()`, `cleanItems()`, `subscribeItems()` and `label()`. Additive.
+- Layout: `createArrangements`, named arrangements with presets written in the layout (`arrangements`), and `useArrangements` for Vue. Additive.
+- Layout: **can change behaviour.** A tap that nothing takes on an item of a zone with a `command` (or a `toggle` naming a `choice` or `setting` with no registered setting) and no built-in behaviour now runs it with its `args`, as its menu entry does; before, nothing happened. In the conditions of zone items `target` reads empty, unless your own state has a `target` key.
+- Layout: fixed, `restore()` no longer drops the window of a panel whose button is in the same moves.
 
 ## 0.9.0-rc.17 (2026-12-26)
 

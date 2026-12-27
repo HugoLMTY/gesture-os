@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createApp, effectScope, nextTick, reactive, ref } from 'vue'
-import { createLayoutCore } from '../src/layout/index.ts'
-import { layoutKey, provideLayout, useLayout, useLayoutItem, useLayoutMenu, useLayoutZone, watchLayoutState } from '../src/layout/vue.ts'
+import { createArrangements, createLayoutCore } from '../src/layout/index.ts'
+import { layoutKey, provideLayout, useArrangements, useLayout, useLayoutItem, useLayoutMenu, useLayoutZone, watchLayoutState } from '../src/layout/vue.ts'
 
 const spec = () => ({
   version: 1,
@@ -143,4 +143,16 @@ test('useLayoutMenu: the open context menu as a ref, null once closed, unsubscri
   scope.stop()
   layout.menu.open({ at: { x: 1, y: 2 } })
   assert.equal(menu.value, null, 'no longer followed')
+})
+
+test('useArrangements: the state as a ref, unsubscribed with the scope', () => {
+  const layout = createLayoutCore(spec())
+  const arrangements = createArrangements(layout)
+  const scope = effectScope()
+  const state = scope.run(() => useArrangements(arrangements))!
+  arrangements.save('One')
+  assert.equal(state.value.list.length, 1)
+  scope.stop()
+  arrangements.save('Two')
+  assert.equal(state.value.list.length, 1)
 })

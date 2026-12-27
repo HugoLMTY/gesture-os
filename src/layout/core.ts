@@ -11,7 +11,7 @@ import { entriesUnder } from './entries.ts'
 import { formatKey, targetOfEvent } from './menu.ts'
 import type { MenuTarget } from './menu.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
-import {
+import { ACCEPT_KINDS,
   DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, parseLayout, PLACE_KINDS, placedIds, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
 import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutLabel, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
@@ -161,6 +161,7 @@ export interface ZoneView {
   owner: string | null           // strip zones: the active tool that shows it
   focused: boolean               // the navigation is in this zone
   toggleFocused: boolean         // ... and on its collapse toggle (a collapsed zone counts as its toggle)
+  accepts: boolean               // the user may put items into this zone here (`accepts` in the spec, on a kind that takes it)
   entries: EntryView[]
 }
 /** Something over the view that is not a layout zone (an app's own sheet, a band): see `setObstacle`. */
@@ -408,6 +409,27 @@ export interface LayoutCore {
   moveItem(item: string, zone: string, index: number): boolean
   /** Gives back the placement of the spec: of one zone (and the items that moved in or out of it), or of all. */
   resetItems(zone?: string): boolean
+  /**
+   * Places an item that is in no button zone here (no window zone either, for a window) into `zone`, at `index` among its
+   * entries (at the end without one). False, and nothing changes, when it cannot be: see docs/layout.md.
+   */
+  addItem(item: string, zone: string, index?: number): boolean
+  /** Takes an item out of `zone`, or without one out of the button zone that holds it, in this mode and width. */
+  removeItem(item: string, zone?: string): boolean
+  /** The button zone that holds the item in this mode and width (a hidden zone too); null when none does. */
+  zoneOf(item: string): string | null
+  /** May the user drop this item into this zone? (the zone has `accepts` for its type and can draw it) */
+  canPlace(item: string, zone: string): boolean
+  /** The user's own moves: what `snapshot().overrides` holds, as a copy. */
+  items(): LayoutSnapshot['overrides']
+  /** Replaces the user's moves, cleaned as `restore` cleans them; nothing else of the snapshot is touched. */
+  setItems(overrides: unknown): void
+  /** `overrides` as `setItems` would keep them; applies nothing. */
+  cleanItems(overrides: unknown): LayoutSnapshot['overrides']
+  /** Called after the user's moves changed, even when nothing on screen did. Returns unsubscribe. */
+  subscribeItems(fn: () => void): () => void
+  /** A label of the layout in its language, `{key}` filled from the state. */
+  label(label: LayoutLabel): string
   destroy(): void
 }
 
@@ -739,15 +761,19 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return Math.max(0, length - Math.max(0, before) - Math.max(0, after))
   }
 
-  const itemView = (id: string, zone: string | null, st: Record<string, unknown>, key: string | null = null): ItemView | null => {
+  // `keep`: a tile the user put in a zone stays, disabled, while its `show` does not hold
+  const itemView = (id: string, zone: string | null, st: Record<string, unknown>, key: string | null = null, keep = false): ItemView | null => {
     const def = spec.items[id]
-    if (!def || def.type === 'header' || def.type === 'note' || !evalWhen(def.show, st)) return null
+    if (!def || def.type === 'header' || def.type === 'note') return null
+    const off = !evalWhen(def.show, st)
+    if (off && !keep) return null
     if (zone !== null && def.hideBelow !== undefined) {
       const room = roomOf(zone)
       if (room !== null && room < def.hideBelow) return null
     }
-    const active = activeOf(id, zone, def, st)
-    const lit = active || isArmed(id)   // an armed confirm shows its active face
+    const active = !off && activeOf(id, zone, def, st)
+    const armedNow = !off && isArmed(id)
+    const lit = active || armedNow   // an armed confirm shows its active face
     return {
       id, type: def.type,
       icon: lit && def.activeIcon ? def.activeIcon : def.icon,
@@ -757,12 +783,12 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title, st),
       key: def.key ?? key,
       keyLabel: (def.key ?? key) === null ? null : formatKey((def.key ?? key) as string),
-      enabled: evalWhen(def.when, st),
+      enabled: !off && evalWhen(def.when, st),
       active,
-      modified: def.modified !== undefined && evalWhen(def.modified, st),
-      armed: isArmed(id),
+      modified: !off && def.modified !== undefined && evalWhen(def.modified, st),
+      armed: armedNow,
       focused: false,
-      badge: badgeOf(def, st),
+      badge: off ? null : badgeOf(def, st),
       badgeColor: def.badgeColor ?? null,
       expands: def.expands === true || (def.type === 'tool' && def.strip !== undefined) || (def.type === 'menu' && zone !== null),
       strip: def.strip ?? null,
@@ -788,27 +814,37 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return n === 0 ? null : n
   }
 
-  /** Can a zone of this kind show this item? (A restored arrangement may hold what the format refuses.) */
-  const drawable = (id: string, kind: ZoneKind): boolean => {
+  /** May the user put items into this zone, shown as this kind? */
+  const accepting = (zone: string, kind: ZoneKind): boolean => spec.zones[zone].accepts !== undefined && ACCEPT_KINDS.includes(kind)
+
+  /**
+   * Can this zone show this item? (A restored arrangement may hold what the format refuses.) An item without an icon
+   * is drawn by its name: only a menu bar (menu items) and a zone that accepts items do that.
+   */
+  const drawable = (id: string, zone: string): boolean => {
     const def = spec.items[id]
     if (!def) return false
-    if (def.type === 'menu') return def.inline !== true && (kind === 'menubar' || def.icon !== '')
-    return kind !== 'menubar'
+    const kind = zoneKindOf(spec, zone, narrow)
+    if (def.type === 'menu') return def.inline !== true && (kind === 'menubar' || def.icon !== '' || accepting(zone, kind))
+    return kind !== 'menubar' && (def.icon !== '' || def.type === 'header' || def.type === 'note' || accepting(zone, kind))
   }
 
   const entriesOf = (zone: string, refs: readonly ItemRef[], st: Record<string, unknown>): EntryView[] => {
     const out: EntryView[] = []
     const kind = zoneKindOf(spec, zone, narrow)
     const usable = kind === 'menubar'
-      ? refs.filter((r): r is string => typeof r === 'string' && drawable(r, kind))
-      : refs.map((r) => (Array.isArray(r) ? r.filter((id) => drawable(id, kind)) : r)).filter((r) => Array.isArray(r) || r === SEPARATOR || drawable(r, kind))
+      ? refs.filter((r): r is string => typeof r === 'string' && drawable(r, zone))
+      : refs.map((r) => (Array.isArray(r) ? r.filter((id) => drawable(id, zone)) : r)).filter((r) => Array.isArray(r) || r === SEPARATOR || drawable(r, zone))
+    // in a zone the user fills, what its own list of the spec does not hold was put there by the user: it keeps its place
+    const own = accepting(zone, kind) ? new Set(idsOf(zoneItemsOf(spec, zone, mode, narrow) ?? [])) : null
+    const view = (id: string) => itemView(id, zone, st, null, own !== null && !own.has(id))
     for (const ref of usable) {
       if (ref === SEPARATOR) out.push({ type: 'separator' })
       else if (Array.isArray(ref)) {
-        const items = ref.map((id) => itemView(id, zone, st)).filter((v): v is ItemView => v !== null)
+        const items = ref.map(view).filter((v): v is ItemView => v !== null)
         if (items.length > 0) out.push({ type: 'group', items })
       } else {
-        const item = itemView(ref, zone, st)
+        const item = view(ref)
         if (item) out.push({ type: 'item', item })
       }
     }
@@ -889,13 +925,16 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   const build = (): LayoutView => {
     const st = fullState()
+    // a zone has no target, like a menu opened without one; a `target` of the app's own state stays readable, as before
+    const inZone = Object.prototype.hasOwnProperty.call(st, 'target') ? st : { ...st, target: '' }
     const pre = zoneIds.map((id) => {
       const z = spec.zones[id]
       const kind = zoneKindOf(spec, id, narrow)
       const refs = refsOf(id)
-      const shown = refs === null ? [] : entriesOf(id, refs, st)
+      const shown = refs === null ? [] : entriesOf(id, refs, inZone)
       // a tool that is not shown any more is not the active tool any more (one that `fit` leaves out is still, for when it fits)
-      if (tools[id] !== undefined && !shown.flatMap(entryItems).some((i) => i.id === tools[id])) delete tools[id]
+      const tool = tools[id]
+      if (tool !== undefined && (!shown.flatMap(entryItems).some((i) => i.id === tool) || !evalWhen(spec.items[tool].show, inZone))) delete tools[id]
       const entries = refs !== null && spec.zones[id].fit === 'end' && FIT_KINDS.includes(kind) && !isOut(id) ? fitEntries(id, shown) : shown
       const here = entries.flatMap(entryItems)
       return { id, z, kind, hidden: refs === null, entries, here }
@@ -928,6 +967,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         owner,
         focused: false,
         toggleFocused: false,
+        accepts: accepting(p.id, p.kind),
         entries: p.entries,
       }
     })
@@ -948,6 +988,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     }
   }
 
+  const itemSubs = new Set<() => void>()
+  let movesKey = '{}'
   let cacheKey = ''
   let cache: LayoutView | null = null
   let publishedKey: string | null = null
@@ -1035,6 +1077,11 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       checkInsets(view)
     }
     notifyMenu()
+    const moves = JSON.stringify(overrides)
+    if (moves !== movesKey) {
+      movesKey = moves
+      for (const fn of [...itemSubs]) safe(() => fn(), undefined)
+    }
   }
 
   // ---- triggers ----
@@ -1081,6 +1128,25 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         : commands.run(def.setting ?? id, src)
     }
     return false
+  }
+
+  /**
+   * A tap nothing took, on an item with no built-in behaviour: its `command` (or the choice or setting it names) runs with
+   * its `args`, as the same entry does in a menu.
+   */
+  const runOwn = (id: string, zone: string, input: EmitInput): boolean => {
+    const def = spec.items[id]
+    if (def.type === 'menu' || def.input !== undefined) return false
+    const named = def.command !== undefined || (def.type === 'toggle' && (def.choice !== undefined || def.setting !== undefined))
+    // a toggle that follows a registered setting was handled by `builtin`: not twice
+    if (!named || (def.type === 'toggle' && settingOn(id, def) !== undefined)) return false
+    const { command, args } = entryAct(id, def)
+    if (command === id || running.has(id)) return false
+    const run: Record<string, unknown> = { ...args, target: null, source: input.source ?? 'layout', item: id, zone, mode }
+    if (input.at) run.at = input.at
+    if (input.actor !== undefined) run.actor = input.actor
+    running.add(id)
+    try { return commands.run(command, run) } finally { running.delete(id) }
   }
 
   const handlerMatches = (h: HandlerReg, e: LayoutEvent, st: Record<string, unknown>): boolean => {
@@ -1228,7 +1294,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         }
       }
     }
-    return gesture === 'tap' ? builtin(item, found.zone, { ...input, source }) : false
+    if (gesture !== 'tap') return false
+    const own = { ...input, source }
+    return builtin(item, found.zone, own) || runOwn(item, found.zone, own)
   }
 
   // ---- commands ----
@@ -1281,13 +1349,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   // The built-in behaviour of every item, as a command named like it: a key bound to the item, or `os.run('views')`,
   // takes the same road as a tap. It yields to any command of the same name, made before or after, and comes back
   // when that command is removed.
-  const placed = placedIds(spec)
-  for (const id of Object.keys(spec.items)) {
+  const fallbacks = new Set<string>()
+  const addFallback = (id: string) => {
+    if (fallbacks.has(id)) return
+    fallbacks.add(id)
     const type = spec.items[id].type
-    if (type === 'header' || type === 'note' || (type === 'menu' && !placed.has(id))) continue   // a header, a note or a mere submenu is no command
     const label = text(spec.items[id].label) ?? id
     unregister.push(commands.command(id, (e) => {
-      // from `emit`: the handlers and the bindings have been asked already
+      // from `emit`: the handlers and the bindings have been asked already (`emitItem` runs the item's own command)
       if (e.args.item === id && typeof e.args.zone === 'string') {
         const anchor = rectOf(e.args.anchor)
         return builtin(id, e.args.zone, { source: e.source, at: e.at, native: e.native, ...(anchor ? { anchor } : {}) })
@@ -1299,6 +1368,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (e.actor !== undefined) input.actor = e.actor
       return emitItem(id, 'tap', input, false)
     }, { label, priority: FALLBACK_PRIORITY, fallback: true }))
+  }
+  const placed = placedIds(spec)
+  for (const id of Object.keys(spec.items)) {
+    const type = spec.items[id].type
+    if (type === 'header' || type === 'note' || (type === 'menu' && !placed.has(id))) continue   // a header, a note or a mere submenu is no command
+    addFallback(id)
+  }
+  /** A menu the spec places nowhere gets its command once the user puts it in a zone (its key and `os.run` need it). */
+  const followPlaced = () => {
+    for (const zones of Object.values(overrides)) {
+      for (const id of Object.values(zones).flatMap((l) => idsOf(l))) {
+        const def = spec.items[id]
+        if (def.type === 'menu' && def.inline !== true) addFallback(id)
+      }
+    }
   }
 
   // ---- context menus ----
@@ -1845,17 +1929,19 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   // ---- state: snapshot, restore, moves ----
 
-  const cleanRefs = (v: unknown, seen: Set<string>): ItemRef[] => {
+  const cleanRefs = (v: unknown, buttons: Set<string>, windows: Set<string>, inWindow: boolean): ItemRef[] => {
     if (!Array.isArray(v)) return []
     const out: ItemRef[] = []
+    const known = (id: string) => Object.prototype.hasOwnProperty.call(spec.items, id)
+    const seenBy = (id: string) => (inWindow && spec.items[id].type === 'panel' ? windows : buttons)
     for (const r of v) {
       if (r === SEPARATOR) out.push(r)
       else if (typeof r === 'string') {
-        if (spec.items[r] && !seen.has(r)) { seen.add(r); out.push(r) }
+        if (known(r) && !seenBy(r).has(r)) { seenBy(r).add(r); out.push(r) }
       } else if (Array.isArray(r)) {
         const g: string[] = []
         for (const id of r) {
-          if (typeof id === 'string' && id !== SEPARATOR && spec.items[id] && !seen.has(id)) { seen.add(id); g.push(id) }
+          if (typeof id === 'string' && id !== SEPARATOR && known(id) && !seenBy(id).has(id)) { seenBy(id).add(id); g.push(id) }
         }
         if (g.length > 0) out.push(g)
       }
@@ -1867,8 +1953,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return base === '*' || Object.prototype.hasOwnProperty.call(spec.modes, base)
   }
 
-  const dropIfBase = (key: string) => {
-    const o = overrides[key]
+  const dropIfBase = (key: string, from: LayoutSnapshot['overrides'] = overrides) => {
+    const o = from[key]
     if (!o) return
     const [m, n] = key.endsWith(NARROW_SUFFIX) ? [key.slice(0, -NARROW_SUFFIX.length), true] : [key, false]
     const mm = m === '*' ? null : m
@@ -1876,7 +1962,57 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const base = zoneItemsOf(spec, z, mm, n)
       if (base === null || !sameRefs(o[z], base)) return
     }
-    delete overrides[key]
+    delete from[key]
+  }
+
+  /** The moves a stored or given value holds: known modes, zones and items, each item once (a panel: a button and a window). */
+  const cleanOverrides = (value: Record<string, unknown>): LayoutSnapshot['overrides'] => {
+    const out: LayoutSnapshot['overrides'] = {}
+    for (const k of Object.keys(value)) {
+      const raw = value[k]
+      if (!overrideKeyOk(k) || !isRecord(raw)) continue
+      const buttons = new Set<string>(), windows = new Set<string>()
+      const zones: Record<string, ItemRef[]> = {}
+      for (const z of Object.keys(raw)) {
+        if (!Object.prototype.hasOwnProperty.call(spec.zones, z)) continue
+        const inWindow = WINDOW_KINDS.includes(zoneKindOf(spec, z, k.endsWith(NARROW_SUFFIX)))
+        zones[z] = cleanRefs(raw[z], buttons, windows, inWindow)
+      }
+      if (Object.keys(zones).length > 0) out[k] = zones
+    }
+    return out
+  }
+  const cloneOverrides = (from: LayoutSnapshot['overrides']): LayoutSnapshot['overrides'] => {
+    const out: LayoutSnapshot['overrides'] = {}
+    for (const k of Object.keys(from)) {
+      out[k] = {}
+      for (const z of Object.keys(from[k])) out[k][z] = cloneRefs(from[k][z])
+    }
+    return out
+  }
+  const cleanItems = (value: unknown): LayoutSnapshot['overrides'] => {
+    if (!isRecord(value)) return {}
+    const out = cleanOverrides(value)
+    for (const k of Object.keys(out)) dropIfBase(k, out)
+    return out
+  }
+  const replaceOverrides = (next: LayoutSnapshot['overrides']) => {
+    for (const k of Object.keys(overrides)) delete overrides[k]
+    Object.assign(overrides, next)
+    followPlaced()
+  }
+
+  const inWindowZone = (zone: string) => WINDOW_KINDS.includes(zoneKindOf(spec, zone, narrow))
+  /** May an item of this definition be put in a zone by itself at all? */
+  const placeable = (def: ItemSpec) =>
+    def.type !== 'header' && def.type !== 'note' && !(def.type === 'menu' && def.inline === true) && def.input === undefined
+  /** Writes the lists of this mode and width (hidden zones have none). */
+  const writeLists = (lists: Record<string, ItemRef[] | null>) => {
+    const next: Record<string, ItemRef[]> = {}
+    for (const z of zoneIds) { const l = lists[z]; if (l) next[z] = l }
+    const key = ctxKey()
+    overrides[key] = next
+    dropIfBase(key)
   }
 
   const api: LayoutCore = {
@@ -2094,12 +2230,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
     snapshot() {
       viewOf()   // drops the tools that are not shown
-      const o: Record<string, Record<string, ItemRef[]>> = {}
-      for (const k of Object.keys(overrides)) {
-        o[k] = {}
-        for (const z of Object.keys(overrides[k])) o[k][z] = cloneRefs(overrides[k][z])
-      }
-      return { v: 1, mode, collapsed: { ...collapsed }, tools: { ...tools }, detents: { ...detentAt }, overrides: o }
+      return { v: 1, mode, collapsed: { ...collapsed }, tools: { ...tools }, detents: { ...detentAt }, overrides: cloneOverrides(overrides) }
     },
     restore(s) {
       if (destroyed || !isRecord(s)) return
@@ -2123,17 +2254,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
           if (stops && typeof at === 'number' && Number.isInteger(at) && at >= 0 && at < stops.length) detentAt[z] = at
         }
       }
-      if (isRecord(s.overrides)) {
-        for (const k of Object.keys(overrides)) delete overrides[k]
-        for (const k of Object.keys(s.overrides)) {
-          const raw = s.overrides[k]
-          if (!overrideKeyOk(k) || !isRecord(raw)) continue
-          const seen = new Set<string>()
-          const zones: Record<string, ItemRef[]> = {}
-          for (const z of Object.keys(raw)) if (spec.zones[z]) zones[z] = cleanRefs(raw[z], seen)
-          if (Object.keys(zones).length > 0) overrides[k] = zones
-        }
-      }
+      if (isRecord(s.overrides)) replaceOverrides(cleanOverrides(s.overrides))
       notify()
     },
     moveItem(item, zone, index) {
@@ -2142,8 +2263,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const target = lists[zone]
       if (!target) return false
       if (!Object.values(lists).some((l) => l !== null && idsOf(l).includes(item))) return false
-      // a menu bar takes menu items only, and an item without an icon stays in one
-      if (!drawable(item, zoneKindOf(spec, zone, narrow))) return false
+      // a menu bar takes menu items only, and an item without an icon stays in one or in a zone that accepts items
+      if (!drawable(item, zone)) return false
       const next: Record<string, ItemRef[]> = {}
       const gone = new Set([item])
       // A panel item can be a button and a window: moving one placement leaves the other (a window stays a window).
@@ -2190,8 +2311,78 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       return true
     },
 
+    addItem(item, zone, index) {
+      if (destroyed || !Object.prototype.hasOwnProperty.call(spec.items, item) || !Object.prototype.hasOwnProperty.call(spec.zones, zone)) return false
+      if (index !== undefined && !finite(index)) return false
+      const def = spec.items[item]
+      const lists = currentLists()
+      const target = lists[zone]
+      if (!target || !placeable(def) || !drawable(item, zone)) return false
+      const toWindow = inWindowZone(zone)
+      if (toWindow && def.type !== 'panel') return false
+      // a panel item has two placements, its button and its window
+      const held = zoneIds.some((z) => (def.type !== 'panel' || inWindowZone(z) === toWindow) && idsOf(lists[z] ?? []).includes(item))
+      if (held) return false
+      const next = cloneRefs(target)
+      next.splice(index === undefined ? next.length : Math.min(Math.max(Math.trunc(index), 0), next.length), 0, item)
+      lists[zone] = next
+      writeLists(lists)
+      followPlaced()
+      notify()
+      return true
+    },
+    removeItem(item, zone) {
+      if (destroyed || !Object.prototype.hasOwnProperty.call(spec.items, item)) return false
+      if (zone !== undefined && !Object.prototype.hasOwnProperty.call(spec.zones, zone)) return false
+      const lists = currentLists()
+      const from = (zone === undefined ? zoneIds.filter((z) => !inWindowZone(z)) : [zone])
+        .filter((z) => idsOf(lists[z] ?? []).includes(item))
+      if (from.length === 0) return false
+      for (const z of from) lists[z] = without(lists[z] as ItemRef[], new Set([item]))
+      writeLists(lists)
+      disarm(item)
+      // its menu goes with the button it was opened from
+      if (menuState?.item === item && (menuState.zone === null || from.includes(menuState.zone))) closeMenu()
+      notify()
+      return true
+    },
+    zoneOf(item) {
+      const buttons = zoneIds.filter((z) => !inWindowZone(z))
+      const holds = (l: ItemRef[] | undefined) => !!l && idsOf(l).includes(item)
+      const shown = buttons.find((z) => holds(refsOf(z) ?? undefined))
+      if (shown !== undefined) return shown
+      // a zone this mode or width hides still has its list
+      return buttons.find((z) => {
+        if (refsOf(z) !== null) return false
+        const def = spec.zones[z]
+        return holds(overrides[ctxKey()]?.[z] ?? (narrow && def.narrow && def.narrow.items ? def.narrow.items : def.items))
+      }) ?? null
+    },
+    canPlace(item, zone) {
+      if (destroyed || !Object.prototype.hasOwnProperty.call(spec.items, item) || !Object.prototype.hasOwnProperty.call(spec.zones, zone)) return false
+      const def = spec.items[item]
+      const refs = refsOf(zone)
+      if (refs === null || !accepting(zone, zoneKindOf(spec, zone, narrow)) || !placeable(def) || !drawable(item, zone)) return false
+      const accepts = spec.zones[zone].accepts
+      // what the zone holds already may be reordered, whatever its type
+      return accepts === true || idsOf(refs).includes(item) || (accepts as string[]).includes(def.type)
+    },
+    items: () => cloneOverrides(overrides),
+    cleanItems,
+    setItems(value) {
+      if (destroyed || !isRecord(value)) return
+      replaceOverrides(cleanItems(value))
+      notify()
+    },
+    subscribeItems(fn) {
+      itemSubs.add(fn)
+      return () => { itemSubs.delete(fn) }
+    },
+    label: (label) => text(label, fullState()) ?? '',
+
     destroy() {
       if (destroyed) return
+      itemSubs.clear()
       for (const [key, s] of [...dragStreams]) cancelDrag(key.slice(0, key.indexOf('\u0000')), key, s)
       menuState = null
       destroyed = true

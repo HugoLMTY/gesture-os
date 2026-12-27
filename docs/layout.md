@@ -666,6 +666,11 @@ or `setting` it names, else the item id), with the same `args` (`{ to: option }`
 plus `target: null` and `source`. The command named like the item does the same when you run it yourself, and returns
 false while the option cannot be reached.
 
+An item in a zone does the same when a tap on it (or its key) is taken by nobody: no handler, no binding, no command of
+yours named like it, and no built-in behaviour (a tool, a panel, a menu, a toggle that follows a registered setting).
+Its `command` runs with its `args`, plus `target: null`, `source`, `item`, `zone` and `mode`, and `emit` returns what the
+command returns. An item with `input` does nothing there: it needs a value.
+
 What is never bound: an entry with `confirm` or `input` (a key cannot take the second step), the entries of a
 `provider`, and the context menus declared in `menus`, whose keys are shown and never bound, because their entries
 speak about a target that a key press does not have.
@@ -1224,7 +1229,102 @@ layout.resetItems('bottom')                        // one zone back to the spec;
 ```
 <!-- /example -->
 
-Moves are kept per mode and per narrow. `moveItem`'s index counts the zone's entries without the item. `restore()` ignores unknown zones, items and modes.
+Moves are kept per mode and per narrow. `restore()` ignores unknown zones, items and modes.
+
+**Moving, adding, removing.** An item is in a zone or it is not, and these write the same moves, which `snapshot()`
+carries. All of them act in the current mode and width.
+
+- `layout.moveItem(item, zone, index)` moves an item that is already in a zone. `index` counts the zone's entries
+  (separators and groups count) without the item itself.
+- `layout.addItem(item, zone, index?)` places an item that is in no button zone: typically an option that lives in
+  menus, or a `menu` item, drawn there as a [menu button](#menus-opened-from-a-zone). Without `index`, at the end. It is
+  false, and nothing changes, when the item or the zone is unknown, the zone is hidden, the item is already in a zone
+  (use `moveItem`), the zone cannot draw it, or the item is a `header`, a `note`, an `inline` menu or has an `input`.
+  A `panels` or `sheet` zone takes `panel` items only, and a panel's button and its window are two placements.
+- `layout.removeItem(item, zone?)` takes it out of `zone`, or out of the button zone that holds it. Any item may go, one
+  the spec had put there too. An emptied group goes with it, an active tool is no longer active, and a menu opened from
+  that button closes.
+- `layout.zoneOf(item)` is the button zone that holds it, or null: what a "Pin" / "Unpin" entry reads. A zone this mode
+  or width hides still answers when no shown one holds the item.
+- `layout.resetItems(zone?)` puts back what the spec says. An added item had no place there, so it leaves.
+- `layout.items()` is the moves alone (`snapshot().overrides`), `layout.setItems(moves)` replaces them, cleaned as
+  `restore()` cleans them, and touches nothing else. `layout.cleanItems(moves)` cleans without applying, and
+  `layout.subscribeItems(fn)` is told of every change of the moves, even one that shows nothing now.
+
+**Zones the user fills.** `"accepts": true` on a `dock`, `rail`, `strip` or `launcher` says the user may put items into
+it: any item it can draw, or with a list (`["action", "toggle"]`) those types only. An empty list of items is fine:
+`"items": []`. Such a zone is, like any empty zone, `visible: false` with `entries: []`; what an empty band looks like,
+and when to show it (during a drag, say), is the renderer's.
+
+- `layout.canPlace(item, zone)` is what a renderer asks during a drag: the zone is not hidden in this mode and width,
+  `accepts` the item's type (an item it holds already can always be reordered), can draw it, and the item is not a
+  `header`, a `note`, an `inline` menu or one with an `input`. A strip with no active tool still answers true.
+- `addItem`, `moveItem` and `removeItem` are your application's and are not limited by `accepts`.
+- **Icons.** An item without an icon may be placed in a zone that accepts items. Its `ItemView.icon` is `''`: draw its
+  `short` name, else its `label`. Any other zone refuses it (a menu bar draws menu items by name). An item written in a
+  zone of the JSON still needs its icon.
+- **A tile keeps its place.** In an accepting zone, an item that is not in the zone's own list of the spec (the user put
+  it there) stays while its `show` does not hold: `enabled: false`, not active, no badge, skipped by the navigation,
+  emitting nothing. Elsewhere, and for the zone's own items, `show` removes it.
+- **Conditions.** A zone has no target: `target` reads empty in the conditions of its items, so an option whose `show`
+  or `when` reads `target`, `target.id` or `target.<key>` is judged as for its key. A `target` key of your own state,
+  if you have one, is read as before.
+- **A tap** on an item of any zone that nothing else takes runs its `command` with its `args`, as the same entry does in
+  a menu (see [Commands, keys, navigation](#commands-keys-navigation)).
+
+Out of scope: the entries of a `provider` are not items of the spec and cannot be placed; nothing draws drop places or
+drags items (the [drag stream](#the-drag-stream) is unchanged); and no item says whether it may be pinned: offer what
+you want, `canPlace` only looks at the zone and the type.
+
+### Named arrangements
+
+`createArrangements(layout, options?)` keeps several arrangements under names: where the user's items are (`layout.items()`,
+every mode and width), not the mode, the folded zones or the tools. It stores nothing and has no clock.
+
+<!-- example: layout/arrangements -->
+```ts
+const KEY = 'app.arrangements.v1'
+
+const read = (): unknown => {
+  try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { return null }
+}
+const arrangements = createArrangements(layout, { initial: read() })
+arrangements.subscribe(() => localStorage.setItem(KEY, JSON.stringify(arrangements.toJSON())))
+
+const work = arrangements.save('Work')                 // what is on screen now
+layout.addItem('export', 'right')                      // the user pins one more thing: "Work" has changed
+if (arrangements.state().active?.changed) arrangements.update(work)
+
+arrangements.choose('preset:sculpt')                   // one written in the layout; unsaved moves are set aside
+arrangements.choose(null)                              // and come back
+
+const removed = arrangements.remove(work)
+if (removed) arrangements.insert(removed.arrangement, removed.index)   // undo
+```
+<!-- /example -->
+
+The layout may bring starting arrangements, listed first, with `preset: true` and the id `preset:<key>`, which cannot be
+updated, renamed or removed. Each names the items of some button zones; the others keep theirs, minus those. It applies
+to the default context (no mode, wide): choosing it drops the moves of the other modes.
+
+```json
+"arrangements": {
+  "sculpt": { "label": { "en": "Sculpt", "fr": "Sculpture" }, "zones": { "left": ["brush", "smooth"], "bottom": ["undo", "redo"] } }
+}
+```
+
+| `Arrangements` | |
+| --- | --- |
+| `state()` | `{ list, current, draft, active }`. `current`: the last one chosen or saved. `active`: `{ id, name, changed }` of the current one, else of the first that equals the screen, else null |
+| `subscribe(fn)` | called after each change of the state, from here or from the layout |
+| `save(name?)` | what is on screen, under a new id (returned). A taken name gets a number (`"Work 2"`); without a name, `nameOf(n)` (`"Arrangement 1"`) |
+| `update(id)`, `rename(id, name)` | overwrite it with the screen; rename it |
+| `remove(id)`, `insert(arrangement, index)` | `remove` returns `{ arrangement, index }` (the index among the saved ones), for `insert` to undo |
+| `choose(id)` | applies it. Moves that are on screen and saved nowhere become the `draft`; `choose(null)` brings the draft back |
+| `toJSON()` | `{ v: 1, list, current, draft }` with the saved ones: persist it and give it back as `options.initial`, which is read leniently |
+| `destroy()` | stops following the layout |
+
+In Vue, `useArrangements(arrangements)` is the state as a ref.
 
 ### The drag stream
 
@@ -1542,8 +1642,8 @@ The spec, state, commands and icons stay yours, and:
 
 ### The format
 
-`version: 1`, `narrow` (px, default 600), `zones`, `items`, `modes` (`{ "<mode>": { "<zone>": [refs] | null } }`) and
-[`menus`](#context-menus). A ref is an item id, `"|"` (separator) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
+`version: 1`, `narrow` (px, default 600), `zones`, `items`, `modes` (`{ "<mode>": { "<zone>": [refs] | null } }`),
+[`menus`](#context-menus) and [`arrangements`](#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
 `[A-Za-z][A-Za-z0-9_.-]*` and cannot be `layout`, `menu` or a reserved origin (`mouse`, `touch`, `key`, `hand`…).
 
 #### Zones
@@ -1562,6 +1662,7 @@ The spec, state, commands and icons stay yours, and:
 |---|---|
 | `kind` | one of the kinds above |
 | `items` | the items, `"\|"` and groups |
+| `accepts` | `true` or a list of item types (a dock, rail, strip or launcher): the user may put items in (see [Saving the user's arrangement](#saving-the-users-arrangement)) |
 | `label` | text: a string, or `{ <lang>: string }` |
 | `side` | `top`, `bottom`, `left`, `right`; the defaults are in the table above |
 | `collapsible`, `collapsed` | a collapse toggle (on by default for a `launcher`) and the initial state |
@@ -1627,6 +1728,7 @@ you can compare by identity. `LayoutView` is `{ mode, narrow, lang, navigating, 
 | `focused`, `toggleFocused` | the navigation focus |
 | `modified`, `badge` | a shown item is modified (or the zone's condition); the items' badges added up, a text badge counting 1 |
 | `detents`, `detentMax`, `detent` | sheets |
+| `accepts` | the user may put items into it here |
 | `entries` | `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`; separators never lead, trail or double |
 
 | `ItemView` | |
@@ -1717,6 +1819,9 @@ returns its unsubscribe.
 | `insets()`, `subscribeInsets(fn)` | |
 | `focusStart(zone?)`, `next()`, `prev()`, `nextZone()`, `prevZone()`, `activate(input?)`, `exit()` | navigation |
 | `snapshot()`, `restore(snapshot)`, `moveItem(item, zone, index)`, `resetItems(zone?)` | the user's arrangement |
+| `addItem(item, zone, index?)`, `removeItem(item, zone?)`, `zoneOf(item)`, `canPlace(item, zone)` | pins and zones the user fills (see [Saving the user's arrangement](#saving-the-users-arrangement)) |
+| `items()`, `setItems(moves)`, `cleanItems(moves)`, `subscribeItems(fn)` | the moves alone, for [named arrangements](#named-arrangements) |
+| `label(label)` | a label of the layout in its language, `{key}` filled from the state |
 | `destroy()` | |
 
 ### Layout (DOM) adds
@@ -1740,6 +1845,7 @@ returns its unsubscribe.
 | `useLayoutZone(zone, elRef)`, `useLayoutItem(item, elRef, zone?)` | register an element while it exists |
 | `useLayoutObstacle(id, elRef, options?)` | an obstacle while mounted |
 | `useLayoutMenu()` | `{ layout, menu }`, null while closed |
+| `useArrangements(arrangements)` | the state of [named arrangements](#named-arrangements) as a ref |
 | `useLayoutPlace(zone)` | `{ el, out, can, grab(e), home() }`; inert without `place` |
 | `layoutKey` | the injection key |
 
@@ -1807,6 +1913,7 @@ The full list is at <https://gesture-os.com/docs/#/layout>.
 - Nothing is drawn, no icon loaded, no CSS shipped; sheets are sized and dragged by the renderer.
 - **The default menu target** is the `[data-gos-target]` under the pointer, inside the element the event reached, so a view wired with `attach()` works. Draw the menu outside the attached element: inside it, pointer capture takes the click from its buttons.
 - Your state is not watched (`refresh()`); commands toggles, choices and linked panels are.
+- A `provider`'s entries are not items of the spec: they cannot be placed in a zone.
 - `key` clashes are only reported for items placed in zones, and for the options a key can reach in the menus of a `menu` item placed in a zone.
 - `snapshot()` holds no app state and not where a zone is (`out`).
 

@@ -19,6 +19,12 @@ export default {
       guide: 'layout.md#minimal',
     },
     {
+      title: { en: 'Named arrangements', fr: 'Rangements nommés' },
+      names: ['createArrangements'],
+      types: ['Arrangement', 'Arrangements', 'ArrangementsState', 'ArrangementsOptions', 'ArrangementPreset'],
+      guide: 'layout.md#named-arrangements',
+    },
+    {
       title: { en: 'Context menus', fr: 'Menus contextuels' },
       guide: 'layout.md#context-menus',
       names: ['targetOfEvent', 'formatKey'],
@@ -38,7 +44,7 @@ export default {
     },
     {
       title: { en: 'Allowed values and defaults', fr: 'Valeurs permises et valeurs par défaut' },
-      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS'],
+      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS', 'ACCEPT_KINDS'],
       guide: 'layout.md#spec-helpers-and-constants',
       types: ['ZonePlace'],
     },

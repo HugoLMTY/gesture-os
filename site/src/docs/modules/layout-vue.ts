@@ -14,7 +14,7 @@ export default {
   example: { file: 'layout/vue' },
   featured: ['provideLayout', 'useLayout', 'useLayoutItem', 'useLayoutZone', 'watchLayoutState', 'useLayoutObstacle'],
   groups: [
-    { title: { en: 'The layout and its state', fr: 'Le layout et son état' }, names: ['provideLayout', 'useLayout', 'watchLayoutState', 'layoutKey', 'useLayoutMenu'], types: ['UseLayout'], guide: 'layout.md#vue' },
+    { title: { en: 'The layout and its state', fr: 'Le layout et son état' }, names: ['provideLayout', 'useLayout', 'watchLayoutState', 'layoutKey', 'useLayoutMenu', 'useArrangements'], types: ['UseLayout'], guide: 'layout.md#vue' },
     { title: { en: 'Registering elements', fr: 'Enregistrer les éléments' }, names: ['useLayoutZone', 'useLayoutItem', 'useLayoutObstacle', 'useLayoutPlace'], types: ['UseLayoutPlace'], guide: 'layout.md#vue' },
   ],
   notes: {

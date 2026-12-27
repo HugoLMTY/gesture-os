@@ -13,6 +13,7 @@
 
     <div class="s-header__tools">
       <template v-if="wide">
+        <a class="s-link" href="#/sandbox" :aria-current="route.view === 'sandbox' ? 'page' : undefined">{{ t.sandbox }}</a>
         <a class="s-link" href="../">{{ t.site }}</a>
         <a class="s-link" href="../community/">{{ t.community }}</a>
       </template>
@@ -52,6 +53,7 @@
         :symbol="route.symbol"
       />
       <HomeView v-else-if="route.view === 'home'" />
+      <SandboxView v-else-if="route.view === 'sandbox'" />
       <MissingView v-else />
     </main>
     <aside v-if="wide" ref="aside" class="s-aside">
@@ -68,7 +70,8 @@
           <X :size="20" aria-hidden="true" />
         </button>
       </div>
-      <div class="s-drawer__links">
+      <div class="s-drawer__links" @click="onListClick">
+        <a class="s-btn" href="#/sandbox" :aria-current="route.view === 'sandbox' ? 'page' : undefined">{{ t.sandbox }}</a>
         <a class="s-btn" href="../">{{ t.site }}</a>
         <a class="s-btn" href="../community/">{{ t.community }}</a>
         <a class="s-btn" :href="REPOSITORY" target="_blank" rel="noopener">GitHub<ExternalLink :size="15" aria-hidden="true" /></a>
@@ -93,6 +96,7 @@ import { route } from './route'
 import HomeView from './views/HomeView.vue'
 import MissingView from './views/MissingView.vue'
 import ModuleView from './views/ModuleView.vue'
+import SandboxView from './views/SandboxView.vue'
 import SymbolView from './views/SymbolView.vue'
 
 const LOCALES = ['fr', 'en'] as const
@@ -147,6 +151,7 @@ const title = computed(() => {
   const at = route.value
   if (at.view === 'symbol') return `${at.symbol.name} · GestureOS`
   if (at.view === 'module') return `${at.module.path} · GestureOS`
+  if (at.view === 'sandbox') return `${t.value.sandbox} · GestureOS`
   if (at.view === 'missing') return `${t.value.notFound} · GestureOS`
   return `${t.value.title} · GestureOS`
 })

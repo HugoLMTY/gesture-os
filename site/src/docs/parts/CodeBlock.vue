@@ -10,7 +10,8 @@ import { computed } from 'vue'
 import { highlight, type Linker } from '../highlight'
 import CopyButton from './CopyButton.vue'
 
-const props = defineProps<{ code: string; link?: Linker }>()
+/** `plain`: no colours, for what is not code. */
+const props = defineProps<{ code: string; link?: Linker; plain?: boolean }>()
 // highlight() escapes everything it returns.
-const html = computed(() => highlight(props.code, props.link))
+const html = computed(() => highlight(props.code, props.link, !props.plain))
 </script>

@@ -7,12 +7,16 @@ export type Route =
   /** `example`: the card the address leads to (`#/grid/~grid-tray`). */
   | { view: 'module'; module: Module; example?: string }
   | { view: 'symbol'; module: Module; symbol: ApiSymbol }
+  /** `selection`: what the address ticks (`presence+handoff~mastok`), '' for none. */
+  | { view: 'sandbox'; selection: string }
   | { view: 'missing' }
 
 export function parse(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
   if (!path) return { view: 'home' }
   const [id, name, rest] = path.split('/')
+  // Before the modules: no entry is called that.
+  if (id === 'sandbox') return rest === undefined ? { view: 'sandbox', selection: decodeSafe(name ?? '') } : { view: 'missing' }
   const module = moduleById.get(id!)
   if (!module || rest !== undefined) return { view: 'missing' }
   if (!name) return { view: 'module', module }
@@ -31,6 +35,7 @@ export function parse(hash: string): Route {
 export function pathOf(at: Route): string | null | undefined {
   if (at.view === 'symbol') return hrefOf(at.module, at.symbol).slice(2)
   if (at.view === 'module') return moduleHref(at.module).slice(2)
+  if (at.view === 'sandbox') return at.selection ? `sandbox/${at.selection}` : 'sandbox'
   return at.view === 'home' ? null : undefined
 }
 

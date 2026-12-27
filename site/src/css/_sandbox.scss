@@ -1,0 +1,344 @@
+// The sandbox (#/sandbox): the choices at the left, the project at the right. Nothing moves when a brick is ticked: the
+// choices keep a line for what may be said later, and the project panel has a fixed height for its files.
+
+.s-sandbox {
+  container: sandbox / inline-size;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.s-sandbox__head h1 {
+  margin: 0;
+  max-width: 24ch;
+  font: 650 clamp(28px, 6vw, 40px) / 1.2 var(--s-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.s-sandbox__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 12px;
+}
+
+.s-sandbox-choices {
+  min-width: 0;
+}
+@container sandbox (min-width: 800px) {
+  .s-sandbox__columns {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  }
+  // Its own scroll when the bricks are taller than the window, else the last ones could not be reached while it sticks.
+  .s-sandbox-choices {
+    position: sticky;
+    top: calc(var(--s-header) + 16px);
+    max-height: calc(100dvh - var(--s-header) - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    // Room for the focus rings the scroll box would cut.
+    margin: -4px;
+    padding: 4px;
+  }
+}
+
+.s-sandbox-set {
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+
+  legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font: 650 16px/1.3 var(--s-title);
+  }
+  .s-variant {
+    margin: 0;
+  }
+  h3.s-label {
+    margin: 10px 0 4px;
+  }
+}
+
+.s-sandbox-bricks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--s-line);
+  border-radius: calc(var(--k-radius, 18px) * 2 / 3);
+  background: var(--card);
+}
+.s-sandbox-brick {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 10px 12px;
+
+  & + & {
+    border-top: 1px solid var(--s-line);
+  }
+  input {
+    position: relative;
+    z-index: 1;
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  label {
+    display: grid;
+    gap: 2px;
+    cursor: pointer;
+
+    // The whole row toggles.
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+    span {
+      color: var(--s-dim);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+  }
+  input:disabled,
+  input:disabled + label {
+    cursor: default;
+  }
+  input:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+}
+.s-sandbox-brick__more {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--s-target);
+  margin: 0 0 -8px;
+  color: var(--s-dim);
+  font-size: 13px;
+
+  // Above the row's own toggle.
+  a {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--s-target);
+  }
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.s-sandbox-link {
+  label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--primary);
+  }
+  &:disabled label {
+    color: var(--s-dim);
+    cursor: default;
+  }
+  p {
+    margin: 4px 0 0;
+    color: var(--s-dim);
+    font-size: 13px;
+  }
+  p.is-unused {
+    visibility: hidden;
+  }
+}
+
+.s-sandbox-project {
+  --s-sandbox-code: min(70vh, 640px);
+  container: project / inline-size;
+  min-width: 0;
+
+  h2 {
+    margin: 0;
+    font: 650 21px/1.3 var(--s-title);
+  }
+}
+.s-sandbox-project__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+
+  p {
+    margin: 0;
+  }
+}
+.s-sandbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.s-sandbox-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.s-sandbox-list {
+  display: flex;
+  gap: 4px;
+  height: 66px;
+  margin: 0;
+  padding: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--s-line);
+  list-style: none;
+
+  li {
+    flex: none;
+    display: flex;
+  }
+  button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: var(--s-target);
+    width: 100%;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--foreground);
+    font: 13px/1.35 var(--s-mono);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  button:hover {
+    background: var(--muted);
+  }
+  button:focus-visible {
+    outline-offset: -2px;
+  }
+  button[aria-pressed='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  small {
+    font: 500 11px/1.3 var(--s-sans);
+    opacity: 0.8;
+  }
+}
+.s-sandbox-code {
+  min-width: 0;
+  height: var(--s-sandbox-code);
+
+  .s-pre {
+    height: 100%;
+    align-items: stretch;
+    border-top: 0;
+  }
+  .s-pre pre {
+    max-height: none;
+  }
+  .s-pre .s-btn {
+    align-self: flex-start;
+  }
+}
+@container project (min-width: 620px) {
+  .s-sandbox-files {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .s-sandbox-list {
+    flex-direction: column;
+    height: var(--s-sandbox-code);
+    overflow: hidden auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--s-line);
+
+    button {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+.s-sandbox-file-enter-active,
+.s-sandbox-file-leave-active {
+  transition: opacity 0.18s ease;
+}
+.s-sandbox-file-enter-from,
+.s-sandbox-file-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-sandbox-file-enter-active,
+  .s-sandbox-file-leave-active {
+    transition: none;
+  }
+}
+
+// The ways in: the card under the home page's hero, the link of the list, the line of a module's page.
+.s-sandbox-entry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: var(--card);
+  text-decoration: none;
+
+  > svg {
+    flex: none;
+  }
+  > span {
+    display: grid;
+    flex: 1;
+  }
+  strong {
+    font: 650 16px/1.4 var(--s-title);
+  }
+  span span {
+    color: var(--s-dim);
+  }
+}
+.s-sandbox-entry:hover {
+  background: var(--muted);
+}
+.s-sandbox-start {
+  margin: 8px 0 0;
+}
+.s-list .s-list__sandbox {
+  gap: 8px;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.s-link[aria-current],
+.s-drawer__links a[aria-current] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}

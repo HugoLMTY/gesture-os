@@ -4,3 +4,5 @@ dist
 *.tgz
 gesture-os-*.tgz
 site/src/generated/
+site/.sandbox-check/
+site/.sandbox-run/

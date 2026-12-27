@@ -1,4 +1,6 @@
 // The reference's page, ported from mastok's site. base.scss has the plain controls, header tools and helpers.
+@use 'sandbox';
+
 body {
   --s-header: 57px;
   // Code colours, mixed from the theme so they follow it.

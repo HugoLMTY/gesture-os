@@ -66,10 +66,13 @@ export interface Layout extends LayoutCore {
    * runs in the zone, and when a `style` or `class` attribute changes in it, it is measured again every frame.
    */
   zone(el: HTMLElement, zoneId: string): () => void
-  /** Registers the element of an item: tap, hold and doubleTap on it are emitted, and drag when the item has `drag: true`. Returns cleanup. */
-  item(el: HTMLElement, itemId: string, zoneId?: string): () => void
   /** With an id instead of an element: the view of that item, as `LayoutCore.item`. */
   item(id: string): ItemView | null
+  /**
+   * Registers the element of an item: tap, hold and doubleTap on it are emitted, and drag when the item has `drag: true`. Returns cleanup.
+   * Declared last on purpose: `Parameters<Layout['item']>` and a test spy read the last overload, which stays the one they knew.
+   */
+  item(el: HTMLElement, itemId: string, zoneId?: string): () => void
   /**
    * Follows an element of the app that is not a zone (its own sheet, a band at the bottom) as an obstacle (`setObstacle`):
    * its box relative to the host is measured when it resizes, when its style or class changes, and every frame while a

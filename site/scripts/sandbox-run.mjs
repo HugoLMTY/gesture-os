@@ -74,6 +74,90 @@ const probes = {
     check(Math.round(back.x - moved.x) === 0 && Math.round(back.y - moved.y) === 0, 'gestures: Escape puts the box back')
   },
 
+  async panels([page]) {
+    const zone = page.locator('#panels')
+    const area = zone.locator('.panels-area')
+    const note = zone.locator('.zone-note')
+    await area.scrollIntoViewIfNeeded()
+    const panel = zone.locator(':is(.panels-window, .m-float)', { hasText: 'Inspector' })
+    const bar = panel.locator(':is(.panels-bar, .m-float__bar)')
+    await panel.waitFor({ state: 'visible' })
+    const inside = async () => {
+      const [a, p] = [await area.boundingBox(), await panel.boundingBox()]
+      return p.x >= a.x - 0.5 && p.y >= a.y - 0.5 && p.x + p.width <= a.x + a.width + 0.5 && p.y + p.height <= a.y + a.height + 0.5
+    }
+    // Grabbed by its title, left of the fold button.
+    const drag = async (dx, dy) => {
+      const b = await bar.boundingBox()
+      await page.mouse.move(b.x + 30, b.y + b.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(b.x + 30 + dx, b.y + b.height / 2 + dy, { steps: 12 })
+      await page.mouse.up()
+      await page.waitForTimeout(450)
+    }
+    const start = await panel.boundingBox()
+    await drag(-90, 70)
+    const moved = await panel.boundingBox()
+    check(Math.round(moved.x - start.x) === -90 && Math.round(moved.y - start.y) === 70, 'panels: a drag by the title bar moves the panel')
+    check((await note.textContent()) === 'Inspector moved.', 'panels: the note says so')
+
+    await drag(900, 0)
+    const a = await area.boundingBox()
+    let now = await panel.boundingBox()
+    check((await inside()) && Math.round(a.x + a.width - now.x - now.width) === 8, 'panels: pushed past the edge, it stays inside the area')
+
+    await drag(-60, 0)
+    await drag(48, 0)
+    now = await panel.boundingBox()
+    check(Math.round(a.x + a.width - now.x - now.width) === 8, 'panels: dropped near the edge, it snaps to it')
+    check((await note.textContent()).includes('snapped to the right'), 'panels: the note says it snapped')
+
+    const open = now.height
+    await panel.getByRole('button', { name: 'Collapse Inspector' }).click()
+    await page.waitForTimeout(450)
+    check((await panel.boundingBox()).height < open - 40, 'panels: the button folds it')
+    check((await note.textContent()) === 'Inspector folded.', 'panels: the note says it folded')
+
+    const kept = await panel.boundingBox()
+    await page.reload()
+    await area.scrollIntoViewIfNeeded()
+    await panel.getByRole('button', { name: 'Expand Inspector' }).waitFor()
+    await page.waitForTimeout(600)
+    const back = await panel.boundingBox()
+    check(Math.round(back.x - kept.x) === 0 && Math.round(back.height - kept.height) === 0, 'panels: a reload finds it where it was, folded')
+    await panel.getByRole('button', { name: 'Expand Inspector' }).click()
+    await page.waitForTimeout(450)
+  },
+
+  async grid([page]) {
+    const zone = page.locator('#grid')
+    const note = zone.locator('.zone-note')
+    const tile = (id) => zone.locator(`:is([data-gos-grid-tile="${id}"], [data-mhm-tile="${id}"])`)
+    await zone.locator('.grid-board').scrollIntoViewIfNeeded()
+    const boxes = async () => ({ clock: await tile('clock').boundingBox(), weather: await tile('weather').boundingBox() })
+    const start = await boxes()
+    const from = { x: start.weather.x + start.weather.width / 2, y: start.weather.y + start.weather.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + start.clock.x - start.weather.x, from.y, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(600)
+    const after = await boxes()
+    check(Math.abs(after.weather.x - start.clock.x) < 1, 'grid: the dragged tile takes the other one’s cell')
+    check(after.clock.y > start.clock.y + start.clock.height - 1, 'grid: the covered tile is pushed down')
+    check((await note.textContent()).startsWith('Weather moved to column 1, row 1; pushed Clock to row 3'), 'grid: the note says so')
+
+    const corner = tile('weather').locator(':is([data-gos-grid-resize], [data-mhm-resize])')
+    const c = await corner.boundingBox()
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(c.x + c.width / 2 + after.weather.width / 2, c.y + c.height / 2, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(600)
+    check((await tile('weather').boundingBox()).width > after.weather.width * 1.4, 'grid: the corner resizes the tile')
+    check((await note.textContent()).startsWith('Weather resized to 3 × 2'), 'grid: the note says the new size')
+  },
+
   async presence(pages) {
     if (pages.length < 2) return
     const [first, second] = pages

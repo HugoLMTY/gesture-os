@@ -10,7 +10,7 @@ export default {
   },
   needs: { en: 'vue ^3.5', fr: 'vue ^3.5' },
   guide: 'layout.md',
-  examples: ['layout/vue'],
+  examples: ['layout/vue', 'layout-arrange/vue'],
   example: { file: 'layout/vue' },
   featured: ['provideLayout', 'useLayout', 'useLayoutItem', 'useLayoutZone', 'watchLayoutState', 'useLayoutObstacle'],
   groups: [
@@ -18,6 +18,15 @@ export default {
     { title: { en: 'Registering elements', fr: 'Enregistrer les éléments' }, names: ['useLayoutZone', 'useLayoutItem', 'useLayoutObstacle', 'useLayoutPlace'], types: ['UseLayoutPlace'], guide: 'layout.md#vue' },
   ],
   notes: {
+    useArrangements: {
+      summary: {
+        en: 'The state of named arrangements as a ref, so that a menu listing them updates by itself. Your application creates the arrangements and keeps them.',
+        fr: 'L’état des rangements nommés sous forme de ref, pour qu’un menu qui les liste se mette à jour seul. C’est votre application qui les crée et les conserve.',
+      },
+      examples: [{ file: 'layout-arrange/vue' }],
+      related: ['createArrangements', 'ArrangementsState', 'useLayout'],
+      guide: 'layout-arrange.md#in-vue',
+    },
     provideLayout: {
       summary: {
         en: 'Gives a layout you created to this component and its children. You own it: it is not destroyed with the component.',

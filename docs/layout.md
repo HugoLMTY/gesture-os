@@ -807,7 +807,7 @@ onUnmounted(() => {
 - Conditions and labels read your state plus `target`, `target.id` and `target.<key>` from the target's `data` (`{target.name}`).
 - There is no default binding. Your own `menu` command wins. Shift + right click stays the browser's. A long press can yield to a tool: `{ "trigger": "touch:hold", "when": "!tool:lasso" }`.
 - `layout.menu.open({ at, target?, source?, native? })` returns false when nothing would show. With
-  `item` it opens the menu of a `menu` item instead: see [Menus opened from a zone](#menus-opened-from-a-zone).
+  `item` it opens the menu of a `menu` item instead: see [Menu bars and menu buttons](layout-menus.md).
 - A menu in `menus` may have an `icon` (a Lucide name), which you read back as `MenuView.icon`.
 - Placing, drawing and outside clicks are yours.
 
@@ -879,53 +879,9 @@ layout.menu.activate('tint', { value: '#3d6be5' })    // runs `paint`, the menu 
 ### Menus opened from a zone
 
 A `menu` item may also be listed in a zone, where it is drawn as a button that opens its own entries: a menu button in a
-dock or a rail, or a whole menu bar in a zone of `kind: "menubar"`. An `inline: true` menu cannot be placed in a zone.
-
-```json
-{
-  "version": 1,
-  "zones": {
-    "bar": { "kind": "menubar", "items": ["file", "view"] },
-    "side": { "kind": "rail", "items": ["add"] }
-  },
-  "items": {
-    "file": { "type": "menu", "label": "File", "items": ["save", "export"] },
-    "view": { "type": "menu", "label": "View", "items": ["grid"] },
-    "add": { "type": "menu", "icon": "plus", "label": "Add shape", "short": "Add", "items": ["cube", "ball"] },
-    "save": { "type": "action", "label": "Save", "key": "Mod+S" },
-    "export": { "type": "action", "label": "Export" },
-    "grid": { "type": "toggle", "label": "Grid", "key": "G" },
-    "cube": { "type": "action", "label": "Cube" },
-    "ball": { "type": "action", "label": "Ball" }
-  }
-}
-```
-
-- A **tap** on such an item (`emit(item, 'tap', …)`, which `createLayout` does for a registered element) goes to your
-  handlers and bindings first, like any tap. When nobody takes it, it opens the menu; a second tap on the item whose menu
-  is open closes it. `createLayout` passes the element's rectangle as `anchor`.
-- In the zone, the item has `expands: true`, and is `active` while its menu is open (an `active` condition of your own
-  wins). The layout view changes when the menu opens, is replaced and closes, so draw the zones from `subscribe`.
-- `layout.menu.open({ item, zone?, anchor?, at?, target?, source?, native? })` does the same from code. `at` defaults to
-  `{ 0, 0 }`, and the target is read as for a context menu. It returns false when the item's `show` or `when` does not
-  hold, or when no entry would be visible. An open menu closes by itself when that happens later.
-- `MenuView.item` is the item (null for a context menu), `zone` and `anchor` (client px, the rectangle to hang the menu
-  from) are what was given, and `icon` is the item's. `title` and `swatch` are null.
-- A renderer that closes the menu on an outside press must not count a press on an element of `view.item`: that press
-  would close the menu, and its tap would open it again.
-- Its `key`, when it has one, opens the menu and focuses the first entry. The keys of its options work without opening
-  it: see [Commands, keys, navigation](#commands-keys-navigation).
-
-**In a menu bar**, `menu.key` also moves between menus when the menu's item is in a zone shown as `menubar`.
-<kbd>→</kbd> on an entry that is not a closed side submenu, and <kbd>←</kbd> while no side submenu is open, close this
-menu and open the next or previous one of the bar, with its first entry focused. Menus that are hidden, disabled or
-empty are skipped, and the bar wraps around. The new view has no `anchor`, so take the rectangle from your own element of
-`view.item`. In a menu bar these two keys therefore do not unfold or fold an accordion (<kbd>Enter</kbd> still does), and
-a swatch row keeps them for its colours.
-
-A menu bar holds the ids of `menu` items and nothing else (no separator, no group), in its `items`, in its `narrow`
-items and in the list a mode gives it. An item placed only in menu bars needs no `icon`. The bar sits at the top by
-default, keeps floating panels away, counts in `insets()`, and the navigation walks it like a dock.
+dock or a rail, or a whole menu bar in a zone of `kind: "menubar"`. A second tap closes the menu, the keys of its options
+work without opening it, and <kbd>←</kbd> <kbd>→</kbd> walk the menus of a bar. The guide
+[Menu bars and menu buttons](layout-menus.md) shows how to draw them.
 
 ### Modes and narrow screens
 
@@ -959,7 +915,7 @@ layout.setMode(null)                        // back to the zones as written
 ```
 <!-- /example -->
 
-A zone shows the first of: the user's arrangement ([`moveItem`](#saving-the-users-arrangement)), the mode's list, `narrow.items` while narrow, `items`. `narrow: false` hides the zone.
+A zone shows the first of: the user's arrangement ([`moveItem`](layout-arrange.md#moving-adding-removing)), the mode's list, `narrow.items` while narrow, `items`. `narrow: false` hides the zone.
 
 An item is placed once per context (base or a mode, wide or narrow), except a `panel` item: once as a button and once as its window. Each placement has its own `ItemView`; `emit` uses the zone you give, else the first visible.
 
@@ -1207,124 +1163,17 @@ At most four, shares ascending, `"header"` first and `"content"` last. The chose
 
 ### Saving the user's arrangement
 
-Moves, folded zones, active tools, sheet stops and the mode are one JSON object.
-
-<!-- example: layout/save -->
-```ts
-const KEY = 'app.layout.v1'
-
-try {
-  const saved = localStorage.getItem(KEY)
-  if (saved) layout.restore(JSON.parse(saved))     // unknown ids are ignored
-} catch { /* unreadable: keep the layout as written */ }
-
-let last = ''
-layout.subscribe(() => {
-  const next = JSON.stringify(layout.snapshot())   // { v, mode, collapsed, tools, detents, overrides }
-  if (next !== last) localStorage.setItem(KEY, (last = next))
-})
-
-layout.moveItem('layers', 'bottom', 2)             // the user's own arrangement
-layout.resetItems('bottom')                        // one zone back to the spec; no argument: all
-```
-<!-- /example -->
-
-Moves are kept per mode and per narrow. `restore()` ignores unknown zones, items and modes.
-
-**Moving, adding, removing.** An item is in a zone or it is not, and these write the same moves, which `snapshot()`
-carries. All of them act in the current mode and width.
-
-- `layout.moveItem(item, zone, index)` moves an item that is already in a zone. `index` counts the zone's entries
-  (separators and groups count) without the item itself.
-- `layout.addItem(item, zone, index?)` places an item that is in no button zone: typically an option that lives in
-  menus, or a `menu` item, drawn there as a [menu button](#menus-opened-from-a-zone). Without `index`, at the end. It is
-  false, and nothing changes, when the item or the zone is unknown, the zone is hidden, the item is already in a zone
-  (use `moveItem`), the zone cannot draw it, or the item is a `header`, a `note`, an `inline` menu or has an `input`.
-  A `panels` or `sheet` zone takes `panel` items only, and a panel's button and its window are two placements.
-- `layout.removeItem(item, zone?)` takes it out of `zone`, or out of the button zone that holds it. Any item may go, one
-  the spec had put there too. An emptied group goes with it, an active tool is no longer active, and a menu opened from
-  that button closes.
-- `layout.zoneOf(item)` is the button zone that holds it, or null: what a "Pin" / "Unpin" entry reads. A zone this mode
-  or width hides still answers when no shown one holds the item.
-- `layout.resetItems(zone?)` puts back what the spec says. An added item had no place there, so it leaves.
-- `layout.items()` is the moves alone (`snapshot().overrides`), `layout.setItems(moves)` replaces them, cleaned as
-  `restore()` cleans them, and touches nothing else. `layout.cleanItems(moves)` cleans without applying, and
-  `layout.subscribeItems(fn)` is told of every change of the moves, even one that shows nothing now.
-
-**Zones the user fills.** `"accepts": true` on a `dock`, `rail`, `strip` or `launcher` says the user may put items into
-it: any item it can draw, or with a list (`["action", "toggle"]`) those types only. An empty list of items is fine:
-`"items": []`. Such a zone is, like any empty zone, `visible: false` with `entries: []`; what an empty band looks like,
-and when to show it (during a drag, say), is the renderer's.
-
-- `layout.canPlace(item, zone)` is what a renderer asks during a drag: the zone is not hidden in this mode and width,
-  `accepts` the item's type (an item it holds already can always be reordered), can draw it, and the item is not a
-  `header`, a `note`, an `inline` menu or one with an `input`. A strip with no active tool still answers true.
-- `addItem`, `moveItem` and `removeItem` are your application's and are not limited by `accepts`.
-- **Icons.** An item without an icon may be placed in a zone that accepts items. Its `ItemView.icon` is `''`: draw its
-  `short` name, else its `label`. Any other zone refuses it (a menu bar draws menu items by name). An item written in a
-  zone of the JSON still needs its icon.
-- **A tile keeps its place.** In an accepting zone, an item that is not in the zone's own list of the spec (the user put
-  it there) stays while its `show` does not hold: `enabled: false`, not active, no badge, skipped by the navigation,
-  emitting nothing. Elsewhere, and for the zone's own items, `show` removes it.
-- **Conditions.** A zone has no target: `target` reads empty in the conditions of its items, so an option whose `show`
-  or `when` reads `target`, `target.id` or `target.<key>` is judged as for its key. A `target` key of your own state,
-  if you have one, is read as before.
-- **A tap** on an item of any zone that nothing else takes runs its `command` with its `args`, as the same entry does in
-  a menu (see [Commands, keys, navigation](#commands-keys-navigation)).
-
-Out of scope: the entries of a `provider` are not items of the spec and cannot be placed; nothing draws drop places or
-drags items (the [drag stream](#the-drag-stream) is unchanged); and no item says whether it may be pinned: offer what
-you want, `canPlace` only looks at the zone and the type.
+The person using your app can move items, pin more of them into zones that say `"accepts": true`, and find their screen
+as they left it: `snapshot()` and `restore()` keep the moves, the folded zones, the tools, the sheet stops and the mode in
+one JSON object. The guide [Letting people arrange the layout](layout-arrange.md) covers
+[zones that accept](layout-arrange.md#zones-that-accept), `addItem`, `removeItem` and `canPlace`, and
+[what is kept](layout-arrange.md#keeping-it-for-next-time).
 
 ### Named arrangements
 
-`createArrangements(layout, options?)` keeps several arrangements under names: where the user's items are (`layout.items()`,
-every mode and width), not the mode, the folded zones or the tools. It stores nothing and has no clock.
-
-<!-- example: layout/arrangements -->
-```ts
-const KEY = 'app.arrangements.v1'
-
-const read = (): unknown => {
-  try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { return null }
-}
-const arrangements = createArrangements(layout, { initial: read() })
-arrangements.subscribe(() => localStorage.setItem(KEY, JSON.stringify(arrangements.toJSON())))
-
-const work = arrangements.save('Work')                 // what is on screen now
-layout.addItem('export', 'right')                      // the user pins one more thing: "Work" has changed
-if (arrangements.state().active?.changed) arrangements.update(work)
-
-arrangements.choose('preset:sculpt')                   // one written in the layout; unsaved moves are set aside
-arrangements.choose(null)                              // and come back
-
-const removed = arrangements.remove(work)
-if (removed) arrangements.insert(removed.arrangement, removed.index)   // undo
-```
-<!-- /example -->
-
-The layout may bring starting arrangements, listed first, with `preset: true` and the id `preset:<key>`, which cannot be
-updated, renamed or removed. Each names the items of some button zones; the others keep theirs, minus those. It applies
-to the default context (no mode, wide): choosing it drops the moves of the other modes.
-
-```json
-"arrangements": {
-  "sculpt": { "label": { "en": "Sculpt", "fr": "Sculpture" }, "zones": { "left": ["brush", "smooth"], "bottom": ["undo", "redo"] } }
-}
-```
-
-| `Arrangements` | |
-| --- | --- |
-| `state()` | `{ list, current, draft, active }`. `current`: the last one chosen or saved. `active`: `{ id, name, changed }` of the current one, else of the first that equals the screen, else null |
-| `subscribe(fn)` | called after each change of the state, from here or from the layout |
-| `save(name?)` | what is on screen, under a new id (returned). A taken name gets a number (`"Work 2"`); without a name, `nameOf(n)` (`"Arrangement 1"`) |
-| `update(id)`, `rename(id, name)` | overwrite it with the screen; rename it |
-| `remove(id)`, `insert(arrangement, index)` | `remove` returns `{ arrangement, index }` (the index among the saved ones), for `insert` to undo |
-| `choose(id)` | applies it. Moves that are on screen and saved nowhere become the `draft`; `choose(null)` brings the draft back |
-| `toJSON()` | `{ v: 1, list, current, draft }` with the saved ones: persist it and give it back as `options.initial`, which is read leniently |
-| `destroy()` | stops following the layout |
-
-In Vue, `useArrangements(arrangements)` is the state as a ref.
+`createArrangements(layout, options?)` keeps several of the person's arrangements under names, sets unsaved changes aside
+when another one is chosen, and lists the ready-made ones written in the JSON. See
+[Named arrangements](layout-arrange.md#named-arrangements).
 
 ### The drag stream
 
@@ -1643,7 +1492,7 @@ The spec, state, commands and icons stay yours, and:
 ### The format
 
 `version: 1`, `narrow` (px, default 600), `zones`, `items`, `modes` (`{ "<mode>": { "<zone>": [refs] | null } }`),
-[`menus`](#context-menus) and [`arrangements`](#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
+[`menus`](#context-menus) and [`arrangements`](layout-arrange.md#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
 `[A-Za-z][A-Za-z0-9_.-]*` and cannot be `layout`, `menu` or a reserved origin (`mouse`, `touch`, `key`, `hand`…).
 
 #### Zones
@@ -1656,13 +1505,13 @@ The spec, state, commands and icons stay yours, and:
 | `launcher` | a column with a collapse toggle | left | ✓ | | ✓ |
 | `panels` | floating windows: each item is a [panel](panels.md) window | none | | | |
 | `sheet` | a bottom sheet holding windows, with optional stops | bottom | | ✓ | |
-| `menubar` | a bar of [`menu` items](#menus-opened-from-a-zone), nothing else; not collapsible by default | top | ✓ | ✓ | |
+| `menubar` | a bar of [`menu` items](layout-menus.md#a-menu-bar), nothing else; not collapsible by default | top | ✓ | ✓ | |
 
 | Zone field | Meaning |
 |---|---|
 | `kind` | one of the kinds above |
 | `items` | the items, `"\|"` and groups |
-| `accepts` | `true` or a list of item types (a dock, rail, strip or launcher): the user may put items in (see [Saving the user's arrangement](#saving-the-users-arrangement)) |
+| `accepts` | `true` or a list of item types (a dock, rail, strip or launcher): the user may put items in (see [Zones that accept](layout-arrange.md#zones-that-accept)) |
 | `label` | text: a string, or `{ <lang>: string }` |
 | `side` | `top`, `bottom`, `left`, `right`; the defaults are in the table above |
 | `collapsible`, `collapsed` | a collapse toggle (on by default for a `launcher`) and the initial state |
@@ -1686,7 +1535,7 @@ The spec, state, commands and icons stay yours, and:
 
 | Item field | Meaning |
 |---|---|
-| `type`, `icon`, `label` | required (`icon` only for an item placed in a zone other than a `menubar`). `label` is a string or `{ <lang>: string }`, picked by `setLang`. `type: "menu"` is a submenu, or a button that opens one: see [Context menus](#context-menus) and [Menus opened from a zone](#menus-opened-from-a-zone) |
+| `type`, `icon`, `label` | required (`icon` only for an item placed in a zone other than a `menubar`). `label` is a string or `{ <lang>: string }`, picked by `setLang`. `type: "menu"` is a submenu, or a button that opens one: see [Context menus](#context-menus) and [Menu bars and menu buttons](layout-menus.md) |
 | `short` | a shorter name for a narrow button, written like `label` (text, per language or plural, `{key}` filled); read as `ItemView.short`, null without one. Ignored, with a warning, on a `header` or a `note` |
 | `activeIcon`, `activeLabel` | replace `icon` and `label` while the item is active **or armed** |
 | `title`, `activeTitle` | the tooltip, and its active form |
@@ -1819,8 +1668,8 @@ returns its unsubscribe.
 | `insets()`, `subscribeInsets(fn)` | |
 | `focusStart(zone?)`, `next()`, `prev()`, `nextZone()`, `prevZone()`, `activate(input?)`, `exit()` | navigation |
 | `snapshot()`, `restore(snapshot)`, `moveItem(item, zone, index)`, `resetItems(zone?)` | the user's arrangement |
-| `addItem(item, zone, index?)`, `removeItem(item, zone?)`, `zoneOf(item)`, `canPlace(item, zone)` | pins and zones the user fills (see [Saving the user's arrangement](#saving-the-users-arrangement)) |
-| `items()`, `setItems(moves)`, `cleanItems(moves)`, `subscribeItems(fn)` | the moves alone, for [named arrangements](#named-arrangements) |
+| `addItem(item, zone, index?)`, `removeItem(item, zone?)`, `zoneOf(item)`, `canPlace(item, zone)` | pins and zones the user fills (see [Letting people arrange the layout](layout-arrange.md)) |
+| `items()`, `setItems(moves)`, `cleanItems(moves)`, `subscribeItems(fn)` | the moves alone, for [named arrangements](layout-arrange.md#named-arrangements) |
 | `label(label)` | a label of the layout in its language, `{key}` filled from the state |
 | `destroy()` | |
 
@@ -1845,7 +1694,7 @@ returns its unsubscribe.
 | `useLayoutZone(zone, elRef)`, `useLayoutItem(item, elRef, zone?)` | register an element while it exists |
 | `useLayoutObstacle(id, elRef, options?)` | an obstacle while mounted |
 | `useLayoutMenu()` | `{ layout, menu }`, null while closed |
-| `useArrangements(arrangements)` | the state of [named arrangements](#named-arrangements) as a ref |
+| `useArrangements(arrangements)` | the state of [named arrangements](layout-arrange.md#named-arrangements) as a ref |
 | `useLayoutPlace(zone)` | `{ el, out, can, grab(e), home() }`; inert without `place` |
 | `layoutKey` | the injection key |
 
@@ -1875,7 +1724,7 @@ spec's own defaults are `narrow` 600, `detentMax` 0.92, and per kind the table u
 | `idProblem`, `conditionProblem`, `canonicalKey`, `isPlural`, `isDetentLargestOf` | single checks |
 | `targetOfEvent(native)` | the `[data-gos-target]` of an event |
 | `LAYOUT_BINDINGS`, `LAYOUT_NAV_BINDINGS`, `LAYOUT_KEY_BINDINGS` | default navigation bindings |
-| `ZONE_KINDS`, `SIDES`, `ITEM_TYPES`, `ITEM_TINTS`, `ZONE_FITS`, `FIT_KINDS`, `WINDOW_KINDS`, `ZONE_PLACES`, `PLACE_KINDS` | the allowed values |
+| `ZONE_KINDS`, `SIDES`, `ITEM_TYPES`, `ITEM_TINTS`, `ZONE_FITS`, `FIT_KINDS`, `WINDOW_KINDS`, `ZONE_PLACES`, `PLACE_KINDS`, `ACCEPT_KINDS` | the allowed values |
 | `DEFAULT_SIDE`, `DEFAULT_KEEP_OUT`, `DEFAULT_INSETS` | per kind |
 | `DEFAULT_NARROW` (600), `MAX_DETENTS` (4), `DEFAULT_DETENT_MAX` (0.92), `FIT_SPARE` (6) | |
 | `SEPARATOR` (`"\|"`), `ZONE_TOGGLE` (`"@toggle"`), `NO_INSETS` | |
@@ -1887,7 +1736,7 @@ Types: `LayoutSpec`, `ZoneSpec`, `ItemSpec`, `ItemRef`, `ZoneKind`, `ItemType`, 
 `MenuProviderEntry`, `LayoutMenu`, `LayoutEvent`, `LayoutGesture`, `LayoutPhase`, `LayoutHandler`,
 `LayoutHandlerOptions`, `EmitInput`, `LayoutSnapshot`, `Insets`, `ObstacleOptions`, `FitMetrics`, `LayoutPanels`,
 `LayoutPlace`, `LayoutNavigation`, `LayoutCheck`, `CheckLayoutOptions`, `LayoutCoreOptions`, `LayoutOptions`, `LayoutCore`,
-`Layout`, `HostSize`, and in Vue `UseLayout`, `UseLayoutPlace`.
+`Layout`, `HostSize`, `Arrangements`, `Arrangement`, `ArrangementsState`, `ArrangementsOptions`, `ArrangementPreset`, and in Vue `UseLayout`, `UseLayoutPlace`.
 
 ### How it fits together
 

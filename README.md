@@ -136,7 +136,7 @@ it holds the state and the rules, and you draw, or [Mastok](https://github.com/H
 | --- | --- | --- |
 | **Input** | Press gestures, virtual pointers, hand poses, camera navigation for a map or a 3D scene | [Gestures](docs/gestures.md) · [Virtual pointer](docs/virtual-pointer.md) · [Hands](docs/hands.md) · [View](docs/view.md) |
 | **Commands** | An action named once; what triggers it (a click, a gesture, a key, a hand pose) is data a user can rebind | [Commands](docs/commands.md) · [Configuration](docs/configuration.md) |
-| **Surfaces** | Floating windows, tile grids, menus written in JSON, pages | [Panels](docs/panels.md) · [Grid](docs/grid.md) · [Layout](docs/layout.md) · [Pages](docs/pages.md) |
+| **Surfaces** | Floating windows, tile grids, menus written in JSON, pages | [Panels](docs/panels.md) · [Grid](docs/grid.md) · [Layout](docs/layout.md) · [Menu bars](docs/layout-menus.md) · [Arranging](docs/layout-arrange.md) · [Pages](docs/pages.md) |
 | **Home** | Applications with a lifecycle, and a home screen of tiles | [Apps](docs/apps.md) · [Home](docs/home.md) |
 | **Screens** | A view sent to the next screen, several people on one view, and the link between them | [Handoff](docs/handoff.md) · [Presence](docs/presence.md) · [Relay](docs/relay.md) |
 

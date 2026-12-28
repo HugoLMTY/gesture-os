@@ -166,7 +166,7 @@ A screen of another account, reached through a [bridge](#bridges-between-account
 ### Settings, menus and windows
 
 Give `os`, `layout` or `panels` and their state travels with the content. A part is any object with `snapshot()` and
-`restore()`: [`createCommands()`](commands.md#toggles-and-choices) (the settings), [a layout](layout.md#saving-the-users-arrangement)
+`restore()`: [`createCommands()`](commands.md#toggles-and-choices) (the settings), [a layout](layout-arrange.md#keeping-it-for-next-time)
 (mode, collapsed zones, active tools) and [panels](panels.md#snapshot) (the windows) already have them.
 
 <!-- example: handoff/parts -->
@@ -1174,6 +1174,6 @@ The same reference in the browser: [gesture-os.com/docs/#/handoff](https://gestu
 
 <div align="center">
 
-[← Layout](layout.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [Presence →](presence.md)
+[← Arranging the layout](layout-arrange.md) &nbsp;·&nbsp; [Docs home](README.md) &nbsp;·&nbsp; [Presence →](presence.md)
 
 </div>

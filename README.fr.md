@@ -139,7 +139,7 @@ pour vous et [AnubisUI](https://github.com/HugoLMTY/anubis-ui) lui donne vos cou
 | --- | --- | --- |
 | **Entrées** | Les gestes d'un appui, les pointeurs virtuels, les poses de la main, la navigation de caméra d'une carte ou d'une scène 3D | [Gestes](docs/gestures.md) · [Pointeur virtuel](docs/virtual-pointer.md) · [Mains](docs/hands.md) · [Vue](docs/view.md) |
 | **Commandes** | Une action nommée une fois ; ce qui la déclenche (un clic, un geste, une touche, une pose de la main) est une donnée que l'utilisateur peut changer | [Commandes](docs/commands.md) · [Configuration](docs/configuration.md) |
-| **Surfaces** | Des fenêtres flottantes, des grilles de tuiles, des menus écrits en JSON, des pages | [Panneaux](docs/panels.md) · [Grille](docs/grid.md) · [Layout](docs/layout.md) · [Pages](docs/pages.md) |
+| **Surfaces** | Des fenêtres flottantes, des grilles de tuiles, des menus écrits en JSON, des pages | [Panneaux](docs/panels.md) · [Grille](docs/grid.md) · [Layout](docs/layout.md) · [Barres de menus](docs/layout-menus.md) · [Disposition](docs/layout-arrange.md) · [Pages](docs/pages.md) |
 | **Accueil** | Des applications avec un cycle de vie, et un écran d'accueil en tuiles | [Applications](docs/apps.md) · [Accueil](docs/home.md) |
 | **Écrans** | Une vue envoyée à l'écran voisin, plusieurs personnes sur une même vue, et le lien entre eux | [Handoff](docs/handoff.md) · [Présence](docs/presence.md) · [Relais](docs/relay.md) |
 

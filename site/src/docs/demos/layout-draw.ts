@@ -77,7 +77,7 @@ export const CSS = `
   nav[data-zone="bar"] { left: 0; right: 0; top: 0; max-width: none; border-width: 0 0 1px; border-radius: 0; }
   nav[data-zone="right"], nav[data-zone="side"] { right: 6px; top: 6px; flex-direction: column; }
   nav hr { align-self: stretch; margin: 0; border: 0; border-left: 1px solid var(--border); }
-  nav [data-spacer] { flex: 1; min-width: 16px; min-height: 16px; }
+  nav [data-spacer] { flex: 1 0 16px; }
   nav button, .btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); cursor: pointer; }
   nav button { touch-action: none; user-select: none; -webkit-user-select: none; }
   button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--primary); color: var(--primary-foreground); }

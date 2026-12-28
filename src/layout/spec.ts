@@ -22,7 +22,10 @@ export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
 export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header', 'note']
 export const SEPARATOR = '|'
-/** An empty stretch of a zone that takes the room left and pushes what follows away. A menu has none. */
+/**
+ * A break in a zone that sets what follows apart from what precedes, where a separator is a line within a block. A
+ * renderer may draw it as a fixed gap or let it stretch to push the rest to the far end. A menu has none.
+ */
 export const SPACER = '~'
 /** What a person may put between the items of a zone. */
 export type LayoutMark = 'separator' | 'spacer'

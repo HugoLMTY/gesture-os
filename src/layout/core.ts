@@ -63,6 +63,7 @@ export interface ItemView {
  * An entry of a zone or of a menu. In a zone, `at` is its index in the zone's own list of refs (the one the indexes of
  * `moveItem` and `moveMark` count in, which also holds what is not shown now), and `placed` says that a separator or a
  * spacer is not one the spec's list has there: the person put it. A menu's entries have neither, and no spacer.
+ * A separator is the line inside a block of items; a spacer is the break that sets what follows apart from what precedes.
  */
 export type EntryView =
   | { type: 'item'; item: ItemView; at?: number }
@@ -197,7 +198,8 @@ export interface FitMetrics {
   gap?: number                   // between two entries
   groupGap?: number              // between two items of a group
   groupPadding?: number          // a group's own padding and border along the axis, on top of its items
-  separator?: number             // a separator entry's own length (the gaps around it come on top); a spacer has none, nor a gap
+  separator?: number             // a separator entry's own length (the gaps around it come on top)
+  spacer?: number                // a spacer's own length, for a renderer that draws a fixed break (no gap around it); one that only stretches leaves 0
   padding?: number
 }
 
@@ -469,7 +471,7 @@ const FALLBACK_PRIORITY = -1000
 const NARROW_SUFFIX = '@narrow'
 /** An item left out by `fit` comes back only when it fits with this much to spare (px): no flicker at the limit. */
 export const FIT_SPARE = 6
-const NO_FIT_METRICS: Required<FitMetrics> = { gap: 0, groupGap: 0, groupPadding: 0, separator: 0, padding: 0 }
+const NO_FIT_METRICS: Required<FitMetrics> = { gap: 0, groupGap: 0, groupPadding: 0, separator: 0, spacer: 0, padding: 0 }
 const SIDE_LIST: readonly Side[] = ['top', 'bottom', 'left', 'right']
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -494,7 +496,7 @@ const isCssColor = (v: string): boolean =>
   /^#[0-9a-f]{3,8}$/i.test(v) || /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\([\w\s.,%/+-]*\)$/i.test(v) || /^[a-z]{3,30}$/i.test(v)
 
 /**
- * Separators never lead, trail or double up. A spacer may lead or trail (it pushes the rest to the other end), two in a
+ * Separators never lead, trail or double up. A spacer may lead or trail (the break stands at that end), two in a
  * row are one, and a separator beside one stays. Spacers around nothing show nothing.
  */
 function trimSeparators<T extends { type: string }>(list: T[]): T[] {
@@ -962,7 +964,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       let total = 0
       let spacers = 0
       for (const e of list) {
-        if (e.type === 'spacer') spacers++   // takes what is left, down to nothing
+        if (e.type === 'spacer') { spacers++; total += m.spacer }   // the break is the whole distance: no gap around it
         else if (e.type === 'separator') total += m.separator
         else if (e.type === 'item') total += ext.get(e.item.id) ?? mean
         else total += e.items.reduce((a, i) => a + (ext.get(i.id) ?? mean), 0) + m.groupGap * (e.items.length - 1) + m.groupPadding
@@ -2202,7 +2204,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       extents.set(zone, known)
       const m = fitMetrics.get(zone) ?? NO_FIT_METRICS
       const next = { ...m }
-      const KEYS = ['gap', 'groupGap', 'groupPadding', 'separator', 'padding'] as const
+      const KEYS = ['gap', 'groupGap', 'groupPadding', 'separator', 'spacer', 'padding'] as const
       for (const k of KEYS) {
         const v = metrics[k]
         if (finite(v) && v >= 0) next[k] = round1(v)

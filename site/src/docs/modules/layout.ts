@@ -187,8 +187,8 @@ const spec: LayoutSpec = parseLayout({
     },
     SPACER: {
       summary: {
-        en: 'The ref "~" in the items of a zone: an empty stretch that takes the room left and pushes what follows away.',
-        fr: 'La référence "~" dans les éléments d’une zone : un espace vide qui prend la place restante et repousse ce qui suit.',
+        en: 'The ref "~" in the items of a zone: a break that sets what follows apart from what precedes, drawn as a fixed gap or stretched to push the rest to the far end.',
+        fr: 'La référence "~" dans les éléments d’une zone : une coupure qui sépare ce qui suit de ce qui précède, dessinée comme un écart fixe ou étirée pour repousser le reste à l’autre bout.',
       },
       examples: [{ file: 'layout-arrange/marks' }],
       related: ['SEPARATOR', 'LayoutMark'],

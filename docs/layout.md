@@ -1007,6 +1007,7 @@ Your own sheet or band takes room too. `trackObstacle(id, el, options)` follows 
 | `gap` | between two entries |
 | `groupGap`, `groupPadding` | between the items of a group; the group's own padding and border |
 | `separator` | a separator entry's length |
+| `spacer` | the length of a spacer drawn as a fixed break, with no gap around it (default 0, for one that only stretches) |
 | `padding` | the zone's padding, border and margins to the host's edges |
 
 An unlisted id keeps its length, a never-measured one counts as the average, `null` forgets all. An item returns with `FIT_SPARE` (6 px) to spare. A dropped tool stays active.
@@ -1494,7 +1495,7 @@ The spec, state, commands and icons stay yours, and:
 ### The format
 
 `version: 1`, `narrow` (px, default 600), `zones`, `items`, `modes` (`{ "<mode>": { "<zone>": [refs] | null } }`),
-[`menus`](#context-menus) and [`arrangements`](layout-arrange.md#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator), `"~"` (spacer, in a zone only, see [Separators and spacers](layout-arrange.md#separators-and-spacers)) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
+[`menus`](#context-menus) and [`arrangements`](layout-arrange.md#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator), `"~"` (spacer, a break between two blocks, in a zone only, see [Separators and spacers](layout-arrange.md#separators-and-spacers)) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
 `[A-Za-z][A-Za-z0-9_.-]*` and cannot be `layout`, `menu` or a reserved origin (`mouse`, `touch`, `key`, `hand`…).
 
 #### Zones

@@ -148,7 +148,7 @@ when it cannot be done.
 
 ### Separators and spacers
 
-A person can also put two kinds of mark between the items of a zone. A separator is a thin line that shows where one set of items ends and the next begins. A spacer is an empty stretch that takes whatever room is left, so that everything after it is pushed to the far end of the bar. In the list of a zone a separator is written `"|"` and a spacer `"~"`, and the application can write both in its own JSON:
+A person can also put two kinds of mark between the items of a zone. A separator is a thin line between two items of the same block. A spacer is the break between two blocks: it sets what follows apart from what precedes, and Mastok draws the two sides as separate blocks. Your renderer chooses how long the break is. It can draw a gap of a fixed size, or let the gap stretch so that everything after it is pushed to the far end of the bar. In the list of a zone a separator is written `"|"` and a spacer `"~"`, and the application can write both in its own JSON:
 
 ```json
 "bottom": { "kind": "dock", "items": ["pen", "rubber", "~", "undo"], "accepts": true }
@@ -156,7 +156,7 @@ A person can also put two kinds of mark between the items of a zone. A separator
 
 A spacer only makes sense in a zone, so it is refused in the items of a menu, in a menu bar and inside a group.
 
-In the view, each entry of a zone says in `at` where it is in the zone's own list, and a mark is an entry of type `separator` or `spacer`. That list can be longer than what is shown, because an item hidden by its `when` and a trimmed separator stay in it, so use `at`, and not the position of the entry, when you call the methods below. A mark that the spec's list does not have at that place also says `placed: true`, which lets a renderer show that the person put it there. Your renderer draws a spacer as a flexible gap (`flex: 1` in a flex container); the zone itself needs more room than its items for the gap to show.
+In the view, each entry of a zone says in `at` where it is in the zone's own list, and a mark is an entry of type `separator` or `spacer`. That list can be longer than what is shown, because an item hidden by its `when` and a trimmed separator stay in it, so use `at`, and not the position of the entry, when you call the methods below. A mark that the spec's list does not have at that place also says `placed: true`, which lets a renderer show that the person put it there. Your renderer draws a spacer as a gap. A fixed one has a width of its own, which you give as `spacer` in the metrics of `setItemExtents` so that `fit` counts it. A stretching one (`flex: 1` in a flex container) leaves that value at 0, and only shows when the zone has more room than its items.
 
 Four methods change the marks, and like `addItem` they only work on a zone that accepts items:
 
@@ -195,7 +195,7 @@ function render(view: LayoutView) {
         layout.item(button, entry.item.id, zone.id)
       } else if (entry.type === 'separator' || entry.type === 'spacer') {
         const mark = bar.appendChild(document.createElement('button'))
-        mark.dataset.mark = entry.type                       // style a line, or a gap with flex: 1
+        mark.dataset.mark = entry.type                       // style a line, or a gap
         mark.setAttribute('aria-label', `Remove the ${entry.type}`)
         mark.onclick = () => layout.removeMark(zone.id, entry.at!)   // a zone's entry always has its `at`
       }
@@ -208,11 +208,11 @@ layout.subscribe(render)
 render(layout.view())
 
 addSeparator.onclick = () => layout.addMark('separator', 'bottom', 2)   // before the third ref of the list
-addSpacer.onclick = () => layout.addMark('spacer', 'bottom', 1)         // pushes what follows to the far end
+addSpacer.onclick = () => layout.addMark('spacer', 'bottom', 1)         // sets what follows apart
 ```
 <!-- /example -->
 
-The view never shows a separator first, last or next to another one. A separator that a person puts at an edge is therefore kept in the list and appears once something is shown on both sides of it. A spacer may be first, which pushes everything to the far end, or last. Two spacers in a row are drawn as one, and a zone that holds nothing but marks is shown as empty.
+The view never shows a separator first, last or next to another one. A separator that a person puts at an edge is therefore kept in the list and appears once something is shown on both sides of it. A spacer may be first or last, so the break stands at that end of the bar; a stretching one placed first pushes everything to the far end. Two spacers in a row are drawn as one, and a zone that holds nothing but marks is shown as empty.
 
 ### Keeping it for next time
 

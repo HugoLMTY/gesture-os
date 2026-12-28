@@ -58,6 +58,18 @@ test('a spacer and its gap count for nothing when a zone is fitted', () => {
   assert.equal(look(core, 'rail'), 'b ~')
 })
 
+test('a renderer that draws a fixed break gives its length, and fit counts it, still with no gap around it', () => {
+  const zones = { ...spec().zones, rail: { kind: 'rail', fit: 'end', items: ['b', '~', 'c'] }, dock: { kind: 'dock', items: [] } }
+  const core = make({}, { zones })
+  core.setItemExtents('rail', { b: 50, c: 50 }, { gap: 10, spacer: 16, padding: 0 })
+  core.setHostSize(400, 126)             // 50 + 10 + 50 + 16
+  assert.equal(look(core, 'rail'), 'b ~ c')
+  core.setHostSize(400, 125)
+  assert.equal(look(core, 'rail'), 'b ~')
+  core.setItemExtents('rail', { b: 50, c: 50 }, { spacer: 0 })
+  assert.equal(look(core, 'rail'), 'b ~ c')
+})
+
 test('addMark: at an index, clamped, at the end without one; the person’s marks say placed', () => {
   const core = make()
   let told = 0

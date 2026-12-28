@@ -21,17 +21,20 @@ export type ItemRef = string | string[]
 export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet', 'menubar']
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
 export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header', 'note']
-export const SEPARATOR = '|'
+/** A line between two items of the same block. */
+export const separator = '|'
+/** @deprecated use `separator` */
+export const SEPARATOR = separator
 /**
  * A break in a zone that sets what follows apart from what precedes, where a separator is a line within a block. A
  * renderer may draw it as a fixed gap or let it stretch to push the rest to the far end. A menu has none.
  */
-export const SPACER = '~'
+export const spacer = '~'
 /** What a person may put between the items of a zone. */
 export type LayoutMark = 'separator' | 'spacer'
 /** At most this many marks in a zone, so that a stored arrangement cannot grow without bound. */
-export const MAX_ZONE_MARKS = 24
-const isMarkRef = (ref: ItemRef): boolean => ref === SEPARATOR || ref === SPACER
+export const maxZoneMarks = 24
+const isMarkRef = (ref: ItemRef): boolean => ref === separator || ref === spacer
 export const DEFAULT_NARROW = 600
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
 export const ICON_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -263,7 +266,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   value.forEach((ref, i) => {
     const at = `${path}[${i}]`
     if (isString(ref)) {
-      if (ref === SPACER && !zone) { sink.errors.push(`${at}: a spacer ("~") only goes in the items of a zone, not in a menu`); return }
+      if (ref === spacer && !zone) { sink.errors.push(`${at}: a spacer ("~") only goes in the items of a zone, not in a menu`); return }
       if (!isMarkRef(ref)) known(ref, at)
       out.push(ref)
     } else if (Array.isArray(ref)) {
@@ -272,8 +275,8 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
         const gat = `${at}[${j}]`
         if (Array.isArray(id)) sink.errors.push(`${gat}: groups cannot be nested`)
         else if (!isString(id)) sink.errors.push(`${gat}: must be an item id`)
-        else if (id === SEPARATOR) sink.errors.push(`${gat}: a group cannot hold a separator`)
-        else if (id === SPACER) sink.errors.push(`${gat}: a group cannot hold a spacer`)
+        else if (id === separator) sink.errors.push(`${gat}: a group cannot hold a separator`)
+        else if (id === spacer) sink.errors.push(`${gat}: a group cannot hold a spacer`)
         else {
           known(id, gat)
           const gt = items && isRecord(items[id]) ? (items[id] as Record<string, unknown>).type : undefined
@@ -825,7 +828,7 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
     list.refs.forEach((ref, i) => {
       const at = `${list.path}[${i}]`
       if (Array.isArray(ref)) sink.errors.push(`${at}: a menu bar cannot hold a group (only the ids of menu items)`)
-      else if (isMarkRef(ref)) sink.errors.push(`${at}: a menu bar cannot hold a ${ref === SPACER ? 'spacer' : 'separator'} (only the ids of menu items)`)
+      else if (isMarkRef(ref)) sink.errors.push(`${at}: a menu bar cannot hold a ${ref === spacer ? 'spacer' : 'separator'} (only the ids of menu items)`)
       else {
         const def = spec.items[ref]
         if (def && def.type !== 'menu') sink.errors.push(`${at}: a menu bar holds menu items only ("${ref}" has type "${def.type}")`)

@@ -12,7 +12,7 @@ import { formatKey, targetOfEvent } from './menu.ts'
 import type { MenuTarget } from './menu.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import { ACCEPT_KINDS,
-  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, MAX_ZONE_MARKS, parseLayout, PLACE_KINDS, placedIds, SEPARATOR, SPACER, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, maxZoneMarks, parseLayout, PLACE_KINDS, placedIds, separator, spacer, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
 import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutLabel, LayoutMark, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
 
@@ -433,7 +433,7 @@ export interface LayoutCore {
   canPlace(item: string, zone: string): boolean
   /**
    * Puts a separator or a spacer into a zone that accepts items, at `index` in its list (at the end without one). False,
-   * and nothing changes, when it would stand next to one of its kind, or the zone already holds `MAX_ZONE_MARKS` marks.
+   * and nothing changes, when it would stand next to one of its kind, or the zone already holds `maxZoneMarks` marks.
    */
   addMark(mark: LayoutMark, zone: string, index?: number): boolean
   /**
@@ -525,8 +525,8 @@ const entryAct = (id: string, def: ItemSpec): { command: string; args: Record<st
   args: { ...(def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}), ...(def.args ?? {}) },
 })
 
-const isMarkRef = (ref: ItemRef): boolean => ref === SEPARATOR || ref === SPACER
-const markRef = (mark: LayoutMark): string => (mark === 'spacer' ? SPACER : SEPARATOR)
+const isMarkRef = (ref: ItemRef): boolean => ref === separator || ref === spacer
+const markRef = (mark: LayoutMark): string => (mark === 'spacer' ? spacer : separator)
 const marksIn = (refs: readonly ItemRef[]): number => refs.filter(isMarkRef).length
 
 /**
@@ -911,7 +911,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (items.length > 0) out.push({ type: 'group', items, at })
       } else if (isMarkRef(ref)) {
         if (kind === 'menubar') return
-        out.push({ type: ref === SPACER ? 'spacer' : 'separator', at, ...(placed.has(at) ? { placed: true as const } : {}) })
+        out.push({ type: ref === spacer ? 'spacer' : 'separator', at, ...(placed.has(at) ? { placed: true as const } : {}) })
       } else {
         const item = drawable(ref, zone) ? view(ref) : null
         if (item) out.push({ type: 'item', item, at })
@@ -1568,7 +1568,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const menuLevel = (refs: readonly ItemRef[], b: MenuBuild, depth: number, onPath: boolean, trail: string[]): MenuEntry[] => {
     const out: MenuEntry[] = []
     for (const ref of refs) {
-      if (ref === SEPARATOR) { out.push({ type: 'separator' }); continue }
+      if (ref === separator) { out.push({ type: 'separator' }); continue }
       if (Array.isArray(ref)) {
         const items = ref.filter((id) => spec.items[id]?.type !== 'menu').map((id) => menuLeaf(id, b)).filter((v): v is ItemView => v !== null)
         if (items.length > 0) out.push({ type: 'group', items })
@@ -2008,7 +2008,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const seenBy = (id: string) => (inWindow && spec.items[id].type === 'panel' ? windows : buttons)
     let room = marks
     for (const r of v) {
-      if (r === SEPARATOR || r === SPACER) { if (room > 0) { room--; out.push(r) } }
+      if (r === separator || r === spacer) { if (room > 0) { room--; out.push(r) } }
       else if (typeof r === 'string') {
         if (known(r) && !seenBy(r).has(r)) { seenBy(r).add(r); out.push(r) }
       } else if (Array.isArray(r)) {
@@ -2052,7 +2052,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         const kind = zoneKindOf(spec, z, n)
         const m = k.slice(0, n ? -NARROW_SUFFIX.length : undefined)
         // the cap never takes away marks the spec itself has there
-        const cap = kind === 'menubar' ? 0 : Math.max(MAX_ZONE_MARKS, marksIn(zoneItemsOf(spec, z, m === '*' ? null : m, n) ?? []))
+        const cap = kind === 'menubar' ? 0 : Math.max(maxZoneMarks, marksIn(zoneItemsOf(spec, z, m === '*' ? null : m, n) ?? []))
         zones[z] = cleanRefs(raw[z], buttons, windows, WINDOW_KINDS.includes(kind), cap)
       }
       if (Object.keys(zones).length > 0) out[k] = zones
@@ -2461,7 +2461,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     },
     canPlaceMark(mark, zone) {
       const list = isMark(mark) ? markList(zone) : null
-      return list !== null && marksIn(list) < MAX_ZONE_MARKS
+      return list !== null && marksIn(list) < maxZoneMarks
     },
     addMark(mark, zone, index) {
       if (index !== undefined && !finite(index)) return false
@@ -2483,7 +2483,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       source.splice(at, 1)
       // put back where it was: nothing to check
       if (zone === toZone && Math.min(Math.max(Math.trunc(index), 0), source.length) === at) return true
-      if (zone !== toZone && marksIn(target) >= MAX_ZONE_MARKS) return false
+      if (zone !== toZone && marksIn(target) >= maxZoneMarks) return false
       const next = withMark(zone === toZone ? source : target, ref, index)
       if (!next) return false
       lists[zone] = source

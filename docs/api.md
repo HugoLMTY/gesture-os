@@ -320,7 +320,7 @@ Menus as data: docks, rails, strips, launchers, sheets. [Guide](layout.md)
 | `layout.menu.open({ item, zone?, anchor? })` · `MenuView.item` / `zone` / `anchor` / `icon` · `MenuSpec.icon` | The menu of a `menu` item placed in a zone, and the `menubar` zone kind. [Menu bars and menu buttons](layout-menus.md) |
 | `layout.item(id)` | The `ItemView` of any item, placed or not. [`LayoutCore`](layout.md#layoutcore) |
 | `layout.addItem` · `removeItem` · `zoneOf` · `canPlace` · `ZoneSpec.accepts` · `ZoneView.accepts` | Pin items into zones the user fills. [Arrangement](layout-arrange.md) |
-| `layout.addMark` · `moveMark` · `removeMark` · `canPlaceMark` · `SPACER` · `MAX_ZONE_MARKS` | Separators and spacers people place in a zone. [Arrangement](layout-arrange.md#separators-and-spacers) |
+| `layout.addMark` · `moveMark` · `removeMark` · `canPlaceMark` · `spacer` · `maxZoneMarks` | Separators and spacers people place in a zone. [Arrangement](layout-arrange.md#separators-and-spacers) |
 | `layout.items()` · `setItems` · `cleanItems` · `subscribeItems` · `label` | The user's moves alone, and a label in the layout's language. [Arrangement](layout-arrange.md) |
 | `createArrangements(layout, options?)` → `Arrangements` · `LayoutSpec.arrangements` | Named arrangements, with presets written in the layout. [Named arrangements](layout-arrange.md#named-arrangements) |
 | `ItemSpec.short` · `ItemView.short` · `EmitInput.anchor` | A shorter name for narrow buttons; the rectangle a menu hangs from. [Items](layout.md#items) |
@@ -328,7 +328,7 @@ Menus as data: docks, rails, strips, launchers, sheets. [Guide](layout.md)
 | `formatKey(key, options?)` · `placedIds(spec)` · `targetOfEvent(native)` · `isPlural(value)` | Shortcut labels, context-menu targets, plural labels. [Context menus](layout.md#context-menus) |
 | `LAYOUT_BINDINGS` · `LAYOUT_NAV_BINDINGS` · `LAYOUT_KEY_BINDINGS` | Default navigation bindings. |
 | `zoneKindOf` · `zoneItemsOf` · `idsOf` · `idProblem` · `conditionProblem` · `canonicalKey` · `isDetentLargestOf` | Spec helpers. [Helpers and constants](layout.md#spec-helpers-and-constants) |
-| `ZONE_KINDS` · `SIDES` · `ITEM_TYPES` · `ITEM_TINTS` · `ZONE_FITS` · `FIT_KINDS` · `ZONE_PLACES` · `PLACE_KINDS` · `WINDOW_KINDS` · `ACCEPT_KINDS` · `DEFAULT_SIDE` · `DEFAULT_KEEP_OUT` · `DEFAULT_INSETS` · `DEFAULT_NARROW` · `DEFAULT_DETENT_MAX` · `MAX_DETENTS` · `FIT_SPARE` · `SEPARATOR` · `ZONE_TOGGLE` · `NO_INSETS` · `ID_PATTERN` · `ICON_PATTERN` · `POINTER_GESTURES` · `WINDOW_GESTURES` · `DETENT_FIELDS` | Allowed values, defaults and patterns. |
+| `ZONE_KINDS` · `SIDES` · `ITEM_TYPES` · `ITEM_TINTS` · `ZONE_FITS` · `FIT_KINDS` · `ZONE_PLACES` · `PLACE_KINDS` · `WINDOW_KINDS` · `ACCEPT_KINDS` · `DEFAULT_SIDE` · `DEFAULT_KEEP_OUT` · `DEFAULT_INSETS` · `DEFAULT_NARROW` · `DEFAULT_DETENT_MAX` · `MAX_DETENTS` · `FIT_SPARE` · `separator` · `ZONE_TOGGLE` · `NO_INSETS` · `ID_PATTERN` · `ICON_PATTERN` · `POINTER_GESTURES` · `WINDOW_GESTURES` · `DETENT_FIELDS` | Allowed values, defaults and patterns. |
 
 Types: `Layout`, `LayoutOptions`, `HostSize`, `LayoutCore`, `LayoutCoreOptions`, `LayoutSpec`, `ZoneSpec`, `ZoneNarrow`,
 `ZoneFit`, `ZonePlace`, `LayoutPlace`, `ItemSpec`, `ItemRef`, `ItemType`, `ItemTint`, `ZoneKind`, `Side`, `LayoutText`,

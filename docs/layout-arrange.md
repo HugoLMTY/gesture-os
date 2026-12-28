@@ -165,7 +165,7 @@ Four methods change the marks, and like `addItem` they only work on a zone that 
 - `removeMark(zone, at)` takes a mark out. It can remove one that the application wrote as well as one the person added, and `resetItems(zone)` brings the application's marks back.
 - `canPlaceMark(mark, zone)` says whether the zone can take one more mark, so that you can grey out a button.
 
-Each returns `false` and changes nothing when it cannot be done: the zone does not accept items, there is no mark at `at`, the change would put two separators or two spacers side by side, or the zone already holds `MAX_ZONE_MARKS` marks. A marked list is part of the person's arrangement like any other change, so `items()`, `setItems()`, `snapshot()` and named arrangements all carry it.
+Each returns `false` and changes nothing when it cannot be done: the zone does not accept items, there is no mark at `at`, the change would put two separators or two spacers side by side, or the zone already holds `maxZoneMarks` marks. A marked list is part of the person's arrangement like any other change, so `items()`, `setItems()`, `snapshot()` and named arrangements all carry it.
 
 <!-- example: layout-arrange/marks -->
 ```ts

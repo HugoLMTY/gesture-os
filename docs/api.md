@@ -320,6 +320,7 @@ Menus as data: docks, rails, strips, launchers, sheets. [Guide](layout.md)
 | `layout.menu.open({ item, zone?, anchor? })` · `MenuView.item` / `zone` / `anchor` / `icon` · `MenuSpec.icon` | The menu of a `menu` item placed in a zone, and the `menubar` zone kind. [Menu bars and menu buttons](layout-menus.md) |
 | `layout.item(id)` | The `ItemView` of any item, placed or not. [`LayoutCore`](layout.md#layoutcore) |
 | `layout.addItem` · `removeItem` · `zoneOf` · `canPlace` · `ZoneSpec.accepts` · `ZoneView.accepts` | Pin items into zones the user fills. [Arrangement](layout-arrange.md) |
+| `layout.addMark` · `moveMark` · `removeMark` · `canPlaceMark` · `SPACER` · `MAX_ZONE_MARKS` | Separators and spacers people place in a zone. [Arrangement](layout-arrange.md#separators-and-spacers) |
 | `layout.items()` · `setItems` · `cleanItems` · `subscribeItems` · `label` | The user's moves alone, and a label in the layout's language. [Arrangement](layout-arrange.md) |
 | `createArrangements(layout, options?)` → `Arrangements` · `LayoutSpec.arrangements` | Named arrangements, with presets written in the layout. [Named arrangements](layout-arrange.md#named-arrangements) |
 | `ItemSpec.short` · `ItemView.short` · `EmitInput.anchor` | A shorter name for narrow buttons; the rectangle a menu hangs from. [Items](layout.md#items) |

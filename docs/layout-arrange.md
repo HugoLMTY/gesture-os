@@ -146,6 +146,74 @@ your application's own and are not limited by `accepts`.
 All of them act in the current mode and width. `addItem`, `moveItem` and `removeItem` return false, and change nothing,
 when it cannot be done.
 
+### Separators and spacers
+
+A person can also put two kinds of mark between the items of a zone. A separator is a thin line that shows where one set of items ends and the next begins. A spacer is an empty stretch that takes whatever room is left, so that everything after it is pushed to the far end of the bar. In the list of a zone a separator is written `"|"` and a spacer `"~"`, and the application can write both in its own JSON:
+
+```json
+"bottom": { "kind": "dock", "items": ["pen", "rubber", "~", "undo"], "accepts": true }
+```
+
+A spacer only makes sense in a zone, so it is refused in the items of a menu, in a menu bar and inside a group.
+
+In the view, each entry of a zone says in `at` where it is in the zone's own list, and a mark is an entry of type `separator` or `spacer`. That list can be longer than what is shown, because an item hidden by its `when` and a trimmed separator stay in it, so use `at`, and not the position of the entry, when you call the methods below. A mark that the spec's list does not have at that place also says `placed: true`, which lets a renderer show that the person put it there. Your renderer draws a spacer as a flexible gap (`flex: 1` in a flex container); the zone itself needs more room than its items for the gap to show.
+
+Four methods change the marks, and like `addItem` they only work on a zone that accepts items:
+
+- `addMark(mark, zone, index?)` puts a `'separator'` or a `'spacer'` at an index of the list, or at its end.
+- `moveMark(zone, at, toZone, index)` moves the mark found at `at`. The index counts with the mark taken out, as for `moveItem`.
+- `removeMark(zone, at)` takes a mark out. It can remove one that the application wrote as well as one the person added, and `resetItems(zone)` brings the application's marks back.
+- `canPlaceMark(mark, zone)` says whether the zone can take one more mark, so that you can grey out a button.
+
+Each returns `false` and changes nothing when it cannot be done: the zone does not accept items, there is no mark at `at`, the change would put two separators or two spacers side by side, or the zone already holds `MAX_ZONE_MARKS` marks. A marked list is part of the person's arrangement like any other change, so `items()`, `setItems()`, `snapshot()` and named arrangements all carry it.
+
+<!-- example: layout-arrange/marks -->
+```ts
+import { createLayout, type LayoutView } from 'gesture-os/layout'
+
+const spec = {
+  version: 1,
+  zones: { bottom: { kind: 'dock', items: ['pen', 'rubber', 'undo'], accepts: true } },
+  items: {
+    pen: { type: 'tool', icon: 'pen', label: 'Pen' },
+    rubber: { type: 'tool', icon: 'eraser', label: 'Rubber' },
+    undo: { type: 'action', icon: 'undo', label: 'Undo' },
+  },
+}
+
+const layout = createLayout(host, spec, { actions: { undo: () => true } })
+
+function render(view: LayoutView) {
+  host.querySelectorAll('[data-zone]').forEach((el) => el.remove())
+  for (const zone of view.zones) {
+    const bar = host.appendChild(document.createElement('nav'))
+    bar.dataset.zone = zone.id
+    for (const entry of zone.entries) {
+      if (entry.type === 'item') {
+        const button = bar.appendChild(document.createElement('button'))
+        button.textContent = entry.item.label
+        layout.item(button, entry.item.id, zone.id)
+      } else if (entry.type === 'separator' || entry.type === 'spacer') {
+        const mark = bar.appendChild(document.createElement('button'))
+        mark.dataset.mark = entry.type                       // style a line, or a gap with flex: 1
+        mark.setAttribute('aria-label', `Remove the ${entry.type}`)
+        mark.onclick = () => layout.removeMark(zone.id, entry.at!)   // a zone's entry always has its `at`
+      }
+    }
+  }
+  addSeparator.disabled = !layout.canPlaceMark('separator', 'bottom')
+  addSpacer.disabled = !layout.canPlaceMark('spacer', 'bottom')
+}
+layout.subscribe(render)
+render(layout.view())
+
+addSeparator.onclick = () => layout.addMark('separator', 'bottom', 2)   // before the third ref of the list
+addSpacer.onclick = () => layout.addMark('spacer', 'bottom', 1)         // pushes what follows to the far end
+```
+<!-- /example -->
+
+The view never shows a separator first, last or next to another one. A separator that a person puts at an edge is therefore kept in the list and appears once something is shown on both sides of it. A spacer may be first, which pushes everything to the far end, or last. Two spacers in a row are drawn as one, and a zone that holds nothing but marks is shown as empty.
+
 ### Keeping it for next time
 
 Moves, folded zones, active tools, sheet stops and the mode are one JSON object, `snapshot()`, which `restore()` reads
@@ -370,6 +438,7 @@ candidate.
 | `arrangements` (in the JSON) | ready-made arrangements: `{ "<key>": { "label", "zones": { "<zone>": [refs] } } }` |
 | `canPlace(item, zone)` | may the person put this item there |
 | `addItem`, `moveItem`, `removeItem`, `zoneOf`, `resetItems` | change and read where items are |
+| `addMark`, `moveMark`, `removeMark`, `canPlaceMark` | the person's [separators and spacers](#separators-and-spacers) |
 | `items()`, `setItems(moves)`, `cleanItems(moves)`, `subscribeItems(fn)` | the moves alone |
 | `snapshot()`, `restore(data)` | the moves with the mode, folded zones, tools and sheet stops |
 | `createArrangements(layout, { initial?, nameOf? })` | named arrangements |

@@ -181,6 +181,7 @@ function render(view: LayoutView) {
     if (!zone.collapsed) {
       for (const entry of zone.entries) {
         if (entry.type === 'separator') bar.append(document.createElement('hr'))
+        else if (entry.type === 'spacer') bar.append(Object.assign(document.createElement('span'), { style: 'flex: 1' }))
         else if (entry.type === 'item') bar.append(button(entry.item, zone))
         else {
           const group = document.createElement('div')
@@ -529,6 +530,7 @@ const Zone = defineComponent({
     useLayoutZone(() => props.zone.id, el)
     return () => h('nav', { ref: el, 'data-zone': props.zone.id }, props.zone.entries.flatMap((entry) =>
       entry.type === 'separator' ? [h('hr')]
+        : entry.type === 'spacer' ? [h('span', { style: 'flex: 1' })]
         : (entry.type === 'group' ? entry.items : [entry.item]).map((item) => h(Button, { key: item.id, item, zone: props.zone.id }))))
   },
 })
@@ -1492,7 +1494,7 @@ The spec, state, commands and icons stay yours, and:
 ### The format
 
 `version: 1`, `narrow` (px, default 600), `zones`, `items`, `modes` (`{ "<mode>": { "<zone>": [refs] | null } }`),
-[`menus`](#context-menus) and [`arrangements`](layout-arrange.md#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
+[`menus`](#context-menus) and [`arrangements`](layout-arrange.md#named-arrangements) (`{ "<key>": { "label", "zones": { "<zone>": [refs] } } }`). A ref is an item id, `"|"` (separator), `"~"` (spacer, in a zone only, see [Separators and spacers](layout-arrange.md#separators-and-spacers)) or a list of ids (a group, one level). Zone, item and mode ids become trigger origins, so they match
 `[A-Za-z][A-Za-z0-9_.-]*` and cannot be `layout`, `menu` or a reserved origin (`mouse`, `touch`, `key`, `hand`…).
 
 #### Zones
@@ -1578,7 +1580,7 @@ you can compare by identity. `LayoutView` is `{ mode, narrow, lang, navigating, 
 | `modified`, `badge` | a shown item is modified (or the zone's condition); the items' badges added up, a text badge counting 1 |
 | `detents`, `detentMax`, `detent` | sheets |
 | `accepts` | the user may put items into it here |
-| `entries` | `{ type: 'item', item }`, `{ type: 'separator' }` or `{ type: 'group', items }`; separators never lead, trail or double |
+| `entries` | `{ type: 'item', item }`, `{ type: 'separator' }`, `{ type: 'spacer' }` or `{ type: 'group', items }`, each with its index `at` in the zone's list; separators never lead, trail or double |
 
 | `ItemView` | |
 | --- | --- |
@@ -1669,6 +1671,7 @@ returns its unsubscribe.
 | `focusStart(zone?)`, `next()`, `prev()`, `nextZone()`, `prevZone()`, `activate(input?)`, `exit()` | navigation |
 | `snapshot()`, `restore(snapshot)`, `moveItem(item, zone, index)`, `resetItems(zone?)` | the user's arrangement |
 | `addItem(item, zone, index?)`, `removeItem(item, zone?)`, `zoneOf(item)`, `canPlace(item, zone)` | pins and zones the user fills (see [Letting people arrange the layout](layout-arrange.md)) |
+| `addMark(mark, zone, index?)`, `moveMark(zone, at, toZone, index)`, `removeMark(zone, at)`, `canPlaceMark(mark, zone)` | the separators and spacers of those zones |
 | `items()`, `setItems(moves)`, `cleanItems(moves)`, `subscribeItems(fn)` | the moves alone, for [named arrangements](layout-arrange.md#named-arrangements) |
 | `label(label)` | a label of the layout in its language, `{key}` filled from the state |
 | `destroy()` | |

@@ -15,13 +15,20 @@ export interface LayoutPlural { count: string; one: LayoutText; other: LayoutTex
 export type LayoutLabel = LayoutText | LayoutPlural
 /** A condition in `evalWhen` syntax (`name`, `!name`, `name:value`; a list: all must hold) against the app state. */
 export type Condition = string | string[]
-/** An item id, `"|"` (a separator) or a group of item ids (drawn together). Groups are one level deep. */
+/** An item id, `"|"` (a separator), `"~"` (a spacer, in a zone only) or a group of item ids (drawn together). Groups are one level deep. */
 export type ItemRef = string | string[]
 
 export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet', 'menubar']
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
 export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header', 'note']
 export const SEPARATOR = '|'
+/** An empty stretch of a zone that takes the room left and pushes what follows away. A menu has none. */
+export const SPACER = '~'
+/** What a person may put between the items of a zone. */
+export type LayoutMark = 'separator' | 'spacer'
+/** At most this many marks in a zone, so that a stored arrangement cannot grow without bound. */
+export const MAX_ZONE_MARKS = 24
+const isMarkRef = (ref: ItemRef): boolean => ref === SEPARATOR || ref === SPACER
 export const DEFAULT_NARROW = 600
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/
 export const ICON_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -243,7 +250,8 @@ export function canonicalKey(key: unknown): string | null {
 
 interface Sink { errors: string[]; warnings: string[]; noIcon: Set<string> }
 
-function readRefs(path: string, value: unknown, items: Record<string, unknown> | null, sink: Sink): ItemRef[] {
+// `zone`: the list is a zone's, where a spacer means something (in a menu it does not).
+function readRefs(path: string, value: unknown, items: Record<string, unknown> | null, sink: Sink, zone = false): ItemRef[] {
   if (!Array.isArray(value)) { sink.errors.push(`${path}: must be a list of items`); return [] }
   const out: ItemRef[] = []
   const known = (id: string, at: string) => {
@@ -252,7 +260,8 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   value.forEach((ref, i) => {
     const at = `${path}[${i}]`
     if (isString(ref)) {
-      if (ref !== SEPARATOR) known(ref, at)
+      if (ref === SPACER && !zone) { sink.errors.push(`${at}: a spacer ("~") only goes in the items of a zone, not in a menu`); return }
+      if (!isMarkRef(ref)) known(ref, at)
       out.push(ref)
     } else if (Array.isArray(ref)) {
       const group: string[] = []
@@ -261,6 +270,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
         if (Array.isArray(id)) sink.errors.push(`${gat}: groups cannot be nested`)
         else if (!isString(id)) sink.errors.push(`${gat}: must be an item id`)
         else if (id === SEPARATOR) sink.errors.push(`${gat}: a group cannot hold a separator`)
+        else if (id === SPACER) sink.errors.push(`${gat}: a group cannot hold a spacer`)
         else {
           known(id, gat)
           const gt = items && isRecord(items[id]) ? (items[id] as Record<string, unknown>).type : undefined
@@ -288,7 +298,7 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
     sink.errors.push(`${path}.kind: unknown kind ${JSON.stringify(kind)} (${ZONE_KINDS.join(', ')})`)
     return null
   }
-  const zone: ZoneSpec = { kind: kind as ZoneKind, items: raw.items === undefined ? [] : readRefs(`${path}.items`, raw.items, items, sink) }
+  const zone: ZoneSpec = { kind: kind as ZoneKind, items: raw.items === undefined ? [] : readRefs(`${path}.items`, raw.items, items, sink, true) }
   if (raw.label !== undefined) {
     const p = textProblem(raw.label)
     if (p) sink.errors.push(`${path}.label: ${p}`)
@@ -385,7 +395,7 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
         if (ZONE_KINDS.includes(n.kind as ZoneKind)) out.kind = n.kind as ZoneKind
         else sink.errors.push(`${path}.narrow.kind: unknown kind ${JSON.stringify(n.kind)} (${ZONE_KINDS.join(', ')})`)
       }
-      if (n.items !== undefined) out.items = readRefs(`${path}.narrow.items`, n.items, items, sink)
+      if (n.items !== undefined) out.items = readRefs(`${path}.narrow.items`, n.items, items, sink, true)
       zone.narrow = out
     }
   }
@@ -603,9 +613,9 @@ export function zoneItemsOf(spec: LayoutSpec, zone: string, mode: string | null,
   return z.items
 }
 
-/** Every item id of a list of refs, groups flattened, separators left out. */
+/** Every item id of a list of refs, groups flattened, separators and spacers left out. */
 export const idsOf = (refs: readonly ItemRef[]): string[] =>
-  refs.flatMap((r) => (Array.isArray(r) ? r : r === SEPARATOR ? [] : [r]))
+  refs.flatMap((r) => (Array.isArray(r) ? r : isMarkRef(r) ? [] : [r]))
 
 /** The ids of the items placed in a zone, in any mode or narrow list (the ones used only in menus are not). */
 export function placedIds(spec: LayoutSpec): Set<string> {
@@ -652,9 +662,9 @@ function readArrangements(value: unknown, rawZones: Record<string, unknown> | nu
         // a zone that is there but could not be read has its own error already
         if (!z) { if (!rawZones || !Object.prototype.hasOwnProperty.call(rawZones, zone)) sink.errors.push(`${at}: unknown zone "${zone}"`); continue }
         if (WINDOW_KINDS.includes(z.kind)) { sink.errors.push(`${at}: an arrangement fills button zones only (this zone is a ${z.kind})`); continue }
-        const refs = readRefs(at, raw.zones[zone], rawItems, sink)
+        const refs = readRefs(at, raw.zones[zone], rawItems, sink, true)
         preset.zones[zone] = refs
-        if (z.kind === 'menubar' && refs.some((r) => Array.isArray(r) || r === SEPARATOR)) sink.errors.push(`${at}: a menu bar holds the ids of menu items only`)
+        if (z.kind === 'menubar' && refs.some((r) => Array.isArray(r) || isMarkRef(r))) sink.errors.push(`${at}: a menu bar holds the ids of menu items only`)
         for (const id of idsOf(refs)) {
           if (seen.has(id)) sink.errors.push(`${at}: item "${id}" is listed twice in this arrangement`)
           seen.add(id)
@@ -738,7 +748,7 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
             sink.errors.push(`modes.${mode}.${zone}: unknown zone "${zone}"`)
             continue
           }
-          out[zone] = raw[zone] === null ? null : readRefs(`modes.${mode}.${zone}`, raw[zone], rawItems, sink)
+          out[zone] = raw[zone] === null ? null : readRefs(`modes.${mode}.${zone}`, raw[zone], rawItems, sink, true)
         }
         spec.modes[mode] = out
       }
@@ -812,7 +822,7 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
     list.refs.forEach((ref, i) => {
       const at = `${list.path}[${i}]`
       if (Array.isArray(ref)) sink.errors.push(`${at}: a menu bar cannot hold a group (only the ids of menu items)`)
-      else if (ref === SEPARATOR) sink.errors.push(`${at}: a menu bar cannot hold a separator (only the ids of menu items)`)
+      else if (isMarkRef(ref)) sink.errors.push(`${at}: a menu bar cannot hold a ${ref === SPACER ? 'spacer' : 'separator'} (only the ids of menu items)`)
       else {
         const def = spec.items[ref]
         if (def && def.type !== 'menu') sink.errors.push(`${at}: a menu bar holds menu items only ("${ref}" has type "${def.type}")`)

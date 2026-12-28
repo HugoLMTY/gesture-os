@@ -193,3 +193,25 @@ test('nothing touches the globals at import: createLayout works with no ResizeOb
   assert.equal(layout.keepOut({ width: 800, height: 600 }).length, 1)
   layout.destroy()
 })
+
+test('a tap on a menu item\'s element opens its menu with the element as anchor; item(id) reads a view', async () => {
+  const host = new FakeEl()
+  host.clientWidth = 800
+  const layout = createLayout(host as never, {
+    version: 1,
+    zones: { bar: { kind: 'menubar', items: ['file'] } },
+    items: { file: { type: 'menu', label: 'File', items: ['save'] }, save: { type: 'action', label: 'Save' } },
+  }, { press, window: new FakeEl() as never, attach: { window: new FakeEl() as never } })
+  const el = new FakeEl()
+  el.rect = { left: 3, top: 4, width: 50, height: 24 }
+  const off = layout.item(el as never, 'file', 'bar')
+  el.dispatch('pointerdown')
+  el.dispatch('pointerup')
+  await sleep(press.doubleMs + 20)
+  assert.equal(layout.menu.view()?.item, 'file')
+  assert.deepEqual(layout.menu.view()?.anchor, { x: 3, y: 4, width: 50, height: 24 })
+  assert.equal(layout.item('save')?.label, 'Save')
+  assert.equal(layout.item('file')?.active, true)
+  off()
+  layout.destroy()
+})

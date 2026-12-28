@@ -2,8 +2,9 @@
 // reads and checks it here; `core.ts` turns the spec into what to show.
 import { normalizeTrigger, parseTrigger, RESERVED_ORIGINS, resolveBindings } from '../bindings.ts'
 import type { BindingsLayer } from '../bindings.ts'
+import { entriesUnder } from './entries.ts'
 
-export type ZoneKind = 'dock' | 'rail' | 'panels' | 'strip' | 'launcher' | 'sheet'
+export type ZoneKind = 'dock' | 'rail' | 'panels' | 'strip' | 'launcher' | 'sheet' | 'menubar'
 export type Side = 'top' | 'bottom' | 'left' | 'right'
 export type ItemType = 'tool' | 'toggle' | 'action' | 'panel' | 'value' | 'menu' | 'header' | 'note'
 /** A label: one string, or one string per language (`{ fr: 'Calques', en: 'Layers' }`). */
@@ -17,7 +18,7 @@ export type Condition = string | string[]
 /** An item id, `"|"` (a separator) or a group of item ids (drawn together). Groups are one level deep. */
 export type ItemRef = string | string[]
 
-export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet']
+export const ZONE_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'panels', 'strip', 'launcher', 'sheet', 'menubar']
 export const SIDES: readonly Side[] = ['top', 'bottom', 'left', 'right']
 export const ITEM_TYPES: readonly ItemType[] = ['tool', 'toggle', 'action', 'panel', 'value', 'menu', 'header', 'note']
 export const SEPARATOR = '|'
@@ -27,15 +28,15 @@ export const ICON_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 /** Default side of a kind (panels have none: they float). */
 export const DEFAULT_SIDE: Readonly<Record<ZoneKind, Side | null>> = {
-  dock: 'bottom', rail: 'right', strip: 'bottom', launcher: 'left', sheet: 'bottom', panels: null,
+  dock: 'bottom', rail: 'right', strip: 'bottom', launcher: 'left', sheet: 'bottom', panels: null, menubar: 'top',
 }
 /** Does a zone of this kind keep floating panels away by default? */
 export const DEFAULT_KEEP_OUT: Readonly<Record<ZoneKind, boolean>> = {
-  dock: true, rail: true, strip: true, launcher: true, panels: false, sheet: false,
+  dock: true, rail: true, strip: true, launcher: true, panels: false, sheet: false, menubar: true,
 }
 /** Does a zone of this kind count in `layout.insets()` (the screen it covers) by default? */
 export const DEFAULT_INSETS: Readonly<Record<ZoneKind, boolean>> = {
-  dock: true, rail: true, strip: true, sheet: true, launcher: false, panels: false,
+  dock: true, rail: true, strip: true, sheet: true, launcher: false, panels: false, menubar: true,
 }
 /** Kinds that draw a panel item as a window (the item's button is drawn by the other kinds). */
 export const WINDOW_KINDS: readonly ZoneKind[] = ['panels', 'sheet']
@@ -90,6 +91,7 @@ export interface ItemSpec {
   type: ItemType
   icon: string                   // '' for an item that is only used in menus and gives none
   label: LayoutLabel             // a header or an inline menu: see their notes
+  short?: LayoutLabel             // a name for places with little room (a tile)
   ariaLabel?: LayoutLabel         // the spoken name, when it must differ from the visible `label`
   activeAriaLabel?: LayoutLabel   // ... while the item is active or armed, over `ariaLabel`
   activeIcon?: string
@@ -145,6 +147,7 @@ export interface LayoutSpec {
 export interface MenuSpec {
   label?: LayoutLabel            // the title; `{target.name}` and plurals read the target's data
   swatch?: string                // a colour dot before the title (like an item's `swatch`)
+  icon?: string                  // Lucide name, for a renderer that shows the menu by an icon
   items: ItemRef[]
 }
 
@@ -262,7 +265,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
 }
 
 const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place']
-const ITEM_FIELDS = ['type', 'icon', 'label', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
+const ITEM_FIELDS = ['type', 'icon', 'label', 'short', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
   'hideBelow', 'keep', 'items', 'provider', 'command', 'args', 'swatch', 'keepOpen', 'input', 'inline', 'swatches', 'swatchesFrom', 'open']
 
@@ -399,7 +402,7 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
     if (p) sink.errors.push(`${path}.activeLabel: ${p}`)
     else item.activeLabel = raw.activeLabel as LayoutLabel
   }
-  for (const k of ['ariaLabel', 'activeAriaLabel', 'title', 'activeTitle'] as const) {
+  for (const k of ['short', 'ariaLabel', 'activeAriaLabel', 'title', 'activeTitle'] as const) {
     if (raw[k] === undefined) continue
     const p = textProblem(raw[k], true)
     if (p) sink.errors.push(`${path}.${k}: ${p}`)
@@ -552,7 +555,8 @@ function readItem(id: string, raw: unknown, zones: Record<string, unknown> | nul
   }
   if (t === 'header' || t === 'note') {
     for (const k of ['key', 'command', 'confirm', 'args'] as const) if (raw[k] !== undefined) sink.warnings.push(`${path}.${k}: ignored (a ${t} has no command)`)
-    delete item.key; delete item.command; delete item.confirm; delete item.args
+    if (raw.short !== undefined) sink.warnings.push(`${path}.short: ignored (a ${t} has no short name)`)
+    delete item.short; delete item.key; delete item.command; delete item.confirm; delete item.args
   }
   return item
 }
@@ -595,6 +599,31 @@ export function placedIds(spec: LayoutSpec): Set<string> {
     if (refs) for (const id of idsOf(refs)) placed.add(id)
   }
   return placed
+}
+
+/** The ids that can take a key in some mode: placed in a zone, or a bindable option of a menu item placed in one. */
+function keyedIds(spec: LayoutSpec): Set<string> {
+  const placed = placedIds(spec)
+  const out = new Set(placed)
+  for (const id of placed) for (const entry of entriesUnder(spec.items, id, () => true)) out.add(entry)
+  return out
+}
+
+/** Every list of items the zones can show, with its path and the kinds of zone that show it (wide, then narrow). */
+function shownLists(spec: LayoutSpec): { path: string; refs: ItemRef[]; kinds: ZoneKind[] }[] {
+  const out: { path: string; refs: ItemRef[]; kinds: ZoneKind[] }[] = []
+  for (const id of Object.keys(spec.zones)) {
+    const z = spec.zones[id]
+    const narrowKind = z.narrow === false ? null : zoneKindOf(spec, id, true)
+    const own = z.narrow ? z.narrow.items : undefined
+    out.push({ path: `zones.${id}.items`, refs: z.items, kinds: narrowKind === null || own ? [z.kind] : [z.kind, narrowKind] })
+    if (own && narrowKind !== null) out.push({ path: `zones.${id}.narrow.items`, refs: own, kinds: [narrowKind] })
+    for (const mode of Object.keys(spec.modes)) {
+      const refs = spec.modes[mode][id]
+      if (refs) out.push({ path: `modes.${mode}.${id}`, refs, kinds: narrowKind === null ? [z.kind] : [z.kind, narrowKind] })
+    }
+  }
+  return out
 }
 
 function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warnings: string[] } {
@@ -664,7 +693,11 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
             if (isString(rawMenu.swatch) && rawMenu.swatch.trim() !== '') m.swatch = rawMenu.swatch.trim()
             else sink.errors.push(`menus.${type}.swatch: must be a non-empty string (a CSS colour or a state key)`)
           }
-          for (const k of Object.keys(rawMenu)) if (k !== 'label' && k !== 'items' && k !== 'swatch') sink.warnings.push(`menus.${type}.${k}: unknown field, ignored`)
+          if (rawMenu.icon !== undefined) {
+            if (isString(rawMenu.icon) && ICON_PATTERN.test(rawMenu.icon)) m.icon = rawMenu.icon
+            else sink.errors.push(`menus.${type}.icon: must be a Lucide icon name in kebab-case (got ${JSON.stringify(rawMenu.icon)})`)
+          }
+          for (const k of Object.keys(rawMenu)) if (k !== 'label' && k !== 'items' && k !== 'swatch' && k !== 'icon') sink.warnings.push(`menus.${type}.${k}: unknown field, ignored`)
           menus[type] = m
         } else menus[type] = { items: readRefs(`menus.${type}`, rawMenu, rawItems, sink) }
       }
@@ -698,6 +731,22 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
 
   // Defined but placed nowhere (no mode, no narrow list).
   const placed = placedIds(spec)
+  // A list shown as a menu bar holds menu items only. `elsewhere`: the ids shown by any other kind of zone, which need an icon.
+  const elsewhere = new Set<string>()
+  for (const list of shownLists(spec)) {
+    if (list.kinds.some((k) => k !== 'menubar')) for (const id of idsOf(list.refs)) elsewhere.add(id)
+    if (!list.kinds.includes('menubar')) continue
+    list.refs.forEach((ref, i) => {
+      const at = `${list.path}[${i}]`
+      if (Array.isArray(ref)) sink.errors.push(`${at}: a menu bar cannot hold a group (only the ids of menu items)`)
+      else if (ref === SEPARATOR) sink.errors.push(`${at}: a menu bar cannot hold a separator (only the ids of menu items)`)
+      else {
+        const def = spec.items[ref]
+        if (def && def.type !== 'menu') sink.errors.push(`${at}: a menu bar holds menu items only ("${ref}" has type "${def.type}")`)
+      }
+    })
+  }
+  for (const id of placed) if (spec.items[id]?.type === 'menu' && spec.items[id].inline) sink.errors.push(`items.${id}: an inline menu cannot be placed in a zone`)
   // Used in a menu: listed by one, or by a submenu of one.
   const inMenus = new Set<string>()
   for (const type of Object.keys(spec.menus ?? {})) for (const id of idsOf((spec.menus as Record<string, MenuSpec>)[type].items)) inMenus.add(id)
@@ -708,12 +757,12 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
       if (placed.has(id)) sink.warnings.push(`items.${id}: a ${ct} is only used in menus (it does nothing in a zone)`)
       if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a ${ct} listed in no menu`)
     } else if (spec.items[id].type === 'menu') {
-      if (placed.has(id)) sink.warnings.push(`items.${id}: a menu item is only used in menus (it does nothing in a zone)`)
-      if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
+      if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
     } else if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
   }
   for (const id of sink.noIcon) {
-    if (spec.items[id] && spec.items[id].type !== 'header' && spec.items[id].type !== 'note' && placed.has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
+    const def = spec.items[id]
+    if (def && def.type !== 'header' && def.type !== 'note' && (def.type === 'menu' ? elsewhere : placed).has(id)) sink.errors.push(`items.${id}.icon: must be a Lucide icon name in kebab-case (got undefined)`)
   }
   // A submenu that holds itself, however deep.
   const state = new Map<string, 1 | 2>()
@@ -730,10 +779,11 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
   for (const id of Object.keys(spec.items)) visit(id, [])
   sink.errors.push(...cyc)
 
-  // Two items on the same key (only the items placed in a zone count: one used only in menus is no rival).
+  // Two items on the same key. The items that can take a key count: placed in a zone, or an option of a menu placed in one.
+  const keyed = keyedIds(spec)
   const keys = new Map<string, string>()
   for (const id of Object.keys(spec.items)) {
-    if (!placed.has(id)) continue
+    if (!keyed.has(id)) continue
     const k = spec.items[id].key
     if (k === undefined) continue
     const other = keys.get(k)
@@ -754,10 +804,10 @@ export function checkLayout(json: unknown, opts: CheckLayoutOptions = {}): Layou
   if (r.spec && opts.bindings) {
     let bound: ReturnType<typeof resolveBindings> = {}
     try { bound = resolveBindings(opts.bindings) } catch { /* a layer that cannot be read has no keys */ }
-    const placed = placedIds(r.spec)
+    const keyed = keyedIds(r.spec)
     for (const id of Object.keys(r.spec.items)) {
       const key = r.spec.items[id].key
-      if (key === undefined || !placed.has(id)) continue
+      if (key === undefined || !keyed.has(id)) continue
       for (const command of Object.keys(bound)) {
         if (command === id) continue
         if (bound[command].some((s) => s.trigger === `key:${key}`)) {

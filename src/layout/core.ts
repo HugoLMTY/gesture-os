@@ -7,11 +7,12 @@ import { createCommands } from '../commands.ts'
 import type { CommandHandler, CommandSource, Commands, ContinuousCommand, TriggerInput } from '../commands.ts'
 import type { Box, Rect } from '../panels/geometry.ts'
 import type { Mods } from '../types.ts'
+import { entriesUnder } from './entries.ts'
 import { formatKey, targetOfEvent } from './menu.ts'
 import type { MenuTarget } from './menu.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import {
-  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, parseLayout, PLACE_KINDS, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, parseLayout, PLACE_KINDS, placedIds, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
 import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutLabel, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
 
@@ -34,6 +35,7 @@ export interface ItemView {
   type: ItemType
   icon: string                   // `activeIcon` while active, when the spec has one
   label: string                  // `activeLabel` while active, when the spec has one
+  short: string | null           // the item's `short` name, for places with little room; null: none
   ariaLabel: string | null       // the spoken name when it differs from `label` (`activeAriaLabel` while active or armed); null: say `label`
   title: string | null           // `activeTitle` while active or armed, when the spec has one
   key: string | null             // canonical shortcut (`Mod+D`): the item's `key`; in a menu, else the first key bound to its command
@@ -67,7 +69,11 @@ export type MenuEntry =
 /** An open context menu, as a renderer draws it (`layout.menu.view()`). Plain data. */
 export interface MenuView {
   swatch: string | null          // a colour dot before the title (the menu's `swatch`); null: none
-  title: string | null           // the resolved `label` of the menu of that target (null: none, or none in this language)
+  title: string | null           // the resolved `label` of the menu of that target (null: none, or none in this language, or an item's menu)
+  icon: string | null            // the menu's `icon`; for an item's menu, the item's `icon`; null: none
+  item: string | null            // the `menu` item it was opened from; null for the menu of a target
+  zone: string | null            // the zone it was opened from; null: none was said
+  anchor: Rect | null            // the rectangle of the element that opened it (client px); null: none was given
   target: MenuTarget | null      // what the menu is about (null: nothing under the pointer: the `"*"` menu)
   at: { x: number; y: number }   // where it was asked (client px)
   source?: string                // what opened it (`mouse`, `touch`, `key`...)
@@ -95,14 +101,24 @@ export interface MenuProviderEntry {
 /** Lists the entries of a `provider` submenu for the target (sync). */
 export type MenuProvider = (target: MenuTarget | null) => MenuProviderEntry[]
 export interface MenuOpenInput {
-  at: { x: number; y: number }
+  /** Where it was asked (client px). Required for the menu of a target; with `item` it defaults to `{ x: 0, y: 0 }`. */
+  at?: { x: number; y: number }
+  /** A `menu` item of the spec, placed or not (not an `inline` one): its entries are the menu. */
+  item?: string
+  /** With `item`: the zone it was opened from. */
+  zone?: string
+  /** With `item`: the rectangle of the element that opened it (client px), for a renderer to place the menu against. */
+  anchor?: Rect
   /** What the menu is about. Absent: `LayoutCoreOptions.target`, then the nearest `[data-gos-target]` of `native.target`; none: the `"*"` menu. */
   target?: MenuTarget | null
   source?: string
   native?: unknown
 }
 export interface LayoutMenu {
-  /** Opens the menu of the target's type (else `"*"`) at a point. False when there is none or nothing in it is visible. A menu already open is replaced. */
+  /**
+   * Opens the menu of the target's type (else `"*"`) at a point, or with `item` the entries of that `menu` item (its own
+   * `show` and `when` must hold). False when there is none or nothing in it is visible. A menu already open is replaced.
+   */
   open(input: MenuOpenInput): boolean
   /** Closes it (and drops the pending confirmations). False when none was open. */
   close(): boolean
@@ -118,7 +134,11 @@ export interface LayoutMenu {
   activate(id: string, input?: { value?: unknown }): boolean
   /** Opens a submenu (and closes the ones that are not on its way). An `open: 'inline'` one (accordion) is toggled in place instead. */
   openSubmenu(id: string): boolean
-  /** The keyboard: ArrowUp/Down (skip disabled, wrap), Home/End, ArrowRight, ArrowLeft, Enter/Space, Escape. On a `swatches` row ArrowLeft/Right pick the colour. True when it was used. */
+  /**
+   * The keyboard: ArrowUp/Down (skip disabled, wrap), Home/End, ArrowRight, ArrowLeft, Enter/Space, Escape. On a `swatches` row
+   * ArrowLeft/Right pick the colour. In the menu of an item of a `menubar`, ArrowRight (not on a closed side submenu) and
+   * ArrowLeft (with no side submenu open) open the next or previous menu of the bar. True when it was used.
+   */
   key(key: string): boolean
 }
 
@@ -192,6 +212,7 @@ export interface EmitInput {
   at?: { x: number; y: number }
   mods?: Partial<Mods>
   zone?: string                  // the zone the item was used in (default: the first visible zone that holds it)
+  anchor?: Rect                  // the rectangle of the item's element (client px): where a `menu` item's menu is placed
   native?: unknown
   actor?: string
   /** `drag` only: the phase (required), the travel since the start, a stream id (two pointers: one each) and `end`'s flag. */
@@ -287,6 +308,11 @@ export interface LayoutCore {
   view(): LayoutView
   /** Called after any change of the view, never twice for the same view. Returns unsubscribe. */
   subscribe(fn: (view: LayoutView) => void): () => void
+  /**
+   * The view of any item of the spec against the current state, placed in a zone or not (`key` falls back to the first key
+   * bound to its command). Null for an unknown id, a header, a note, or an item whose `show` does not hold.
+   */
+  item(id: string): ItemView | null
   /** The app's state changed: read it again. */
   refresh(): void
   setMode(mode: string | null): void
@@ -333,7 +359,10 @@ export interface LayoutCore {
   /** An item was used. Returns true when something took it. See docs/layout.md (Triggers and the order of emit) for the order. */
   emit(item: string, gesture: LayoutGesture, input?: EmitInput): boolean
 
-  /** `{ <item>: ['key:<key>'] }` for the items that are shown and enabled now. Read it at each dispatch. */
+  /**
+   * `{ <item>: ['key:<key>'] }` for the items that are shown and enabled now, and for the options of the menus of the `menu`
+   * items shown in a zone. Read it at each dispatch.
+   */
   bindings(): BindingsLayer
   /** `layout.navigating`, `layout.mode`, `layout.narrow`: merge into the `state` of your own commands. */
   layoutState(): Record<string, unknown>
@@ -436,6 +465,15 @@ function trimSeparators<T extends { type: string }>(list: T[]): T[] {
   }
 }
 
+const rectOf = (v: unknown): Rect | null =>
+  isRecord(v) && finite(v.x) && finite(v.y) && finite(v.width) && finite(v.height) ? { x: v.x, y: v.y, width: v.width, height: v.height } : null
+
+/** The command a menu entry runs and its arguments: `command`, else a toggle's choice or setting, else the id. */
+const entryAct = (id: string, def: ItemSpec): { command: string; args: Record<string, unknown> } => ({
+  command: def.command ?? (def.type === 'toggle' ? def.choice ?? def.setting : undefined) ?? id,
+  args: { ...(def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}), ...(def.args ?? {}) },
+})
+
 const entryItems = (e: EntryView): ItemView[] => (e.type === 'item' ? [e.item] : e.type === 'group' ? e.items : [])
 
 /** Removes an item id from a list of refs (and from its group; an emptied group goes). */
@@ -494,7 +532,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const armTimers = new Map<string, unknown>()
   const subs = new Set<(v: LayoutView) => void>()
   // the open context menu (see "context menus" below)
-  interface MenuState { target: MenuTarget | null; at: { x: number; y: number }; source?: string; native?: unknown; path: string[]; inline: string[]; focus: string | null; swatchAt: { id: string; i: number } | null }
+  interface MenuState { item: string | null; zone: string | null; anchor: Rect | null; target: MenuTarget | null; at: { x: number; y: number }; source?: string; native?: unknown; path: string[]; inline: string[]; focus: string | null; swatchAt: { id: string; i: number } | null }
   let menuState: MenuState | null = null
   const menuSubs = new Set<(v: MenuView | null) => void>()
   const menuArmed = new Set<string>()
@@ -622,6 +660,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       return on === undefined ? !!st[id] : on
     }
     if (def.type === 'panel') return !skipPanels && safe(() => panels?.get(def.panel ?? id)?.state.visible === true, false)
+    // a menu item in a zone is lit while its own menu is the open one
+    if (def.type === 'menu') return zone !== null && menuState?.item === id && (menuState.zone === null || menuState.zone === zone)
     return false
   }
 
@@ -634,7 +674,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   /** The edge a zone is anchored to: docks, strips and sheets go along the top or the bottom, rails and launchers along a side. */
   const edgeOf = (kind: ZoneKind, side: Side | null): Side | null => {
-    if (kind === 'dock' || kind === 'strip' || kind === 'sheet') return side === 'top' ? 'top' : 'bottom'
+    if (kind === 'dock' || kind === 'strip' || kind === 'sheet' || kind === 'menubar') return side === 'top' ? 'top' : 'bottom'
     if (kind === 'rail') return side === 'left' ? 'left' : 'right'
     if (kind === 'launcher') return side === 'right' ? 'right' : 'left'
     return null
@@ -712,6 +752,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       id, type: def.type,
       icon: lit && def.activeIcon ? def.activeIcon : def.icon,
       label: (lit && def.activeLabel !== undefined ? text(def.activeLabel, st) : text(def.label, st)) ?? id,
+      short: text(def.short, st) || null,
       ariaLabel: text(lit && def.activeAriaLabel !== undefined ? def.activeAriaLabel : def.ariaLabel, st),
       title: text(lit && def.activeTitle !== undefined ? def.activeTitle : def.title, st),
       key: def.key ?? key,
@@ -723,7 +764,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       focused: false,
       badge: badgeOf(def, st),
       badgeColor: def.badgeColor ?? null,
-      expands: def.expands === true || (def.type === 'tool' && def.strip !== undefined),
+      expands: def.expands === true || (def.type === 'tool' && def.strip !== undefined) || (def.type === 'menu' && zone !== null),
       strip: def.strip ?? null,
       panel: def.type === 'panel' ? def.panel ?? id : null,
       value: def.type === 'value' ? def.value ?? id : null,
@@ -747,9 +788,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return n === 0 ? null : n
   }
 
+  /** Can a zone of this kind show this item? (A restored arrangement may hold what the format refuses.) */
+  const drawable = (id: string, kind: ZoneKind): boolean => {
+    const def = spec.items[id]
+    if (!def) return false
+    if (def.type === 'menu') return def.inline !== true && (kind === 'menubar' || def.icon !== '')
+    return kind !== 'menubar'
+  }
+
   const entriesOf = (zone: string, refs: readonly ItemRef[], st: Record<string, unknown>): EntryView[] => {
     const out: EntryView[] = []
-    for (const ref of refs) {
+    const kind = zoneKindOf(spec, zone, narrow)
+    const usable = kind === 'menubar'
+      ? refs.filter((r): r is string => typeof r === 'string' && drawable(r, kind))
+      : refs.map((r) => (Array.isArray(r) ? r.filter((id) => drawable(id, kind)) : r)).filter((r) => Array.isArray(r) || r === SEPARATOR || drawable(r, kind))
+    for (const ref of usable) {
       if (ref === SEPARATOR) out.push({ type: 'separator' })
       else if (Array.isArray(ref)) {
         const items = ref.map((id) => itemView(id, zone, st)).filter((v): v is ItemView => v !== null)
@@ -971,6 +1024,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   function notify() {
     if (destroyed) return
+    // an item's menu with nothing left closes first, so that the view does not show its item still lit
+    if (menuState && menuState.item !== null) buildMenu()
     const { view, key } = viewOf()
     if (key === publishedKey) { checkKeepOut(view); checkInsets(view) }
     else {
@@ -994,8 +1049,17 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     return null
   }
 
-  const builtin = (id: string, zone: string): boolean => {
+  const builtin = (id: string, zone: string, input: EmitInput): boolean => {
     const def = spec.items[id]
+    if (def.type === 'menu') {
+      // a second tap on the item whose menu is open closes it
+      if (menuState?.item === id && buildMenu()) return menuApi.close()
+      const open: MenuOpenInput = { item: id, zone, source: input.source ?? 'layout' }
+      if (input.at) open.at = input.at
+      if (input.anchor) open.anchor = input.anchor
+      if (input.native !== undefined) open.native = input.native
+      return menuApi.open(open)
+    }
     if (def.type === 'tool') {
       if (tools[zone] === id) delete tools[zone]
       else tools[zone] = id
@@ -1145,7 +1209,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     if (input.actor !== undefined) e.actor = input.actor
     if (runHandlers(e)) return true
     if (viaCommands) {
-      const args = { item, zone: found.zone, mode }
+      // the built-in behaviour of a menu item, reached through the commands, still needs the item's rectangle
+      const extra = def.type === 'menu' && input.anchor ? { anchor: input.anchor } : {}
+      const args = { item, zone: found.zone, mode, ...extra }
       const ti: TriggerInput = { source, mods, args }
       if (input.at) ti.at = input.at
       if (input.native !== undefined) ti.native = input.native
@@ -1155,14 +1221,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       if (gesture === 'tap') {
         const bound = boundCommands(trigger)
         if (bound.length > 0 && !bound.includes(item)) {
-          const run: Record<string, unknown> = { source, item, zone: found.zone, mode }
+          const run: Record<string, unknown> = { source, item, zone: found.zone, mode, ...extra }
           if (input.at) run.at = input.at
           if (input.actor !== undefined) run.actor = input.actor
           if (commands.run(item, run)) return true
         }
       }
     }
-    return gesture === 'tap' ? builtin(item, found.zone) : false
+    return gesture === 'tap' ? builtin(item, found.zone, { ...input, source }) : false
   }
 
   // ---- commands ----
@@ -1174,15 +1240,38 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     now: clock,
   })
 
+  /** The options with a key that live in the menus of the `menu` items shown and enabled in these zones, as a menu without a target has them. */
+  const menuOptions = (zones: ZoneView[]): string[] => {
+    const st = { ...fullState(), target: '' }
+    const open = (def: ItemSpec) => evalWhen(def.show, st) && evalWhen(def.when, st)
+    return zones
+      .filter((z) => z.visible)
+      .flatMap((z) => z.entries.flatMap(entryItems))
+      .filter((i) => i.type === 'menu' && i.enabled)
+      .flatMap((i) => entriesUnder(spec.items, i.id, open))
+      .filter((id) => spec.items[id].key !== undefined)
+  }
+
   const bindings = (): BindingsLayer => {
     const out: BindingsLayer = {}
-    for (const z of build().zones) {
+    const zones = build().zones
+    for (const z of zones) {
       if (!z.visible) continue
       for (const i of z.entries.flatMap(entryItems)) {
         if (i.key !== null && i.enabled && !out[i.id]) out[i.id] = [`key:${i.key}`]
       }
     }
+    for (const id of menuOptions(zones)) if (!out[id]) out[id] = [`key:${spec.items[id].key}`]
     return out
+  }
+
+  // what an option of a menu does when its item is in no zone; `running` stops two items that name each other
+  const running = new Set<string>()
+  const runMenuOption = (id: string, source: CommandSource): boolean => {
+    const { command, args } = entryAct(id, spec.items[id])
+    if (command === id || running.has(id) || !menuOptions(viewOf().view.zones).includes(id)) return false
+    running.add(id)
+    try { return commands.run(command, { ...args, target: null, source }) } finally { running.delete(id) }
   }
 
   for (const name of Object.keys(opts.actions ?? {})) {
@@ -1192,12 +1281,18 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   // The built-in behaviour of every item, as a command named like it: a key bound to the item, or `os.run('views')`,
   // takes the same road as a tap. It yields to any command of the same name, made before or after, and comes back
   // when that command is removed.
+  const placed = placedIds(spec)
   for (const id of Object.keys(spec.items)) {
-    if (spec.items[id].type === 'menu' || spec.items[id].type === 'header' || spec.items[id].type === 'note') continue   // a submenu, a header or a note is no command
+    const type = spec.items[id].type
+    if (type === 'header' || type === 'note' || (type === 'menu' && !placed.has(id))) continue   // a header, a note or a mere submenu is no command
     const label = text(spec.items[id].label) ?? id
     unregister.push(commands.command(id, (e) => {
       // from `emit`: the handlers and the bindings have been asked already
-      if (e.args.item === id && typeof e.args.zone === 'string') return builtin(id, e.args.zone)
+      if (e.args.item === id && typeof e.args.zone === 'string') {
+        const anchor = rectOf(e.args.anchor)
+        return builtin(id, e.args.zone, { source: e.source, at: e.at, native: e.native, ...(anchor ? { anchor } : {}) })
+      }
+      if (type !== 'menu' && !locate(id, undefined)) return runMenuOption(id, e.source)
       const input: EmitInput = { source: e.source, mods: e.mods }
       if (e.at) input.at = e.at
       if (e.native !== undefined) input.native = e.native
@@ -1245,10 +1340,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const menuLeaf = (id: string, b: MenuBuild): ItemView | null => {
     const def = spec.items[id]
     if (!def) return null
-    const command = def.command ?? (def.type === 'toggle' ? def.choice ?? def.setting : undefined) ?? id
     const item = itemView(id, null, b.st, b.keys.get(def.command ?? id) ?? null)
     if (!item) return null
-    const args = def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}
+    const { command, args } = entryAct(id, def)
     let swatches: { value: string; label: string | null }[] | null = null
     if (def.type === 'action' && def.input === 'swatches') {
       swatches = def.swatches ? def.swatches.map((value) => ({ value, label: null })) : def.swatchesFrom !== undefined ? swatchesOf(def.swatchesFrom, b) : []
@@ -1256,7 +1350,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       item.swatches = swatches
     }
     b.acts.set(id, {
-      kind: 'run', command, args: { ...args, ...(def.args ?? {}) }, confirm: def.type === 'action' && def.confirm === true && def.input === undefined,
+      kind: 'run', command, args, confirm: def.type === 'action' && def.confirm === true && def.input === undefined,
       keepOpen: def.keepOpen === true, input: def.input === 'color', swatches: swatches ? swatches.map((c) => c.value) : null,
     })
     return item
@@ -1294,7 +1388,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       out.push({
         type: 'item',
         item: {
-          id: e.id, type: e.active === undefined ? 'action' : 'toggle', icon: typeof e.icon === 'string' ? e.icon : '', label: label ?? e.id,
+          id: e.id, type: e.active === undefined ? 'action' : 'toggle', icon: typeof e.icon === 'string' ? e.icon : '', label: label ?? e.id, short: null,
           ariaLabel: null, title: null, key, keyLabel: key === null ? null : formatKey(key), enabled: e.enabled !== false, active: e.active === true,
           modified: false, armed: confirm && isArmed(e.id), focused: false, badge: null, badgeColor: null, drag: false, expands: false, strip: null, panel: null,
           value: null, color: typeof e.color === 'string' ? e.color : null, swatch: typeof e.swatch === 'string' ? swatchOf(e.swatch, b.st) : null, input: null, swatches: null,
@@ -1409,13 +1503,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const buildMenu = (): { view: MenuView; acts: Map<string, MenuAct> } | null => {
     const m = menuState
     if (!m) return null
-    const menu = menuOf(m.target)
-    const refs = menu ? menu.items : null
+    const from = m.item === null ? null : spec.items[m.item]
+    const menu = from ? null : menuOf(m.target)
     const b: MenuBuild = { st: menuContext(m.target), keys: boundKeys(), target: m.target, path: m.path, found: [], inline: m.inline, foundInline: [], acts: new Map() }
-    const entries = refs ? menuLevel(refs, b, 0, true, []) : []
+    let entries: MenuEntry[] = []
+    if (from) {
+      // the item's own entries, as the content of a submenu
+      if (evalWhen(from.show, b.st) && evalWhen(from.when, b.st)) {
+        if (from.items) entries = menuLevel(from.items, b, 0, true, [m.item as string])
+        else if (from.provider !== undefined) entries = trimSeparators(providerEntries(from.provider, b))
+      }
+    } else if (menu) entries = menuLevel(menu.items, b, 0, true, [])
     if (entries.length === 0) {
       menuState = null
-      if (dropMenuArmed()) queueMicrotask(notify)   // not from here: `notify` builds the menu
+      // not from here: `notify` builds the menu. An item's menu that goes also puts its item out in the view.
+      if (dropMenuArmed() || from) queueMicrotask(notify)
       return null
     }
     m.path = b.found.filter((id) => id !== undefined)
@@ -1436,7 +1538,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const cur = fi.item.swatch === null ? -1 : list.findIndex((c) => c.value.toLowerCase() === (fi.item.swatch as string).toLowerCase())
       focusSwatch = Math.max(0, Math.min(list.length - 1, m.swatchAt && m.swatchAt.id === m.focus ? m.swatchAt.i : cur < 0 ? 0 : cur))
     }
-    const view: MenuView = { swatch: menu ? swatchOf(menu.swatch, b.st) : null, title: menu ? text(menu.label, b.st) || null : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus, focusSwatch }
+    const view: MenuView = {
+      swatch: menu ? swatchOf(menu.swatch, b.st) : null, title: menu ? text(menu.label, b.st) || null : null,
+      icon: (from ? from.icon : menu?.icon) || null, item: m.item, zone: m.zone, anchor: m.anchor ? { ...m.anchor } : null, target: m.target ? { ...m.target } : null, at: { ...m.at }, entries, path: [...m.path], focus: m.focus, focusSwatch,
+    }
     if (m.source !== undefined) view.source = m.source
     return { view, acts: b.acts }
   }
@@ -1456,8 +1561,9 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   }
   const closeMenu = (): boolean => {
     if (!menuState) return false
+    const fromItem = menuState.item !== null
     menuState = null
-    if (dropMenuArmed()) notify()
+    if (dropMenuArmed() || fromItem) notify()
     else notifyMenu()
     return true
   }
@@ -1536,10 +1642,36 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     else notifyMenu()
     return true
   }
+  /** From the menu of an item of a menu bar, opens the next (`by` 1) or previous (-1) menu of that bar. False when there is none. */
+  const barStep = (by: number): boolean => {
+    const m = menuState
+    if (!m || m.item === null) return false
+    const holdsIt = (z: ZoneView) => z.entries.flatMap(entryItems).some((i) => i.id === m.item)
+    const bar = viewOf().view.zones.find((z) => z.visible && (m.zone === null ? holdsIt(z) : z.id === m.zone))
+    if (!bar || bar.kind !== 'menubar') return false
+    const all = bar.entries.flatMap(entryItems)
+    const at = all.findIndex((i) => i.id === m.item)
+    if (at < 0) return false
+    for (let n = 1; n < all.length; n++) {
+      const next = all[(((at + by * n) % all.length) + all.length) % all.length]
+      // one with nothing to show does not open: on to the one after
+      const input: MenuOpenInput = { item: next.id, zone: bar.id, at: m.at, target: m.target, source: 'key' }
+      if (m.native !== undefined) input.native = m.native
+      if (next.enabled && menuApi.open(input)) return true
+    }
+    return false
+  }
   const menuApi: LayoutMenu = {
     open(input) {
-      if (destroyed || !input || !input.at || !finite(input.at.x) || !finite(input.at.y)) return false
-      const at = { x: input.at.x, y: input.at.y }
+      if (destroyed || !input) return false
+      const item = input.item ?? null
+      if (item !== null) {
+        const def = Object.prototype.hasOwnProperty.call(spec.items, item) ? spec.items[item] : null
+        if (!def || def.type !== 'menu' || def.inline === true) return false
+      }
+      const point = input.at ?? (item !== null ? { x: 0, y: 0 } : null)
+      if (!point || !finite(point.x) || !finite(point.y)) return false
+      const at = { x: point.x, y: point.y }
       let target: MenuTarget | null
       if (input.target !== undefined) target = cleanTarget(input.target)
       else {
@@ -1547,14 +1679,17 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (target === null) target = targetOfEvent(input.native)
       }
       const prev = menuState
-      const next: MenuState = { target, at, path: [], inline: [], focus: null, swatchAt: null }
+      const zone = item !== null && input.zone !== undefined && Object.prototype.hasOwnProperty.call(spec.zones, input.zone) ? input.zone : null
+      const anchor = item !== null ? rectOf(input.anchor) : null
+      const next: MenuState = { item, zone, anchor, target, at, path: [], inline: [], focus: null, swatchAt: null }
       if (input.source !== undefined) next.source = input.source
       if (input.native !== undefined) next.native = input.native
       menuState = next
       if (!buildMenu()) { menuState = prev; return false }
       const dropped = dropMenuArmed()
       if (input.source === 'key') focusFirstInner()
-      if (dropped) notify()
+      // an item's menu that opens, or goes, changes what the view lights
+      if (dropped || item !== null || (prev !== null && prev.item !== null)) notify()
       else notifyMenu()
       return true
     },
@@ -1589,6 +1724,10 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         }
         if (k === 'Enter' || k === ' ' || k === 'Space' || k === 'Spacebar') return menuActivate(list[at].id, true, { value: row[sw].value })
       }
+      // in a menu bar, the arrows that open or close no side submenu go to the neighbouring menu
+      const closedSide = at >= 0 && list[at].sub && !list[at].inline
+      if (k === 'ArrowRight' && !closedSide && barStep(1)) return true
+      if (k === 'ArrowLeft' && m.path.length === 0 && barStep(-1)) return true
       switch (k) {
         case 'ArrowDown': return focusAt(at < 0 ? 0 : at + 1)
         case 'ArrowUp': return focusAt(at < 0 ? -1 : at - 1)
@@ -1750,6 +1889,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
     menu: menuApi,
     view: () => viewOf().view,
+    item(id) {
+      if (!Object.prototype.hasOwnProperty.call(spec.items, id)) return null
+      const def = spec.items[id]
+      const view = itemView(id, null, fullState(), boundKeys().get(def.command ?? id) ?? null)
+      // without a zone, a menu item still says it opens something, and whether its menu is the open one
+      if (view && def.type === 'menu' && def.inline !== true) {
+        view.expands = true
+        if (def.active === undefined && menuState?.item === id) {
+          view.active = true
+          view.icon = def.activeIcon ?? view.icon
+          view.label = (def.activeLabel !== undefined ? text(def.activeLabel, fullState()) : null) ?? view.label
+        }
+      }
+      return view
+    },
     subscribe(fn) {
       subs.add(fn)
       return () => { subs.delete(fn) }
@@ -1988,6 +2142,8 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const target = lists[zone]
       if (!target) return false
       if (!Object.values(lists).some((l) => l !== null && idsOf(l).includes(item))) return false
+      // a menu bar takes menu items only, and an item without an icon stays in one
+      if (!drawable(item, zoneKindOf(spec, zone, narrow))) return false
       const next: Record<string, ItemRef[]> = {}
       const gone = new Set([item])
       // A panel item can be a button and a window: moving one placement leaves the other (a window stays a window).

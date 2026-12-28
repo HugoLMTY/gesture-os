@@ -66,8 +66,8 @@ export function watchLayoutState(
   return watch(source as WatchSource, () => layout.refresh(), { deep: true })
 }
 
-type Registering = Pick<Layout, 'zone' | 'item' | 'trackObstacle'>
-const registers = (l: LayoutCore): l is LayoutCore & Registering => typeof (l as Partial<Registering>).zone === 'function'
+// A DOM layout is a core that also has the elements' registrations; `zone` tells the two apart (both have an `item`).
+const registers = (l: LayoutCore): l is Layout => typeof (l as Partial<Layout>).zone === 'function'
 
 /** Registers the element of a zone with a DOM layout (`createLayout`) while it exists. A plain core ignores it. */
 export function useLayoutZone(zone: MaybeRefOrGetter<string>, el: Ref<HTMLElement | null | undefined>): void {

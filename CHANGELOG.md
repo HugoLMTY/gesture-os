@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Layout: a `menu` item may be listed in any zone, where it is a button that opens its own entries; a second tap closes it, the item is `expands` and `active` while its menu is open, and its `key` opens it. `layout.menu.open({ item, zone?, anchor? })` does the same from code. An `inline` menu cannot be placed (an error), and the warning about a menu item in a zone is gone. Additive.
+- Layout: a `menubar` zone kind (top, `keepOut`, `insets`) that holds menu items only, which need no icon there; in its menus <kbd>←</kbd> and <kbd>→</kbd> move to the neighbouring menu. A `switch` over `ZoneKind` that lists every kind has one more to handle. Additive.
+- Layout: `MenuView` carries `item`, `zone`, `anchor` and `icon`, a menu in `menus` may have an `icon`, and `emit` takes an `anchor`, which `createLayout` fills with the element's rectangle for a menu item. Additive.
+- Layout: `ItemSpec.short`, a shorter name written like `label`, read as `ItemView.short`. Additive.
+- Layout: `bindings()` also lists the keys of the options in the menus of the `menu` items shown in a zone, and the command named like such an option does what its entry does. Two items on one key are now reported through those menus too. Additive.
+- Layout: `layout.item(id)` returns the view of any item against the current state, placed or not. Additive.
+
 ## 0.9.0-rc.17 (2026-12-26)
 
 The API after a pass over the shortest code of every block: what did not compile at the first try, or did not do what one expects, is fixed, and so are the defects met while the examples of the guides were made to run in a page. Three changes can break an application, they are marked. Everything else of rc.16 below is unchanged.

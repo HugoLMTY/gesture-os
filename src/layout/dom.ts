@@ -11,7 +11,7 @@ import type { AttachOptions } from '../dom.ts'
 import { createGestures } from '../gestures.ts'
 import type { GestureEvent, PressConfig } from '../types.ts'
 import { createLayoutCore } from './core.ts'
-import type { LayoutCore, LayoutCoreOptions, LayoutGesture, ObstacleOptions } from './core.ts'
+import type { ItemView, LayoutCore, LayoutCoreOptions, LayoutGesture, ObstacleOptions } from './core.ts'
 
 export interface HostSize { width: number; height: number }
 
@@ -66,7 +66,12 @@ export interface Layout extends LayoutCore {
    * runs in the zone, and when a `style` or `class` attribute changes in it, it is measured again every frame.
    */
   zone(el: HTMLElement, zoneId: string): () => void
-  /** Registers the element of an item: tap, hold and doubleTap on it are emitted, and drag when the item has `drag: true`. Returns cleanup. */
+  /** With an id instead of an element: the view of that item, as `LayoutCore.item`. */
+  item(id: string): ItemView | null
+  /**
+   * Registers the element of an item: tap, hold and doubleTap on it are emitted, and drag when the item has `drag: true`. Returns cleanup.
+   * Declared last on purpose: `Parameters<Layout['item']>` and a test spy read the last overload, which stays the one they knew.
+   */
   item(el: HTMLElement, itemId: string, zoneId?: string): () => void
   /**
    * Follows an element of the app that is not a zone (its own sheet, a band at the bottom) as an obstacle (`setObstacle`):
@@ -282,7 +287,7 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     return off
   }
 
-  layout.item = (el, itemId, zoneId) => {
+  const register = (el: HTMLElement, itemId: string, zoneId?: string): (() => void) => {
     if (destroyed || !core.spec.items[itemId]) return () => {}
     const g = createGestures({ config: press })
     const emit = (gesture: LayoutGesture, e: GestureEvent): boolean => {
@@ -290,6 +295,11 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
         source: e.kind === 'mouse' ? 'mouse' : 'touch', at: { x: e.x, y: e.y }, mods: e.mods, native: e.native,
       }
       if (zoneId !== undefined) input.zone = zoneId
+      // the menu of a menu item is placed against the item's element
+      if (core.spec.items[itemId].type === 'menu') {
+        const r = el.getBoundingClientRect()
+        input.anchor = { x: r.left, y: r.top, width: r.width, height: r.height }
+      }
       return core.emit(itemId, gesture, input)
     }
     g.on('tap', (e) => emit('tap', e), { id: 'layout.tap' })
@@ -332,6 +342,9 @@ export function createLayout(host: HTMLElement, spec: unknown, opts: LayoutOptio
     cleanups.add(off)
     return off
   }
+  // one name, two uses: an element registers, an id reads the item's view
+  layout.item = ((first: HTMLElement | string, itemId: string, zoneId?: string) =>
+    typeof first === 'string' ? core.item(first) : register(first, itemId, zoneId)) as Layout['item']
 
   layout.destroy = () => {
     if (destroyed) return

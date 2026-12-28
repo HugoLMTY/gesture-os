@@ -317,6 +317,10 @@ Menus as data: docks, rails, strips, launchers, sheets. [Guide](layout.md)
 | `checkLayout` · `parseLayout` · `LayoutError` | Check or read a spec. [Checking](layout.md#checking-a-layout) |
 | `layoutKeepOut(() => layout)` | `keepOut` for `createPanels`. [Panels](layout.md#panels-and-keepout) |
 | `layoutCommands(layout, commands)` | The `layout:*` navigation commands. [Navigation](layout.md#commands-keys-navigation) |
+| `layout.menu.open({ item, zone?, anchor? })` · `MenuView.item` / `zone` / `anchor` / `icon` · `MenuSpec.icon` | The menu of a `menu` item placed in a zone, and the `menubar` zone kind. [Menus opened from a zone](layout.md#menus-opened-from-a-zone) |
+| `layout.item(id)` | The `ItemView` of any item, placed or not. [`LayoutCore`](layout.md#layoutcore) |
+| `ItemSpec.short` · `ItemView.short` · `EmitInput.anchor` | A shorter name for narrow buttons; the rectangle a menu hangs from. [Items](layout.md#items) |
+| `layout.bindings()` | The keys of the shown items, and of the options of their menus. [Keys](layout.md#commands-keys-navigation) |
 | `formatKey(key, options?)` · `placedIds(spec)` · `targetOfEvent(native)` · `isPlural(value)` | Shortcut labels, context-menu targets, plural labels. [Context menus](layout.md#context-menus) |
 | `LAYOUT_BINDINGS` · `LAYOUT_NAV_BINDINGS` · `LAYOUT_KEY_BINDINGS` | Default navigation bindings. |
 | `zoneKindOf` · `zoneItemsOf` · `idsOf` · `idProblem` · `conditionProblem` · `canonicalKey` · `isDetentLargestOf` | Spec helpers. [Helpers and constants](layout.md#spec-helpers-and-constants) |

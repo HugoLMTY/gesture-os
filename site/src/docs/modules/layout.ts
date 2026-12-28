@@ -9,6 +9,7 @@ export default {
     fr: 'Vous décrivez docks, rails, bandes, lanceurs et tiroirs en JSON. Le module décide quoi afficher, transforme les appuis en commandes et écarte les fenêtres flottantes. C’est vous qui dessinez.',
   },
   guide: 'layout.md',
+  examples: ['layout', 'layout-menus', 'layout-arrange'],
   example: { file: 'layout/minimal' },
   featured: ['createLayout', 'createLayoutCore', 'parseLayout', 'checkLayout', 'layoutCommands', 'layoutKeepOut', 'LayoutSpec'],
   groups: [
@@ -22,7 +23,7 @@ export default {
       title: { en: 'Named arrangements', fr: 'Rangements nommés' },
       names: ['createArrangements'],
       types: ['Arrangement', 'Arrangements', 'ArrangementsState', 'ArrangementsOptions', 'ArrangementPreset'],
-      guide: 'layout.md#named-arrangements',
+      guide: 'layout-arrange.md#named-arrangements',
     },
     {
       title: { en: 'Context menus', fr: 'Menus contextuels' },
@@ -129,6 +130,123 @@ const spec: LayoutSpec = parseLayout({
       }],
       related: ['parseLayout', 'checkLayout', 'createLayout'],
       guide: 'layout.md#the-format',
+    },
+    createArrangements: {
+      summary: {
+        en: 'Keeps several of the person’s arrangements under names, so they can switch between them without losing what they had on screen.',
+        fr: 'Garde plusieurs rangements de la personne sous des noms, pour passer de l’un à l’autre sans perdre ce qui était à l’écran.',
+      },
+      examples: [{ file: 'layout-arrange/named' }],
+      related: ['Arrangements', 'useArrangements', 'createLayout'],
+      guide: 'layout-arrange.md#named-arrangements',
+    },
+    Arrangements: {
+      summary: {
+        en: 'What createArrangements returns: save what is on screen, choose a saved arrangement, rename or remove it, and keep the list with toJSON().',
+        fr: 'Ce que rend createArrangements : enregistrer ce qui est à l’écran, choisir un rangement, le renommer ou le supprimer, et conserver la liste avec toJSON().',
+      },
+      examples: [{ file: 'layout-arrange/named' }],
+      related: ['createArrangements', 'ArrangementsState'],
+      guide: 'layout-arrange.md#named-arrangements',
+    },
+    Arrangement: {
+      summary: {
+        en: 'One named arrangement: its name and where the items are. Those written in your JSON are marked as presets and cannot be changed.',
+        fr: 'Un rangement nommé : son nom et la place des éléments. Ceux écrits dans votre JSON sont marqués comme préréglages et ne peuvent pas être modifiés.',
+      },
+      examples: [{ file: 'layout-arrange/named' }],
+      related: ['Arrangements', 'ArrangementPreset'],
+      guide: 'layout-arrange.md#named-arrangements',
+    },
+    ArrangementsState: {
+      summary: {
+        en: 'What to draw in a list of arrangements: all of them, the one on screen and whether it has changed, and the unsaved draft that was set aside.',
+        fr: 'Ce qu’il faut dessiner dans une liste de rangements : tous les rangements, celui qui est à l’écran et s’il a changé, et le brouillon non enregistré mis de côté.',
+      },
+      examples: [{ file: 'layout-arrange/named' }],
+      related: ['createArrangements', 'useArrangements'],
+      guide: 'layout-arrange.md#named-arrangements',
+    },
+    ArrangementsOptions: {
+      summary: {
+        en: 'Where the saved arrangements come from when your application starts, and the name proposed for a new one.',
+        fr: 'D’où viennent les rangements enregistrés au démarrage de l’application, et le nom proposé pour un nouveau.',
+      },
+      examples: [{ file: 'layout-arrange/named' }],
+      related: ['createArrangements'],
+      guide: 'layout-arrange.md#named-arrangements',
+    },
+    ArrangementPreset: {
+      summary: {
+        en: 'A ready-made arrangement written in the layout: a label and the items of some zones.',
+        fr: 'Un rangement tout prêt écrit dans le layout : un libellé et les éléments de quelques zones.',
+      },
+      examples: [{ file: 'layout-arrange/complete' }],
+      related: ['createArrangements', 'LayoutSpec'],
+      guide: 'layout-arrange.md#named-arrangements',
+    },
+    ACCEPT_KINDS: {
+      summary: {
+        en: 'The kinds of zone that can say accepts, so that people may put items into them: dock, rail, strip and launcher.',
+        fr: 'Les sortes de zones qui peuvent déclarer accepts, pour qu’on y place des éléments : dock, barre latérale (rail), bande et lanceur.',
+      },
+      examples: [{ file: 'layout-arrange/drop' }],
+      related: ['ZoneSpec', 'createLayout'],
+      guide: 'layout-arrange.md#zones-that-accept',
+    },
+    ZoneSpec: {
+      summary: {
+        en: 'One zone of your JSON: what kind it is, which side it sits on, its items, and with accepts whether people may put their own items into it.',
+        fr: 'Une zone de votre JSON : sa sorte, le côté où elle se place, ses éléments, et avec accepts le droit pour la personne d’y mettre les siens.',
+      },
+      examples: [{ file: 'layout-arrange/drop' }],
+      related: ['ZoneView', 'LayoutSpec', 'ACCEPT_KINDS'],
+      guide: 'layout-arrange.md#zones-that-accept',
+    },
+    ZoneView: {
+      summary: {
+        en: 'A zone as your renderer draws it: its entries, whether it is visible and whether it accepts items right now.',
+        fr: 'Une zone telle que votre rendu la dessine : ses entrées, si elle est visible et si elle accepte des éléments à cet instant.',
+      },
+      examples: [{ file: 'layout-arrange/drop' }],
+      related: ['ZoneSpec', 'LayoutView', 'ItemView'],
+      guide: 'layout-arrange.md#zones-that-accept',
+    },
+    ItemSpec: {
+      summary: {
+        en: 'One item of your JSON: its type, label and icon, a short name for places with little room, and the conditions that show or grey it.',
+        fr: 'Un élément de votre JSON : son type, son libellé et son icône, un nom court pour les endroits étroits, et les conditions qui l’affichent ou le grisent.',
+      },
+      examples: [{ file: 'layout-menus/short' }],
+      related: ['ItemView', 'MenuSpec', 'LayoutSpec'],
+      guide: 'layout-menus.md#short-names',
+    },
+    ItemView: {
+      summary: {
+        en: 'An item as your renderer draws it. A menu button says expands, is active while its menu is open, and carries a short name when the layout gives one.',
+        fr: 'Un élément tel que votre rendu le dessine. Un bouton de menu annonce expands, est active tant que son menu est ouvert, et porte un nom court quand le layout en donne un.',
+      },
+      examples: [{ file: 'layout-menus/short' }],
+      related: ['ItemSpec', 'ZoneView', 'MenuView'],
+      guide: 'layout-menus.md#short-names',
+    },
+    MenuSpec: {
+      summary: {
+        en: 'A context menu of your JSON: its title, its icon and the entries it lists.',
+        fr: 'Un menu contextuel de votre JSON : son titre, son icône et les entrées qu’il liste.',
+      },
+      examples: [{ file: 'layout/menu' }],
+      related: ['MenuView', 'LayoutSpec'],
+      guide: 'layout.md#context-menus',
+    },
+    MenuView: {
+      summary: {
+        en: 'The menu that is open. For a menu button or a menu bar it also says which item and zone it came from, and the rectangle to hang it from.',
+        fr: 'Le menu ouvert. Pour un bouton de menu ou une barre de menus, il indique aussi l’élément et la zone d’où il vient, et le rectangle auquel l’accrocher.',
+      },
+      examples: [{ file: 'layout-menus/complete' }],
+      related: ['LayoutMenu', 'MenuEntry', 'ItemView'],
+      guide: 'layout-menus.md#a-menu-bar',
     },
     Layout: {
       summary: {

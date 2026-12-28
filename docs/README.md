@@ -59,6 +59,8 @@ the camera picture.
 | [Panels](panels.md) | `gesture-os/panels` | Floating windows that can be moved, resized, pinned and saved. |
 | [Grid](grid.md) | `gesture-os/grid` | A grid of tiles the user can move and resize. |
 | [Layout](layout.md) | `gesture-os/layout` | Docks, rails, sheets and context menus described in JSON. |
+| [Menu bars and menu buttons](layout-menus.md) | `gesture-os/layout` | A File, Edit and View bar, or one button that opens its choices. |
+| [Letting people arrange the layout](layout-arrange.md) | `gesture-os/layout` | Pinning options into zones, and saved arrangements by name. |
 | [Pages](pages.md) | `gesture-os/pages` | A list of pages with a current one, swipe and idle return. |
 | [Space](space.md) (experimental) | `gesture-os/space` | Free pages where windows and zones are placed and anchored. |
 

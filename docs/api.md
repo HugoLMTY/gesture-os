@@ -317,11 +317,11 @@ Menus as data: docks, rails, strips, launchers, sheets. [Guide](layout.md)
 | `checkLayout` · `parseLayout` · `LayoutError` | Check or read a spec. [Checking](layout.md#checking-a-layout) |
 | `layoutKeepOut(() => layout)` | `keepOut` for `createPanels`. [Panels](layout.md#panels-and-keepout) |
 | `layoutCommands(layout, commands)` | The `layout:*` navigation commands. [Navigation](layout.md#commands-keys-navigation) |
-| `layout.menu.open({ item, zone?, anchor? })` · `MenuView.item` / `zone` / `anchor` / `icon` · `MenuSpec.icon` | The menu of a `menu` item placed in a zone, and the `menubar` zone kind. [Menus opened from a zone](layout.md#menus-opened-from-a-zone) |
+| `layout.menu.open({ item, zone?, anchor? })` · `MenuView.item` / `zone` / `anchor` / `icon` · `MenuSpec.icon` | The menu of a `menu` item placed in a zone, and the `menubar` zone kind. [Menu bars and menu buttons](layout-menus.md) |
 | `layout.item(id)` | The `ItemView` of any item, placed or not. [`LayoutCore`](layout.md#layoutcore) |
-| `layout.addItem` · `removeItem` · `zoneOf` · `canPlace` · `ZoneSpec.accepts` · `ZoneView.accepts` | Pin items into zones the user fills. [Arrangement](layout.md#saving-the-users-arrangement) |
-| `layout.items()` · `setItems` · `cleanItems` · `subscribeItems` · `label` | The user's moves alone, and a label in the layout's language. [Arrangement](layout.md#saving-the-users-arrangement) |
-| `createArrangements(layout, options?)` → `Arrangements` · `LayoutSpec.arrangements` | Named arrangements, with presets written in the layout. [Named arrangements](layout.md#named-arrangements) |
+| `layout.addItem` · `removeItem` · `zoneOf` · `canPlace` · `ZoneSpec.accepts` · `ZoneView.accepts` | Pin items into zones the user fills. [Arrangement](layout-arrange.md) |
+| `layout.items()` · `setItems` · `cleanItems` · `subscribeItems` · `label` | The user's moves alone, and a label in the layout's language. [Arrangement](layout-arrange.md) |
+| `createArrangements(layout, options?)` → `Arrangements` · `LayoutSpec.arrangements` | Named arrangements, with presets written in the layout. [Named arrangements](layout-arrange.md#named-arrangements) |
 | `ItemSpec.short` · `ItemView.short` · `EmitInput.anchor` | A shorter name for narrow buttons; the rectangle a menu hangs from. [Items](layout.md#items) |
 | `layout.bindings()` | The keys of the shown items, and of the options of their menus. [Keys](layout.md#commands-keys-navigation) |
 | `formatKey(key, options?)` · `placedIds(spec)` · `targetOfEvent(native)` · `isPlural(value)` | Shortcut labels, context-menu targets, plural labels. [Context menus](layout.md#context-menus) |

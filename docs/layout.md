@@ -1731,7 +1731,7 @@ spec's own defaults are `narrow` 600, `detentMax` 0.92, and per kind the table u
 | `ZONE_KINDS`, `SIDES`, `ITEM_TYPES`, `ITEM_TINTS`, `ZONE_FITS`, `FIT_KINDS`, `WINDOW_KINDS`, `ZONE_PLACES`, `PLACE_KINDS`, `ACCEPT_KINDS` | the allowed values |
 | `DEFAULT_SIDE`, `DEFAULT_KEEP_OUT`, `DEFAULT_INSETS` | per kind |
 | `DEFAULT_NARROW` (600), `MAX_DETENTS` (4), `DEFAULT_DETENT_MAX` (0.92), `FIT_SPARE` (6) | |
-| `separator` (`"\|"`), `ZONE_TOGGLE` (`"@toggle"`), `NO_INSETS` | |
+| `SEPARATOR` (`"\|"`), `ZONE_TOGGLE` (`"@toggle"`), `NO_INSETS` | |
 | `ID_PATTERN`, `ICON_PATTERN`, `POINTER_GESTURES`, `WINDOW_GESTURES`, `DETENT_FIELDS` | |
 
 Types: `LayoutSpec`, `ZoneSpec`, `ItemSpec`, `ItemRef`, `ZoneKind`, `ItemType`, `ItemTint`, `Side`, `ZoneFit`, `ZonePlace`,

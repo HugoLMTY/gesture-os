@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkLayout, createArrangements, createLayoutCore, maxZoneMarks, SEPARATOR, separator, spacer, type LayoutCore, type LayoutCoreOptions } from '../src/layout/index.ts'
+import { checkLayout, createArrangements, createLayoutCore, MAX_ZONE_MARKS, SPACER, type LayoutCore, type LayoutCoreOptions } from '../src/layout/index.ts'
 
 const it = (type: string) => ({ type, label: type, icon: 'box' })
 
@@ -31,11 +31,6 @@ test('spec: "~" goes in the items of a zone, and nowhere else', () => {
   assert.match(errors({ items: { ...spec().items, file: { ...it('menu'), items: ['a', '~'] } } }), /spacer \("~"\) only goes in the items of a zone/)
   assert.match(errors({ menus: { '*': ['~'] } }), /spacer \("~"\) only goes in the items of a zone/)
   assert.equal(errors({ modes: { m: { rail: ['~'] } } }), '')
-})
-
-test('SEPARATOR stays as the former name of separator', () => {
-  assert.equal(separator, '|')
-  assert.equal(SEPARATOR, separator)
 })
 
 test('view: every entry says where it is in the list, and a spacer is its own entry', () => {
@@ -106,15 +101,15 @@ test('addMark refuses a double of its kind, a zone that accepts nothing, a bad i
   assert.equal(core.canPlaceMark('spacer', 'rail'), false)
 })
 
-test('a zone holds at most maxZoneMarks marks', () => {
+test('a zone holds at most MAX_ZONE_MARKS marks', () => {
   const core = make()
-  core.setItems({ '*': { rail: Array.from({ length: maxZoneMarks }, (_, i) => (i % 2 ? '|' : spacer)) } })
-  assert.equal(list(core, 'rail')!.length, maxZoneMarks)
+  core.setItems({ '*': { rail: Array.from({ length: MAX_ZONE_MARKS }, (_, i) => (i % 2 ? '|' : SPACER)) } })
+  assert.equal(list(core, 'rail')!.length, MAX_ZONE_MARKS)
   assert.equal(core.canPlaceMark('spacer', 'rail'), false)
   assert.equal(core.addMark('spacer', 'rail', 0), false)
   assert.equal(core.moveMark('dock', 1, 'rail', 0), false)
-  core.setItems({ '*': { rail: Array.from({ length: maxZoneMarks + 5 }, () => '|') } })
-  assert.equal(list(core, 'rail')!.length, maxZoneMarks)
+  core.setItems({ '*': { rail: Array.from({ length: MAX_ZONE_MARKS + 5 }, () => '|') } })
+  assert.equal(list(core, 'rail')!.length, MAX_ZONE_MARKS)
 })
 
 test('moveMark: the index counts with the mark taken out; a stale index is refused', () => {

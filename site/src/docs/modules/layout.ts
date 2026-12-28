@@ -45,7 +45,7 @@ export default {
     },
     {
       title: { en: 'Allowed values and defaults', fr: 'Valeurs permises et valeurs par défaut' },
-      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'separator', 'spacer', 'maxZoneMarks', 'SEPARATOR', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS', 'ACCEPT_KINDS'],
+      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'SPACER', 'MAX_ZONE_MARKS', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS', 'ACCEPT_KINDS'],
       guide: 'layout.md#spec-helpers-and-constants',
       types: ['ZonePlace'],
     },
@@ -185,38 +185,22 @@ const spec: LayoutSpec = parseLayout({
       related: ['createArrangements', 'LayoutSpec'],
       guide: 'layout-arrange.md#named-arrangements',
     },
-    separator: {
-      summary: {
-        en: 'The ref "|" in the items of a zone or a menu: a thin line between two items of the same block.',
-        fr: 'La référence "|" dans les éléments d’une zone ou d’un menu : un trait fin entre deux éléments d’un même bloc.',
-      },
-      examples: [{ file: 'layout-arrange/marks' }],
-      related: ['spacer', 'LayoutMark'],
-      guide: 'layout-arrange.md#separators-and-spacers',
-    },
-    SEPARATOR: {
-      summary: {
-        en: 'This is the former name of separator, which you should now use in its place.',
-        fr: 'C’est l’ancien nom de separator, qu’il vaut mieux utiliser désormais à sa place.',
-      },
-      related: ['separator'],
-    },
-    spacer: {
+    SPACER: {
       summary: {
         en: 'The ref "~" in the items of a zone: a break that sets what follows apart from what precedes, drawn as a fixed gap or stretched to push the rest to the far end.',
         fr: 'La référence "~" dans les éléments d’une zone : une coupure qui sépare ce qui suit de ce qui précède, dessinée comme un écart fixe ou étirée pour repousser le reste à l’autre bout.',
       },
       examples: [{ file: 'layout-arrange/marks' }],
-      related: ['separator', 'LayoutMark'],
+      related: ['SEPARATOR', 'LayoutMark'],
       guide: 'layout-arrange.md#separators-and-spacers',
     },
-    maxZoneMarks: {
+    MAX_ZONE_MARKS: {
       summary: {
         en: 'How many separators and spacers a zone may hold in an arrangement.',
         fr: 'Le nombre de séparateurs et d’espaceurs qu’une zone peut contenir dans un rangement.',
       },
       examples: [{ file: 'layout-arrange/marks' }],
-      related: ['spacer', 'LayoutCore'],
+      related: ['SPACER', 'LayoutCore'],
       guide: 'layout-arrange.md#separators-and-spacers',
     },
     LayoutMark: {
@@ -225,7 +209,7 @@ const spec: LayoutSpec = parseLayout({
         fr: 'Ce qu’une personne peut placer entre les éléments d’une zone : un séparateur ou un espaceur.',
       },
       examples: [{ file: 'layout-arrange/marks' }],
-      related: ['separator', 'spacer', 'LayoutCore'],
+      related: ['SPACER', 'LayoutCore'],
       guide: 'layout-arrange.md#separators-and-spacers',
     },
     ACCEPT_KINDS: {

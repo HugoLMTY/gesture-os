@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-rc.18 (2026-12-28)
+
+Menus placed in zones and a menu bar, zones a person fills and arranges, named arrangements, and separators and spacers a person can place. The guides are `docs/layout-menus.md` and `docs/layout-arrange.md`.
 
 - Layout: separators (a line within a block) and spacers (the break between two blocks) a person can place. A new spacer ref `"~"` (`SPACER`) may stand in the items of a zone (`FitMetrics.spacer` gives its length when the renderer draws a fixed one), and `addMark`, `moveMark`, `removeMark` and `canPlaceMark` change the separators and spacers of a zone that accepts items (at most `MAX_ZONE_MARKS` in a zone). The entries of a zone now say their index in the zone's list (`at`), and marks that are not the spec's say `placed`. Code that narrows `EntryView` by excluding the other types now has `spacer` to handle. Additive otherwise.
 - Layout: a `menu` item may be listed in any zone, where it is a button that opens its own entries; a second tap closes it, the item is `expands` and `active` while its menu is open, and its `key` opens it. `layout.menu.open({ item, zone?, anchor? })` does the same from code. An `inline` menu cannot be placed (an error), and the warning about a menu item in a zone is gone. Additive.

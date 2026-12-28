@@ -15,6 +15,7 @@ import {
 } from 'vue'
 import type { Layout, LayoutPlace } from './dom.ts'
 import type { LayoutCore, LayoutView, MenuView, ObstacleOptions } from './core.ts'
+import type { Arrangements, ArrangementsState } from './arrangements.ts'
 
 /** Injection key of the provided layout (exported for `app.provide` and tests). */
 export const layoutKey: InjectionKey<LayoutCore> = Symbol('gesture-os.layout')
@@ -53,6 +54,14 @@ export function useLayoutMenu(): { layout: LayoutCore; menu: ShallowRef<MenuView
   const off = layout.menu.subscribe((v) => { menu.value = v })
   if (getCurrentScope()) onScopeDispose(off)
   return { layout, menu }
+}
+
+/** The state of named arrangements (`createArrangements`) as a ref, unsubscribed with the scope. The app owns them. */
+export function useArrangements(arrangements: Arrangements): ShallowRef<ArrangementsState> {
+  const state = shallowRef(arrangements.state())
+  const off = arrangements.subscribe((s) => { state.value = s })
+  if (getCurrentScope()) onScopeDispose(off)
+  return state
 }
 
 /**

@@ -76,6 +76,7 @@ export interface ZoneSpec {
   modified?: Condition           // the zone's `modified` is on while it holds (besides any of its items being modified)
   fit?: ZoneFit                  // rails, docks, strips, launchers: leave out the last items that do not fit the room along the axis
   place?: ZonePlace              // rails, docks, strips, launchers: the zone may leave its window; the layer it takes once out
+  accepts?: true | ItemType[]    // rails, docks, strips, launchers: the user may put items into the zone (any it can draw, or these types)
 }
 /** The layer an out zone takes: `page` (under the view layer) or `view` (over it). */
 export type ZonePlace = 'page' | 'view'
@@ -87,6 +88,8 @@ export type ZoneFit = 'end'
 export const ZONE_FITS: readonly ZoneFit[] = ['end']
 /** Kinds where `fit` means something: they lay their items along an axis (a sheet and floating panels do not). */
 export const FIT_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'strip', 'launcher']
+/** Kinds where `accepts` means something: the zones of buttons the user may fill (not a menu bar). */
+export const ACCEPT_KINDS: readonly ZoneKind[] = ['dock', 'rail', 'strip', 'launcher']
 export interface ItemSpec {
   type: ItemType
   icon: string                   // '' for an item that is only used in menus and gives none
@@ -142,6 +145,13 @@ export interface LayoutSpec {
   modes: Record<string, Record<string, ItemRef[] | null>>
   /** Context menus: target type -> menu; `"*"` is the menu of any other target (or none). Always normalized to the object form. */
   menus?: Record<string, MenuSpec>
+  /** Starting arrangements written with the layout, by key (`createArrangements` lists them). */
+  arrangements?: Record<string, ArrangementPreset>
+}
+/** A starting arrangement: for some button zones, the items it puts there (the other zones keep theirs, minus these). */
+export interface ArrangementPreset {
+  label: LayoutLabel
+  zones: Record<string, ItemRef[]>
 }
 /** A context menu: its entries and an optional title. In JSON a bare `ItemRef[]` is also accepted. */
 export interface MenuSpec {
@@ -264,7 +274,7 @@ function readRefs(path: string, value: unknown, items: Record<string, unknown> |
   return out
 }
 
-const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place']
+const ZONE_FIELDS = ['kind', 'items', 'label', 'side', 'collapsible', 'collapsed', 'keepOut', 'narrow', 'insets', 'detents', 'detent', 'detentMax', 'modified', 'fit', 'place', 'accepts']
 const ITEM_FIELDS = ['type', 'icon', 'label', 'short', 'ariaLabel', 'activeAriaLabel', 'activeIcon', 'activeLabel', 'title', 'activeTitle', 'key', 'strip', 'panel',
   'value', 'setting', 'choice', 'option', 'show', 'when', 'active', 'modified', 'badge', 'badgeColor', 'confirm', 'color', 'tint', 'compact', 'drag', 'expands',
   'hideBelow', 'keep', 'items', 'provider', 'command', 'args', 'swatch', 'keepOpen', 'input', 'inline', 'swatches', 'swatchesFrom', 'open']
@@ -339,6 +349,17 @@ function readZone(id: string, raw: unknown, items: Record<string, unknown> | nul
     if (!ZONE_PLACES.includes(raw.place as ZonePlace)) sink.errors.push(`${path}.place: must be one of ${ZONE_PLACES.join(', ')}`)
     else if (!kinds.some((k) => PLACE_KINDS.includes(k))) sink.warnings.push(`${path}.place: ignored (this zone is a ${zone.kind}: only ${PLACE_KINDS.join(', ')} can leave their window)`)
     else zone.place = raw.place as ZonePlace
+  }
+  if (raw.accepts !== undefined) {
+    const a = raw.accepts
+    if (!ACCEPT_KINDS.includes(zone.kind)) sink.errors.push(`${path}.accepts: only a ${ACCEPT_KINDS.join(', ')} can accept items (this zone is a ${zone.kind})`)
+    else if (a === true) zone.accepts = true
+    else if (!Array.isArray(a) || a.length === 0) sink.errors.push(`${path}.accepts: must be true or a non-empty list of item types`)
+    else {
+      const bad = a.filter((t) => !ITEM_TYPES.includes(t as ItemType) || t === 'header' || t === 'note')
+      if (bad.length > 0) sink.errors.push(`${path}.accepts: ${bad.map((t) => JSON.stringify(t)).join(', ')} cannot be accepted (${ITEM_TYPES.filter((t) => t !== 'header' && t !== 'note').join(', ')})`)
+      else zone.accepts = [...(a as ItemType[])]
+    }
   }
   if (raw.modified !== undefined) {
     const p = conditionProblem(raw.modified)
@@ -601,9 +622,59 @@ export function placedIds(spec: LayoutSpec): Set<string> {
   return placed
 }
 
+/** The ids the preset arrangements put in a zone. */
+function presetIds(spec: LayoutSpec): Set<string> {
+  return new Set(Object.values(spec.arrangements ?? {}).flatMap((a) => Object.values(a.zones).flatMap((refs) => idsOf(refs))))
+}
+
+function readArrangements(value: unknown, rawZones: Record<string, unknown> | null, rawItems: Record<string, unknown> | null, spec: LayoutSpec, sink: Sink) {
+  if (!isRecord(value)) { sink.errors.push('arrangements: must be an object { <key>: { label, zones } }'); return }
+  const out: Record<string, ArrangementPreset> = {}
+  for (const key of Object.keys(value)) {
+    const path = `arrangements.${key}`
+    if (!ID_PATTERN.test(key)) { sink.errors.push(`${path}: "${key}" is not a valid id (a letter, then letters, digits, "_", "." or "-")`); continue }
+    const raw = value[key]
+    if (!isRecord(raw)) { sink.errors.push(`${path}: must be an object { label, zones }`); continue }
+    for (const k of Object.keys(raw)) if (k !== 'label' && k !== 'zones') sink.warnings.push(`${path}.${k}: unknown field`)
+    const preset: ArrangementPreset = { label: '', zones: {} }
+    if (raw.label === undefined) sink.errors.push(`${path}.label: is required`)
+    else {
+      const p = textProblem(raw.label, true)
+      if (p) sink.errors.push(`${path}.label: ${p}`)
+      else preset.label = raw.label as LayoutLabel
+    }
+    if (!isRecord(raw.zones)) sink.errors.push(`${path}.zones: must be an object { <zone>: items }`)
+    else {
+      const seen = new Set<string>()
+      for (const zone of Object.keys(raw.zones)) {
+        const at = `${path}.zones.${zone}`
+        const z = Object.prototype.hasOwnProperty.call(spec.zones, zone) ? spec.zones[zone] : null
+        // a zone that is there but could not be read has its own error already
+        if (!z) { if (!rawZones || !Object.prototype.hasOwnProperty.call(rawZones, zone)) sink.errors.push(`${at}: unknown zone "${zone}"`); continue }
+        if (WINDOW_KINDS.includes(z.kind)) { sink.errors.push(`${at}: an arrangement fills button zones only (this zone is a ${z.kind})`); continue }
+        const refs = readRefs(at, raw.zones[zone], rawItems, sink)
+        preset.zones[zone] = refs
+        if (z.kind === 'menubar' && refs.some((r) => Array.isArray(r) || r === SEPARATOR)) sink.errors.push(`${at}: a menu bar holds the ids of menu items only`)
+        for (const id of idsOf(refs)) {
+          if (seen.has(id)) sink.errors.push(`${at}: item "${id}" is listed twice in this arrangement`)
+          seen.add(id)
+          const def = spec.items[id]
+          if (!def) continue
+          if (def.type === 'header' || def.type === 'note') sink.errors.push(`${at}: a ${def.type} cannot be placed in a zone ("${id}")`)
+          else if (def.type === 'menu' && def.inline === true) sink.errors.push(`${at}: an inline menu cannot be placed in a zone ("${id}")`)
+          else if (z.kind === 'menubar' && def.type !== 'menu') sink.errors.push(`${at}: a menu bar holds menu items only ("${id}" has type "${def.type}")`)
+          else if (z.kind !== 'menubar' && def.icon === '' && z.accepts === undefined) sink.errors.push(`${at}: item "${id}" has no icon, which only a zone with "accepts" or a menu bar takes`)
+        }
+      }
+    }
+    out[key] = preset
+  }
+  spec.arrangements = out
+}
+
 /** The ids that can take a key in some mode: placed in a zone, or a bindable option of a menu item placed in one. */
 function keyedIds(spec: LayoutSpec): Set<string> {
-  const placed = placedIds(spec)
+  const placed = new Set([...placedIds(spec), ...presetIds(spec)])
   const out = new Set(placed)
   for (const id of placed) for (const entry of entriesUnder(spec.items, id, () => true)) out.add(entry)
   return out
@@ -705,6 +776,8 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
     }
   }
 
+  if (json.arrangements !== undefined) readArrangements(json.arrangements, rawZones, rawItems, spec, sink)
+
   // An item placed twice in the same mode (every zone counts, with the mode's lists applied), wide and narrow.
   const dup = new Set<string>()
   for (const mode of [null, ...Object.keys(spec.modes)]) {
@@ -751,14 +824,15 @@ function read(json: unknown): { spec: LayoutSpec | null; errors: string[]; warni
   const inMenus = new Set<string>()
   for (const type of Object.keys(spec.menus ?? {})) for (const id of idsOf((spec.menus as Record<string, MenuSpec>)[type].items)) inMenus.add(id)
   for (const id of Object.keys(spec.items)) { const sub = spec.items[id].items; if (sub) for (const m of idsOf(sub)) inMenus.add(m) }
+  const inPresets = presetIds(spec)
   for (const id of Object.keys(spec.items)) {
     const ct = spec.items[id].type
     if (ct === 'header' || ct === 'note') {
       if (placed.has(id)) sink.warnings.push(`items.${id}: a ${ct} is only used in menus (it does nothing in a zone)`)
       if (!inMenus.has(id)) sink.warnings.push(`items.${id}: a ${ct} listed in no menu`)
     } else if (spec.items[id].type === 'menu') {
-      if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
-    } else if (!placed.has(id) && !inMenus.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
+      if (!placed.has(id) && !inMenus.has(id) && !inPresets.has(id)) sink.warnings.push(`items.${id}: a submenu listed in no menu`)
+    } else if (!placed.has(id) && !inMenus.has(id) && !inPresets.has(id)) sink.warnings.push(`items.${id}: defined but placed in no zone`)
   }
   for (const id of sink.noIcon) {
     const def = spec.items[id]

@@ -29,6 +29,7 @@ const Zone = defineComponent({
     useLayoutZone(() => props.zone.id, el)
     return () => h('nav', { ref: el, 'data-zone': props.zone.id }, props.zone.entries.flatMap((entry) =>
       entry.type === 'separator' ? [h('hr')]
+        : entry.type === 'spacer' ? [h('span', { style: 'flex: 1' })]
         : (entry.type === 'group' ? entry.items : [entry.item]).map((item) => h(Button, { key: item.id, item, zone: props.zone.id }))))
   },
 })

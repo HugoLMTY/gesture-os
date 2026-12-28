@@ -30,6 +30,7 @@ function draw(layout: Layout, host: HTMLElement) {
       if (!zone.collapsed) {
         for (const entry of zone.entries) {
           if (entry.type === 'separator') bar.append(document.createElement('hr'))
+          else if (entry.type === 'spacer') bar.append(Object.assign(document.createElement('span'), { style: 'flex: 1' }))
           else if (entry.type === 'item') bar.append(button(entry.item, zone.id))
           else bar.append(...entry.items.map((item) => button(item, zone.id)))
         }

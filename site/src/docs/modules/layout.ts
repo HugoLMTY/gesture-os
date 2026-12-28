@@ -40,12 +40,12 @@ export default {
     {
       title: { en: 'The JSON format', fr: 'Le format JSON' },
       names: ['parseLayout', 'checkLayout', 'LayoutError', 'zoneKindOf', 'zoneItemsOf', 'idsOf', 'idProblem', 'conditionProblem', 'canonicalKey', 'isDetentLargestOf', 'isPlural', 'placedIds'],
-      types: ['LayoutSpec', 'ZoneSpec', 'ZoneNarrow', 'ZoneFit', 'ItemSpec', 'ItemRef', 'ItemType', 'ItemTint', 'ZoneKind', 'Side', 'LayoutText', 'Condition', 'Detent', 'DetentLargestOf', 'LayoutCheck', 'CheckLayoutOptions', 'LayoutLabel', 'LayoutPlural'],
+      types: ['LayoutSpec', 'ZoneSpec', 'ZoneNarrow', 'ZoneFit', 'ItemSpec', 'ItemRef', 'LayoutMark', 'ItemType', 'ItemTint', 'ZoneKind', 'Side', 'LayoutText', 'Condition', 'Detent', 'DetentLargestOf', 'LayoutCheck', 'CheckLayoutOptions', 'LayoutLabel', 'LayoutPlural'],
       guide: 'layout.md#the-format',
     },
     {
       title: { en: 'Allowed values and defaults', fr: 'Valeurs permises et valeurs par défaut' },
-      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS', 'ACCEPT_KINDS'],
+      names: ['ZONE_KINDS', 'SIDES', 'ITEM_TYPES', 'ITEM_TINTS', 'ZONE_FITS', 'FIT_KINDS', 'WINDOW_KINDS', 'DEFAULT_SIDE', 'DEFAULT_KEEP_OUT', 'DEFAULT_INSETS', 'DEFAULT_NARROW', 'DEFAULT_DETENT_MAX', 'MAX_DETENTS', 'SEPARATOR', 'SPACER', 'MAX_ZONE_MARKS', 'ID_PATTERN', 'ICON_PATTERN', 'DETENT_FIELDS', 'ZONE_PLACES', 'PLACE_KINDS', 'ACCEPT_KINDS'],
       guide: 'layout.md#spec-helpers-and-constants',
       types: ['ZonePlace'],
     },
@@ -184,6 +184,33 @@ const spec: LayoutSpec = parseLayout({
       examples: [{ file: 'layout-arrange/complete' }],
       related: ['createArrangements', 'LayoutSpec'],
       guide: 'layout-arrange.md#named-arrangements',
+    },
+    SPACER: {
+      summary: {
+        en: 'The ref "~" in the items of a zone: a break that sets what follows apart from what precedes, drawn as a fixed gap or stretched to push the rest to the far end.',
+        fr: 'La référence "~" dans les éléments d’une zone : une coupure qui sépare ce qui suit de ce qui précède, dessinée comme un écart fixe ou étirée pour repousser le reste à l’autre bout.',
+      },
+      examples: [{ file: 'layout-arrange/marks' }],
+      related: ['SEPARATOR', 'LayoutMark'],
+      guide: 'layout-arrange.md#separators-and-spacers',
+    },
+    MAX_ZONE_MARKS: {
+      summary: {
+        en: 'How many separators and spacers a zone may hold in an arrangement.',
+        fr: 'Le nombre de séparateurs et d’espaceurs qu’une zone peut contenir dans un rangement.',
+      },
+      examples: [{ file: 'layout-arrange/marks' }],
+      related: ['SPACER', 'LayoutCore'],
+      guide: 'layout-arrange.md#separators-and-spacers',
+    },
+    LayoutMark: {
+      summary: {
+        en: 'What a person may put between the items of a zone: a separator or a spacer.',
+        fr: 'Ce qu’une personne peut placer entre les éléments d’une zone : un séparateur ou un espaceur.',
+      },
+      examples: [{ file: 'layout-arrange/marks' }],
+      related: ['SPACER', 'LayoutCore'],
+      guide: 'layout-arrange.md#separators-and-spacers',
     },
     ACCEPT_KINDS: {
       summary: {

@@ -12,9 +12,9 @@ import { formatKey, targetOfEvent } from './menu.ts'
 import type { MenuTarget } from './menu.ts'
 import { LAYOUT_BINDINGS, layoutCommands } from './navigation.ts'
 import { ACCEPT_KINDS,
-  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, parseLayout, PLACE_KINDS, placedIds, SEPARATOR, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
+  DEFAULT_DETENT_MAX, DEFAULT_INSETS, DEFAULT_KEEP_OUT, DEFAULT_SIDE, FIT_KINDS, idsOf, isPlural, MAX_ZONE_MARKS, parseLayout, PLACE_KINDS, placedIds, SEPARATOR, SPACER, WINDOW_KINDS, zoneItemsOf, zoneKindOf,
 } from './spec.ts'
-import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutLabel, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
+import type { MenuSpec, Condition, Detent, ItemRef, ItemSpec, ItemTint, ItemType, LayoutLabel, LayoutMark, LayoutSpec, LayoutText, Side, ZoneKind, ZonePlace } from './spec.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Public types
@@ -59,10 +59,20 @@ export interface ItemView {
   tint: ItemTint                 // `always`: `color` tints the item at rest too, not only while active
   compact: boolean
 }
-export type EntryView = { type: 'item'; item: ItemView } | { type: 'separator' } | { type: 'group'; items: ItemView[] }
+/**
+ * An entry of a zone or of a menu. In a zone, `at` is its index in the zone's own list of refs (the one the indexes of
+ * `moveItem` and `moveMark` count in, which also holds what is not shown now), and `placed` says that a separator or a
+ * spacer is not one the spec's list has there: the person put it. A menu's entries have neither, and no spacer.
+ * A separator is the line inside a block of items; a spacer is the break that sets what follows apart from what precedes.
+ */
+export type EntryView =
+  | { type: 'item'; item: ItemView; at?: number }
+  | { type: 'separator'; at?: number; placed?: true }
+  | { type: 'spacer'; at?: number; placed?: true }
+  | { type: 'group'; items: ItemView[]; at?: number }
 /** An entry of a context menu: an ordinary entry, or a submenu (`entries` only while it is `open`). */
 export type MenuEntry =
-  | EntryView
+  | Exclude<EntryView, { type: 'spacer' }>
   | { type: 'header'; id: string; label: string }
   | { type: 'note'; id: string; label: string; icon: string | null }   // an info line: never focused, never trimmed away
   | { type: 'submenu'; item: ItemView; mode: 'side' | 'inline'; open: boolean; entries: MenuEntry[] | null }   // `inline`: the entries unfold under the row
@@ -189,6 +199,7 @@ export interface FitMetrics {
   groupGap?: number              // between two items of a group
   groupPadding?: number          // a group's own padding and border along the axis, on top of its items
   separator?: number             // a separator entry's own length (the gaps around it come on top)
+  spacer?: number                // a spacer's own length, for a renderer that draws a fixed break (no gap around it); one that only stretches leaves 0
   padding?: number
 }
 
@@ -420,6 +431,20 @@ export interface LayoutCore {
   zoneOf(item: string): string | null
   /** May the user drop this item into this zone? (the zone has `accepts` for its type and can draw it) */
   canPlace(item: string, zone: string): boolean
+  /**
+   * Puts a separator or a spacer into a zone that accepts items, at `index` in its list (at the end without one). False,
+   * and nothing changes, when it would stand next to one of its kind, or the zone already holds `MAX_ZONE_MARKS` marks.
+   */
+  addMark(mark: LayoutMark, zone: string, index?: number): boolean
+  /**
+   * Moves the separator or spacer at `at` of `zone` (the entry's `at`) to `index` of `toZone`, which may be the same: the
+   * index counts with the mark taken out, as `moveItem`. Both zones must accept items.
+   */
+  moveMark(zone: string, at: number, toZone: string, index: number): boolean
+  /** Takes out the separator or spacer at `at` of a zone that accepts items, the spec's own included. */
+  removeMark(zone: string, at: number): boolean
+  /** May the user drop this mark into this zone? (it accepts items, and has room for one more mark) */
+  canPlaceMark(mark: LayoutMark, zone: string): boolean
   /** The user's own moves: what `snapshot().overrides` holds, as a copy. */
   items(): LayoutSnapshot['overrides']
   /** Replaces the user's moves, cleaned as `restore` cleans them; nothing else of the snapshot is touched. */
@@ -446,7 +471,7 @@ const FALLBACK_PRIORITY = -1000
 const NARROW_SUFFIX = '@narrow'
 /** An item left out by `fit` comes back only when it fits with this much to spare (px): no flicker at the limit. */
 export const FIT_SPARE = 6
-const NO_FIT_METRICS: Required<FitMetrics> = { gap: 0, groupGap: 0, groupPadding: 0, separator: 0, padding: 0 }
+const NO_FIT_METRICS: Required<FitMetrics> = { gap: 0, groupGap: 0, groupPadding: 0, separator: 0, spacer: 0, padding: 0 }
 const SIDE_LIST: readonly Side[] = ['top', 'bottom', 'left', 'right']
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -470,19 +495,23 @@ function parsePattern(pattern: string): [string, string] | null {
 const isCssColor = (v: string): boolean =>
   /^#[0-9a-f]{3,8}$/i.test(v) || /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\([\w\s.,%/+-]*\)$/i.test(v) || /^[a-z]{3,30}$/i.test(v)
 
-/** Separators never lead, trail or double up. */
+/**
+ * Separators never lead, trail or double up. A spacer may lead or trail (the break stands at that end), two in a
+ * row are one, and a separator beside one stays. Spacers around nothing show nothing.
+ */
 function trimSeparators<T extends { type: string }>(list: T[]): T[] {
   let cur = list
   for (;;) {
     const out: T[] = []
     for (const e of cur) {
       if (e.type === 'separator' && (out.length === 0 || out[out.length - 1].type === 'separator')) continue
+      if (e.type === 'spacer' && out.length > 0 && out[out.length - 1].type === 'spacer') continue
       out.push(e)
     }
     while (out.length > 0 && out[out.length - 1].type === 'separator') out.pop()
     // a header with nothing under it (a separator, another header, the end) goes, and the separators around may then be too many
     const next = out.filter((e, i) => !(e.type === 'header' && (i === out.length - 1 || out[i + 1].type === 'separator' || out[i + 1].type === 'header')))
-    if (next.length === out.length) return out
+    if (next.length === out.length) return out.every((e) => e.type === 'spacer' || e.type === 'separator') ? [] : out
     cur = next
   }
 }
@@ -496,6 +525,44 @@ const entryAct = (id: string, def: ItemSpec): { command: string; args: Record<st
   args: { ...(def.command === undefined && def.type === 'toggle' && def.choice !== undefined ? { to: def.option } : {}), ...(def.args ?? {}) },
 })
 
+const isMarkRef = (ref: ItemRef): boolean => ref === SEPARATOR || ref === SPACER
+const markRef = (mark: LayoutMark): string => (mark === 'spacer' ? SPACER : SEPARATOR)
+const marksIn = (refs: readonly ItemRef[]): number => refs.filter(isMarkRef).length
+
+/**
+ * The marks of `refs` that are not the spec's (`base`), by index. Marks have no identity, so one is the spec's when the
+ * spec has one of its kind between the same two items, or else beside one of them; each of the spec's counts once.
+ */
+function placedMarks(refs: readonly ItemRef[], base: readonly ItemRef[]): Set<number> {
+  const marks = (list: readonly ItemRef[]) => {
+    const out: { at: number; ref: ItemRef; before: string | null; after: string | null }[] = []
+    let before: string | null = null
+    let open = 0   // the first mark still waiting for the item after it
+    list.forEach((ref, at) => {
+      if (isMarkRef(ref)) { out.push({ at, ref, before, after: null }); return }
+      const ids = idsOf([ref])
+      for (; open < out.length; open++) out[open].after = ids[0] ?? null
+      before = ids[ids.length - 1] ?? before
+    })
+    return out
+  }
+  let left = marks(refs)
+  const spare = marks(base)
+  type Mark = (typeof spare)[number]
+  const passes: ((a: Mark, b: Mark) => boolean)[] = [
+    (a, b) => a.before === b.before && a.after === b.after,
+    (a, b) => (a.before !== null && a.before === b.before) || (a.after !== null && a.after === b.after),
+  ]
+  for (const same of passes) {
+    left = left.filter((a) => {
+      const i = spare.findIndex((b) => a.ref === b.ref && same(a, b))
+      if (i >= 0) spare.splice(i, 1)
+      return i < 0
+    })
+  }
+  return new Set(left.map((m) => m.at))
+}
+
 const entryItems = (e: EntryView): ItemView[] => (e.type === 'item' ? [e.item] : e.type === 'group' ? e.items : [])
 
 /** Removes an item id from a list of refs (and from its group; an emptied group goes). */
@@ -503,7 +570,7 @@ function without(refs: readonly ItemRef[], ids: ReadonlySet<string>): ItemRef[] 
   const out: ItemRef[] = []
   for (const r of refs) {
     if (Array.isArray(r)) { const g = r.filter((id) => !ids.has(id)); if (g.length > 0) out.push(g) }
-    else if (r === SEPARATOR || !ids.has(r)) out.push(r)
+    else if (isMarkRef(r) || !ids.has(r)) out.push(r)
   }
   return out
 }
@@ -832,22 +899,24 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
   const entriesOf = (zone: string, refs: readonly ItemRef[], st: Record<string, unknown>): EntryView[] => {
     const out: EntryView[] = []
     const kind = zoneKindOf(spec, zone, narrow)
-    const usable = kind === 'menubar'
-      ? refs.filter((r): r is string => typeof r === 'string' && drawable(r, zone))
-      : refs.map((r) => (Array.isArray(r) ? r.filter((id) => drawable(id, zone)) : r)).filter((r) => Array.isArray(r) || r === SEPARATOR || drawable(r, zone))
+    const base = zoneItemsOf(spec, zone, mode, narrow) ?? []
     // in a zone the user fills, what its own list of the spec does not hold was put there by the user: it keeps its place
-    const own = accepting(zone, kind) ? new Set(idsOf(zoneItemsOf(spec, zone, mode, narrow) ?? [])) : null
+    const own = accepting(zone, kind) ? new Set(idsOf(base)) : null
     const view = (id: string) => itemView(id, zone, st, null, own !== null && !own.has(id))
-    for (const ref of usable) {
-      if (ref === SEPARATOR) out.push({ type: 'separator' })
-      else if (Array.isArray(ref)) {
-        const items = ref.map(view).filter((v): v is ItemView => v !== null)
-        if (items.length > 0) out.push({ type: 'group', items })
+    const placed = placedMarks(refs, base)
+    refs.forEach((ref, at) => {
+      if (Array.isArray(ref)) {
+        if (kind === 'menubar') return
+        const items = ref.filter((id) => drawable(id, zone)).map(view).filter((v): v is ItemView => v !== null)
+        if (items.length > 0) out.push({ type: 'group', items, at })
+      } else if (isMarkRef(ref)) {
+        if (kind === 'menubar') return
+        out.push({ type: ref === SPACER ? 'spacer' : 'separator', at, ...(placed.has(at) ? { placed: true as const } : {}) })
       } else {
-        const item = view(ref)
-        if (item) out.push({ type: 'item', item })
+        const item = drawable(ref, zone) ? view(ref) : null
+        if (item) out.push({ type: 'item', item, at })
       }
-    }
+    })
     return trimSeparators(out)
   }
 
@@ -893,12 +962,14 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     const avail = room - m.padding
     const lengthOf = (list: EntryView[]): number => {
       let total = 0
+      let spacers = 0
       for (const e of list) {
-        if (e.type === 'separator') total += m.separator
+        if (e.type === 'spacer') { spacers++; total += m.spacer }   // the break is the whole distance: no gap around it
+        else if (e.type === 'separator') total += m.separator
         else if (e.type === 'item') total += ext.get(e.item.id) ?? mean
         else total += e.items.reduce((a, i) => a + (ext.get(i.id) ?? mean), 0) + m.groupGap * (e.items.length - 1) + m.groupPadding
       }
-      return total + m.gap * Math.max(0, list.length - 1)
+      return total + m.gap * Math.max(0, list.length - spacers - 1)
     }
     const droppable = items.filter((i) => !spec.items[i.id]?.keep).reverse()   // the last one first
     const without = (k: number): EntryView[] => {
@@ -909,7 +980,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
         if (e.type === 'item') { if (!gone.has(e.item.id)) out.push(e) }
         else if (e.type === 'group') {
           const rest = e.items.filter((i) => !gone.has(i.id))
-          if (rest.length > 0) out.push(rest.length === e.items.length ? e : { type: 'group', items: rest })
+          if (rest.length > 0) out.push(rest.length === e.items.length ? e : { ...e, items: rest })
         } else out.push(e)
       }
       return trimSeparators(out)
@@ -1929,19 +2000,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
 
   // ---- state: snapshot, restore, moves ----
 
-  const cleanRefs = (v: unknown, buttons: Set<string>, windows: Set<string>, inWindow: boolean): ItemRef[] => {
+  // `marks`: how many separators and spacers this list may keep (none in a menu bar)
+  const cleanRefs = (v: unknown, buttons: Set<string>, windows: Set<string>, inWindow: boolean, marks: number): ItemRef[] => {
     if (!Array.isArray(v)) return []
     const out: ItemRef[] = []
     const known = (id: string) => Object.prototype.hasOwnProperty.call(spec.items, id)
     const seenBy = (id: string) => (inWindow && spec.items[id].type === 'panel' ? windows : buttons)
+    let room = marks
     for (const r of v) {
-      if (r === SEPARATOR) out.push(r)
+      if (r === SEPARATOR || r === SPACER) { if (room > 0) { room--; out.push(r) } }
       else if (typeof r === 'string') {
         if (known(r) && !seenBy(r).has(r)) { seenBy(r).add(r); out.push(r) }
       } else if (Array.isArray(r)) {
         const g: string[] = []
         for (const id of r) {
-          if (typeof id === 'string' && id !== SEPARATOR && known(id) && !seenBy(id).has(id)) { seenBy(id).add(id); g.push(id) }
+          if (typeof id === 'string' && known(id) && !seenBy(id).has(id)) { seenBy(id).add(id); g.push(id) }
         }
         if (g.length > 0) out.push(g)
       }
@@ -1975,8 +2048,12 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const zones: Record<string, ItemRef[]> = {}
       for (const z of Object.keys(raw)) {
         if (!Object.prototype.hasOwnProperty.call(spec.zones, z)) continue
-        const inWindow = WINDOW_KINDS.includes(zoneKindOf(spec, z, k.endsWith(NARROW_SUFFIX)))
-        zones[z] = cleanRefs(raw[z], buttons, windows, inWindow)
+        const n = k.endsWith(NARROW_SUFFIX)
+        const kind = zoneKindOf(spec, z, n)
+        const m = k.slice(0, n ? -NARROW_SUFFIX.length : undefined)
+        // the cap never takes away marks the spec itself has there
+        const cap = kind === 'menubar' ? 0 : Math.max(MAX_ZONE_MARKS, marksIn(zoneItemsOf(spec, z, m === '*' ? null : m, n) ?? []))
+        zones[z] = cleanRefs(raw[z], buttons, windows, WINDOW_KINDS.includes(kind), cap)
       }
       if (Object.keys(zones).length > 0) out[k] = zones
     }
@@ -2014,6 +2091,21 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
     overrides[key] = next
     dropIfBase(key)
   }
+  const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
+  /** The list of a zone whose marks the user may change here and now; null when there is none. */
+  const markList = (zone: string): ItemRef[] | null =>
+    !destroyed && has(spec.zones, zone) && accepting(zone, zoneKindOf(spec, zone, narrow)) ? refsOf(zone) : null
+  /** `list` with a mark put in at `index`, clamped; null when it would stand next to one of its kind. */
+  const withMark = (list: readonly ItemRef[], ref: ItemRef, index: number): ItemRef[] | null => {
+    const at = Math.min(Math.max(Math.trunc(index), 0), list.length)
+    if (list[at - 1] === ref || list[at] === ref) return null
+    const next = cloneRefs(list)
+    next.splice(at, 0, ref)
+    return next
+  }
+  const markAt = (list: readonly ItemRef[] | null, at: number): ItemRef | null =>
+    list && Number.isInteger(at) && at >= 0 && at < list.length && isMarkRef(list[at]) ? list[at] : null
+  const isMark = (v: unknown): v is LayoutMark => v === 'separator' || v === 'spacer'
 
   const api: LayoutCore = {
     spec,
@@ -2112,7 +2204,7 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       extents.set(zone, known)
       const m = fitMetrics.get(zone) ?? NO_FIT_METRICS
       const next = { ...m }
-      const KEYS = ['gap', 'groupGap', 'groupPadding', 'separator', 'padding'] as const
+      const KEYS = ['gap', 'groupGap', 'groupPadding', 'separator', 'spacer', 'padding'] as const
       for (const k of KEYS) {
         const v = metrics[k]
         if (finite(v) && v >= 0) next[k] = round1(v)
@@ -2366,6 +2458,49 @@ export function createLayoutCore(specOrJson: unknown, opts: LayoutCoreOptions = 
       const accepts = spec.zones[zone].accepts
       // what the zone holds already may be reordered, whatever its type
       return accepts === true || idsOf(refs).includes(item) || (accepts as string[]).includes(def.type)
+    },
+    canPlaceMark(mark, zone) {
+      const list = isMark(mark) ? markList(zone) : null
+      return list !== null && marksIn(list) < MAX_ZONE_MARKS
+    },
+    addMark(mark, zone, index) {
+      if (index !== undefined && !finite(index)) return false
+      if (!api.canPlaceMark(mark, zone)) return false
+      const lists = currentLists()
+      const next = withMark(lists[zone] as ItemRef[], markRef(mark), index ?? Infinity)
+      if (!next) return false
+      lists[zone] = next
+      writeLists(lists)
+      notify()
+      return true
+    },
+    moveMark(zone, at, toZone, index) {
+      const ref = markAt(markList(zone), at)
+      const target = markList(toZone)
+      if (ref === null || !target || !finite(index)) return false
+      const lists = currentLists()
+      const source = cloneRefs(lists[zone] as ItemRef[])
+      source.splice(at, 1)
+      // put back where it was: nothing to check
+      if (zone === toZone && Math.min(Math.max(Math.trunc(index), 0), source.length) === at) return true
+      if (zone !== toZone && marksIn(target) >= MAX_ZONE_MARKS) return false
+      const next = withMark(zone === toZone ? source : target, ref, index)
+      if (!next) return false
+      lists[zone] = source
+      lists[toZone] = next
+      writeLists(lists)
+      notify()
+      return true
+    },
+    removeMark(zone, at) {
+      if (markAt(markList(zone), at) === null) return false
+      const lists = currentLists()
+      const next = cloneRefs(lists[zone] as ItemRef[])
+      next.splice(at, 1)
+      lists[zone] = next
+      writeLists(lists)
+      notify()
+      return true
     },
     items: () => cloneOverrides(overrides),
     cleanItems,

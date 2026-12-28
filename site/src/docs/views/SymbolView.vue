@@ -1,7 +1,7 @@
 <template>
   <article class="s-page">
     <p class="s-label">{{ module.path }} · {{ kindName(symbol.kind) }}</p>
-    <h1>{{ symbol.name }}</h1>
+    <h1 :class="{ 's-const': symbol.kind === 'const' }">{{ symbol.name }}</h1>
 
     <template v-if="notes?.summary">
       <p class="s-lead"><Inline :text="tr(notes.summary)" /></p>

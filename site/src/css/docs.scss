@@ -878,6 +878,11 @@ td.s-empty {
   font-weight: 500;
   font-size: clamp(24px, 5vw, 34px);
 }
+// A constant's name is in capitals: set small, as code, it does not shout.
+.s-page h1.s-const {
+  font: 500 20px/1.4 var(--s-mono);
+  letter-spacing: normal;
+}
 .s-subtitle {
   margin: 4px 0 0;
   font: 650 18px/1.4 var(--s-title);
